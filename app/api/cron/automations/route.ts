@@ -922,6 +922,9 @@ export async function GET(request: Request) {
         }
       };
 
+      // Campaigns on /storefronts/analytics groups visits by the automation that
+      // sent the email (falling back to the email's own subject).
+      const utmCampaign = journeyMeta.get(e.automation_id)?.name ?? tpl.subject ?? null;
       let tracked:{ html: string; links: Array<{ id: string; link_index: number; original_url: string }> };
       let bodyText: string;
       let bodyHtmlWithFooter: string;
@@ -943,6 +946,7 @@ export async function GET(request: Request) {
           origin,
           messageId,
           footerHtml: ownUnsub ? undefined : unsubscribeFooterHtml(unsubLink),
+          utmCampaign,
         });
         bodyHtmlWithFooter = tracked.html; // footer + open pixel already injected
         bodyText = merged.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -950,7 +954,7 @@ export async function GET(request: Request) {
         const text = await withCodes(applyMergeFields(tpl.body ?? "", vars));
         if (text === null) return;
         bodyText = text;
-        tracked = buildTrackedHtmlBody({ plainText: bodyText, origin, messageId });
+        tracked = buildTrackedHtmlBody({ plainText: bodyText, origin, messageId, utmCampaign });
         bodyHtmlWithFooter = tracked.html + unsubscribeFooterHtml(unsubLink);
       }
 

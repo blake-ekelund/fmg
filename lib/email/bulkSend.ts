@@ -354,6 +354,8 @@ async function sendOne(
         origin,
         messageId,
         footerHtml: bodyHasOwnUnsubscribe ? undefined : unsubscribeFooterHtml(unsubLink),
+        // The unmerged subject names the blast under Campaigns.
+        utmCampaign: job.subject_template,
       });
 
   try {

@@ -450,8 +450,8 @@ export async function POST(request: Request) {
 
     const tracked =
       bodyFormat === "html"
-        ? buildTrackedHtmlFromHtml({ html: bodyContent, origin, messageId, footerHtml })
-        : buildTrackedHtmlBody({ plainText: bodyContent, origin, messageId, footerHtml });
+        ? buildTrackedHtmlFromHtml({ html: bodyContent, origin, messageId, footerHtml, utmCampaign: subjectTemplate })
+        : buildTrackedHtmlBody({ plainText: bodyContent, origin, messageId, footerHtml, utmCampaign: subjectTemplate });
 
     try {
       const sent = await sendEmail(accessToken, {

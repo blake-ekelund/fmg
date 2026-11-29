@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { tagStorefrontUrl } from "./utm";
 
 /**
  * Convert a user's plain-text email body into tracked HTML.
@@ -56,8 +57,16 @@ export function buildTrackedHtmlFromHtml(opts: {
    */
   footerHtml?: string;
   footerWidth?: number;
+  /**
+   * Tag storefront links with utm_source=email, utm_medium=email and this
+   * campaign (a template / automation name or the unmerged subject), so the
+   * visit shows under Campaigns on /storefronts/analytics. Omit to leave links
+   * exactly as written.
+   */
+  utmCampaign?: string | null;
 }): TrackedBody {
   const { html, origin, messageId, footerHtml, footerWidth = 600 } = opts;
+  const tagging = opts.utmCampaign !== undefined;
   const links: TrackedLink[] = [];
   let linkIndex = 0;
 
@@ -73,7 +82,8 @@ export function buildTrackedHtmlFromHtml(opts: {
       // ({{unsubscribeUrl}} is substituted before tracking runs).
       if (url.includes("/api/email/unsubscribe")) return match;
       const id = randomUUID();
-      links.push({ id, link_index: linkIndex++, original_url: url });
+      const dest = tagging ? tagStorefrontUrl(url, { campaign: opts.utmCampaign, htmlEscaped: true }) : url;
+      links.push({ id, link_index: linkIndex++, original_url: dest });
       return `${prefix}"${origin}/api/email/link/${id}"`;
     },
   );
@@ -117,8 +127,11 @@ export function buildTrackedHtmlBody(opts: {
    * escaped, unlike plainText, so only pass markup this codebase generated.
    */
   footerHtml?: string;
+  /** See buildTrackedHtmlFromHtml — tags storefront links for Campaigns. */
+  utmCampaign?: string | null;
 }): TrackedBody {
   const { plainText, origin, messageId, footerHtml } = opts;
+  const tagging = opts.utmCampaign !== undefined;
   const links: TrackedLink[] = [];
   const parts: string[] = [];
   let lastEnd = 0;
@@ -140,7 +153,9 @@ export function buildTrackedHtmlBody(opts: {
     parts.push(escapeHtml(plainText.slice(lastEnd, m.index)));
 
     const id = randomUUID();
-    links.push({ id, link_index: linkIndex++, original_url: url });
+    // The shopper still sees the link as typed; only where it lands is tagged.
+    const dest = tagging ? tagStorefrontUrl(url, { campaign: opts.utmCampaign }) : url;
+    links.push({ id, link_index: linkIndex++, original_url: dest });
     const trackedHref = `${origin}/api/email/link/${id}`;
     parts.push(
       `<a href="${escapeHtml(trackedHref)}" target="_blank" rel="noopener">${escapeHtml(url)}</a>${escapeHtml(trailing)}`,

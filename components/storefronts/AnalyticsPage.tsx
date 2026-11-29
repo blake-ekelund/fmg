@@ -399,13 +399,13 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Campaigns — visits that landed on a link tagged with utm_source /
-          utm_campaign. Empty until links in emails, ads and posts carry tags. */}
+          utm_campaign. FMG emails tag their storefront links themselves (lib/email/utm.ts). */}
       <RankCard
         title="Campaigns"
         unit="visits"
         rows={data?.topCampaigns}
         renderKey={(r) => r.key}
-        emptyHint="no tagged links yet — add ?utm_source=…&utm_campaign=… to links you share"
+        emptyHint="none yet — our emails tag their store links automatically; for ads and posts add ?utm_source=…&utm_campaign=…"
       />
 
       {data?.journeys ? <JourneysCard journeys={data.journeys} /> : null}

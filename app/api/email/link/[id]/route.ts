@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { tagStorefrontUrl } from "@/lib/email/utm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +43,12 @@ export async function GET(
       ip,
     });
 
-    return NextResponse.redirect(link.original_url as string, { status: 302 });
+    /* Storefront links get utm_source=email / utm_medium=email here if they
+       don't already carry tags — that covers emails sent before links were
+       tagged at send time, and any send path that doesn't name a campaign.
+       Stored hrefs can carry HTML-escaped separators; a redirect needs real ones. */
+    const dest = tagStorefrontUrl((link.original_url as string).replace(/&amp;/g, "&"));
+    return NextResponse.redirect(dest, { status: 302 });
   } catch {
     return NextResponse.redirect(home, { status: 302 });
   }
