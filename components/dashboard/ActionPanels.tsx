@@ -9,33 +9,29 @@ import {
   CheckCircle2,
   Headphones,
   Landmark,
-  MessageSquareText,
   RotateCw,
   Send,
   Star,
   ShoppingBag,
-  Store,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import type { DashboardAccounting } from "@/lib/dashboardAccounting";
 import type {
-  OverviewApproval,
   OverviewFailedPost,
-  OverviewReview,
   OverviewOrder,
   OverviewTicket,
 } from "@/lib/dashboardOverview";
 
 /**
- * The dashboard's three work queues: recent orders, open support tickets and
- * wholesale applications waiting on a decision. Each is a short list with the
- * action on the row and a link to the full page.
+ * The dashboard's work queues: orders to enter in Fishbowl, open support
+ * tickets, social posts that failed, and the Accounting card. Each is a short
+ * list with the action on the row and a link to the full page. Everything
+ * that needs a yes/no lives in ApprovalsPanel.tsx.
  */
 
 /* ─── Shared bits ─── */
 
-function ago(ts: string | null): string {
+export function ago(ts: string | null): string {
   if (!ts) return "";
   const ms = Date.now() - new Date(ts).getTime();
   if (Number.isNaN(ms)) return "";
@@ -53,13 +49,13 @@ function money(n: number): string {
   return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 }
 
-function storeLabel(store: string | null): string {
+export function storeLabel(store: string | null): string {
   if (store === "ni") return "NI";
   if (store === "sassy") return "Sassy";
   return "";
 }
 
-function Panel({
+export function Panel({
   icon: Icon,
   title,
   count,
@@ -116,7 +112,7 @@ function Panel({
   );
 }
 
-function AllClear({ children }: { children: ReactNode }) {
+export function AllClear({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-2 px-4 py-6 text-sm text-gray-500">
       <CheckCircle2 size={16} className="shrink-0 text-emerald-500" />
@@ -281,132 +277,9 @@ export function SupportTicketsPanel({
   );
 }
 
-/* ─── Wholesale approvals ─── */
+/* ─── Review stars (used by the Approvals card) ─── */
 
-const MAX_APPROVALS = 6;
-
-export function WholesaleApprovalsPanel({
-  approvals,
-  loading,
-  onDecide,
-}: {
-  approvals: OverviewApproval[];
-  loading: boolean;
-  onDecide: (id: string, status: "approved" | "denied") => Promise<string | null>;
-}) {
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmDeny, setConfirmDeny] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function decide(id: string, status: "approved" | "denied") {
-    setBusyId(id);
-    setError(null);
-    const err = await onDecide(id, status);
-    if (err) setError(err);
-    setBusyId(null);
-    setConfirmDeny(null);
-  }
-
-  const shown = approvals.slice(0, MAX_APPROVALS);
-  const more = approvals.length - shown.length;
-
-  return (
-    <Panel
-      icon={Store}
-      title="Wholesale accounts to approve"
-      count={approvals.length > 0 ? `${approvals.length} pending` : undefined}
-      countTone="amber"
-      href="/storefronts/accounts"
-      linkLabel="All accounts"
-      loading={loading}
-    >
-      {error && (
-        <div className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</div>
-      )}
-      {approvals.length === 0 ? (
-        <AllClear>No wholesale applications are waiting.</AllClear>
-      ) : (
-        <>
-          <ul className="divide-y divide-gray-100">
-            {shown.map((a) => {
-              const busy = busyId === a.id;
-              return (
-                <li key={a.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-gray-900">{a.business_name}</div>
-                    <div className="truncate text-xs text-gray-500">
-                      {[
-                        a.contact_name,
-                        a.business_type,
-                        a.expected_monthly_volume ? `${a.expected_monthly_volume}/mo` : null,
-                        storeLabel(a.signup_store),
-                        a.created_at ? `applied ${ago(a.created_at)}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                  </div>
-                  {confirmDeny === a.id ? (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => decide(a.id, "denied")}
-                        className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
-                      >
-                        Confirm deny
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmDeny(null)}
-                        className="rounded-lg px-2 py-1.5 text-[11px] font-medium text-gray-500 hover:text-gray-900"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => decide(a.id, "approved")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-                      >
-                        <Check size={12} /> {busy ? "Saving…" : "Approve"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setConfirmDeny(a.id)}
-                        aria-label={`Deny ${a.business_name}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
-                      >
-                        <X size={12} /> Deny
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          {more > 0 && (
-            <Link
-              href="/storefronts/accounts"
-              className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
-            >
-              +{more} more pending
-            </Link>
-          )}
-        </>
-      )}
-    </Panel>
-  );
-}
-
-/* ─── Product reviews awaiting moderation ─── */
-
-function Stars({ rating }: { rating: number | null }) {
+export function Stars({ rating }: { rating: number | null }) {
   const n = Math.max(0, Math.min(5, Math.round(rating ?? 0)));
   return (
     <span className="inline-flex shrink-0 items-center gap-px" aria-label={`${n} out of 5 stars`}>
@@ -418,106 +291,6 @@ function Stars({ rating }: { rating: number | null }) {
         />
       ))}
     </span>
-  );
-}
-
-export function ReviewsPanel({
-  reviews,
-  pending,
-  loading,
-  onModerate,
-}: {
-  reviews: OverviewReview[];
-  pending: number;
-  loading: boolean;
-  onModerate: (id: string, status: "approved" | "rejected") => Promise<string | null>;
-}) {
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function moderate(id: string, status: "approved" | "rejected") {
-    setBusyId(id);
-    setError(null);
-    const err = await onModerate(id, status);
-    if (err) setError(err);
-    setBusyId(null);
-  }
-
-  const more = pending - reviews.length;
-  return (
-    <Panel
-      icon={MessageSquareText}
-      title="Reviews to approve"
-      count={pending > 0 ? `${pending} pending` : undefined}
-      countTone="amber"
-      href="/storefronts/reviews"
-      linkLabel="All reviews"
-      loading={loading}
-    >
-      {error && (
-        <div className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</div>
-      )}
-      {reviews.length === 0 ? (
-        <AllClear>No reviews are waiting.</AllClear>
-      ) : (
-        <>
-          <ul className="divide-y divide-gray-100">
-            {reviews.map((r) => {
-              const busy = busyId === r.id;
-              const text = [r.title, r.body].filter(Boolean).join(" — ");
-              return (
-                <li key={r.id} className="px-4 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <Stars rating={r.rating} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900">
-                      {r.product_name}
-                    </span>
-                  </div>
-                  {text && <p className="mt-1 line-clamp-2 text-xs text-gray-600">{text}</p>}
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
-                      {[
-                        r.display_name || "A customer",
-                        r.verified ? "verified buyer" : null,
-                        storeLabel(r.store),
-                        ago(r.created_at),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => moderate(r.id, "approved")}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-                    >
-                      <Check size={12} /> {busy ? "Saving…" : "Approve"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => moderate(r.id, "rejected")}
-                      aria-label={`Reject the review of ${r.product_name}`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
-                    >
-                      <X size={12} /> Reject
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {more > 0 && (
-            <Link
-              href="/storefronts/reviews"
-              className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
-            >
-              +{more} more pending
-            </Link>
-          )}
-        </>
-      )}
-    </Panel>
   );
 }
 

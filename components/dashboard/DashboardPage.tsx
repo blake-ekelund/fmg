@@ -17,10 +17,9 @@ import {
   AccountingPanel,
   FailedPostsPanel,
   RecentOrdersPanel,
-  ReviewsPanel,
   SupportTicketsPanel,
-  WholesaleApprovalsPanel,
 } from "./ActionPanels";
+import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
@@ -63,9 +62,9 @@ const itemVariants = {
    Main Page — Zoned Layout
    Zone A: Header (greeting; shown in the top bar)
    Left column:  sales KPIs (pulse tiles), orders to enter in Fishbowl,
-                 reviews to approve + social posts that failed,
-                 customer health (Wholesale + D2C)
-   Right column: open support tickets, wholesale accounts to approve,
+                 social posts that failed, customer health (Wholesale + D2C)
+   Right column: open support tickets, approvals (blog + social posts,
+                 reviews, wholesale accounts),
                  accounting (Amazon payouts, commissions, Faire payouts),
                  the upcoming-items calendar
    Zone E: The category widget wall, collapsed
@@ -104,6 +103,7 @@ export default function DashboardPage() {
     decide,
     moderateReview,
     retryPost,
+    decidePost,
     markCommissionPaid,
   } = useDashboardOverview(brand);
 
@@ -160,19 +160,11 @@ export default function DashboardPage() {
               newCount={overview.ordersNewCount}
               loading={overviewLoading}
             />
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <ReviewsPanel
-                reviews={overview.reviews}
-                pending={overview.reviewsPending}
-                loading={overviewLoading}
-                onModerate={moderateReview}
-              />
-              <FailedPostsPanel
-                posts={overview.failedPosts}
-                loading={overviewLoading}
-                onRetry={retryPost}
-              />
-            </div>
+            <FailedPostsPanel
+              posts={overview.failedPosts}
+              loading={overviewLoading}
+              onRetry={retryPost}
+            />
             <CustomerHealthSection
               wholesale={{ customers: wsCustomers, kpis: custKpis, loading: custLoading }}
               d2c={{ customers: d2cCustomers, kpis: d2cKpis, loading: d2cLoading }}
@@ -185,10 +177,16 @@ export default function DashboardPage() {
               waiting={overview.ticketsWaiting}
               loading={overviewLoading}
             />
-            <WholesaleApprovalsPanel
-              approvals={overview.approvals}
+            <ApprovalsPanel
+              posts={overview.pendingPosts}
+              postsReady={overview.postApprovalsReady}
+              reviews={overview.reviews}
+              reviewsPending={overview.reviewsPending}
+              accounts={overview.approvals}
               loading={overviewLoading}
-              onDecide={decide}
+              onDecidePost={decidePost}
+              onModerateReview={moderateReview}
+              onDecideAccount={decide}
             />
             {/* Owner / admin only — the endpoint sends null to everyone else. */}
             {(overviewLoading || overview.accounting) && (

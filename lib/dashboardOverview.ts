@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { orderRef } from "@/lib/storefrontOrder";
 import { getDashboardAccounting, type DashboardAccounting } from "@/lib/dashboardAccounting";
+import { listPendingPosts, type PendingPost } from "@/lib/approvals";
 
 /**
  * The dashboard's "what needs doing" payload, read in one request:
@@ -106,6 +107,10 @@ export type DashboardOverview = {
   reviews: OverviewReview[];
   reviewsPending: number;
   failedPosts: OverviewFailedPost[];
+  /** Blog and social drafts sent for approval, oldest request first. */
+  pendingPosts: PendingPost[];
+  /** False until the approvals migration (20261129010000) is applied. */
+  postApprovalsReady: boolean;
   /** Null for roles that can't open the Accounting pages. */
   accounting: DashboardAccounting | null;
   events: OverviewEvent[];
@@ -513,12 +518,13 @@ export async function getDashboardOverview(opts: {
   // there for the calendar's task read below.
   const accounting = includeAccounting ? await getDashboardAccounting(safe) : null;
 
-  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, ...eventGroups] = await Promise.all([
+  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, ...eventGroups] = await Promise.all([
     safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),
     safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
     safe("reviews", { reviews: [] as OverviewReview[], pending: 0 }, () => loadReviews(store)),
     safe("failed posts", [] as OverviewFailedPost[], () => loadFailedPosts(brand)),
+    safe("post approvals", { ready: true, posts: [] as PendingPost[] }, () => listPendingPosts(brand)),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
     safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
     safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
@@ -541,6 +547,8 @@ export async function getDashboardOverview(opts: {
     reviews: reviewsRes.reviews,
     reviewsPending: reviewsRes.pending,
     failedPosts,
+    pendingPosts: pending.posts,
+    postApprovalsReady: pending.ready,
     accounting,
     events,
     errors,

@@ -57,6 +57,9 @@ export type BlogPostRow = {
   audience?: BlogAudience | null;
   purpose?: BlogPurpose | null;
   description?: string | null;
+  /** Set while a draft is waiting for approval (lib/approvals.ts). Absent
+   *  until migration 20261129010000 is applied. */
+  review_requested_at?: string | null;
 };
 
 /** The list endpoint leaves the body out — it is the heavy column and the

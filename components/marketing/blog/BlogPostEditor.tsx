@@ -36,6 +36,7 @@ import RichTextEditor from "./RichTextEditor";
 import StorefrontPreview from "./StorefrontPreview";
 import { BrandPill, StatusPill, formatDateTime, isoToLocalInput, localInputToIso, relativeTime } from "./bits";
 import PageMeta from "@/components/PageMeta";
+import RequestApprovalButton from "@/components/approvals/RequestApprovalButton";
 
 /**
  * The post editor. One page per post: the writing surface on the left, the
@@ -330,6 +331,15 @@ export default function BlogPostEditor({ id }: { id: string }) {
             >
               Publish now
             </button>
+          )}
+          {status === "draft" && (
+            <RequestApprovalButton
+              kind="blog"
+              id={id}
+              requestedAt={post.review_requested_at}
+              disabled={busy !== null}
+              beforeRequest={() => commit("save")}
+            />
           )}
           {(isLive || isScheduled) && (
             <button

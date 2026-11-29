@@ -43,6 +43,8 @@ const EMPTY: DashboardOverview = {
   reviews: [],
   reviewsPending: 0,
   failedPosts: [],
+  pendingPosts: [],
+  postApprovalsReady: true,
   accounting: null,
   events: [],
   errors: [],
@@ -166,6 +168,56 @@ export function useDashboardOverview(brand: BrandFilter) {
     [load],
   );
 
+  /**
+   * Approve a blog or social draft sent for approval — schedule it for the
+   * time its writer picked, through the post's own endpoint (so its usual
+   * checks run), then clear the approval flag. `sendBack` only clears the
+   * flag: the post stays a draft for its writer to fix.
+   */
+  const decidePost = useCallback(
+    async (kind: "blog" | "social", id: string, decision: "approve" | "sendBack"): Promise<string | null> => {
+      try {
+        const headers = { "Content-Type": "application/json", ...(await authHeader()) };
+        if (decision === "approve") {
+          const res =
+            kind === "social"
+              ? await fetch(`/api/social/posts/${id}`, {
+                  method: "PATCH",
+                  headers,
+                  body: JSON.stringify({ action: "schedule" }),
+                })
+              : await fetch(`/api/marketing/blog/${id}`, {
+                  method: "PATCH",
+                  headers,
+                  body: JSON.stringify({ status: "scheduled" }),
+                });
+          if (!res.ok) {
+            const json = await res.json().catch(() => null);
+            return json?.error ?? `Couldn't schedule it (${res.status})`;
+          }
+        }
+        const cleared = await fetch("/api/approvals", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ kind, id, action: "clear" }),
+        });
+        if (!cleared.ok) {
+          const json = await cleared.json().catch(() => null);
+          return json?.error ?? `Couldn't save (${cleared.status})`;
+        }
+        setData((d) => ({
+          ...d,
+          pendingPosts: d.pendingPosts.filter((p) => !(p.kind === kind && p.id === id)),
+        }));
+        void load();
+        return null;
+      } catch {
+        return "Couldn't reach the server.";
+      }
+    },
+    [load],
+  );
+
   /** Mark a month's commissions paid, dropping the reminder on success. */
   const markCommissionPaid = useCallback(async (taskId: string): Promise<string | null> => {
     try {
@@ -196,5 +248,15 @@ export function useDashboardOverview(brand: BrandFilter) {
     }
   }, []);
 
-  return { data, loading, error, decide, moderateReview, retryPost, markCommissionPaid, reload: load };
+  return {
+    data,
+    loading,
+    error,
+    decide,
+    moderateReview,
+    retryPost,
+    decidePost,
+    markCommissionPaid,
+    reload: load,
+  };
 }

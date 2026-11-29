@@ -74,6 +74,7 @@ import { convertLayoutSlide } from "./canvas/convertLayout";
 import { useHistory } from "./canvas/useHistory";
 import { blankCanvas, type CanvasSlide } from "@/lib/social/canvas";
 import PageMeta from "@/components/PageMeta";
+import RequestApprovalButton from "@/components/approvals/RequestApprovalButton";
 
 /**
  * The social post builder (/marketing/social/[id]).
@@ -424,6 +425,17 @@ export default function SocialPostBuilder({ id }: { id: string }) {
         onRetry={() => void retry()}
         onDelete={() => setConfirm({ kind: "delete" })}
         onPreview={() => setPreviewOpen(true)}
+        approvalSlot={
+          status === "draft" ? (
+            <RequestApprovalButton
+              kind="social"
+              id={post.id}
+              requestedAt={post.review_requested_at}
+              disabled={!!busy}
+              className="hidden sm:block"
+            />
+          ) : null
+        }
         extraAction={design ? { label: "Use my own photos instead", onClick: () => setConfirm({ kind: "photos" }) } : null}
       />
 
