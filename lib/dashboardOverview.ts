@@ -99,7 +99,7 @@ function timeOf(ts: string): string {
 /* ─── Orders ─── */
 
 /** How many waiting orders the panel lists; the count covers all of them. */
-const MAX_ORDERS = 8;
+const MAX_ORDERS = 5;
 
 /**
  * Orders that still have to be entered in Fishbowl — the Purchases page's
