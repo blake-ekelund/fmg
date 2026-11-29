@@ -23,8 +23,10 @@ export async function POST(request: Request) {
   const id = typeof body?.id === "string" && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : null;
   const action = body?.action === "approve" || body?.action === "sendBack" ? body.action : null;
   if (!kind || !id || !action) {
+    // In practice this is a page left open across an update, still sending the
+    // older actions — so say what to do, not what the request should look like.
     return NextResponse.json(
-      { error: "expected { kind: blog | social, id, action: approve | sendBack }" },
+      { error: "This page is out of date. Refresh it and try again." },
       { status: 400 },
     );
   }

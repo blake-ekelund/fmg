@@ -200,13 +200,13 @@ export default function ApprovalsPanel({
       ) : (
         <>
           {blogs.length > 0 && (
-            <Group label="Blog posts" count={blogs.length} href="/marketing/blog">
+            <Group label="Blog posts going out in the next 2 days" count={blogs.length} href="/marketing/blog">
               {blogs.slice(0, MAX_PER_GROUP).map(postRow)}
             </Group>
           )}
 
           {socials.length > 0 && (
-            <Group label="Social posts" count={socials.length} href="/marketing/social">
+            <Group label="Social posts going out in the next 2 days" count={socials.length} href="/marketing/social">
               {socials.slice(0, MAX_PER_GROUP).map(postRow)}
             </Group>
           )}

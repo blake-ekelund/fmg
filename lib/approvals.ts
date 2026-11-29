@@ -98,8 +98,19 @@ export async function sendBackPost(kind: ApprovalKind, id: string): Promise<void
   if (!data?.length) throw new Error("Only a scheduled post can be sent back.");
 }
 
-/** Scheduled posts with no approval yet, soonest first. */
-export async function listPendingPosts(brand: string | null): Promise<{ ready: boolean; posts: PendingPost[] }> {
+/**
+ * Scheduled posts with no approval yet, soonest first.
+ *
+ * `dueWithinDays` keeps only the ones going out within that many days from
+ * now (anything already past its time included). The dashboard passes 2:
+ * Blake's rule is that it asks for approval only on what is about to go out,
+ * not on the whole schedule.
+ */
+export async function listPendingPosts(
+  brand: string | null,
+  dueWithinDays?: number,
+): Promise<{ ready: boolean; posts: PendingPost[] }> {
+  const cutoff = dueWithinDays === undefined ? null : new Date(Date.now() + dueWithinDays * 86_400_000).toISOString();
   const read = (kind: ApprovalKind, cols: string) => {
     let q = supabaseServer
       .from(TABLE[kind])
@@ -111,6 +122,7 @@ export async function listPendingPosts(brand: string | null): Promise<{ ready: b
       .order("id", { ascending: true })
       .limit(50);
     if (brand) q = q.eq("brand", brand);
+    if (cutoff) q = q.lte(WHEN[kind], cutoff);
     return q.returns<Row[]>();
   };
 

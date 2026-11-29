@@ -3,6 +3,10 @@ import { orderRef } from "@/lib/storefrontOrder";
 import { getDashboardAccounting, type DashboardAccounting } from "@/lib/dashboardAccounting";
 import { listPendingPosts, type PendingPost } from "@/lib/approvals";
 
+/** The dashboard asks for approval only on posts going out this soon — the
+ *  rest of the schedule waits on the Blog and Social pages until it's near. */
+export const APPROVAL_WINDOW_DAYS = 2;
+
 /**
  * The dashboard's "what needs doing" payload, read in one request:
  *
@@ -107,7 +111,8 @@ export type DashboardOverview = {
   reviews: OverviewReview[];
   reviewsPending: number;
   failedPosts: OverviewFailedPost[];
-  /** Scheduled blog and social posts not approved yet, soonest first. */
+  /** Scheduled blog and social posts not approved yet that go out within the
+   *  next APPROVAL_WINDOW_DAYS days (or are already past due), soonest first. */
   pendingPosts: PendingPost[];
   /** False until the approvals migration (20261129040000) is applied. */
   postApprovalsReady: boolean;
@@ -527,7 +532,7 @@ export async function getDashboardOverview(opts: {
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
     safe("reviews", { reviews: [] as OverviewReview[], pending: 0 }, () => loadReviews(store)),
     safe("failed posts", [] as OverviewFailedPost[], () => loadFailedPosts(brand)),
-    safe("post approvals", { ready: true, posts: [] as PendingPost[] }, () => listPendingPosts(brand)),
+    safe("post approvals", { ready: true, posts: [] as PendingPost[] }, () => listPendingPosts(brand, APPROVAL_WINDOW_DAYS)),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
     safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
     safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
