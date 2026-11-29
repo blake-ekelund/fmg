@@ -110,8 +110,6 @@ export default function PulseRow({
   loading,
 }: Props) {
   const salesPct = pct(sales.total_ytd_2026, sales.total_ytd_2025);
-  const wsPct = pct(sales.wholesale_ytd_2026, sales.wholesale_ytd_2025);
-  const d2cPct = pct(sales.d2c_ytd_2026, sales.d2c_ytd_2025);
 
   /* At-risk share of the book — a count alone doesn't say whether 12 is a lot. */
   const custBase = custKpis.active + custKpis.at_risk;
@@ -170,47 +168,6 @@ export default function PulseRow({
         href="/inventory"
         loading={loading}
       />
-
-      {/* Channel split — sits under the tiles as one compact line rather than
-          stealing a whole tile from the four headline signs. */}
-      {!loading && (
-        <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-x-6 gap-y-1 px-1 text-xs text-gray-500">
-          <span>
-            Wholesale{" "}
-            <span className="font-medium text-gray-700">
-              {fmtMoney(sales.wholesale_ytd_2026)}
-            </span>
-            {wsPct != null && (
-              <span
-                className={clsx(
-                  "ml-1 font-medium",
-                  wsPct >= 0 ? "text-emerald-600" : "text-rose-600"
-                )}
-              >
-                {wsPct >= 0 ? "+" : ""}
-                {wsPct.toFixed(0)}%
-              </span>
-            )}
-          </span>
-          <span>
-            D2C{" "}
-            <span className="font-medium text-gray-700">
-              {fmtMoney(sales.d2c_ytd_2026)}
-            </span>
-            {d2cPct != null && (
-              <span
-                className={clsx(
-                  "ml-1 font-medium",
-                  d2cPct >= 0 ? "text-emerald-600" : "text-rose-600"
-                )}
-              >
-                {d2cPct >= 0 ? "+" : ""}
-                {d2cPct.toFixed(0)}%
-              </span>
-            )}
-          </span>
-        </div>
-      )}
     </div>
   );
 }
