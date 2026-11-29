@@ -362,7 +362,8 @@ export function newBlockId(): string {
  */
 export function brandBlockDefaults(brand?: Brand): { name: string; accent: string } {
   if (brand === "sassy") return { name: BRAND_PRESETS.sassy.logoText, accent: BRAND_PRESETS.sassy.primaryColor };
-  if (brand === "both") return { name: "Fragrance Marketing Group", accent: "#1b3c53" };
+  // An email for both brands takes Natural Inspirations' look.
+  if (brand === "both") return { name: BRAND_PRESETS.ni.logoText, accent: BRAND_PRESETS.ni.primaryColor };
   return { name: BRAND_PRESETS.ni.logoText, accent: BRAND_PRESETS.ni.primaryColor };
 }
 
@@ -458,23 +459,29 @@ export function createSectionPreset(preset: SectionPreset, brand?: Brand): Secti
 }
 
 /* ─── Brand Presets ─── */
+/**
+ * Email brand colours. These are the storefronts' own colours (redek.io for
+ * Natural Inspirations, sassyandco.com for Sassy) — the same values as
+ * THEME_TOKENS in lib/site/pageBlocks.ts and each store's globals.css. Keep
+ * them in step: an email should look like the site it sends people to.
+ */
 export const BRAND_PRESETS = {
   ni: {
     name: "Natural Inspirations",
-    primaryColor: "#1a5632",
-    secondaryColor: "#d4a853",
-    bgColor: "#f7f5f0",
-    textColor: "#2d3b2d",
+    primaryColor: "#1F3D35", // spruce — headings, dark bands
+    secondaryColor: "#A8895A", // gold — small labels, fine details
+    bgColor: "#FBF9F4", // ivory
+    textColor: "#2A3B35",
     fontFamily: "serif" as FontFamily,
     logoText: "Natural Inspirations",
     tagline: "Indulge in the Good. Eliminate the Bad.",
   },
   sassy: {
     name: "Sassy",
-    primaryColor: "#d6336c",
-    secondaryColor: "#f06595",
-    bgColor: "#fff5f7",
-    textColor: "#1a1a2e",
+    primaryColor: "#FF3E86", // hot pink
+    secondaryColor: "#B3295C", // deep rose
+    bgColor: "#FFFFFF",
+    textColor: "#2E2428",
     fontFamily: "sans" as FontFamily,
     logoText: "Sassy",
     tagline: "Unapologetically You.",

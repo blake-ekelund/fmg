@@ -295,7 +295,7 @@ describe("renderBlocksToEmailHtml", () => {
       block<ButtonBlock>("button", { text: "Shop Now", url: "https://sassyandco.com" }),
     ]);
     expect(html).toContain("Shop Now");
-    expect(html).toContain('bgcolor="#1a5632"');
+    expect(html).toContain('bgcolor="#1F3D35"');
     expect(html).toMatch(/<td bgcolor[^>]*>\s*<a href="https:\/\/sassyandco\.com"/);
   });
 

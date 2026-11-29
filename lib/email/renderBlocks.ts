@@ -362,6 +362,31 @@ function renderBlock(block: EmailBlock, width: number, editable = false): string
     }
 
     case "product": {
+      // In a narrow space (a column of a 2–3 column section) the side-by-side
+      // card can't fit: a 96px photo plus text overflowed the column and the
+      // cards drew over each other. There it becomes a stacked card — photo
+      // across the top, centred text under it.
+      const innerW = Math.max(1, width - block.padding * 2);
+      if (innerW < 260) {
+        const photo = block.imageUrl
+          ? `<img src="${safeUrl(block.imageUrl)}" alt="${escapeHtml(block.name)}" width="${innerW}" ` +
+            `style="display:block;width:${px(innerW)};max-width:100%;height:auto;border:0;border-radius:8px;margin:0 auto 12px;">`
+          : "";
+        return row(
+          `<div style="text-align:center;font-family:${fontStack("sans")};">` +
+            photo +
+            `<div style="font-size:${px(block.fontSize ?? 15)};line-height:1.3;font-weight:600;color:#1f2937;">${escapeHtml(block.name)}</div>` +
+            (block.description
+              ? `<div style="font-size:13px;line-height:1.45;color:#6b7280;margin-top:4px;">${escapeHtml(block.description)}</div>`
+              : "") +
+            (block.price ? `<div style="font-size:15px;font-weight:700;color:#111827;margin-top:8px;">${escapeHtml(block.price)}</div>` : "") +
+            (block.buttonText
+              ? `<div style="margin-top:10px;">${button(block.buttonText, block.buttonUrl, "#111827", "#ffffff", 6, 12, "center")}</div>`
+              : "") +
+            `</div>`,
+          { padding: block.padding, bg: block.bgColor },
+        );
+      }
       const imgCell = block.imageUrl
         ? `<td width="96" valign="top" style="width:96px;padding-right:16px;">` +
           `<img src="${safeUrl(block.imageUrl)}" alt="${escapeHtml(block.name)}" width="96" style="display:block;width:96px;height:auto;border:0;border-radius:8px;">` +

@@ -12,7 +12,7 @@ import type { Brand, Channel, TemplatePurpose } from "@/components/templates/typ
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MODEL = "claude-opus-4-8";
+const MODEL = "claude-opus-5-5";
 const MAX_PROMPT_CHARS = 4000;
 
 /**

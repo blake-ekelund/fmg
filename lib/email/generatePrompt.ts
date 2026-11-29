@@ -15,8 +15,38 @@ import { mergeGroupsFor } from "./mergeFields";
 import type { ImageCandidate } from "@/lib/generatorImages";
 
 const BRAND_VOICE: Record<"ni" | "sassy", string> = {
-  ni: "Warm, spa-inspired, luxurious but approachable — women 35-65 who value clean beauty and self-care rituals. Nurturing and elegant, never pretentious.",
-  sassy: "Bold, playful, confident, best-friend energy with a wink — women 20-45 who embrace self-expression. Casual, upbeat.",
+  ni: "Calm, warm and assured, like a good spa: clean beauty and small daily rituals, for women 35-65. Plain, sensory, specific words (what it smells like, how skin feels after). Elegant through restraint — never gushing, never pretentious, no exclamation marks.",
+  sassy: "Bold, playful and confident — a funny best friend with a wink, for women 20-45. Short punchy lines, a joke that lands, product names doing the talking. Cheeky, never try-hard: no 'bestie', 'slay', 'you're welcome' or forced slang.",
+};
+
+/**
+ * How each brand's email looks: the storefront's own colours (redek.io /
+ * sassyandco.com — the values in THEME_TOKENS and BRAND_PRESETS) and what each
+ * one is for. The model picks from these and nothing else.
+ */
+const BRAND_LOOK: Record<"ni" | "sassy", string> = {
+  ni: [
+    "Site: redek.io. Quiet, airy, botanical. Lots of ivory space, dark green type, one gold detail.",
+    "PALETTE — use ONLY these colours:",
+    "- #FBF9F4 ivory: the email background and most sections.",
+    "- #F2EDE2 linen / #E9EEE7 mist: soft bands and cards, used sparingly to separate sections.",
+    "- #1F3D35 spruce: headings, the header bar, the footer, one dark band at most.",
+    "- #2A3B35 body text; #5E7068 secondary text and captions.",
+    "- #44705F eucalyptus: EVERY button and link (button text #FBF9F4).",
+    "- #A8895A gold: small uppercase labels above a heading, thin dividers. Never a button, never body text.",
+    'Type: headings in "serif" (the site uses Instrument Serif), body in "sans". Buttons: borderRadius 4.',
+  ].join("\n"),
+  sassy: [
+    "Site: sassyandco.com. Bright white, loud hot-pink type, big confident headlines, playful.",
+    "PALETTE — use ONLY these colours:",
+    "- #FFFFFF white: the email background and most sections.",
+    "- #F1E6E4 blush: soft bands and cards.",
+    "- #FF3E86 hot pink: big headlines, the header name, EVERY button (button text #FFFFFF), one bold band at most.",
+    "- #B3295C deep rose: links and a highlighted word.",
+    "- #1A1A1A headings where pink would be too much; #2E2428 body text; #6E5F66 secondary text.",
+    "- #761E0B burgundy: thin borders and small details only.",
+    'Type: everything in "sans", headlines big and bold. Buttons: borderRadius 999 (pill).',
+  ].join("\n"),
 };
 
 export type LibraryImage = { url: string; title: string | null; alt: string | null; description: string | null };
@@ -36,20 +66,17 @@ export type GenerateInput = {
 };
 
 function brandBlock(brand: Brand): string {
-  if (brand === "both") {
-    return [
-      "Brand: Both (brand-neutral). Use restrained, neutral colours.",
-      `Natural Inspirations voice — ${BRAND_VOICE.ni}`,
-      `Sassy voice — ${BRAND_VOICE.sassy}`,
-    ].join("\n");
-  }
-  const p = BRAND_PRESETS[brand];
+  // An email for both brands is a Natural Inspirations email that also
+  // features Sassy: NI's look and voice throughout, one palette, one design.
+  const key = brand === "both" ? "ni" : brand;
+  const p = BRAND_PRESETS[key];
   return [
-    `Brand: ${p.name}`,
+    brand === "both"
+      ? `Brand: BOTH brands in one email. Design and write it as a ${p.name} email — its palette, type and voice from top to bottom — that also features Sassy products. Do NOT switch to pink or to Sassy's voice for the Sassy part, and do not split the email into two halves with two looks. Header name: "${p.name}".`
+      : `Brand: ${p.name}`,
     `Tagline: "${p.tagline}"`,
-    `Voice: ${BRAND_VOICE[brand]}`,
-    `Colours — primary ${p.primaryColor}, secondary ${p.secondaryColor}, background ${p.bgColor}, text ${p.textColor}. Use these for block bgColor/textColor/accent choices.`,
-    `Preferred body font family: "${p.fontFamily}".`,
+    `Voice: ${BRAND_VOICE[key]}`,
+    BRAND_LOOK[key],
   ].join("\n");
 }
 
@@ -135,16 +162,42 @@ ${imagesBlock(input.images ?? [], input.requestedImages ?? [])}
 
 MERGE FIELDS — you may personalise with these exact tokens; they're substituted at send. Only use tokens from this list, verbatim: ${mergeTokens || "none"}.
 
-DESIGN RULES:
-- Open with a header (logo/name), then a strong hero or caption, well-structured body content, a clear call-to-action button, and a social footer.
-- Reach for SECTION layouts for anything side-by-side (image beside text, product grids) — don't stack everything full-width.
-- Use CAPTION blocks (image + live text) where a headline sits on a photo — they stay readable even if images are blocked.
-- Use the brand colours; keep copy on-brand and tight.
-- NEVER use emojis. Use typographic symbols (•, —, →, ★) for emphasis.
-- Only use image URLs from the AVAILABLE BRAND IMAGES list; otherwise leave image fields "".
-- Write real, finished copy — no placeholders like "lorem" or "[insert]".
+Design it the way a senior email designer at a premium beauty brand would: one idea, generous space, few elements, every one earning its place. A short, calm email beats a long busy one.
 
-Also write a compelling "subject" and short "preview_text".
+STRUCTURE
+- ONE goal and ONE primary call to action for the whole email. The same button (same words, same link) may appear twice: once near the top, once at the end. No other competing buttons.
+- 6 to 10 top-level blocks, about what fits in two phone screens. In order: header → one lead image with the headline → a short intro → ONE main content section (the offer, or 2–4 products, or a story) → the button → footer. Leave things out before you add a second content section.
+- Never build an email in two halves (two brands, two themes). One design, top to bottom.
+- Space comes from padding (24–32 on text, 28–36 on sections), not from spacer blocks. Use a spacer or a divider at most once.
+
+COLOUR AND TYPE
+- Colours come ONLY from the PALETTE above, used for the jobs it gives them. Never invent a colour: no browns, purples, navies or greys that are not in the list. Set bgColor on every block so no stray white bands appear (the default is white).
+- Mostly light backgrounds with dark text. At most ONE dark or bold-coloured band in the whole email.
+- Every button is the palette's button colour, with the border radius given above.
+- Headline: one, in a text or caption block. Text sizes: headline 28–34, section heading 20–22, body 15–16, small print 12–13. Body copy left-aligned or centred consistently — don't mix.
+
+IMAGES
+- Do NOT use the "hero" block: it draws a fixed dark panel that is not a brand colour. For a headline on a photo use a CAPTION block (layout "overlay", minHeight 280–340, scrim 25–40); for a photo with the headline under it use an image block followed by a text block.
+- Read each image's description and file name before placing it. Wide website banners and lifestyle photos go ONLY in full-width slots (caption, full-width image, section background). They must never be squeezed into a product card or a narrow column.
+- A product block gets a photo ONLY if the list has a photo of that exact product. Otherwise leave its imageUrl "" — a clean card with no photo is better than the wrong photo.
+- Never use the same image twice. Never use one brand's photo for the other brand's product.
+- Product grids: 2 columns (never 3), 2 or 4 products, each column the same shape. Fewer than 2 good product photos → present the products as a short text list instead.
+- Give every image real alt text describing what it shows.
+
+COPY
+- Write like a person at the brand writing to one customer. Lead with the single most useful thing: the offer, the product, or the reason to care. Say it in the headline.
+- Be specific: real product names from the brief, real scents, sizes, prices, dates and the exact code. If the brief does not give a fact (a price, a product, a deadline), do NOT make one up — write around it.
+- Short: headline up to 8 words, intro 1–2 sentences, product descriptions one line (up to 12 words). No paragraph longer than 3 lines on a phone.
+- No filler and no stock marketing phrases: "soften into the season", "don't miss out", "tap below before the clock runs out", "treat yourself", "we're excited to", "look no further", "elevate". No exclamation marks unless the brand voice above allows them.
+- Button text says what happens: "Shop best sellers", "Get 15% off" — 2 to 4 words, not "Click here" and not the discount code.
+- If there is a discount code, show it ONCE in a promotion block, and say the same deadline everywhere it is mentioned.
+- NEVER use emojis. Use typographic symbols (•, —, →, ★) sparingly.
+- Write real, finished copy — no placeholders like "lorem" or "[insert]".
+- Only use image URLs from the AVAILABLE BRAND IMAGES list; otherwise leave image fields "".
+
+Subject: 30–45 characters, specific, sentence case, no ALL CAPS, no "!" — say what is inside. Preview text: 40–90 characters that add something the subject did not say.
+
+Before you answer, check your draft against STRUCTURE, COLOUR AND TYPE, IMAGES and COPY, and fix anything that breaks a rule.
 
 Return ONLY valid JSON, no prose or code fences, in exactly this shape:
 {"subject":"...","preview_text":"...","blocks":[ ... ]}`;
