@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { ForecastRow as Row, getInventoryStatus, Period } from "./types";
 import { project, colorFor } from "./utils/forecast";
@@ -41,19 +42,73 @@ export function varianceClass(v: number | null | undefined): string {
   return v > 0 ? "text-blue-700 font-medium" : "text-red-700 font-medium";
 }
 
-function onHandTitle(row: Row): string | undefined {
-  if (row.on_hand_source === "fishbowl") {
-    return row.variance_note ?? "Point B unavailable — forecast uses Fishbowl.";
-  }
-  if (row.on_hand_source === "pointb") {
-    const parts = [`Available at Point B (live) — used for the forecast`];
-    if (row.pointb_physical != null) parts.push(`Physical ${formatNumber(row.pointb_physical)}`);
-    if (row.pointb_held) parts.push(`− held (Suspense/QC) ${formatNumber(row.pointb_held)}`);
-    if (row.pointb_committed) parts.push(`− committed to orders ${formatNumber(row.pointb_committed)}`);
-    if (row.pointb_picked) parts.push(`− picked, not yet shipped ${formatNumber(row.pointb_picked)}`);
-    return parts.join("\n");
-  }
-  return undefined;
+/* ─── Variance card: shown on hover of the PB Available cell ───
+   The Point B breakdown (physical → available) and how its physical count
+   compares with Fishbowl. Rendered in a portal with fixed positioning, because
+   the table scrolls sideways and would clip an absolutely-placed card. */
+
+const CARD_W = 248;
+
+function VarianceCard({ row, anchor }: { row: Row; anchor: DOMRect }) {
+  // Right-align to the cell; flip above it when there's no room below.
+  const left = Math.max(8, Math.min(anchor.right - CARD_W, window.innerWidth - CARD_W - 8));
+  const below = anchor.bottom + 230 < window.innerHeight;
+  const pos = below ? { top: anchor.bottom + 4 } : { bottom: window.innerHeight - anchor.top + 4 };
+
+  const line = (label: string, value: string, cls?: string) => (
+    <div className="flex items-baseline justify-between gap-4">
+      <span className="text-gray-500">{label}</span>
+      <span className={clsx("tabular-nums", cls ?? "text-gray-800")}>{value}</span>
+    </div>
+  );
+  const onPointB = row.on_hand_source === "pointb";
+  const note =
+    row.variance_note ??
+    (row.on_hand_source === "fishbowl" ? "Point B unavailable. The forecast uses Fishbowl's count." : null);
+
+  return createPortal(
+    <div
+      role="tooltip"
+      style={{ position: "fixed", left, width: CARD_W, ...pos }}
+      className="pointer-events-none z-50 rounded-xl border border-gray-200 bg-white p-3 text-left text-xs shadow-lg"
+    >
+      <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+        Variance · {row.part}
+      </div>
+
+      <div className="space-y-1">
+        {row.pointb_physical != null && line("Point B physical", formatNumber(row.pointb_physical))}
+        {line("Fishbowl on hand", row.fishbowl_on_hand != null ? formatNumber(row.fishbowl_on_hand) : "—")}
+        <div className="flex items-baseline justify-between gap-4 border-t border-gray-100 pt-1 font-semibold">
+          <span className="text-gray-700">Variance</span>
+          <span className={clsx("tabular-nums", varianceClass(row.variance))}>{formatVariance(row)}</span>
+        </div>
+      </div>
+
+      {onPointB && (
+        <div className="mt-2.5 space-y-1 border-t border-gray-100 pt-2.5">
+          {row.pointb_physical != null && line("Physical", formatNumber(row.pointb_physical))}
+          {!!row.pointb_held && line("Held (Suspense / QC)", `−${formatNumber(row.pointb_held)}`)}
+          {!!row.pointb_committed && line("Committed to orders", `−${formatNumber(row.pointb_committed)}`)}
+          {!!row.pointb_picked && line("Picked, not shipped", `−${formatNumber(row.pointb_picked)}`)}
+          {row.pointb_on_hand != null && (
+            <div className="flex items-baseline justify-between gap-4 font-semibold">
+              <span className="text-gray-700">Available</span>
+              <span className="tabular-nums text-gray-900">{formatNumber(row.pointb_on_hand)}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {note && <div className="mt-2.5 border-t border-gray-100 pt-2 text-[11px] leading-snug text-amber-700">{note}</div>}
+      {row.variance != null && row.variance !== 0 && (
+        <div className="mt-2 text-[10px] leading-snug text-gray-400">
+          {row.variance > 0 ? "Point B holds more than Fishbowl thinks." : "Point B holds less than Fishbowl thinks."}
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
 }
 
 function statusVisuals(label: ReturnType<typeof getInventoryStatus>) {
@@ -97,6 +152,8 @@ export default function ForecastRow({
 }: Props) {
   const [onOrderText, setOnOrderText] = useState(formatNumber(row.on_order));
   const [avgText, setAvgText] = useState(formatNumber(row.avg_monthly_demand));
+  // Where the hovered PB Available cell sits; null = variance card hidden.
+  const [varianceAnchor, setVarianceAnchor] = useState<DOMRect | null>(null);
 
   useEffect(() => {
     setOnOrderText(formatNumber(row.on_order));
@@ -169,8 +226,12 @@ export default function ForecastRow({
       {/* On Hand — Point B, the count the forecast runs on */}
       <td
         className="px-2 py-2 text-right tabular-nums text-xs text-gray-700 whitespace-nowrap"
-        title={onHandTitle(row)}
+        onMouseEnter={(e) => {
+          if (row.on_hand_source !== "pending") setVarianceAnchor(e.currentTarget.getBoundingClientRect());
+        }}
+        onMouseLeave={() => setVarianceAnchor(null)}
       >
+        {varianceAnchor && <VarianceCard row={row} anchor={varianceAnchor} />}
         {row.on_hand_source === "pending" ? (
           <span className="text-gray-300">…</span>
         ) : row.pointb_on_hand != null ? (
@@ -192,14 +253,6 @@ export default function ForecastRow({
         ) : (
           <span className="text-gray-300">—</span>
         )}
-      </td>
-
-      {/* Variance: Point B − Fishbowl */}
-      <td
-        className={clsx("px-2 py-2 text-right tabular-nums text-xs", varianceClass(row.variance))}
-        title={row.variance_note ?? undefined}
-      >
-        {formatVariance(row)}
       </td>
 
       {/* On Order (editable). A typed figure sticks through Fishbowl syncs

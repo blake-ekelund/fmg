@@ -140,12 +140,12 @@ Shows whether each current product will run out. For every product included in t
 - **Refresh inventory** — in one click: pulls a fresh Fishbowl snapshot, updates the Sassy and NI storefronts' stock from Point B, and re-reads Point B here. A line under the toolbar says what happened (e.g. "Fishbowl re-pulled (540 parts) · stores updated from Point B (285 in stock) · Point B re-read live"). Nothing changes in Fishbowl or Point B.
 - **Point B** chip — "Loading Point B…", then "Point B live" (or "Point B live · N on Fishbowl" when some parts had to use Fishbowl's count). Red "Point B unavailable · using Fishbowl" means the live read failed and the whole forecast is on Fishbowl. Click it to open the Variance Report.
 - **Fishbowl** badge on the right, e.g. "Fishbowl Oct 20 · 1d ago" — the age of the Fishbowl snapshot. It turns amber when 14+ days old. Owners/admins also see an **Upload** link here (goes to Integrations).
-- Table: status dot, Part, Name, Brand (when the top bar is on "All"), Fragrance, **PB Avail**, **Fishbowl**, **Variance**, **On Order** (editable), **Avg / Mo** (editable), then the projection columns. Click a header to sort.
+- Table: status dot, Part, Name, Brand (when the top bar is on "All"), Fragrance, **PB Avail** (hover for the variance), **Fishbowl**, **On Order** (editable), **Avg / Mo** (editable), then the projection columns. Click a header to sort.
 
-## The three stock columns
-- **PB Avail** — what Point B can actually sell right now: physical stock minus anything on hold (Suspense / QC Hold), minus stock committed to open orders, and minus stock already picked for orders but not yet shipped. **The forecast and status run on this number.** Hover it to see the physical / held / committed / picked breakdown.
+## The stock columns
+- **PB Avail** — what Point B can actually sell right now: physical stock minus anything on hold (Suspense / QC Hold), minus stock committed to open orders, and minus stock already picked for orders but not yet shipped. **The forecast and status run on this number.** Hover it to see the variance against Fishbowl and the physical / held / committed / picked breakdown.
 - **Fishbowl** — on hand in the latest Fishbowl snapshot.
-- **Variance** — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (hover for why).
+- **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). On a phone the variance shows on the card.
 - An amber **FB** tag in the PB Avail column means that part is forecast on Fishbowl's number instead, because Point B doesn't stock it or counts it in a different unit (e.g. cases vs eaches). Hover for the reason.
 
 ## Status meanings
@@ -159,8 +159,8 @@ Months of supply = (PB available + on order) ÷ avg monthly demand.
 2. Sort by status or PB Avail by clicking the column header.
 
 ### Find where Fishbowl and Point B disagree
-1. Click the **Variance** header to sort the biggest gaps to the top or bottom.
-2. For the full reconciliation (held, committed, units, notes, archiving), click the **Point B** chip to open the Variance Report.
+1. Hover a product's **PB Avail** number to see its variance.
+2. For every product at once, sorted by gap, and the full reconciliation (held, committed, units, notes, archiving), click the **Point B** chip to open the Variance Report.
 
 ### Get the very latest numbers
 Click **Refresh inventory**. Point B is already read live every time the page opens; the button also pulls a fresh Fishbowl snapshot instead of waiting for the next scheduled one.
