@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell, ListTodo, Boxes, ShoppingBag, Star, Loader2, Headphones } from "lucide-react";
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { onSupportPing } from "@/lib/supportRealtime";
 
 /**
  * Top-bar notification bell. Aggregates live "needs you" items from
@@ -93,7 +94,15 @@ export default function NotificationBell() {
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(t);
+    // A customer handed to a person shows here at once, not on the next poll.
+    // Only status changes matter to the bell — it doesn't list every message.
+    const off = onSupportPing((ping) => {
+      if (ping.event === "conversation") void load();
+    });
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [load]);
 
   // Close on outside click / Escape.

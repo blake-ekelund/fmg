@@ -8,6 +8,7 @@ import clsx from "clsx";
 import { useUser } from "@/components/UserContext";
 import { getAllowedPaths } from "@/components/navConfig";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { onSupportPing } from "@/lib/supportRealtime";
 import BodyPortal from "@/components/BodyPortal";
 import { armDing, playDing } from "@/lib/ding";
 
@@ -130,9 +131,14 @@ export default function SupportInboxButton() {
       }
     }
     void tick();
+    // Instant: the database pings the moment a chat changes, so the badge,
+    // the notice and the ding don't wait for the timer (which a background
+    // tab slows right down). The timer stays as the fallback.
+    const off = onSupportPing(() => void tick());
     const timer = setInterval(() => void tick(), POLL_MS);
     return () => {
       stopped = true;
+      off();
       clearInterval(timer);
     };
     // Re-check on navigation too, so the badge follows what you just did.

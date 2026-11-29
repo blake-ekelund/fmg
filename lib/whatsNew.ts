@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-support-instant",
+    date: "2026-11-29",
+    title: "Customer Service is instant, with AI-suggested replies",
+    body:
+      "Alerts and messages now arrive the moment they happen instead of on a timer: the headphones badge, the notice and its sound, the queue and the open chat all update at once, and your replies reach the customer's chat just as fast. When a customer is waiting, three suggested replies appear above the reply box; click one to use it. With text in the box, Modify this response rewrites it shorter, warmer, more formal, or however you ask.",
+    href: "/customer-service",
+    linkLabel: "Open Customer Service",
+  },
+  {
     id: "2026-11-29-reports-starters",
     date: "2026-11-29",
     title: "Reports: ready-made reports, previews and cards",

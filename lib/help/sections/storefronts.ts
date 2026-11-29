@@ -199,6 +199,14 @@ It is not in the sidebar. Open it with the **headphones icon** at the top right 
 
 Visible to owner, admin, user, sales, marketing and operations roles.
 
+## It updates the moment something happens
+The headphones badge, the on-screen notice and its sound, the bell, the queue and the open conversation all update as soon as a customer writes or a chat is handed to a person, with no refresh. Your reply shows in the customer's chat the moment you send it, and theirs shows here just as fast. (If the live connection drops, everything still updates on a short timer, as it used to.)
+
+## AI help with your reply
+- **Suggested replies** — when a customer is waiting on a person, three ready-made replies appear above the reply box, each taking a different approach (for example apologise and check, or ask for the order number). Click one to put it in the box, change anything you like, then send. **New ones** writes three different ones. On a chat the AI is still handling, click **Suggest replies** to get them.
+- **Modify this response** — with text in the reply box, click **Shorter**, **Warmer** or **More formal**, or type how you want it changed (e.g. "offer to send a replacement") and press Enter. The box is rewritten; nothing is sent until you send it.
+- The AI only knows what is in the chat and the team's notes. It is told not to invent order details, tracking or policies, and not to promise refunds or dates, so check anything factual before sending.
+
 ## What's on the page
 Three parts, side by side:
 - **Left — the queue.** A search box and four tabs: **Waiting** (the AI handed these to a person and nobody has taken them; longest wait first, amber number), **In progress** (someone on the team has it), **AI** (the AI is answering), and **Resolved** (every finished chat, newest first, 25 per page with Previous / Next at the bottom). Each row shows who it is, what they first asked, how long ago, the store, and tags such as **Refund**, a camera when they sent photos, an order number when the chat led to an order, a star rating, and who has it.

@@ -22,6 +22,7 @@ import {
   Search,
   Send,
   ShoppingBag,
+  Sparkles,
   StickyNote,
   Wrench,
   X,
@@ -29,6 +30,7 @@ import {
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { onSupportPing } from "@/lib/supportRealtime";
 
 /**
  * Customer Service — the storefront chat inbox.
@@ -346,6 +348,18 @@ export default function ConversationsPage() {
   const [isNote, setIsNote] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
+  // AI help with the reply: three ready-made replies to where the chat is now,
+  // and "modify this response" for whatever is in the box. Nothing here sends;
+  // a suggestion only fills the composer.
+  const [suggestions, setSuggestions] = useState<{ key: string; items: { label: string; text: string }[] } | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+  const [modifyText, setModifyText] = useState("");
+  const [modifying, setModifying] = useState(false);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  // The newest request wins: a slow answer for a chat you've left is dropped.
+  const suggestSeq = useRef(0);
+
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -465,7 +479,16 @@ export default function ConversationsPage() {
       void reload();
       if (openId) void loadThread(openId);
     }, POLL_MS);
-    return () => clearInterval(timer);
+    // Instant: a new message or a change of status arrives as a ping, so the
+    // queue and the open conversation update at once. The timer is the fallback.
+    const off = onSupportPing((ping) => {
+      void reload();
+      if (openId && (!ping.conversationId || ping.conversationId === openId)) void loadThread(openId);
+    });
+    return () => {
+      clearInterval(timer);
+      off();
+    };
   }, [reload, loadThread, openId]);
 
   // The resolved list: one page at a time, searched on the server.
@@ -570,6 +593,79 @@ export default function ConversationsPage() {
   function pickQueue(s: Status) {
     queuePicked.current = true;
     setQueue(s);
+  }
+
+  /* ─── AI reply help ─── */
+
+  // The last thing either side said to the other (notes and system lines aside).
+  const lastSpoken = [...thread].reverse().find((m) => m.role !== "note" && m.role !== "system");
+  const customerWaiting = lastSpoken?.role === "user";
+  // One set of suggestions per customer message.
+  const suggestKey = openId && lastSpoken ? `${openId}:${lastSpoken.seq}` : null;
+
+  const fetchSuggestions = useCallback(async (id: string, key: string) => {
+    const mine = ++suggestSeq.current;
+    setSuggesting(true);
+    setSuggestError(null);
+    try {
+      const res = await fetch(`/api/support/conversations/${id}/suggest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: "{}",
+      });
+      const json = await res.json().catch(() => null);
+      if (mine !== suggestSeq.current) return;
+      if (res.ok && Array.isArray(json?.replies)) setSuggestions({ key, items: json.replies });
+      else setSuggestError(json?.error ?? "Couldn't get suggestions.");
+    } catch {
+      if (mine === suggestSeq.current) setSuggestError("Couldn't get suggestions.");
+    } finally {
+      if (mine === suggestSeq.current) setSuggesting(false);
+    }
+  }, []);
+
+  // Have replies ready when a customer is waiting on a person. Chats the AI is
+  // still handling only get them on request (the Suggest button).
+  const autoSuggest =
+    !!suggestKey && customerWaiting && !isNote && (threadOf?.status === "needs_human" || threadOf?.status === "human");
+  useEffect(() => {
+    if (!autoSuggest || !openId || !suggestKey) return;
+    if (suggestions?.key === suggestKey) return;
+    void fetchSuggestions(openId, suggestKey);
+    // suggestions is read, not a trigger: it changes when this very fetch lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSuggest, openId, suggestKey, fetchSuggestions]);
+
+  const shownSuggestions = suggestions && suggestions.key === suggestKey ? suggestions.items : [];
+
+  function pickSuggestion(text: string) {
+    setDraft(text);
+    composerRef.current?.focus();
+  }
+
+  /** Rewrite what's in the box the way the rep asked. */
+  async function modifyDraft(instruction: string) {
+    const ask = instruction.trim();
+    if (!ask || !draft.trim() || !openId || modifying) return;
+    setModifying(true);
+    setSuggestError(null);
+    try {
+      const res = await fetch(`/api/support/conversations/${openId}/suggest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ draft, instruction: ask }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && typeof json?.reply === "string") {
+        setDraft(json.reply);
+        setModifyText("");
+        composerRef.current?.focus();
+      } else setSuggestError(json?.error ?? "Couldn't rewrite that.");
+    } catch {
+      setSuggestError("Couldn't rewrite that.");
+    } finally {
+      setModifying(false);
+    }
   }
 
   async function send() {
@@ -978,8 +1074,60 @@ export default function ConversationsPage() {
                           : "Replying takes this from the AI and assigns it to you."}
                   </span>
                 </div>
+                {/* Ready-made replies. Picking one fills the box; nothing sends until you do. */}
+                {!isNote && threadOf.status !== "closed" && !draft.trim() && (
+                  <div className="mb-2">
+                    {shownSuggestions.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 text-[11px] font-medium text-gray-500">
+                          <Sparkles size={11} className="text-amber-500" />
+                          Suggested replies
+                          <button
+                            type="button"
+                            onClick={() => openId && suggestKey && void fetchSuggestions(openId, suggestKey)}
+                            disabled={suggesting}
+                            className="inline-flex items-center gap-1 text-gray-400 hover:text-gray-700 disabled:opacity-50"
+                            title="Write three different ones"
+                          >
+                            {suggesting ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
+                            New ones
+                          </button>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-3">
+                          {shownSuggestions.map((r, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => pickSuggestion(r.text)}
+                              title="Put this in the reply box"
+                              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-gray-400 hover:bg-gray-50"
+                            >
+                              <span className="block text-[11px] font-semibold text-gray-900">{r.label}</span>
+                              <span className="mt-0.5 line-clamp-3 block text-xs text-gray-600">{r.text}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : suggesting ? (
+                      <p className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                        <Loader2 size={11} className="animate-spin" /> Writing suggested replies…
+                      </p>
+                    ) : (
+                      suggestKey && (
+                        <button
+                          type="button"
+                          onClick={() => openId && void fetchSuggestions(openId, suggestKey)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-600 hover:border-gray-400"
+                        >
+                          <Sparkles size={11} className="text-amber-500" /> Suggest replies
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
                   <textarea
+                    ref={composerRef}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1014,6 +1162,40 @@ export default function ConversationsPage() {
                     {isNote ? "Save" : "Send"}
                   </button>
                 </div>
+                {/* Modify this response: rewrite whatever is in the box. */}
+                {!isNote && draft.trim() && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500">
+                      <Sparkles size={11} className="text-amber-500" /> Modify this response
+                    </span>
+                    {["Shorter", "Warmer", "More formal"].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={modifying}
+                        onClick={() => void modifyDraft(q)}
+                        className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-600 hover:border-gray-400 disabled:opacity-50"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                    <input
+                      value={modifyText}
+                      onChange={(e) => setModifyText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void modifyDraft(modifyText);
+                        }
+                      }}
+                      disabled={modifying}
+                      placeholder="or say how, e.g. offer to send a replacement"
+                      className="min-w-[180px] flex-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] focus:border-gray-400 focus:outline-none disabled:opacity-50"
+                    />
+                    {modifying && <Loader2 size={12} className="animate-spin text-gray-400" />}
+                  </div>
+                )}
+                {suggestError && !isNote && <p className="mt-1 text-[11px] text-rose-600">{suggestError}</p>}
                 <p className="mt-1 hidden text-[11px] text-gray-400 md:block">
                   Enter to {isNote ? "save" : "send"} · Shift+Enter for a new line
                 </p>
