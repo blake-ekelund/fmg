@@ -339,31 +339,41 @@ In the cart, before checkout, shoppers can answer a short survey about the websi
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- Roll-up tiles: **Responses**, **Avg. ease of use** (out of 5), **Reported bugs** ("said something broke"), and **Codes redeemed** (how many reward codes turned into an order, and the %).
-- **How the site reads** — how often each describing word was picked; negative words are highlighted.
-- Search box ("Search answers, name, email, code"), status tabs (**All**, **New**, **Reported bugs**, **Reviewed**, **Actioned**, **Archived**) and a store dropdown (**Both stores**, Sassy, NI).
-- Each entry shows its status, the star rating, a **reported a bug** tag if they hit a problem, a **publishable** tag if they allowed quoting, the chosen words, their answers (**What broke**, **What they'd change**, **On the vibe**), and the reward code with **redeemed** or "code unspent".
-- Buttons on each entry: **Mark reviewed**, **Mark actioned**, **Archive**.
+- Tiles: **To read** (responses nobody has read yet), **Problems to fix** (shoppers who said something broke and it isn't marked done), **Ease of use** (average out of 5), and **Rewards used** (how many reward codes turned into an order, and the %). Click **To read** or **Problems to fix** to open that list.
+- **How shoppers describe the store** — how many picked each describing word; complaints are in red.
+- A search box ("Search answers, name, email, code"), a store picker (**Both stores**, Sassy, NI — it changes the tiles too) and a sort picker (newest, oldest, lowest or highest rating).
+- Lists: **To read**, **Reported a problem**, **Testimonials** (feedback the shopper agreed to let you share), **Read**, **Done**, **Archived**, **All**. The page opens on **To read** when there's anything unread.
+- Each entry shows who it's from, the store and when, its status, the star rating, **Reported a problem** if they hit one, **OK to share** or **Internal only**, the words they picked, their answers (**What went wrong**, **What they'd change**, **How the store feels**), and the reward code with **Used — open the order** or "not used yet".
+- Buttons on each entry: **Mark as read**, **Mark done**, **Copy quote** (only on entries that are OK to share), **Add note**, **Archive** and **Delete**.
 
 ## How to…
-### Triage new feedback
-1. Open the **New** tab.
-2. Read each entry. Click **Mark reviewed** once read, or **Mark actioned** once you've fixed or acted on it.
-3. Click **Archive** for anything that needs no follow-up.
+### Work through new feedback
+1. Open **To read**.
+2. Read each entry. Click **Mark as read** once read, or **Mark done** once you've fixed or acted on it.
+3. Click **Archive** for anything that needs no follow-up. **Move back to To read** undoes Done or Archived.
 
-### Find bug reports
-Click the **Reported bugs** tab and read the **What broke** answers. Pass real bugs to whoever maintains the storefront.
+### Find problems shoppers hit
+Click the **Problems to fix** tile (or the **Reported a problem** list) and read the **What went wrong** answers. Pass real bugs to whoever maintains the storefront, then **Mark done**.
 
 ### Find quotes for marketing
-Look for entries tagged **publishable** — only those may be quoted publicly.
+Open **Testimonials**. Click **Copy quote** on an entry to copy the shopper's words with their name, ready to paste. Only entries tagged **OK to share** may be quoted publicly.
+
+### Leave a note for the team
+Click **Add note**, type it, click **Save note**. Click an existing note to change it. Shoppers never see notes.
+
+### Delete feedback or a testimonial
+1. Click **Delete** on the entry.
+2. Read the confirmation — it shows whose feedback it is and what happens to their reward code — then click **Delete**.
 
 ### See whether the reward offer is paying off
-Check the **Codes redeemed** tile — it shows how many people who left feedback then bought with their code.
+Check the **Rewards used** tile — it shows how many people who left feedback then bought with their code.
 
 ## Good to know
-- Status changes save instantly; if a save fails the error shows at the top.
+- **Deleting can't be undone.** The shopper's reward code keeps working, and because the entry is gone they could leave feedback (and earn a code) again. **Archive** is the safe way to clear an entry out of the way.
+- Status changes and notes save instantly; if a save fails the error shows at the top.
 - Nothing on this page emails the shopper.
-- The reward codes come from a unique-code batch on the **Discounts** page. If that batch doesn't exist, the storefront hides the feedback offer.
+- The reward codes come from a single-use batch on the **Discounts** page. If that batch doesn't exist, the storefront hides the feedback offer.
+- The page shows the latest 200 responses.
 `,
   },
 

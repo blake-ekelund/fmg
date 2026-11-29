@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-feedback-page",
+    date: "2026-11-29",
+    title: "Feedback & Testimonials is easier to work through",
+    body:
+      "The page now opens on what you haven't read yet. Testimonials has its own list with a Copy quote button, you can leave a note for the team on any entry, and feedback can be deleted (it asks you to confirm first).",
+    href: "/storefronts/feedback",
+    linkLabel: "Open Feedback",
+  },
+  {
     id: "2026-11-29-purchasing-steps",
     date: "2026-11-29",
     title: "Purchasing is now three steps",

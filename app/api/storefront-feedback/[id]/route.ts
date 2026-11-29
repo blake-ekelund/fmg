@@ -52,3 +52,33 @@ export async function PATCH(
   if (!data) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json({ feedback: data });
 }
+
+/**
+ * DELETE /api/storefront-feedback/:id — remove an entry for good (spam, a
+ * test submission, a shopper who asked for their words to be taken down).
+ *
+ * Only the feedback row goes. The reward code it earned lives in
+ * storefront_discount_codes and keeps working, and a code that was already
+ * spent stays on its order. One side effect worth knowing: the row is also
+ * what holds "one reward per email per store", so that shopper could leave
+ * feedback — and earn a code — again.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const user = await requireInternalUser(request);
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const { id } = await params;
+  const { data, error } = await supabaseServer
+    .from("storefront_feedback")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!data) return NextResponse.json({ error: "not found" }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}
