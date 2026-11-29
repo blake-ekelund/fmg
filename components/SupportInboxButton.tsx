@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Headphones, X } from "lucide-react";
+import { Headphones, Volume2, VolumeX, X } from "lucide-react";
 import clsx from "clsx";
 import { useUser } from "@/components/UserContext";
 import { getAllowedPaths } from "@/components/navConfig";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import BodyPortal from "@/components/BodyPortal";
+import { armDing, playDing } from "@/lib/ding";
 
 /**
  * Top-bar shortcut to Customer Service (the Sassy + NI storefront chat board).
@@ -17,14 +18,44 @@ import BodyPortal from "@/components/BodyPortal";
  * a human plus chats a person is helping with. It turns amber while anything
  * is waiting for someone to take it.
  *
- * It is also the alert: when the AI hands a NEW chat to a person, every signed-in
- * user who can open the inbox gets a toast (bottom right), whatever page they're
- * on. The same chat also sits at the top of the notification bell until someone
- * takes it. Hidden for roles that can't open the inbox.
+ * It is also the alert. While ANY ticket is open, every signed-in user who can
+ * open the inbox sees a notice (top right) on whatever page they're on — amber
+ * when a customer is waiting for someone to take the chat, neutral when the
+ * open ones are all being helped. Closing the notice hides it until a new
+ * customer starts waiting.
+ *
+ * And it dings: once when a new customer starts waiting, then again every few
+ * minutes for as long as someone is still waiting untaken. The speaker button
+ * on the notice mutes it for this browser. The same chat also sits at the top
+ * of the notification bell until someone takes it. Hidden for roles that
+ * can't open the inbox.
  */
 
 const HREF = "/storefronts/conversations";
 const POLL_MS = 30_000;
+/** How often to ding again while a customer is still waiting untaken. */
+const REDING_MS = 5 * 60_000;
+
+/** sessionStorage: the waiting ticket we last dinged for / the notice last closed. */
+const DINGED_KEY = "fmg.support.dinged";
+const DISMISSED_KEY = "fmg.support.dismissed";
+/** localStorage: "1" when this browser has the ding muted. */
+const MUTED_KEY = "fmg.support.muted";
+
+function read(store: "session" | "local", key: string): string | null {
+  try {
+    return (store === "session" ? sessionStorage : localStorage).getItem(key);
+  } catch {
+    return null;
+  }
+}
+function write(store: "session" | "local", key: string, value: string) {
+  try {
+    (store === "session" ? sessionStorage : localStorage).setItem(key, value);
+  } catch {
+    /* storage blocked — the alert still works, it just forgets on reload */
+  }
+}
 
 type Escalation = {
   id: string;
@@ -45,10 +76,17 @@ export default function SupportInboxButton() {
   const pathname = usePathname();
   const [outstanding, setOutstanding] = useState(0);
   const [needsHuman, setNeedsHuman] = useState(0);
-  const [toast, setToast] = useState<Escalation | null>(null);
-  // The newest waiting ticket at the last poll. The first poll only sets it,
-  // so loading a page never alerts for chats that were already waiting.
-  const lastSeen = useRef<string | null | undefined>(undefined);
+  const [latest, setLatest] = useState<Escalation | null>(null);
+  // Read from storage up front; nothing that depends on these renders until
+  // the first poll has come back, so there is no hydration mismatch.
+  const [dismissed, setDismissed] = useState<string | null>(() => read("session", DISMISSED_KEY));
+  const [muted, setMuted] = useState(() => read("local", MUTED_KEY) === "1");
+  const mutedRef = useRef(muted);
+  const lastDingAt = useRef(0);
+
+  useEffect(() => {
+    armDing();
+  }, []);
 
   const allowed = useMemo(
     () => new Set(getAllowedPaths(profile?.access ?? null)).has(HREF),
@@ -74,11 +112,19 @@ export default function SupportInboxButton() {
         setOutstanding(json.outstanding ?? 0);
         setNeedsHuman(json.needsHuman ?? 0);
 
-        const latest = json.latestEscalation ?? null;
-        if (lastSeen.current !== undefined && latest && latest.id !== lastSeen.current) {
-          setToast(latest);
+        const newest = json.latestEscalation ?? null;
+        setLatest(newest);
+
+        // Ding for a customer who just started waiting, then keep reminding
+        // while anyone is still waiting untaken.
+        const waiting = (json.needsHuman ?? 0) > 0;
+        const isNew = !!newest && newest.id !== read("session", DINGED_KEY);
+        const due = waiting && Date.now() - lastDingAt.current >= REDING_MS;
+        if (waiting && (isNew || due)) {
+          if (newest) write("session", DINGED_KEY, newest.id);
+          lastDingAt.current = Date.now();
+          if (!mutedRef.current) void playDing();
         }
-        lastSeen.current = latest?.id ?? null;
       } catch {
         // a missed poll just keeps the last count
       }
@@ -92,16 +138,27 @@ export default function SupportInboxButton() {
     // Re-check on navigation too, so the badge follows what you just did.
   }, [allowed, pathname]);
 
-  // Toasts step aside on their own; the bell keeps the item until it's taken.
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 15_000);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   if (!allowed) return null;
 
   const active = pathname === HREF;
+  const helping = Math.max(0, outstanding - needsHuman);
+  // What "closing" the notice remembers: the newest waiting ticket, so a new
+  // customer brings it back; with nobody waiting, just that it was closed.
+  const noticeKey = needsHuman > 0 ? (latest?.id ?? "waiting") : "helping";
+  const showNotice = outstanding > 0 && !active && dismissed !== noticeKey;
+
+  function dismiss() {
+    setDismissed(noticeKey);
+    write("session", DISMISSED_KEY, noticeKey);
+  }
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    mutedRef.current = next;
+    write("local", MUTED_KEY, next ? "1" : "0");
+    // Unmuting plays it once, so the person hears what they turned on.
+    if (!next) void playDing();
+  }
   return (
     <>
       <Link
@@ -132,40 +189,70 @@ export default function SupportInboxButton() {
         )}
       </Link>
 
-      {toast ? (
+      {showNotice ? (
         <BodyPortal>
           <div
-            role="alert"
-            className="fixed bottom-5 right-5 z-[80] w-80 rounded-xl border border-amber-200 bg-white p-3.5 shadow-overlay"
+            role={needsHuman > 0 ? "alert" : "status"}
+            className={clsx(
+              "fixed right-4 top-16 z-[80] w-80 max-w-[calc(100vw-2rem)] rounded-xl border bg-white p-3.5 shadow-overlay",
+              needsHuman > 0 ? "border-amber-300" : "border-gray-200",
+            )}
           >
             <div className="flex items-start gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600">
+              <span
+                className={clsx(
+                  "grid h-8 w-8 shrink-0 place-items-center rounded-lg",
+                  needsHuman > 0 ? "bg-amber-50 text-amber-600" : "bg-gray-100 text-gray-500",
+                )}
+              >
                 <Headphones size={16} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-ink">
-                  A customer needs help · {toast.store === "ni" ? "NI" : "Sassy"}
+                  {needsHuman > 0
+                    ? `${needsHuman} customer${needsHuman > 1 ? "s" : ""} waiting for help`
+                    : `${outstanding} support ticket${outstanding > 1 ? "s" : ""} open`}
                 </p>
                 <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
-                  {[toast.name || toast.email, toast.subject].filter(Boolean).join(" · ") ||
-                    "The AI handed a chat to a person."}
+                  {needsHuman > 0
+                    ? [
+                        latest ? (latest.store === "ni" ? "NI" : "Sassy") : null,
+                        latest?.name || latest?.email,
+                        latest?.subject,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "The AI handed a chat to a person."
+                    : "The team is helping. Nobody is waiting to be picked up."}
+                  {needsHuman > 0 && helping > 0 ? ` · ${helping} more being helped` : ""}
                 </p>
                 <Link
-                  href={`${HREF}?open=${toast.id}`}
-                  onClick={() => setToast(null)}
+                  href={needsHuman === 1 && latest ? `${HREF}?open=${latest.id}` : HREF}
                   className="mt-2 inline-block text-xs font-medium text-brand-700 hover:underline"
                 >
-                  Open the chat →
+                  {needsHuman === 1 && latest ? "Open the chat →" : "Open Customer Service →"}
                 </Link>
               </div>
-              <button
-                type="button"
-                onClick={() => setToast(null)}
-                aria-label="Dismiss"
-                className="text-ink-subtle hover:text-ink"
-              >
-                <X size={14} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-pressed={muted}
+                  aria-label={muted ? "Turn the alert sound on" : "Mute the alert sound"}
+                  title={muted ? "Sound is off" : "Sound is on"}
+                  className="text-ink-subtle hover:text-ink"
+                >
+                  {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={dismiss}
+                  aria-label="Hide until a new customer is waiting"
+                  title="Hide until a new customer is waiting"
+                  className="text-ink-subtle hover:text-ink"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
           </div>
         </BodyPortal>

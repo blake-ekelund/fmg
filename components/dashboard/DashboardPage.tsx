@@ -10,10 +10,8 @@ import { useDashboardTasks } from "./hooks/useDashboardTasks";
 import { useMonthlySales } from "./hooks/useMonthlySales";
 import { useDashboardCustomers } from "./hooks/useDashboardCustomers";
 import { useDashboardInventory } from "./hooks/useDashboardInventory";
-import { useDashboardRepSales } from "./hooks/useDashboardRepSales";
-import { useDashboardAlerts } from "./hooks/useDashboardAlerts";
 import PulseRow from "./PulseRow";
-import TodaysMoves from "./TodaysMoves";
+import CustomerHealthSection from "./CustomerHealthSection";
 import { useDashboardOverview } from "./hooks/useDashboardOverview";
 import {
   RecentOrdersPanel,
@@ -68,8 +66,9 @@ const itemVariants = {
    Zone B: Sales KPIs (pulse tiles)
    Zone C: Work queues — recent orders, open support tickets, wholesale
            accounts to approve — beside the upcoming-items calendar
-           (the "Do today" ranked moves sit between B and C)
-   Zone D: The category widget wall, collapsed
+   Zone D: Customer health — current / at risk / churned this year,
+           Wholesale and D2C
+   Zone E: The category widget wall, collapsed
    (Bottom-right belongs to Sage; the old "+" quick-create button is gone.)
    ═══════════════════════════════════════════════════ */
 export default function DashboardPage() {
@@ -82,23 +81,21 @@ export default function DashboardPage() {
      the action list are guaranteed to be reading the same rows. */
   const { kpis: salesKpis, loading: salesLoading } = useDashboardSales(brand);
   const { pace, loading: monthlyLoading } = useMonthlySales(brand);
-  const { kpis: custKpis, loading: custLoading } =
-    useDashboardCustomers(brand, "wholesale");
-  const { items, kpis: invKpis, loading: invLoading } =
-    useDashboardInventory(brand);
-  const { rows: repRows, loading: repLoading } = useDashboardRepSales(brand);
+  const {
+    customers: wsCustomers,
+    kpis: custKpis,
+    loading: custLoading,
+  } = useDashboardCustomers(brand, "wholesale");
+  const {
+    customers: d2cCustomers,
+    kpis: d2cKpis,
+    loading: d2cLoading,
+  } = useDashboardCustomers(brand, "d2c");
+  const { kpis: invKpis, loading: invLoading } = useDashboardInventory(brand);
   const { overdue } = useDashboardTasks(profile?.first_name);
 
   const pulseLoading =
     salesLoading || monthlyLoading || custLoading || invLoading;
-
-  const { alerts, reviews, totalAtStake, loading: alertsLoading } =
-    useDashboardAlerts({
-      brand,
-      items,
-      repRows,
-      loading: invLoading || repLoading,
-    });
 
   const {
     data: overview,
@@ -172,17 +169,6 @@ export default function DashboardPage() {
           />
         </motion.div>
 
-        {/* ═══ Do today — at most five ranked moves + standing reviews ═══ */}
-        <motion.div variants={itemVariants}>
-          <TodaysMoves
-            alerts={alerts}
-            reviews={reviews}
-            totalAtStake={totalAtStake}
-            overdueTaskCount={overdue.length}
-            loading={alertsLoading}
-          />
-        </motion.div>
-
         {/* ═══ Zone C: Work queues + calendar ═══ */}
         {overviewError && (
           <motion.div variants={itemVariants}>
@@ -228,7 +214,15 @@ export default function DashboardPage() {
           />
         </motion.div>
 
-        {/* ═══ Zone D: Everything else, collapsed ═══
+        {/* ═══ Zone D: Customer health ═══ */}
+        <motion.div variants={itemVariants}>
+          <CustomerHealthSection
+            wholesale={{ customers: wsCustomers, kpis: custKpis, loading: custLoading }}
+            d2c={{ customers: d2cCustomers, kpis: d2cKpis, loading: d2cLoading }}
+          />
+        </motion.div>
+
+        {/* ═══ Zone E: Everything else, collapsed ═══
              Every category widget lives here, one click away. */}
         <motion.div variants={itemVariants} className="pt-2">
           <button
