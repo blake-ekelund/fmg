@@ -293,7 +293,7 @@ export default function HelpAssistant() {
     // Only write once this user's copy has been restored (never under another key).
     if (busy || !storageKey || restoredFor !== storageKey) return;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ messages: messages.slice(-30), conversationId }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ messages: messages.slice(-60), conversationId }));
     } catch {
       /* ignore */
     }

@@ -25,7 +25,10 @@ export const maxDuration = 300;
  * routes forward the user's token, so they act exactly as the user.
  */
 
-const MAX_MESSAGES = 20;
+// How much of the chat the model sees. A guided flow (a new discount code is
+// one short question per reply) runs past 20 messages, and when the window was
+// 20 the first answers fell off and Sage asked for the code and store again.
+const MAX_MESSAGES = 60;
 const MAX_CHARS = 4000;
 
 /* Files the user attached in this chat (resent each turn — they're never saved
