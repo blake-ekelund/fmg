@@ -210,7 +210,7 @@ const PRODUCT: PageBlock[] = [
         heading: "“natural” doesn't have to mean basic.",
         intro: "Your skin deserves better than mystery ingredients and mile-long labels.",
         subheading: "We're picky about our ingredients.",
-        body: `<p>At Sassy + Co™, our formulations are built on high-performance plant ingredients that actually do something for your skin. We start with nutrient-rich botanical oils, antioxidant-packed seed oils, and skin-loving humectants and emollients that help hydrate, soften, and support your skin's natural barrier.</p><p>Think essential fatty acids, vitamins, and protective antioxidants—the good stuff your skin already knows how to use.</p><p>But great skincare should smell as good as it feels. That's why every Sassy formula is finished with a crave-worthy fragrance designed to elevate your mood, match your vibe, and make your everyday routine feel a little more indulgent.</p>`,
+        body: `<p>At Sassy + Co®, our formulations are built on high-performance plant ingredients that actually do something for your skin. We start with nutrient-rich botanical oils, antioxidant-packed seed oils, and skin-loving humectants and emollients that help hydrate, soften, and support your skin's natural barrier.</p><p>Think essential fatty acids, vitamins, and protective antioxidants—the good stuff your skin already knows how to use.</p><p>But great skincare should smell as good as it feels. That's why every Sassy formula is finished with a crave-worthy fragrance designed to elevate your mood, match your vibe, and make your everyday routine feel a little more indulgent.</p>`,
         pullQuote: "Because skincare should work hard, feel luxurious + smell absolutely fabulous.",
       },
       {
