@@ -48,7 +48,20 @@ export async function PATCH(
     .select("*")
     .maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // 23514 = check violation: the table still has the older design's status
+    // rule (see migration 20261129010000_storefront_feedback_status.sql).
+    if (error.code === "23514") {
+      return NextResponse.json(
+        {
+          error:
+            "That status can't be saved yet — the database still has an older rule for feedback statuses. Ask Blake to apply the feedback status update.",
+        },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   if (!data) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json({ feedback: data });
 }
