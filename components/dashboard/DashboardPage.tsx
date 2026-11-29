@@ -63,11 +63,10 @@ const itemVariants = {
 /* ═══════════════════════════════════════════════════
    Main Page — Zoned Layout
    Zone A: Header (greeting + summary sentence)
-   Zone B: Sales KPIs (pulse tiles)
-   Zone C: Work queues — recent orders, open support tickets, wholesale
-           accounts to approve — beside the upcoming-items calendar
-   Zone D: Customer health — current / at risk / churned this year,
-           Wholesale and D2C
+   Left column:  sales KPIs (pulse tiles), orders to enter in Fishbowl,
+                 customer health (Wholesale + D2C)
+   Right column: open support tickets, wholesale accounts to approve,
+                 the upcoming-items calendar
    Zone E: The category widget wall, collapsed
    (Bottom-right belongs to Sage; the old "+" quick-create button is gone.)
    ═══════════════════════════════════════════════════ */
@@ -158,18 +157,6 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* ═══ Zone B: Pulse — four vital signs ═══ */}
-        <motion.div variants={itemVariants}>
-          <PulseRow
-            sales={salesKpis}
-            pace={pace}
-            custKpis={custKpis}
-            invKpis={invKpis}
-            loading={pulseLoading}
-          />
-        </motion.div>
-
-        {/* ═══ Zone C: Work queues + calendar ═══ */}
         {overviewError && (
           <motion.div variants={itemVariants}>
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -184,42 +171,51 @@ export default function DashboardPage() {
             </div>
           </motion.div>
         )}
+
+        {/* ═══ Two columns ═══
+             Left: the numbers and the order queue. Right, from the top of the
+             page: the two short "someone is waiting on you" lists, then the
+             calendar. On narrow screens the right column follows the left. */}
         <motion.div
           variants={itemVariants}
           className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3"
         >
           <div className="space-y-4 xl:col-span-2">
+            <PulseRow
+              sales={salesKpis}
+              pace={pace}
+              custKpis={custKpis}
+              invKpis={invKpis}
+              loading={pulseLoading}
+            />
             <RecentOrdersPanel
               orders={overview.orders}
               newCount={overview.ordersNewCount}
               loading={overviewLoading}
             />
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <SupportTicketsPanel
-                tickets={overview.tickets}
-                waiting={overview.ticketsWaiting}
-                loading={overviewLoading}
-              />
-              <WholesaleApprovalsPanel
-                approvals={overview.approvals}
-                loading={overviewLoading}
-                onDecide={decide}
-              />
-            </div>
+            <CustomerHealthSection
+              wholesale={{ customers: wsCustomers, kpis: custKpis, loading: custLoading }}
+              d2c={{ customers: d2cCustomers, kpis: d2cKpis, loading: d2cLoading }}
+            />
           </div>
-          <UpcomingCalendar
-            events={overview.events}
-            overdueTaskCount={overdue.length}
-            loading={overviewLoading}
-          />
-        </motion.div>
 
-        {/* ═══ Zone D: Customer health ═══ */}
-        <motion.div variants={itemVariants}>
-          <CustomerHealthSection
-            wholesale={{ customers: wsCustomers, kpis: custKpis, loading: custLoading }}
-            d2c={{ customers: d2cCustomers, kpis: d2cKpis, loading: d2cLoading }}
-          />
+          <div className="space-y-4">
+            <SupportTicketsPanel
+              tickets={overview.tickets}
+              waiting={overview.ticketsWaiting}
+              loading={overviewLoading}
+            />
+            <WholesaleApprovalsPanel
+              approvals={overview.approvals}
+              loading={overviewLoading}
+              onDecide={decide}
+            />
+            <UpcomingCalendar
+              events={overview.events}
+              overdueTaskCount={overdue.length}
+              loading={overviewLoading}
+            />
+          </div>
         </motion.div>
 
         {/* ═══ Zone E: Everything else, collapsed ═══

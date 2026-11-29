@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { BrandFilter } from "@/types/brand";
 import type { DashboardOverview } from "@/lib/dashboardOverview";
+import { MARKETING_DAYS_LAST_YEAR } from "@/lib/marketingDays";
 
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -18,12 +19,18 @@ function localISO(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Calendar window: the start of this month through the end of three months out. */
+/**
+ * Calendar window: the start of this month through the end of the last year
+ * the calendar can page to (it runs as far as the promo-day list), and never
+ * less than three months out.
+ */
 function calendarWindow(): { from: string; to: string } {
   const now = new Date();
+  const threeMonths = localISO(new Date(now.getFullYear(), now.getMonth() + 4, 0));
+  const lastYearEnd = `${MARKETING_DAYS_LAST_YEAR}-12-31`;
   return {
     from: localISO(new Date(now.getFullYear(), now.getMonth(), 1)),
-    to: localISO(new Date(now.getFullYear(), now.getMonth() + 4, 0)),
+    to: lastYearEnd > threeMonths ? lastYearEnd : threeMonths,
   };
 }
 
