@@ -1,7 +1,7 @@
 import type { GuideEntry } from "../types";
 
 /**
- * User guide: Catalog (Products, Inventory, Variance Report), Sales Analysis
+ * User guide: Catalog (Products, Inventory), Sales Analysis
  * (All / Wholesale / D2C) and the Team pages (Rep Directory, rep detail,
  * rep analysis, Sales Hub, Rep Portal Preview).
  */
@@ -137,15 +137,16 @@ Shows whether each current product will run out. For every product included in t
 - **Status** dropdown (multi-select): **At risk**, **Review**, **Healthy**, **No demand**, with counts. Nothing ticked = all.
 - **Monthly / Quarterly** toggle (desktop) — 12 monthly columns or 4 quarter-end columns.
 - **Export** (desktop) — downloads a CSV. On a phone this is **Email to me** instead.
+- **Variance report** (desktop) — downloads an Excel file comparing Fishbowl with Point B for every part: Summary, Differences, Needs a look and All parts.
 - **Refresh inventory** — in one click: pulls a fresh Fishbowl snapshot, updates the Sassy and NI storefronts' stock from Point B, and re-reads Point B here. A line under the toolbar says what happened (e.g. "Fishbowl re-pulled (540 parts) · stores updated from Point B (285 in stock) · Point B re-read live"). Nothing changes in Fishbowl or Point B.
-- **Point B** chip — "Loading Point B…", then "Point B live" (or "Point B live · N on Fishbowl" when some parts had to use Fishbowl's count). Red "Point B unavailable · using Fishbowl" means the live read failed and the whole forecast is on Fishbowl. Click it to open the Variance Report.
+- **Point B** chip — "Loading Point B…", then "Point B live" (or "Point B live · N on Fishbowl" when some parts had to use Fishbowl's count). Red "Point B unavailable · using Fishbowl" means the live read failed and the whole forecast is on Fishbowl.
 - **Fishbowl** badge on the right, e.g. "Fishbowl Oct 20 · 1d ago" — the age of the Fishbowl snapshot. It turns amber when 14+ days old. Owners/admins also see an **Upload** link here (goes to Integrations).
 - Table: status dot, Part, Name, Brand (when the top bar is on "All"), Fragrance, **PB Avail** (hover for Fishbowl's count and the variance), **On Order** (editable), **Avg / Mo** (editable), then the projection columns. Click a header to sort.
 
 ## Stock: Point B, Fishbowl and variance
 - **PB Avail** — what Point B can actually sell right now: physical stock minus anything on hold (Suspense / QC Hold), minus stock committed to open orders, and minus stock already picked for orders but not yet shipped. **The forecast and status run on this number.** Hover it to see the variance against Fishbowl and the physical / held / committed / picked breakdown.
 - **Fishbowl** (hover a **PB Avail** number) — on hand in the latest Fishbowl snapshot. Desktop only; a phone shows PB Available alone.
-- **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). Desktop only.
+- **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance report download). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). Desktop only.
 - An amber **FB** tag in the PB Avail column means that part is forecast on Fishbowl's number instead, because Point B doesn't stock it or counts it in a different unit (e.g. cases vs eaches). Hover for the reason.
 
 ## Status meanings
@@ -160,7 +161,7 @@ Months of supply = (PB available + on order) ÷ avg monthly demand.
 
 ### Find where Fishbowl and Point B disagree
 1. Hover a product's **PB Avail** number to see its variance.
-2. For every product at once, sorted by gap, and the full reconciliation (held, committed, units, notes, archiving), click the **Point B** chip to open the Variance Report.
+2. For every part at once, click **Variance report** at the top right (desktop). It downloads an Excel file with a **Summary** sheet (totals and how old the Fishbowl snapshot is), **Differences** (biggest gap first), **Needs a look** (parts in only one system, counted in different units, or with stock on hold) and **All parts**. Fix the count in Fishbowl, then download again after the next Fishbowl snapshot.
 
 ### Get the very latest numbers
 Click **Refresh inventory**. Point B is already read live every time the page opens; the button also pulls a fresh Fishbowl snapshot instead of waiting for the next scheduled one.
@@ -243,55 +244,6 @@ Click **Order ingredients** on the Inventory page — Purchasing opens with the 
 - Ingredient stock counts Kapra, the FMG location and Point B (live); Amazon stock isn't counted.
 - Prices come from the most recent purchase order for each ingredient (hover a cost to see which PO date), else Fishbowl's vendor price, else average cost — unless you've typed a price. Order quantities follow the minimums and multiples you set; without one, they're the exact shortfall.`,
   },
-  /* ─────────────────────────── Variance Report ───────────────────────────── */
-  {
-    path: "/inventory/variance",
-    title: "Variance Report",
-    section: "Catalog",
-    summary:
-      "Compares Fishbowl's on-hand counts with the live physical count at the Point B warehouse so stock discrepancies can be reconciled.",
-    body: `## What it's for
-Point B is the warehouse, so its physical count is the truth. This report puts Fishbowl's inventory snapshot next to Point B's live count, part by part, so you can spot where Fishbowl is wrong (or paperwork is still in flight). Visible to owner, admin, full-access users and operations.
-
-## What's on the page
-- **Export** — downloads the rows currently shown as a CSV.
-- **Refresh** — re-reads Fishbowl and Point B.
-- Summary tiles: **Compared** (parts in both systems), **Differ**, **Total gap** (absolute units), **Fishbowl** total, **Point B** total.
-- View tabs: **Differences** (default), **Needs a look** (flagged rows), **All parts**, **Archived**.
-- Search ("Search part or description…") and a count with the snapshot time.
-- Table: Part, Fishbowl, Point B, **Units**, Variance, %, Held, Committed, Notes, and an archive button.
-
-## Reading the numbers
-- **Variance = Point B minus Fishbowl.** Green (+) means Point B has more than Fishbowl records; red (−) means less.
-- Point B's figure is physical stock with committed allocations excluded, so both sides mean the same thing.
-- "—" means the part doesn't exist in that system (different from a count of 0).
-- Notes flags: **Not at Point B**, **Not in Fishbowl**, **Mixed UOM**, **Unit mismatch**, **Held stock**.
-- Parts counted in different units (e.g. eaches vs cases) get no variance and are left out of the totals.
-
-## How to…
-### Work through discrepancies
-1. Stay on **Differences** (or **Needs a look** for flagged parts).
-2. Search for a part if needed.
-3. Fix the count in Fishbowl, then click **Refresh** after the next Fishbowl snapshot to confirm.
-
-### Correct a unit-of-measure label
-1. Click the unit in the **Units** column for that part.
-2. Type the correct Fishbowl unit (e.g. EA) and press Enter or click the check mark. Leaving it blank clears the override; Esc or × cancels.
-3. Use this only when the label was wrong — if the two systems genuinely pack differently, archive the row instead.
-
-### Archive a settled part
-1. Click the archive icon at the end of the row. It leaves the report and every total.
-2. To bring it back, open the **Archived** tab and click the restore icon.
-
-### Export
-Click **Export** to download what's currently shown (respects the tab and search).
-
-## Good to know
-- The Fishbowl snapshot should refresh three times a day. If it's more than about 26 hours old, an amber warning appears — differences may just be staleness.
-- Archiving and unit corrections are saved for everyone and can be undone (restore / blank the unit).
-- If a blue banner says a migration is needed, the report still works but saving changes won't until it's applied — tell an admin.`,
-  },
-
   /* ──────────────────────────── Sales Analysis ───────────────────────────── */
   {
     path: "/sales",

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-variance-download",
+    date: "2026-11-29",
+    title: "Variance report is now an Excel download",
+    body:
+      "The Variance Report page is gone. On Inventory, click Variance report (top right) to download an Excel file comparing Fishbowl with Point B for every part: a summary, the differences with the biggest gap first, parts that need a look, and all parts. For one product, hover its PB Avail number.",
+    href: "/inventory",
+    linkLabel: "Open Inventory",
+  },
+  {
     id: "2026-11-29-feedback-page",
     date: "2026-11-29",
     title: "Feedback & Testimonials is easier to work through",

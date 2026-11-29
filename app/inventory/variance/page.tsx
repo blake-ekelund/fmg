@@ -1,11 +1,7 @@
-import VarianceReport from "@/components/inventory/VarianceReport";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Variance Report" };
-
+/* The Variance Report page was replaced by the "Variance report" Excel
+   download on the Inventory page. Old links and bookmarks land there. */
 export default function VarianceRoute() {
-  return (
-    <div className="px-4 md:px-8 py-4 md:py-5">
-      <VarianceReport />
-    </div>
-  );
+  redirect("/inventory");
 }

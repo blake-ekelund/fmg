@@ -118,7 +118,7 @@ net of the negative Committed rows, and EXCLUDING PickNotShipd rows, which
 carry status AV but are already pulled for an order), `picked`, `held`
 (Suspense / QC Hold) and `committed`.
 
-- `/api/inventory/variance` → the **Variance Report** and the **Inventory
+- `/api/inventory/variance` → the **Variance report** Excel download and the **Inventory
   forecast** (`components/inventory/forecasting/hooks/useForecastData.ts`). The
   forecast runs on Point B **available**; the Variance column is Point B
   **physical** − Fishbowl `on_hand` (both totals). A part falls back to

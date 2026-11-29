@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, X, RefreshCw } from "lucide-react";
+import { Search, X, RefreshCw, FileSpreadsheet, Loader2 } from "lucide-react";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -185,6 +185,38 @@ export default function ForecastSection({
       index: i,
     }));
   }, [effectiveView]);
+
+  /* ─── Variance report (Excel) ───
+     Fishbowl's snapshot against Point B's live count for every part, as a
+     workbook. This download replaced the old Variance Report page. The xlsx
+     code is loaded only when someone asks for the file. */
+  const [varianceBusy, setVarianceBusy] = useState(false);
+  const [varianceError, setVarianceError] = useState<string | null>(null);
+
+  async function downloadVarianceReport() {
+    if (varianceBusy) return;
+    setVarianceBusy(true);
+    setVarianceError(null);
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      const token = session.session?.access_token;
+      const res = await fetch("/api/inventory/variance", {
+        cache: "no-store",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error ?? `Couldn't build the variance report (${res.status})`);
+      const [XLSX, { varianceWorkbook, varianceFileName }] = await Promise.all([
+        import("xlsx"),
+        import("@/lib/varianceWorkbook"),
+      ]);
+      XLSX.writeFile(varianceWorkbook(json), varianceFileName());
+    } catch (e) {
+      setVarianceError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setVarianceBusy(false);
+    }
+  }
 
   /* ─── Updates ─── */
 
@@ -575,12 +607,23 @@ export default function ForecastSection({
             </button>
           </div>
 
+          {/* Variance report: every part, Fishbowl vs Point B, as an Excel file */}
+          <button
+            onClick={() => void downloadVarianceReport()}
+            disabled={varianceBusy}
+            title="Download an Excel file comparing Fishbowl's count with Point B's live count for every part"
+            className="ml-auto hidden md:inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-60 disabled:cursor-wait"
+          >
+            {varianceBusy ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
+            {varianceBusy ? "Building…" : "Variance report"}
+          </button>
+
           {/* Refresh both systems at once */}
           <button
             onClick={handleRefreshInventory}
             disabled={refreshState === "running"}
             title="Pull a fresh Fishbowl snapshot, update the storefronts from Point B, and re-read Point B live (changes nothing in Fishbowl or Point B)"
-            className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-60 disabled:cursor-wait"
+            className="ml-auto md:ml-0 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-60 disabled:cursor-wait"
           >
             <RefreshCw size={13} className={clsx(refreshState === "running" && "animate-spin")} />
             {refreshState === "running" ? "Refreshing…" : "Refresh inventory"}
@@ -620,6 +663,7 @@ export default function ForecastSection({
 
         {demandError && <p className="text-xs text-red-600">{demandError}</p>}
         {onOrderError && <p className="text-xs text-red-600">{onOrderError}</p>}
+        {varianceError && <p className="text-xs text-red-600">Variance report: {varianceError}</p>}
 
         {refreshNote && (
           <p

@@ -3,7 +3,6 @@ import {
   TrendingUp,
   Building2,
   Boxes,
-  Scale,
   ShoppingCart,
   Users,
   ShoppingBag,
@@ -131,12 +130,6 @@ export const navSections: readonly NavSection[] = [
         label: "Inventory",
         href: "/inventory",
         icon: Boxes,
-        roles: [...FULL_ACCESS, "operations"],
-      },
-      {
-        label: "Variance Report",
-        href: "/inventory/variance",
-        icon: Scale,
         roles: [...FULL_ACCESS, "operations"],
       },
       {

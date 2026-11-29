@@ -99,7 +99,7 @@ const STEPS: { n: number; title: string; status: Status; target: string; body: R
       <>
         Point B <strong>available</strong> stock (picked-for-order units excluded) now drives the
         inventory forecast, the dashboard levers, storefront stock (synced every 15 min) and Faire.
-        The Variance Report flags where Fishbowl disagrees. Fishbowl&apos;s own counts are still
+        The Variance report download on Inventory shows where Fishbowl disagrees. Fishbowl&apos;s own counts are still
         corrected by hand.
       </>
     ),
@@ -149,8 +149,8 @@ const BUILT: { title: string; where: string; body: React.ReactNode }[] = [
   },
   {
     title: "Variance Report",
-    where: "Catalog → Variance Report",
-    body: <>Fishbowl vs Point B by part, with unit fixes and archive, so drift is visible.</>,
+    where: "Inventory → Variance report (Excel)",
+    body: <>Fishbowl vs Point B by part as an Excel download, so drift is visible.</>,
   },
   {
     title: "Create-order test probe",
