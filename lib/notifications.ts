@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabaseServer";
+import { KIND_LABEL, canDecideResolutions, listPendingResolutions } from "@/lib/supportResolutions";
 import { isOverstock, isUnderstock, COVERAGE_MONTHS, OVERSTOCK_MIN_MONTHS } from "@/lib/inventoryHealth";
 import { getDemandProfiles } from "@/lib/seasonalDemandServer";
 import type { DemandProfile } from "@/lib/seasonalDemand";
@@ -322,6 +323,25 @@ async function supportItems(): Promise<NotificationItem[]> {
   }));
 }
 
+/** Chat resolutions waiting on a decision — shown to owners only, since only
+ *  an owner can approve them (lib/supportResolutions.ts). */
+async function resolutionItems(userId: string): Promise<NotificationItem[]> {
+  if (!(await canDecideResolutions(userId))) return [];
+  const { resolutions } = await listPendingResolutions(null);
+  return resolutions.map((r) => ({
+    id: `resolution:${r.id}`,
+    type: "support" as const,
+    title: `${KIND_LABEL[r.kind]} to approve · $${r.amount.toFixed(2)} · ${r.store === "ni" ? "NI" : "Sassy"}`,
+    subtitle:
+      [r.customer_name || r.email, `order ${r.order_number}`, r.reason].filter(Boolean).join(" · ") ||
+      "A shopper accepted this in the storefront chat",
+    href: "/",
+    ts: r.created_at,
+    // Outstanding until it is decided, like a waiting customer.
+    unread: true,
+  }));
+}
+
 async function inventoryItems(): Promise<NotificationItem[]> {
   // Mirror useDashboardInventory, but snapshot-only (no live Point B read).
   const products = await supabaseServer
@@ -429,6 +449,7 @@ export async function getNotifications(userId: string): Promise<NotificationsPay
     prefs.orders ? safe("orders", () => orderItems(since)) : Promise.resolve([]),
     prefs.reviews ? safe("reviews", () => reviewItems(since)) : Promise.resolve([]),
     safe("support", () => supportItems()),
+    safe("resolutions", () => resolutionItems(userId)),
   ]);
 
   const items = groups.flat().sort((a, b) => {

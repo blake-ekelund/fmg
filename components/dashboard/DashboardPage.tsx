@@ -105,6 +105,7 @@ export default function DashboardPage() {
     moderateReview,
     retryPost,
     decidePost,
+    decideResolution,
     markCommissionPaid,
   } = useDashboardOverview(brand);
 
@@ -188,6 +189,9 @@ export default function DashboardPage() {
               reviewsPending={overview.reviewsPending}
               accounts={overview.approvals}
               loading={overviewLoading}
+              resolutions={overview.resolutions}
+              canDecideResolutions={overview.canDecideResolutions}
+              onDecideResolution={decideResolution}
               onDecidePost={decidePost}
               onModerateReview={moderateReview}
               onDecideAccount={decide}

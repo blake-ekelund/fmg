@@ -5,6 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Check, ClipboardCheck, X } from "lucide-react";
 import type { PendingPost } from "@/lib/approvals";
+import type { PendingResolution } from "@/lib/supportResolutions";
 import { APPROVAL_LEAD_DAYS } from "@/lib/approvalRules";
 import type { OverviewApproval, OverviewReview } from "@/lib/dashboardOverview";
 import { AllClear, Panel, Stars, ago, storeLabel } from "./ActionPanels";
@@ -12,6 +13,9 @@ import { AllClear, Panel, Stars, ago, storeLabel } from "./ActionPanels";
 /**
  * One card for everything waiting on a yes or no:
  *
+ *   • chat resolutions — a store credit, replacement or refund (up to $50) a
+ *     shopper accepted in the storefront chat. Only an owner decides, and
+ *     approving carries it out on the spot (lib/supportResolutions.ts)
  *   • blog posts and social posts that are scheduled but not approved —
  *     they are held until someone signs them off (lib/approvals.ts)
  *   • product reviews awaiting moderation
@@ -23,6 +27,18 @@ import { AllClear, Panel, Stars, ago, storeLabel } from "./ActionPanels";
  */
 
 const MAX_PER_GROUP = 4;
+
+const RESOLUTION_LABEL: Record<PendingResolution["kind"], string> = {
+  store_credit: "Store credit",
+  replacement: "Replacement",
+  refund: "Refund",
+};
+/** What approving does, said on the button's tooltip before any money moves. */
+const RESOLUTION_EFFECT: Record<PendingResolution["kind"], string> = {
+  store_credit: "Creates a single-use code for this amount and sends it to the customer",
+  replacement: "Creates a no-charge order for these items, ready to ship",
+  refund: "Sends this refund through Stripe to the customer's original payment",
+};
 
 type Decide = () => Promise<string | null>;
 
@@ -83,6 +99,9 @@ function timing(iso: string): { text: string; tone: "gray" | "amber" | "rose" } 
 }
 
 export default function ApprovalsPanel({
+  resolutions,
+  canDecideResolutions,
+  onDecideResolution,
   posts,
   postsReady,
   canApprovePosts,
@@ -94,6 +113,11 @@ export default function ApprovalsPanel({
   onModerateReview,
   onDecideAccount,
 }: {
+  /** Chat resolutions waiting on the owner. */
+  resolutions: PendingResolution[];
+  /** Owner: may approve or decline them. */
+  canDecideResolutions: boolean;
+  onDecideResolution: (id: string, decision: "approve" | "decline", note?: string) => Promise<string | null>;
   posts: PendingPost[];
   /** False until the approvals database update is applied. */
   postsReady: boolean;
@@ -122,7 +146,11 @@ export default function ApprovalsPanel({
 
   const blogs = posts.filter((p) => p.kind === "blog");
   const socials = posts.filter((p) => p.kind === "social");
-  const total = posts.length + reviewsPending + accounts.length;
+  const total = resolutions.length + posts.length + reviewsPending + accounts.length;
+  // The request being approved (a second press confirms) or declined.
+  const [confirmApprove, setConfirmApprove] = useState<string | null>(null);
+  const [declining, setDeclining] = useState<string | null>(null);
+  const [declineNote, setDeclineNote] = useState("");
 
   const postRow = (p: PendingPost) => {
     const key = `${p.kind}:${p.id}`;
@@ -199,6 +227,142 @@ export default function ApprovalsPanel({
         <AllClear>Nothing is waiting for approval.</AllClear>
       ) : (
         <>
+          {resolutions.length > 0 && (
+            <Group label="Chat resolutions" count={resolutions.length} href="/customer-service">
+              {resolutions.slice(0, MAX_PER_GROUP).map((r) => {
+                const key = `resolution:${r.id}`;
+                const busy = busyKey === key;
+                const amount = `$${r.amount.toFixed(2)}`;
+                const items = r.items.map((l) => `${l.name}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`).join(", ");
+                return (
+                  <li key={key} className="px-4 py-2.5">
+                    <div className="flex items-baseline gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900">
+                        {RESOLUTION_LABEL[r.kind]} · {amount}
+                      </span>
+                      <Link
+                        href={r.conversation_id ? `/customer-service?open=${r.conversation_id}` : "/customer-service"}
+                        className="shrink-0 text-xs font-medium text-gray-500 hover:text-gray-900"
+                      >
+                        See the chat
+                      </Link>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">
+                      {[items, r.reason].filter(Boolean).join(" — ")}
+                    </p>
+                    {r.status === "failed" && r.error && (
+                      <p className="mt-1 rounded bg-rose-50 px-2 py-1 text-xs text-rose-700">
+                        Approved, but it couldn&apos;t be carried out: {r.error}
+                      </p>
+                    )}
+                    {declining === r.id ? (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <input
+                          value={declineNote}
+                          onChange={(e) => setDeclineNote(e.target.value)}
+                          placeholder="Why (for the team, not the customer)"
+                          aria-label="Reason for declining"
+                          className="min-w-0 flex-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs text-gray-900 focus:border-gray-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            run(key, async () => {
+                              const err = await onDecideResolution(r.id, "decline", declineNote.trim());
+                              setDeclining(null);
+                              setDeclineNote("");
+                              return err;
+                            })
+                          }
+                          className="shrink-0 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          {busy ? "Saving…" : "Confirm decline"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setDeclining(null)}
+                          className="shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-medium text-gray-500 hover:text-gray-900"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
+                          {[r.customer_name || r.email, `order ${r.order_number}`, storeLabel(r.store), ago(r.created_at)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        {!canDecideResolutions ? (
+                          <span className="shrink-0 text-xs text-gray-500">Waiting on an owner</span>
+                        ) : confirmApprove === r.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                run(key, async () => {
+                                  const err = await onDecideResolution(r.id, "approve");
+                                  setConfirmApprove(null);
+                                  return err;
+                                })
+                              }
+                              title={RESOLUTION_EFFECT[r.kind]}
+                              className={approveBtn}
+                            >
+                              <Check size={12} />{" "}
+                              {busy
+                                ? "Working…"
+                                : r.kind === "refund"
+                                  ? `Send ${amount} refund`
+                                  : r.kind === "store_credit"
+                                    ? `Issue ${amount} credit`
+                                    : "Create replacement"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmApprove(null)}
+                              className="shrink-0 rounded-lg px-2 py-1.5 text-[11px] font-medium text-gray-500 hover:text-gray-900"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmApprove(r.id)}
+                              title={RESOLUTION_EFFECT[r.kind]}
+                              className={approveBtn}
+                            >
+                              <Check size={12} /> {r.status === "failed" ? "Try again" : "Approve"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setDeclining(r.id);
+                                setDeclineNote("");
+                              }}
+                              aria-label={`Decline the ${RESOLUTION_LABEL[r.kind].toLowerCase()} for order ${r.order_number}`}
+                              className={declineBtn}
+                            >
+                              <X size={12} /> Decline
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </Group>
+          )}
+
           {blogs.length > 0 && (
             <Group label="Blog posts going out in the next 2 days" count={blogs.length} href="/marketing/blog">
               {blogs.slice(0, MAX_PER_GROUP).map(postRow)}

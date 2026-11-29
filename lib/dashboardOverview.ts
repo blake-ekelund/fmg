@@ -2,6 +2,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { orderRef } from "@/lib/storefrontOrder";
 import { getDashboardAccounting, type DashboardAccounting } from "@/lib/dashboardAccounting";
 import { listPendingPosts, type PendingPost } from "@/lib/approvals";
+import { listPendingResolutions, type PendingResolution } from "@/lib/supportResolutions";
 
 /** The dashboard asks for approval only on posts going out this soon — the
  *  rest of the schedule waits on the Blog and Social pages until it's near. */
@@ -118,6 +119,11 @@ export type DashboardOverview = {
   postApprovalsReady: boolean;
   /** Whether the viewer may approve posts (owner / admin). */
   canApprovePosts: boolean;
+  /** Chat resolutions (store credit / replacement / refund) waiting on the
+   *  owner, oldest first. See lib/supportResolutions.ts. */
+  resolutions: PendingResolution[];
+  /** Whether the viewer may approve or decline them (owner only). */
+  canDecideResolutions: boolean;
   /** Null for roles that can't open the Accounting pages. */
   accounting: DashboardAccounting | null;
   events: OverviewEvent[];
@@ -503,6 +509,8 @@ export async function getDashboardOverview(opts: {
   /** The viewer is an owner or admin: load the Accounting card, and they
    *  may approve posts. */
   includeAccounting: boolean;
+  /** The viewer is an owner: they may decide chat resolutions. */
+  isOwner?: boolean;
 }): Promise<DashboardOverview> {
   const { brand, from, to, includeAccounting } = opts;
   const store = brand === "NI" ? "ni" : brand === "Sassy" ? "sassy" : null;
@@ -526,13 +534,14 @@ export async function getDashboardOverview(opts: {
   // there for the calendar's task read below.
   const accounting = includeAccounting ? await getDashboardAccounting(safe) : null;
 
-  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, ...eventGroups] = await Promise.all([
+  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, resolutions, ...eventGroups] = await Promise.all([
     safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),
     safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
     safe("reviews", { reviews: [] as OverviewReview[], pending: 0 }, () => loadReviews(store)),
     safe("failed posts", [] as OverviewFailedPost[], () => loadFailedPosts(brand)),
     safe("post approvals", { ready: true, posts: [] as PendingPost[] }, () => listPendingPosts(brand, APPROVAL_WINDOW_DAYS)),
+    safe("chat resolutions", [] as PendingResolution[], async () => (await listPendingResolutions(store)).resolutions),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
     safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
     safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
@@ -558,6 +567,8 @@ export async function getDashboardOverview(opts: {
     pendingPosts: pending.posts,
     postApprovalsReady: pending.ready,
     canApprovePosts: includeAccounting,
+    resolutions,
+    canDecideResolutions: opts.isOwner === true,
     accounting,
     events,
     errors,

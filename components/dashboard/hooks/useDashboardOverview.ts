@@ -46,6 +46,8 @@ const EMPTY: DashboardOverview = {
   pendingPosts: [],
   postApprovalsReady: true,
   canApprovePosts: false,
+  resolutions: [],
+  canDecideResolutions: false,
   accounting: null,
   events: [],
   errors: [],
@@ -198,6 +200,33 @@ export function useDashboardOverview(brand: BrandFilter) {
     [],
   );
 
+  /**
+   * Approve or decline a chat resolution (store credit, replacement, refund).
+   * Approving carries it out at once; owner only (the endpoint enforces it).
+   */
+  const decideResolution = useCallback(
+    async (id: string, decision: "approve" | "decline", note?: string): Promise<string | null> => {
+      try {
+        const res = await fetch("/api/support/resolutions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ id, action: decision, note }),
+        });
+        if (!res.ok) {
+          const json = await res.json().catch(() => null);
+          // A failed approval stays listed, now carrying its error.
+          void load();
+          return json?.error ?? `Couldn't save (${res.status})`;
+        }
+        setData((d) => ({ ...d, resolutions: d.resolutions.filter((r) => r.id !== id) }));
+        return null;
+      } catch {
+        return "Couldn't reach the server.";
+      }
+    },
+    [load],
+  );
+
   /** Mark a month's commissions paid, dropping the reminder on success. */
   const markCommissionPaid = useCallback(async (taskId: string): Promise<string | null> => {
     try {
@@ -236,6 +265,7 @@ export function useDashboardOverview(brand: BrandFilter) {
     moderateReview,
     retryPost,
     decidePost,
+    decideResolution,
     markCommissionPaid,
     reload: load,
   };

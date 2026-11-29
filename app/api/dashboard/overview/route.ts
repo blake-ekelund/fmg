@@ -38,7 +38,9 @@ export async function GET(request: Request) {
   const includeAccounting = access === "owner" || access === "admin";
 
   try {
-    return NextResponse.json(await getDashboardOverview({ brand, from, to, includeAccounting }));
+    return NextResponse.json(
+      await getDashboardOverview({ brand, from, to, includeAccounting, isOwner: access === "owner" }),
+    );
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Couldn't load the dashboard." },
