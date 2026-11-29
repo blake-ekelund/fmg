@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-monthly-plan",
+    date: "2026-11-29",
+    title: "Plan the month with Sage",
+    body:
+      "Ask Sage to plan next month. She reads the key dates, how many customers are current, at risk and churned, and what sold in that month last year, asks a few questions, and writes a plan: email campaigns for each customer group, blog and social ideas, and website changes. The plan is saved on the new Monthly Plan page, an owner or admin approves it there or on the dashboard, and Sage can then build the drafts from it.",
+    href: "/marketing/plan",
+    linkLabel: "Open Monthly Plan",
+  },
+  {
     id: "2026-11-29-support-instant",
     date: "2026-11-29",
     title: "Customer Service is instant, with AI-suggested replies",

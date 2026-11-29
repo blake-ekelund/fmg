@@ -21,6 +21,7 @@ import {
 } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
+import MarketingPlanCard from "./MarketingPlanCard";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
@@ -177,6 +178,8 @@ export default function DashboardPage() {
               waiting={overview.ticketsWaiting}
               loading={overviewLoading}
             />
+            {/* Next month's marketing plan: plan it, approve it, or track it. */}
+            <MarketingPlanCard />
             <ApprovalsPanel
               posts={overview.pendingPosts}
               postsReady={overview.postApprovalsReady}

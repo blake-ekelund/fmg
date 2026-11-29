@@ -7,6 +7,50 @@ import type { GuideEntry } from "../types";
  * Written from the actual UI code; keep in sync when those pages change.
  */
 export const marketingSystemGuide: GuideEntry[] = [
+  // ───────────────────────────────────────────── Monthly Plan
+  {
+    path: "/marketing/plan",
+    title: "Monthly Plan",
+    section: "Marketing",
+    summary:
+      "The month's marketing plan in one place — email campaigns for current, at-risk and churned customers, blog and social ideas, and website changes — written with Sage, approved by an owner or admin, then built and ticked off.",
+    body: `
+## What it's for
+One plan per month. Sage writes it with you, an owner or admin approves it, and the team works down the list. Sage keeps no memory of past chats, so this page is where the plan lives and what she reads when you come back to it.
+
+Visible to owner, admin, user and marketing roles. Only an owner or admin can approve.
+
+## What's on the page
+- The month, with arrows to move to another month, and its status: **Draft · waiting for approval** or **Approved**.
+- **This month's goal** and a short summary of the strategy, with a bar showing how much is started and done.
+- **Key dates** in the month (holidays, shopping days, order-by reminders).
+- Four lists: **Email campaigns**, **Blog posts**, **Social posts**, **Website changes**. Each item shows its date, what it is, the brand, and for emails who it goes to (**Current customers**, **At risk**, **Churned**) and whether it's wholesale or D2C.
+- Buttons: **Change it with Sage**, **Approve plan** (owner/admin), and on each list **Build the emails** / **Draft the blog posts** / **Draft the social posts**.
+
+## How to…
+### Plan a month
+1. Click **Plan [month] with Sage** on this page or on the dashboard card (or just ask Sage to plan next month).
+2. Sage first reads the key dates, how many customers are current, at risk and churned, what sold in that month last year, and what's already scheduled. Then she asks up to four short questions.
+3. She lays out the plan in the chat. Tell her what to change until it's right, then say **Save it**. The plan appears here as a draft.
+
+### Approve it
+An owner or admin clicks **Approve plan** here, or **Approve** on the dashboard card. Changing an approved plan through Sage sends it back to draft.
+
+### Build the drafts
+Click **Build the emails** (or the blog / social button). Sage builds each item as a draft, a few at a time, and links it to its line here as **Draft ready**. Nothing is sent or published; you review and send each one from its own page.
+
+### Keep track
+- Click the circle on an item to mark it done.
+- Hover an item for **Skip** (keeps it, greyed out) or the trash icon (removes it).
+- To move a date or reword something, use **Change it with Sage**.
+
+## Good to know
+- Customer groups are the same ones the Customers pages use: current = ordered in the last 180 days, at risk = 181–365 days ago, churned = more than a year ago.
+- Website items are suggestions. Sage can't edit the storefront; make the change in the Website editor.
+- The plan itself sends nothing. Emails still go out from Email Templates or Automations, posts from Social Media and Blog Posts.
+`,
+  },
+
   /* ─────────────────────────── Social Media ─────────────────────────── */
   {
     path: "/marketing/social",

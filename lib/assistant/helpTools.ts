@@ -6,6 +6,18 @@ import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
 import { searchConversations } from "./sageMemory";
 import { searchLibraryImages } from "@/lib/email/libraryImages";
+import {
+  PLAN_AUDIENCES,
+  PLAN_ITEM_STATUSES,
+  PLAN_KINDS,
+  gatherPlanContext,
+  getPlan,
+  monthKey,
+  monthLabel,
+  patchItems,
+  savePlan,
+  type PlanKind,
+} from "@/lib/marketingPlan";
 import { exportFilename, probeExport, readExportSpec, type ExportSpec } from "./reportExport";
 import { JE_COLUMNS, JE_COLUMN_LABELS, type SavedSettlement } from "@/lib/amazonSettlement";
 import { normalizeWidgets, runReport } from "@/lib/reports/run";
@@ -1717,6 +1729,177 @@ const setOrderingRule: HelpTool = {
   },
 };
 
+/* ------------------------------------------------------------------ */
+/* Monthly marketing plan                                             */
+/* ------------------------------------------------------------------ */
+
+const planMonthParam = {
+  type: "string",
+  description: "The month being planned: 'next' (default), 'this', or YYYY-MM.",
+} as const;
+
+const planLink = (month: string) => `/marketing/plan?month=${month.slice(0, 7)}`;
+
+const NOT_READY_PLAN = {
+  ready: false,
+  tell_the_user:
+    "Monthly plans can't be saved yet: the database update for them hasn't been applied. You can still talk the plan through here, but it won't be kept. An admin needs to apply the pending database update first.",
+};
+
+const marketingPlanContext: HelpTool = {
+  page: "/marketing/plan",
+  status: "Reading the month ahead…",
+  def: {
+    name: "marketing_plan_context",
+    description:
+      "Do your homework before planning a month of marketing: key dates in the month and just after it, how many wholesale and D2C customers are current / at risk / churned, the best sellers in that month last year and last month, what is already scheduled (social, blog, automation emails) and which discount codes are live. Call this FIRST whenever someone asks to plan a month, a campaign calendar or 'the strategy'. Also returns the plan already saved for that month, if there is one.",
+    input_schema: { type: "object", properties: { month: planMonthParam } },
+  },
+  async run(input) {
+    const month = monthKey(str(input.month, 20));
+    const [context, existing] = await Promise.all([gatherPlanContext(month), getPlan(month).catch(() => ({ ready: false, plan: null }))]);
+    return {
+      result: {
+        ...context,
+        saved_plan: existing.plan
+          ? { status: existing.plan.status, goal: existing.plan.goal, items: existing.plan.items.length, note: "A plan already exists for this month — ask whether to revise it or start over before replacing it." }
+          : null,
+        plans_can_be_saved: existing.ready,
+      },
+    };
+  },
+};
+
+const getMarketingPlan: HelpTool = {
+  page: "/marketing/plan",
+  status: "Opening the plan…",
+  def: {
+    name: "get_marketing_plan",
+    description:
+      "Read the saved marketing plan for a month: its goal, summary, approval status and every item with its id, date, status and link. Use it before changing a plan, before building its drafts, or to answer 'what's in the plan' / 'what's left to do this month'. You don't remember earlier chats, so always read the plan rather than assuming.",
+    input_schema: { type: "object", properties: { month: planMonthParam } },
+  },
+  async run(input) {
+    const month = monthKey(str(input.month, 20));
+    const { ready, plan } = await getPlan(month);
+    if (!ready) return { result: NOT_READY_PLAN };
+    if (!plan) return { result: { month, month_label: monthLabel(month), plan: null, note: "No plan saved for this month yet." } };
+    return { result: { month_label: monthLabel(month), plan }, action: { label: `Open the ${monthLabel(month)} plan`, href: planLink(month) } };
+  },
+};
+
+const saveMarketingPlan: HelpTool = {
+  page: "/marketing/plan",
+  status: "Saving the plan…",
+  def: {
+    name: "save_marketing_plan",
+    description:
+      "Save the marketing plan for a month on the Monthly Plan page (creates it, or REPLACES its goal, summary and whole item list). It is saved as a draft for an owner or admin to approve; saving over an approved plan sends it back for approval. Nothing is created, sent or published — these are plan items, not drafts. Only call it once the user has agreed to the plan you laid out. To change a saved plan, read it with get_marketing_plan, then send the FULL revised list (keep the ids of items you are keeping, so their status and links survive).",
+    input_schema: {
+      type: "object",
+      properties: {
+        month: planMonthParam,
+        goal: { type: "string", description: "The month's one goal in a sentence, e.g. 'Win back lapsed wholesale accounts before spring ordering'." },
+        summary: { type: "string", description: "The strategy in 2–4 sentences: the story of the month, who it targets, how the pieces connect." },
+        items: {
+          type: "array",
+          description: "Every plan item, in the order they happen.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Only when keeping an existing item — its id from get_marketing_plan." },
+              kind: { type: "string", enum: [...PLAN_KINDS], description: "email = an email campaign; blog = a blog post idea; social = a social post idea; website = a change to a storefront page." },
+              title: { type: "string", description: "Short name, e.g. 'Win-back: we saved your favorites' or 'Homepage banner → Mother's Day gift sets'." },
+              detail: { type: "string", description: "One or two sentences: the angle, the offer, what it features, and for website items which page and which photos." },
+              date: { type: "string", description: "YYYY-MM-DD it sends, publishes or goes live." },
+              brand: { type: "string", enum: ["NI", "Sassy", "both"] },
+              audience: { type: "string", enum: [...PLAN_AUDIENCES], description: "Email items: which customers it goes to." },
+              channel: { type: "string", enum: ["wholesale", "d2c", "both"] },
+              status: { type: "string", enum: [...PLAN_ITEM_STATUSES], description: "Leave out for new items (planned)." },
+              link: { type: "string", description: "Only when keeping an item that already has a draft — its existing link." },
+            },
+            required: ["kind", "title", "detail"],
+          },
+        },
+      },
+      required: ["items"],
+    },
+  },
+  async run(input, ctx) {
+    const month = monthKey(str(input.month, 20));
+    const saved = await savePlan({ month, goal: str(input.goal, 300), summary: str(input.summary, 1500), items: input.items, userId: ctx.userId });
+    if (!saved.ready || !saved.plan) return { result: NOT_READY_PLAN };
+    const by = (k: PlanKind) => saved.plan!.items.filter((i) => i.kind === k).length;
+    return {
+      result: {
+        saved: true,
+        month_label: monthLabel(month),
+        status: saved.plan.status,
+        items: { email: by("email"), blog: by("blog"), social: by("social"), website: by("website") },
+        ...(saved.reopened ? { tell_the_user: "This plan had been approved; changing it sent it back to draft, so it needs approving again." } : {}),
+        note: "Saved as a draft plan. An owner or admin approves it on the Monthly Plan page or the dashboard. Nothing has been built yet.",
+      },
+      action: { label: `Open the ${monthLabel(month)} plan`, href: planLink(month) },
+    };
+  },
+};
+
+const updatePlanItems: HelpTool = {
+  page: "/marketing/plan",
+  status: "Updating the plan…",
+  def: {
+    name: "update_plan_items",
+    description:
+      "Change single items of a saved marketing plan without resaving the whole thing: mark one drafted after you build its draft (status 'drafted' + link to the draft), tick it done, skip it, move its date, reword it, or remove it. Use right after create_email_template / create_email_sequence / create_blog_post / create_social_post when the draft was for a plan item. Does not affect the plan's approval.",
+    input_schema: {
+      type: "object",
+      properties: {
+        month: planMonthParam,
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "The item's id from get_marketing_plan." },
+              status: { type: "string", enum: [...PLAN_ITEM_STATUSES] },
+              link: { type: "string", description: "In-app link to the draft built for it, exactly as the create tool returned it (e.g. /templates?edit=…, /templates?folder=…)." },
+              title: { type: "string" },
+              detail: { type: "string" },
+              date: { type: "string", description: "YYYY-MM-DD" },
+              remove: { type: "boolean" },
+            },
+            required: ["id"],
+          },
+        },
+      },
+      required: ["items"],
+    },
+  },
+  async run(input) {
+    const month = monthKey(str(input.month, 20));
+    const changes = (Array.isArray(input.items) ? input.items : [])
+      .map((c) => (c && typeof c === "object" ? (c as Record<string, unknown>) : {}))
+      .filter((c) => typeof c.id === "string")
+      .map((c) => ({
+        id: c.id as string,
+        ...(c.status !== undefined ? { status: c.status } : {}),
+        ...(c.link !== undefined ? { link: c.link } : {}),
+        ...(c.title !== undefined ? { title: c.title } : {}),
+        ...(c.detail !== undefined ? { detail: c.detail } : {}),
+        ...(c.date !== undefined ? { date: c.date } : {}),
+        ...(c.remove === true ? { remove: true } : {}),
+      }));
+    const res = await patchItems(month, changes);
+    if (!res.ready) return { result: NOT_READY_PLAN };
+    if (!res.plan) return { result: { updated: 0, note: "No plan saved for that month." } };
+    const left = res.plan.items.filter((i) => i.status === "planned").length;
+    return {
+      result: { updated: res.changed, still_planned: left, of: res.plan.items.length },
+      action: { label: `Open the ${monthLabel(month)} plan`, href: planLink(month) },
+    };
+  },
+};
+
 const STATIC_TOOLS: HelpTool[] = [
   inventoryJournal,
   purchasingPlan,
@@ -1729,6 +1912,10 @@ const STATIC_TOOLS: HelpTool[] = [
   createEmailTemplate,
   createEmailSequence,
   findImages,
+  marketingPlanContext,
+  getMarketingPlan,
+  saveMarketingPlan,
+  updatePlanItems,
   createTask,
   updateTask,
   createSocialPost,

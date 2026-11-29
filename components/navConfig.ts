@@ -278,6 +278,14 @@ export const navSections: readonly NavSection[] = [
     icon: Megaphone,
     items: [
       {
+        // The month's marketing plan (emails, blog, social, website), drafted
+        // with Sage and approved by an owner/admin. Also a dashboard card.
+        label: "Monthly Plan",
+        href: "/marketing/plan",
+        icon: CalendarCheck,
+        roles: [...FULL_ACCESS, "marketing"],
+      },
+      {
         label: "Social Media",
         href: "/marketing/social",
         icon: Share2,
