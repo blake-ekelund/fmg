@@ -94,7 +94,7 @@
     },
     {
       "path": "/api/cron/task-overdue-email",
-      "schedule": "0 12,13 * * *"
+      "schedule": "0 12,13 * * 1-5"
     }
   ]
 }

@@ -12,7 +12,7 @@ export const maxDuration = 120;
 /**
  * GET /api/cron/task-overdue-email
  *
- * Each morning, email every team member who has overdue tasks: one message
+ * Each weekday morning, email every team member who has overdue tasks: one message
  * per person listing their own overdue tasks (due date passed, not Done),
  * oldest first, with a link to the Task List. Nobody with a clean list hears
  * anything.
@@ -22,8 +22,10 @@ export const maxDuration = 120;
  * owner, case-insensitively. Tasks with no owner, or an owner that matches no
  * staff profile, are reported in the response as `unmatched` and not emailed.
  *
- * The schedule fires at 12:00 and 13:00 UTC; only the run that lands on 7 AM
- * Central sends, so daylight saving never doubles or skips a morning.
+ * The schedule fires at 12:00 and 13:00 UTC, Monday to Friday; only the run
+ * that lands on 7 AM Central sends, so daylight saving never doubles or skips
+ * a morning. Weekends are skipped (checked here too, in Central time); tasks
+ * that go overdue over a weekend are in Monday's email.
  *
  * Sent through Resend from the company sending domain as "FMG Tasks" (the
  * same route report emails take), so it doesn't depend on anyone's Outlook
@@ -41,6 +43,11 @@ const MAX_LISTED = 25;
 function hourInTz(tz: string): number {
   const h = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(new Date());
   return Number(h) % 24;
+}
+
+function isWeekendInTz(tz: string): boolean {
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(new Date());
+  return day === "Sat" || day === "Sun";
 }
 
 /** Today as yyyy-mm-dd in the business timezone (en-CA formats that way). */
@@ -78,6 +85,9 @@ export async function GET(request: Request) {
 
   if (!dry && !force && hourInTz(TZ) !== SEND_HOUR) {
     return NextResponse.json({ skipped: true, hour: hourInTz(TZ), tz: TZ });
+  }
+  if (!dry && !force && isWeekendInTz(TZ)) {
+    return NextResponse.json({ skipped: true, reason: "weekend", tz: TZ });
   }
 
   const today = todayInTz(TZ);
