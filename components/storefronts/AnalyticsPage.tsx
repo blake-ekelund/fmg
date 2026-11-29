@@ -50,6 +50,9 @@ type Summary = {
   topButtons?: Ranked[];
   devices?: { key: string; count: number }[];
   topReferrers?: Ranked[];
+  topCampaigns?: Ranked[];
+  /** Events left out because they were staff, the Website editor or a dev machine. */
+  excluded?: { events: number; staffVisitors: number };
   journeys?: Journeys;
 };
 type JourneyGroup = {
@@ -388,15 +391,39 @@ export default function AnalyticsPage() {
         </div>
         <RankCard
           title="Top referrers"
-          unit="views"
+          unit="visits"
           rows={data?.topReferrers}
           renderKey={(r) => r.key}
           emptyHint="direct / none yet"
         />
       </div>
 
+      {/* Campaigns — visits that landed on a link tagged with utm_source /
+          utm_campaign. Empty until links in emails, ads and posts carry tags. */}
+      <RankCard
+        title="Campaigns"
+        unit="visits"
+        rows={data?.topCampaigns}
+        renderKey={(r) => r.key}
+        emptyHint="no tagged links yet — add ?utm_source=…&utm_campaign=… to links you share"
+      />
+
       {data?.journeys ? <JourneysCard journeys={data.journeys} /> : null}
 
+      {data?.capped ? (
+        <p className="text-[11px] text-amber-700">
+          This range has more activity than the page reads at once, so the oldest days are incomplete. Pick a shorter
+          range for exact numbers.
+        </p>
+      ) : null}
+      <p className="text-[11px] text-gray-400">
+        Shoppers only: visits from the team, the Website editor and local development are left out
+        {data?.excluded && data.excluded.events > 0
+          ? ` (${fmtNum(data.excluded.events)} events in this range)`
+          : ""}
+        . Checkouts count Sassy and NI storefront orders, not Faire or MarketTime. Days are Central time. To keep a
+        browser out of the numbers, open each store once with <code>?notrack=1</code> on the end of the address.
+      </p>
       <p className="text-[11px] text-gray-400">
         First-party &amp; cookieless — anonymous visitor ids, no PII, Do-Not-Track
         and Global Privacy Control respected. Live on Sassy and Natural

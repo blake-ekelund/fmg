@@ -17,6 +17,7 @@ import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
  */
 
 type EventRow = {
+  id: number;
   created_at: string;
   store: string | null;
   visitor_id: string;
@@ -29,12 +30,46 @@ type EventRow = {
   dwell_ms: number | null;
   device: string | null;
   country: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
 };
 
 const MAX_ROWS = 50_000;
+/** PostgREST hands back at most this many rows per request, whatever .limit() asks for. */
+const PAGE = 1000;
 
-function dayKey(iso: string): string {
-  return iso.slice(0, 10); // YYYY-MM-DD (UTC)
+/** The two storefronts. The orders table also holds Faire and MarketTime
+ *  orders (store = "faire" | "markettime"), which are not storefront checkouts. */
+const STOREFRONTS = ["sassy", "ni"];
+
+/** Each store's own domain — a referrer from it is a page reload, not a source. */
+const OWN_HOSTS: Record<string, string[]> = {
+  sassy: ["sassyandco.com"],
+  ni: ["redek.io"],
+};
+
+/** A visitor referred from one of these is staff or a developer. */
+const STAFF_HOSTS = new Set(["app.fragrancemarketinggroup.com", "localhost", "127.0.0.1"]);
+
+/** Referrers that say nothing about where a shopper came from. */
+function isNoiseReferrer(host: string, store: string | null): boolean {
+  if (STAFF_HOSTS.has(host)) return true;
+  if (host === "checkout.stripe.com" || host.endsWith(".vercel.app")) return true;
+  return !!store && (OWN_HOSTS[store] ?? []).includes(host);
+}
+
+const CENTRAL_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Chicago",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** YYYY-MM-DD in Central time — the business day, not the UTC one (which
+ *  rolled an evening's visits and orders into the next day). */
+function dayKey(iso: string | Date): string {
+  return CENTRAL_DAY.format(typeof iso === "string" ? new Date(iso) : iso);
 }
 
 function referrerSource(ref: string | null): string | null {
@@ -78,26 +113,47 @@ export async function GET(request: Request) {
   const store = url.searchParams.get("store"); // optional 'sassy' | 'ni'
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
 
-  let query = admin
-    .from("analytics_events")
-    .select(
-      "created_at, store, visitor_id, session_id, event_type, path, referrer, button_id, label, dwell_ms, device, country",
-    )
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(MAX_ROWS);
-  if (store) query = query.eq("store", store);
-
-  const { data, error } = await query;
-
-  if (error) {
-    if (/schema cache|does not exist|relation/i.test(error.message)) {
-      return NextResponse.json({ notReady: true });
+  /* Read the whole window a page at a time, oldest first. A single request
+     stops at the server's row cap, so the longer ranges used to lose their
+     oldest events without saying so. Ordered by id: a stable key, so pages
+     can't overlap or skip. */
+  const all: EventRow[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    let query = admin
+      .from("analytics_events")
+      .select(
+        "id, created_at, store, visitor_id, session_id, event_type, path, referrer, button_id, label, dwell_ms, device, country, utm_source, utm_medium, utm_campaign",
+      )
+      .gte("created_at", since)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (store) query = query.eq("store", store);
+    const { data, error } = await query;
+    if (error) {
+      if (/schema cache|does not exist|relation/i.test(error.message)) {
+        return NextResponse.json({ notReady: true });
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    all.push(...((data ?? []) as EventRow[]));
+    if (!data || data.length < PAGE) break;
   }
+  const capped = all.length >= MAX_ROWS;
 
-  const rows = (data ?? []) as EventRow[];
+  /* Leave out traffic that isn't shoppers. The stores stopped recording most
+     of this in Nov 2026; this also cleans what was recorded before then.
+       - no country: the request never went through Vercel, i.e. a dev machine
+       - /preview pages: the Website editor
+       - any visitor who arrived from the FMG portal or localhost: staff */
+  const staffVisitors = new Set<string>();
+  for (const r of all) {
+    const host = referrerSource(r.referrer);
+    if (host && STAFF_HOSTS.has(host)) staffVisitors.add(r.visitor_id);
+  }
+  const rows = all.filter(
+    (r) => r.country && !(r.path ?? "").startsWith("/preview") && !staffVisitors.has(r.visitor_id),
+  );
+  const excluded = { events: all.length - rows.length, staffVisitors: staffVisitors.size };
 
   // ---- rollups ----
   const visitors = new Set<string>();
@@ -112,10 +168,14 @@ export async function GET(request: Request) {
   const buttons = new Map<string, { label: string | null; count: number }>();
   const devices = new Map<string, number>();
   const referrers = new Map<string, { label: string | null; count: number }>();
+  const campaigns = new Map<string, { label: string | null; count: number }>();
+  // Where a visit came from is a fact about the visit, so it counts once — on
+  // the session's first pageview — not once per page viewed.
+  const sourced = new Set<string>();
 
   // Seed every day in the window so the chart has a continuous axis.
   for (let i = days - 1; i >= 0; i--) {
-    const key = dayKey(new Date(Date.now() - i * 86_400_000).toISOString());
+    const key = dayKey(new Date(Date.now() - i * 86_400_000));
     perDay.set(key, { pageviews: 0, visitors: new Set() });
   }
 
@@ -136,11 +196,23 @@ export async function GET(request: Request) {
         pages.set(r.path, e);
       }
       if (r.device) devices.set(r.device, (devices.get(r.device) ?? 0) + 1);
-      const src = referrerSource(r.referrer);
-      if (src) {
-        const e = referrers.get(src) ?? { label: null, count: 0 };
-        e.count++;
-        referrers.set(src, e);
+      if (!sourced.has(r.session_id)) {
+        sourced.add(r.session_id);
+        const src = referrerSource(r.referrer);
+        if (src && !isNoiseReferrer(src, r.store)) {
+          const e = referrers.get(src) ?? { label: null, count: 0 };
+          e.count++;
+          referrers.set(src, e);
+        }
+        // Tagged links (utm_source / utm_medium / utm_campaign on the landing URL).
+        if (r.utm_source || r.utm_campaign) {
+          const key = [r.utm_source ?? "(no source)", r.utm_campaign ?? r.utm_medium]
+            .filter(Boolean)
+            .join(" · ");
+          const e = campaigns.get(key) ?? { label: null, count: 0 };
+          e.count++;
+          campaigns.set(key, e);
+        }
       }
     } else if (r.event_type === "click") {
       clicks++;
@@ -168,14 +240,22 @@ export async function GET(request: Request) {
   for (const [date] of perDay) checkoutsByDay.set(date, 0);
   const abandonedBefore = Date.now() - 60 * 60 * 1000; // ≥1h old = not mid-checkout
 
-  let ordersQuery = admin
-    .from("orders")
-    .select("created_at, total, status, payment_status, channel")
-    .gte("created_at", since)
-    .limit(MAX_ROWS);
-  if (store) ordersQuery = ordersQuery.eq("store", store);
-  const { data: orderRows } = await ordersQuery;
-  for (const o of (orderRows ?? []) as {
+  // Storefront orders only — with no store picked this used to count every
+  // Faire and MarketTime order as a storefront checkout.
+  const orderRows: Record<string, unknown>[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data: page, error: oErr } = await admin
+      .from("orders")
+      .select("id, created_at, total, status, payment_status, channel")
+      .gte("created_at", since)
+      .in("store", store ? [store] : STOREFRONTS)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (oErr || !page) break;
+    orderRows.push(...(page as Record<string, unknown>[]));
+    if (page.length < PAGE) break;
+  }
+  for (const o of orderRows as unknown as {
     created_at: string;
     total: number | null;
     status: string | null;
@@ -211,7 +291,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     notReady: false,
     range: { days, since },
-    capped: rows.length >= MAX_ROWS,
+    capped,
+    excluded,
     checkouts: {
       total: checkoutsTotal,
       revenue: Math.round(checkoutsRevenue * 100) / 100,
@@ -236,6 +317,7 @@ export async function GET(request: Request) {
       .map(([key, count]) => ({ key, count }))
       .sort((a, b) => b.count - a.count),
     topReferrers: topN(referrers, 8),
+    topCampaigns: topN(campaigns, 8),
     journeys,
   });
 }
