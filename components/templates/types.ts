@@ -342,6 +342,10 @@ export interface EmailTemplate {
   purpose: TemplatePurpose[] | null;
   /** Free-text note shown in the library. */
   description: string | null;
+  /** Folder it's filed in on the Templates page (migration 20261129030000; absent before it runs). */
+  folder?: string | null;
+  /** Position inside the folder for emails that form a sequence (1 = first). */
+  folder_order?: number | null;
   created_at: string;
   updated_at: string;
 }

@@ -3,7 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { normalizeBlocks } from "@/lib/email/normalizeBlocks";
 import { checkEmailImages } from "@/lib/email/generateImages";
-import { gatherImageCandidates } from "@/lib/generatorImages";
+import { gatherImageCandidates, type ImageCandidate } from "@/lib/generatorImages";
+import { libraryImagesByUrl } from "@/lib/email/libraryImages";
 import { trackUnsplashDownload } from "@/lib/unsplash";
 import { buildGeneratePrompt, type GenerateInput } from "@/lib/email/generatePrompt";
 import type { Brand, Channel, TemplatePurpose } from "@/components/templates/types";
@@ -17,8 +18,10 @@ const MAX_PROMPT_CHARS = 4000;
 /**
  * POST /api/email/generate
  *
- * Body: { brand, channel, purpose[], prompt, name? }
- * Returns: { subject, previewText, blocks } — a full email composed from our
+ * Body: { brand, channel, purpose[], prompt, name?, use_images?[] }
+ *   use_images — Image Library URLs the email must use (Sage passes the photos
+ *   someone asked for). Only URLs in our own buckets count; the rest are dropped.
+ * Returns: { subject, previewText, blocks, images_missing? } — a full email composed from our
  * block/section vocabulary, validated by normalizeBlocks so it always opens
  * cleanly in the builder. Does NOT write the DB — the caller seeds a draft.
  */
@@ -40,6 +43,7 @@ export async function POST(request: Request) {
     purpose?: unknown;
     prompt?: string;
     name?: string;
+    use_images?: unknown;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -53,6 +57,17 @@ export async function POST(request: Request) {
   }
 
   const brand = (["ni", "sassy", "both"].includes(body.brand ?? "") ? body.brand : "both") as Brand;
+
+  // Photos the user asked for go in front of the usual candidates, as our own
+  // (library) images, so they pass the same "only URLs we offered" check.
+  const [candidates, chosen] = await Promise.all([
+    gatherImageCandidates([brand]),
+    libraryImagesByUrl(
+      Array.isArray(body.use_images) ? body.use_images.filter((u): u is string => typeof u === "string").slice(0, 8) : [],
+    ),
+  ]);
+  const requested: ImageCandidate[] = chosen.map((c) => ({ ...c, source: "library" }));
+  const requestedUrls = requested.map((r) => r.url);
   const input: GenerateInput = {
     brand,
     channel: (["wholesale", "d2c", "both"].includes(body.channel ?? "") ? body.channel : "both") as Channel,
@@ -60,7 +75,8 @@ export async function POST(request: Request) {
     prompt,
     name: typeof body.name === "string" ? body.name.slice(0, 120) : undefined,
     // Tagged Image Library photos + the brand's Unsplash collection ("both" = both).
-    images: await gatherImageCandidates([brand]),
+    images: [...requested, ...candidates.filter((c) => !requestedUrls.includes(c.url))],
+    requestedImages: requestedUrls,
   };
 
   let text: string;
@@ -109,9 +125,14 @@ export async function POST(request: Request) {
     usedUnsplash.flatMap((p) => (p.downloadLocation ? [trackUnsplashDownload(p.downloadLocation)] : [])),
   );
 
+  // Requested photos the model left out, by title, so the caller can say so.
+  const built = JSON.stringify(blocks);
+  const imagesMissing = requested.filter((r) => !built.includes(JSON.stringify(r.url).slice(1, -1))).map((r) => r.title || r.url.split("/").pop() || r.url);
+
   return NextResponse.json({
     subject: typeof parsed.subject === "string" ? parsed.subject : "",
     preview_text: typeof parsed.preview_text === "string" ? parsed.preview_text : "",
     blocks,
+    ...(imagesMissing.length ? { images_missing: imagesMissing } : {}),
   });
 }

@@ -32,6 +32,10 @@ import {
   Send,
   Monitor,
   Smartphone,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  Check,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -43,7 +47,7 @@ import { renderTextEmail } from "@/lib/email/renderText";
 
 type BrandFilter = "all" | "ni" | "sassy";
 type ChannelFilter = "all" | "wholesale" | "d2c";
-type SortKey = "updated" | "name" | "sends" | "grade";
+type SortKey = "updated" | "name" | "sends" | "grade" | "order";
 type ViewMode = "grid" | "list";
 
 const VIEW_KEY = "fmg.templates.view";
@@ -61,6 +65,8 @@ export type TemplateLibraryProps = {
   onOpen: (t: EmailTemplate) => void;
   onDuplicate: (t: EmailTemplate) => void;
   onDelete: (t: EmailTemplate) => void;
+  /** File templates in a folder (null = no folder). keepOrder = a rename, so sequence order stays. */
+  onMove: (ids: string[], folder: string | null, keepOrder?: boolean) => Promise<boolean>;
   /** The grade badge (with its fixing / stale state) for a template, or null. */
   renderGrade: (t: EmailTemplate) => ReactNode;
   /** Overall score, for sorting; null when ungraded. */
@@ -260,6 +266,109 @@ function QuickLook({
   );
 }
 
+/* ─── Folders ─── */
+
+/** "No folder" in the folder strip. */
+const UNFILED = "\u0000unfiled";
+
+/** Offered as one-click names when filing, until a folder with that name exists. */
+const FOLDER_IDEAS = ["Welcome series", "Abandoned cart", "Win-back", "Promotions", "Newsletters", "Product launches"];
+
+/** Pick (or name) the folder for one template. */
+function MoveDialog({
+  template,
+  folders,
+  onClose,
+  onMove,
+}: {
+  template: EmailTemplate;
+  folders: string[];
+  onClose: () => void;
+  onMove: (folder: string | null) => void;
+}) {
+  const [name, setName] = useState("");
+  const current = template.folder ?? null;
+  const ideas = FOLDER_IDEAS.filter((i) => !folders.some((f) => f.toLowerCase() === i.toLowerCase()));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const row = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-gray-50";
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
+      <div className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start gap-3 border-b border-gray-100 px-5 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-gray-900">Move to folder</div>
+            <div className="truncate text-xs text-gray-500">{template.name || "Untitled"}</div>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700" title="Close">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="max-h-[50vh] overflow-y-auto p-2">
+          {folders.map((f) => (
+            <button key={f} onClick={() => onMove(f)} className={row}>
+              <Folder size={15} className="shrink-0 text-amber-500" />
+              <span className="min-w-0 flex-1 truncate text-gray-800">{f}</span>
+              {current === f && <Check size={14} className="shrink-0 text-emerald-600" />}
+            </button>
+          ))}
+          {current && (
+            <button onClick={() => onMove(null)} className={clsx(row, "text-gray-500")}>
+              <X size={15} className="shrink-0" />
+              Remove from “{current}”
+            </button>
+          )}
+          {folders.length === 0 && <p className="px-3 py-2 text-xs text-gray-400">No folders yet. Name one below to start it.</p>}
+        </div>
+        <form
+          className="space-y-2 border-t border-gray-100 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim()) onMove(name.trim());
+          }}
+        >
+          <div className="flex gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={60}
+              autoFocus
+              placeholder="New folder name"
+              className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-gray-400"
+            />
+            <button
+              type="submit"
+              disabled={!name.trim()}
+              className="rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
+            >
+              Create
+            </button>
+          </div>
+          {ideas.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {ideas.map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onMove(i)}
+                  className="rounded-full border border-gray-200 px-2.5 py-1 text-[11px] font-medium text-gray-600 transition hover:border-gray-300 hover:bg-gray-50"
+                >
+                  {i}
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* ─── small controls ─── */
 
 function Segmented<T extends string>({
@@ -308,6 +417,7 @@ export default function TemplateLibrary({
   onOpen,
   onDuplicate,
   onDelete,
+  onMove,
   renderGrade,
   gradeScore,
 }: TemplateLibraryProps) {
@@ -319,6 +429,56 @@ export default function TemplateLibrary({
   const [sort, setSort] = useState<SortKey>("updated");
   const [view, setView] = useState<ViewMode>("grid");
   const [quickLook, setQuickLook] = useState<EmailTemplate | null>(null);
+  // Folders: null = everything, UNFILED = not in a folder, otherwise its name.
+  const [folder, setFolder] = useState<string | null>(null);
+  const [moving, setMoving] = useState<EmailTemplate | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+
+  // The folder column arrives with a database update; until then, no folder UI.
+  const foldersReady = templates.some((t) => "folder" in t);
+  const folders = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of templates) if (t.folder) counts.set(t.folder, (counts.get(t.folder) ?? 0) + 1);
+    return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [templates]);
+  const unfiledCount = useMemo(() => templates.filter((t) => !t.folder).length, [templates]);
+
+  // Opening a folder shows it in its sequence order; leaving goes back.
+  function openFolder(f: string | null) {
+    setFolder(f);
+    setRenaming(null);
+    setSort((s) => (f && f !== UNFILED ? "order" : s === "order" ? "updated" : s));
+    try {
+      const url = new URL(window.location.href);
+      if (f && f !== UNFILED) url.searchParams.set("folder", f);
+      else url.searchParams.delete("folder");
+      window.history.replaceState(null, "", url);
+    } catch {
+      /* ignore */
+    }
+  }
+  // Deep link (Sage's "Open the folder" button): /templates?folder=<name>
+  useEffect(() => {
+    const f = new URLSearchParams(window.location.search).get("folder");
+    if (f) {
+      setFolder(f);
+      setSort("order");
+    }
+  }, []);
+  // A folder that just emptied (last email moved out or deleted) closes itself.
+  useEffect(() => {
+    if (!loading && folder && folder !== UNFILED && !folders.some((x) => x.name === folder)) openFolder(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folders, folder, loading]);
+
+  async function renameFolder(to: string) {
+    const from = folder;
+    const name = to.trim().replace(/\s+/g, " ").slice(0, 60);
+    setRenaming(null);
+    if (!from || from === UNFILED || !name || name === from) return;
+    const ids = templates.filter((t) => t.folder === from).map((t) => t.id);
+    if (await onMove(ids, name, true)) openFolder(name);
+  }
 
   // Remember grid vs list between visits.
   useEffect(() => {
@@ -364,6 +524,7 @@ export default function TemplateLibrary({
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = templates.filter((t) => {
+      if (folder === UNFILED ? !!t.folder : folder ? t.folder !== folder : false) return false;
       if (!matchesBrand(t, brand) || !matchesChannel(t, channel)) return false;
       if (purpose !== "all" && !toPurposeArray(t.purpose).includes(purpose)) return false;
       if (inUseOnly && !(usage[t.id]?.length ?? 0)) return false;
@@ -373,6 +534,11 @@ export default function TemplateLibrary({
     const sorted = [...list];
     if (sort === "name") sorted.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     else if (sort === "sends") sorted.sort((a, b) => (sendCounts[b.id]?.sends ?? 0) - (sendCounts[a.id]?.sends ?? 0));
+    else if (sort === "order")
+      // A sequence reads first email → last; unnumbered ones follow by name.
+      sorted.sort(
+        (a, b) => (a.folder_order ?? Infinity) - (b.folder_order ?? Infinity) || (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }),
+      );
     else if (sort === "grade")
       // Lowest score first — the ones that need work; ungraded last.
       sorted.sort((a, b) => (gradeScore(a) ?? Infinity) - (gradeScore(b) ?? Infinity));
@@ -380,7 +546,7 @@ export default function TemplateLibrary({
     return sorted;
     // gradeScore is a fresh closure each render; grades only matter when sorting by grade.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templates, query, brand, channel, purpose, inUseOnly, sort, sendCounts, usage, sort === "grade" ? gradeScore : null]);
+  }, [templates, folder, query, brand, channel, purpose, inUseOnly, sort, sendCounts, usage, sort === "grade" ? gradeScore : null]);
 
   const filtered = query.trim() !== "" || brand !== "all" || channel !== "all" || purpose !== "all" || inUseOnly;
   function clearFilters() {
@@ -484,6 +650,7 @@ export default function TemplateLibrary({
 
         <div className="ml-auto flex items-center gap-2">
           <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={SELECT_CLS} title="Sort">
+            {folder && folder !== UNFILED && <option value="order">Sequence order</option>}
             <option value="updated">Recently edited</option>
             <option value="name">Name A–Z</option>
             <option value="sends">Most sent</option>
@@ -504,10 +671,101 @@ export default function TemplateLibrary({
         </div>
       </div>
 
+      {/* Folders: emails that belong together (a welcome series, abandoned cart…) */}
+      {foldersReady && folders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => openFolder(null)}
+            className={clsx(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+              folder === null ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
+            )}
+          >
+            All emails
+            <span className={clsx("tabular-nums", folder === null ? "text-white/60" : "text-gray-300")}>{templates.length}</span>
+          </button>
+          {folders.map((f) => {
+            const on = folder === f.name;
+            return (
+              <button
+                key={f.name}
+                onClick={() => openFolder(on ? null : f.name)}
+                title={`${f.count} email${f.count === 1 ? "" : "s"} in ${f.name}`}
+                className={clsx(
+                  "inline-flex max-w-[16rem] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+                  on ? "border-amber-300 bg-amber-50 text-amber-900" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300",
+                )}
+              >
+                {on ? <FolderOpen size={14} className="shrink-0 text-amber-500" /> : <Folder size={14} className="shrink-0 text-amber-500" />}
+                <span className="truncate">{f.name}</span>
+                <span className={clsx("tabular-nums", on ? "text-amber-500" : "text-gray-300")}>{f.count}</span>
+              </button>
+            );
+          })}
+          {unfiledCount > 0 && (
+            <button
+              onClick={() => openFolder(folder === UNFILED ? null : UNFILED)}
+              className={clsx(
+                "inline-flex items-center gap-1.5 rounded-xl border border-dashed px-3 py-2 text-xs font-medium transition",
+                folder === UNFILED ? "border-gray-400 bg-gray-100 text-gray-800" : "border-gray-200 text-gray-500 hover:border-gray-300",
+              )}
+            >
+              Not in a folder
+              <span className="tabular-nums text-gray-300">{unfiledCount}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Open folder: its name (click to rename) */}
+      {folder && folder !== UNFILED && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/60 px-4 py-2.5">
+          <FolderOpen size={16} className="shrink-0 text-amber-500" />
+          {renaming !== null ? (
+            <form
+              className="flex min-w-0 flex-1 items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void renameFolder(renaming);
+              }}
+            >
+              <input
+                value={renaming}
+                onChange={(e) => setRenaming(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                maxLength={60}
+                autoFocus
+                className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-sm outline-none focus:border-amber-400 md:max-w-xs"
+              />
+              <button type="submit" className="rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white">
+                Save
+              </button>
+              <button type="button" onClick={() => setRenaming(null)} className="text-xs text-gray-500 hover:text-gray-800">
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <>
+              <span className="min-w-0 truncate text-sm font-semibold text-gray-900">{folder}</span>
+              <button
+                onClick={() => setRenaming(folder)}
+                className="rounded-lg p-1 text-gray-400 transition hover:bg-white hover:text-gray-700"
+                title="Rename folder"
+              >
+                <Pencil size={13} />
+              </button>
+              <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
+                Emails that belong together, shown in the order they send.
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Count + grade run status (the result arrives as a toast) */}
       <div className="flex items-center gap-4 text-xs">
         <span className="text-gray-500">
-          {filtered ? `${shown.length} of ${templates.length} templates` : `${templates.length} templates`}
+          {filtered || folder ? `${shown.length} of ${templates.length} templates` : `${templates.length} templates`}
         </span>
         {filtered && (
           <button onClick={clearFilters} className="font-medium text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline">
@@ -552,6 +810,9 @@ export default function TemplateLibrary({
               onPreview={() => setQuickLook(t)}
               onDuplicate={() => onDuplicate(t)}
               onDelete={() => onDelete(t)}
+              onMove={foldersReady ? () => setMoving(t) : undefined}
+              onOpenFolder={openFolder}
+              inFolder={!!folder && folder !== UNFILED}
             />
           ))}
         </div>
@@ -585,6 +846,12 @@ export default function TemplateLibrary({
                           <div className="min-w-0">
                             <div className="max-w-[280px] truncate font-medium text-gray-800">{t.name || "Untitled"}</div>
                             <div className="max-w-[280px] truncate text-[11px] text-gray-500">{t.subject || "(no subject)"}</div>
+                            {t.folder && folder !== t.folder && (
+                              <div className="mt-0.5 inline-flex max-w-[280px] items-center gap-1 text-[10px] font-medium text-amber-700">
+                                <Folder size={10} className="shrink-0" />
+                                <span className="truncate">{t.folder}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -643,6 +910,18 @@ export default function TemplateLibrary({
                           >
                             <Eye size={14} />
                           </button>
+                          {foldersReady && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMoving(t);
+                              }}
+                              className="rounded-lg p-1.5 text-gray-400 transition hover:bg-amber-50 hover:text-amber-600"
+                              title="Move to folder"
+                            >
+                              <FolderInput size={14} />
+                            </button>
+                          )}
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -674,6 +953,19 @@ export default function TemplateLibrary({
         </div>
       )}
 
+      {moving && (
+        <MoveDialog
+          template={moving}
+          folders={folders.map((f) => f.name)}
+          onClose={() => setMoving(null)}
+          onMove={(f) => {
+            const t = moving;
+            setMoving(null);
+            if ((t.folder ?? null) !== f) void onMove([t.id], f);
+          }}
+        />
+      )}
+
       {quickLook && (
         <QuickLook
           template={quickLook}
@@ -700,6 +992,9 @@ function TemplateCard({
   onPreview,
   onDuplicate,
   onDelete,
+  onMove,
+  onOpenFolder,
+  inFolder,
 }: {
   t: EmailTemplate;
   sends?: { sends: number; campaigns: number };
@@ -709,6 +1004,11 @@ function TemplateCard({
   onPreview: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Absent until folders exist in the database. */
+  onMove?: () => void;
+  onOpenFolder: (folder: string) => void;
+  /** True while its own folder is open: show its place in the sequence instead of the folder name. */
+  inFolder: boolean;
 }) {
   // Re-render the thumbnail only when the template's content changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -749,7 +1049,22 @@ function TemplateCard({
             Preview
           </button>
         </div>
+        {/* Its place in the sequence, while the folder is open */}
+        {inFolder && t.folder_order != null && (
+          <div className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-gray-900 px-1.5 text-[11px] font-semibold tabular-nums text-white shadow">
+            {t.folder_order}
+          </div>
+        )}
         <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
+          {onMove && (
+            <button
+              onClick={stop(onMove)}
+              title="Move to folder"
+              className="rounded-lg bg-white p-1.5 text-gray-500 shadow transition hover:text-amber-600"
+            >
+              <FolderInput size={13} />
+            </button>
+          )}
           <button
             onClick={stop(onDuplicate)}
             title="Duplicate"
@@ -790,6 +1105,16 @@ function TemplateCard({
           </div>
           {grade && <div className="shrink-0">{grade}</div>}
         </div>
+        {t.folder && !inFolder && (
+          <button
+            onClick={stop(() => onOpenFolder(t.folder!))}
+            title={`Open the ${t.folder} folder`}
+            className="inline-flex max-w-full items-center gap-1 self-start rounded text-[11px] font-medium text-amber-700 hover:underline"
+          >
+            <Folder size={11} className="shrink-0" />
+            <span className="truncate">{t.folder}</span>
+          </button>
+        )}
         <div className="mt-auto flex items-center gap-1.5 pt-1 text-[11px] text-gray-400">
           <AudienceChips t={t} />
           {purposes.length > 0 && (

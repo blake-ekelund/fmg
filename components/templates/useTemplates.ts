@@ -96,10 +96,30 @@ export function useTemplates(typeFilter?: TemplateType) {
     [],
   );
 
+  /**
+   * File templates in a folder (null = take them out). A direct update that
+   * leaves updated_at alone: filing isn't an edit, so it must not reorder
+   * "recently edited" or mark a template's grade as stale. Templates joining
+   * a folder lose any old position; a rename keeps the sequence order.
+   */
+  const moveToFolder = useCallback(async (ids: string[], folder: string | null, keepOrder = false) => {
+    if (!ids.length) return true;
+    const name = folder?.trim().replace(/\s+/g, " ").slice(0, 60) || null;
+    const patch = keepOrder ? { folder: name } : { folder: name, folder_order: null };
+    const { error } = await supabase.from("email_templates").update(patch).in("id", ids);
+    if (error) {
+      console.error("Template move failed:", error);
+      setSaveError(error.message);
+      return false;
+    }
+    setTemplates((prev) => prev.map((t) => (ids.includes(t.id) ? { ...t, ...patch } : t)));
+    return true;
+  }, []);
+
   const duplicate = useCallback(async (template: EmailTemplate) => {
     const { id, created_at, updated_at, ...rest } = template;
     return save({ ...rest, name: `${rest.name} (Copy)`, status: "draft" });
   }, [save]);
 
-  return { templates, loading, save, saveError, remove, duplicate, refresh: fetch };
+  return { templates, loading, save, saveError, remove, duplicate, moveToFolder, refresh: fetch };
 }

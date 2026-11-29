@@ -31,6 +31,8 @@ export type GenerateInput = {
   name?: string;
   /** Images the model may place: Image Library + the brand's Unsplash collection. */
   images?: ImageCandidate[];
+  /** Image URLs the user asked for by name. Each is also in `images`; the model must place them all. */
+  requestedImages?: string[];
 };
 
 function brandBlock(brand: Brand): string {
@@ -77,17 +79,23 @@ Common section shapes: image + text (two columns, an image block beside a header
 SPACING: any block or section may include "marginTop"/"marginBottom" (px, may be negative to tuck closer). Positive space renders in every inbox; negative overlap is best-effort.
 `.trim();
 
-function imagesBlock(images: ImageCandidate[]): string {
+function imagesBlock(images: ImageCandidate[], requested: string[] = []): string {
   if (!images.length) {
     return `No hosted brand images are available. Leave every "src"/"imageUrl" as "" (the user adds images later). Prefer CAPTION blocks with a brand bgColor over empty image/hero blocks, since a caption still reads with no image.`;
   }
   const line = (im: ImageCandidate) =>
     `- ${im.url}  (${[im.title, im.description || im.alt].filter(Boolean).join(" — ") || "no description"})`;
-  const ours = images.filter((i) => i.source === "library");
-  const stock = images.filter((i) => i.source === "unsplash");
+  const asked = requested.flatMap((u) => images.filter((i) => i.url === u));
+  const ours = images.filter((i) => i.source === "library" && !requested.includes(i.url));
+  const stock = images.filter((i) => i.source === "unsplash" && !requested.includes(i.url));
   const parts = [
     `AVAILABLE BRAND IMAGES — copy URLs exactly, character for character; any other URL is discarded. Use them where they fit; if none fit, leave the field "" or use a caption block on a brand colour.`,
   ];
+  if (asked.length) {
+    parts.push(
+      `IMAGES THE USER CHOSE — you MUST use every one of these, each exactly once, and build the email around them. They are listed most important first: the first is the hero (or the lead caption image) unless the brief says otherwise; give the rest real prominence (image, caption, section or product blocks), never a small afterthought. They are our own brand images, so they are allowed in any block. Add other images only if the layout still needs them:\n${asked.map(line).join("\n")}`,
+    );
+  }
   if (ours.length) {
     parts.push(`OUR BRAND IMAGES (products, packaging, logos — the only images allowed in product, columns and header blocks):\n${ours.map(line).join("\n")}`);
   }
@@ -123,7 +131,7 @@ ${input.prompt}
 
 ${BLOCK_VOCAB}
 
-${imagesBlock(input.images ?? [])}
+${imagesBlock(input.images ?? [], input.requestedImages ?? [])}
 
 MERGE FIELDS — you may personalise with these exact tokens; they're substituted at send. Only use tokens from this list, verbatim: ${mergeTokens || "none"}.
 

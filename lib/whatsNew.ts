@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-sage-email-sequences",
+    date: "2026-11-29",
+    title: "Sage builds emails and whole sequences; templates get folders",
+    body:
+      "Ask Sage for an email or a sequence (welcome series, abandoned cart, win-back). It asks a few short questions, shows the plan, and builds the drafts. A sequence lands in its own folder on Email Templates, in send order. Name the photos you want and Sage uses them from the Image Library. You can also file any template in a folder with the folder icon on its card.",
+    href: "/templates",
+    linkLabel: "Open Templates",
+  },
+  {
     id: "2026-11-29-variance-download",
     date: "2026-11-29",
     title: "Variance report is now an Excel download",

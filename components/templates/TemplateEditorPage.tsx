@@ -191,7 +191,7 @@ function isTypingTarget(el: Element | null): boolean {
 
 /* ─── Main Template Editor ─── */
 export default function TemplateEditorPage() {
-  const { templates, loading, save, saveError, remove, duplicate, refresh } = useTemplates();
+  const { templates, loading, save, saveError, remove, duplicate, moveToFolder, refresh } = useTemplates();
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // List vs editor mode
@@ -860,6 +860,11 @@ export default function TemplateEditorPage() {
           onOpen={(t) => openEditor(t)}
           onDuplicate={(t) => void duplicate(t)}
           onDelete={(t) => setDeleteTarget(t)}
+          onMove={async (ids, folder, keepOrder) => {
+            const ok = await moveToFolder(ids, folder, keepOrder);
+            if (!ok) toast({ tone: "error", title: "Couldn't move it", body: "Folders may not be switched on in the database yet." });
+            return ok;
+          }}
           gradeScore={(t) => grades[t.id]?.overall_score ?? null}
           renderGrade={(t) => {
             const g = grades[t.id];

@@ -5,6 +5,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
 import { searchConversations } from "./sageMemory";
+import { searchLibraryImages } from "@/lib/email/libraryImages";
 import { exportFilename, probeExport, readExportSpec, type ExportSpec } from "./reportExport";
 import { JE_COLUMNS, JE_COLUMN_LABELS, type SavedSettlement } from "@/lib/amazonSettlement";
 import { normalizeWidgets, runReport } from "@/lib/reports/run";
@@ -105,6 +106,202 @@ const pickMany = <T extends string>(v: unknown, allowed: readonly T[]): T[] =>
 
 const TEMPLATE_PURPOSES = ["newsletter", "winback", "promotion", "product_launch", "welcome", "announcement", "other"] as const;
 
+/* ---- Email folders, sequences and chosen images ---- */
+
+type GeneratedEmail = { subject: string; preview_text: string; blocks: unknown[]; images_missing?: string[] };
+
+const urlList = (v: unknown, max = 8): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^https:\/\//.test(x.trim())).map((x) => x.trim()).slice(0, max) : [];
+
+/**
+ * The folder name to file under: an existing folder when one matches ignoring
+ * case (so "welcome series" doesn't start a second folder next to "Welcome
+ * series"), otherwise the name as given. `ready` is false when folders aren't
+ * available yet (the migration hasn't run) — the caller then saves unfiled.
+ */
+async function resolveFolder(name: string): Promise<{ folder: string; ready: boolean }> {
+  const wanted = name.trim().replace(/\s+/g, " ").slice(0, 60);
+  const { data, error } = await supabaseServer.from("email_templates").select("folder").not("folder", "is", null).limit(1000);
+  if (error) return { folder: wanted, ready: false };
+  const match = ((data ?? []) as { folder: string | null }[])
+    .map((r) => r.folder ?? "")
+    .find((f) => f.toLowerCase() === wanted.toLowerCase());
+  return { folder: match || wanted, ready: true };
+}
+
+/** Insert one generated draft. Falls back to an unfiled save before the folders migration. */
+async function saveGeneratedTemplate(row: Record<string, unknown>, filing: { folder: string; folder_order: number | null } | null) {
+  const insert = (r: Record<string, unknown>) => supabaseServer.from("email_templates").insert(r).select("id").single();
+  let filed = !!filing;
+  let { data, error } = await insert(filing ? { ...row, ...filing } : row);
+  if (error && filing) {
+    filed = false;
+    ({ data, error } = await insert(row));
+  }
+  if (error || !data) throw new Error(error?.message ?? "Couldn't save the template.");
+  return { id: data.id as string, filed };
+}
+
+/** Same row the editor's first autosave writes for a wizard-made template. */
+const draftRow = (name: string, brand: string, channel: string, purpose: string[], gen: GeneratedEmail, description: string) => ({
+  name,
+  subject: gen.subject,
+  type: "email",
+  brand,
+  channel,
+  source: "blocks",
+  blocks: gen.blocks,
+  raw_html: null,
+  text_body: null,
+  sms_body: "",
+  preview_text: gen.preview_text,
+  from_name: "",
+  purpose,
+  description,
+  status: "draft",
+  updated_at: new Date().toISOString(),
+});
+
+const findImages: HelpTool = {
+  page: "/templates",
+  status: "Looking through the Image Library…",
+  def: {
+    name: "find_images",
+    description:
+      "Search the Image Library (Marketing → Image Library) for photos by what they show: title, description, alt text or folder. Use it when the user wants particular images in an email (\"use the lavender hand cream photo\", \"the holiday gift set shots\"). Returns each image's url — pass the ones they want as image_urls to create_email_template / create_email_sequence. With no query it lists the most recently added.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Words describing the image, e.g. 'lavender hand cream' or 'holiday gift set'." },
+      },
+    },
+  },
+  async run(input) {
+    const images = await searchLibraryImages(str(input.query, 120), 12);
+    return {
+      result: images.length
+        ? { images, note: "Tell the user which ones you found by title (not the url) and confirm which to use before building, unless it's a single clear match." }
+        : { images: [], note: "Nothing in the Image Library matches. Photos need a title or description there to be found; the user can add or describe them on Marketing → Image Library, then ask again." },
+    };
+  },
+};
+
+const MAX_SEQUENCE_EMAILS = 7;
+
+const createEmailSequence: HelpTool = {
+  page: "/templates",
+  status: "Writing the emails…",
+  def: {
+    name: "create_email_sequence",
+    description:
+      `Create a SEQUENCE of designed emails that belong together (welcome series, abandoned cart, win-back, launch, post-purchase, a multi-email campaign): 2–${MAX_SEQUENCE_EMAILS} DRAFTS written by AI, filed in one folder on the Email Templates page, in order. Nothing is sent and no automation is created. Plan the arc yourself first — each email needs its own job, angle and timing, building on the one before — and only call this after the user has approved your outline. Takes about a minute.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        folder: { type: "string", description: "Name of the sequence, used as the folder, e.g. 'Sassy Welcome Series' or 'NI Abandoned Cart'. Include the brand." },
+        brand: { type: "string", enum: ["ni", "sassy", "both"], description: "Natural Inspirations, Sassy, or both." },
+        audience: { type: "string", enum: ["wholesale", "d2c", "both"], description: "Wholesale retailers, direct-to-consumer shoppers, or both." },
+        purposes: { type: "array", items: { type: "string", enum: [...TEMPLATE_PURPOSES] } },
+        shared_brief: {
+          type: "string",
+          description: "What every email in the sequence shares: the goal, the offer or code and where it appears, products, tone, anything the user asked for.",
+        },
+        emails: {
+          type: "array",
+          minItems: 2,
+          maxItems: MAX_SEQUENCE_EMAILS,
+          description: "The emails, in send order.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Short title for this email, e.g. 'Welcome + brand story'. The tool adds the sequence name and number." },
+              timing: { type: "string", description: "When it goes out, e.g. 'Right away', '2 days after email 1', '1 hour after the cart is left'." },
+              brief: { type: "string", description: "This email's own job: the angle, the main message, what to feature, the call to action. Specific and different from the others." },
+              image_urls: { type: "array", items: { type: "string" }, description: "Optional: Image Library urls (from find_images) this email must use." },
+            },
+            required: ["name", "timing", "brief"],
+          },
+        },
+      },
+      required: ["folder", "brand", "audience", "emails"],
+    },
+  },
+  async run(input, ctx) {
+    const brand = pick(input.brand, ["ni", "sassy", "both"] as const, "both");
+    const channel = pick(input.audience, ["wholesale", "d2c", "both"] as const, "both");
+    const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
+    const shared = str(input.shared_brief);
+    const emails = (Array.isArray(input.emails) ? input.emails : [])
+      .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
+      .map((e) => ({ name: str(e.name, 80), timing: str(e.timing, 120), brief: str(e.brief, 2500), images: urlList(e.image_urls) }))
+      .filter((e) => e.brief)
+      .slice(0, MAX_SEQUENCE_EMAILS);
+    if (emails.length < 2) throw new Error("A sequence needs at least two emails, each with its own brief. For a single email use create_email_template.");
+
+    const { folder, ready } = await resolveFolder(str(input.folder, 60) || "Email sequence");
+    const total = emails.length;
+    const outline = emails.map((e, i) => `${i + 1}. ${e.name || "Email"} (${e.timing || "no timing set"})`).join("\n");
+
+    // All emails are written at once: each call is its own request, so the
+    // whole sequence takes about as long as one email.
+    const settled = await Promise.allSettled(
+      emails.map(async (e, i) => {
+        const name = `${folder} ${i + 1}: ${e.name || `Email ${i + 1}`}`.slice(0, 120);
+        const prompt = [
+          `This is email ${i + 1} of ${total} in the "${folder}" sequence. It goes out: ${e.timing || "not set"}.`,
+          `The whole sequence, in order:\n${outline}`,
+          `Write ONLY email ${i + 1}. Don't repeat what the other emails cover; it should read as the next step after the one before it, in the same voice and look.`,
+          shared ? `For the whole sequence: ${shared}` : "",
+          `This email: ${e.brief}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+          .slice(0, 4000);
+        const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images });
+        const description = `Email ${i + 1} of ${total}${e.timing ? ` · ${e.timing}` : ""} · Drafted by Sage`;
+        const saved = await saveGeneratedTemplate(draftRow(name, brand, channel, purpose, gen, description), ready ? { folder, folder_order: i + 1 } : null);
+        return { position: i + 1, id: saved.id, filed: saved.filed, name, subject: gen.subject, timing: e.timing, images_missing: gen.images_missing ?? [] };
+      }),
+    );
+
+    const created = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+    const failed = settled.flatMap((s, i) =>
+      s.status === "rejected" ? [{ position: i + 1, name: emails[i].name, error: s.reason instanceof Error ? s.reason.message : "failed" }] : [],
+    );
+    if (!created.length) throw new Error(`None of the emails could be written. ${failed[0]?.error ?? ""}`.trim());
+    const filed = created.every((c) => c.filed);
+    const notes = [
+      failed.length
+        ? `${failed.length} of ${total} emails could not be written — say which, and offer to try those again with create_email_template (folder "${folder}").`
+        : "",
+      filed
+        ? ""
+        : "The emails were created but could not be put in a folder, because folders are not switched on in the database yet. They are on the Templates page, named with the sequence name and number.",
+      created.some((c) => c.images_missing.length) ? "Some requested images were not placed (see images_missing) — say which emails, so the user can add them in the editor." : "",
+    ].filter(Boolean);
+    return {
+      result: {
+        created: created.length,
+        of: total,
+        folder: filed ? folder : null,
+        emails: created.map(({ position, name, subject, timing, images_missing }) => ({
+          position,
+          name,
+          subject,
+          timing,
+          ...(images_missing.length ? { images_missing } : {}),
+        })),
+        ...(failed.length ? { failed } : {}),
+        ...(notes.length ? { tell_the_user: notes.join(" ") } : {}),
+        note: "All drafts. Nothing sends until someone adds them to an automation or sends them from the Templates page.",
+      },
+      action: filed
+        ? { label: `Open the “${folder}” folder`, href: `/templates?folder=${encodeURIComponent(folder)}` }
+        : { label: "Open Email Templates", href: "/templates" },
+    };
+  },
+};
+
 const createEmailTemplate: HelpTool = {
   page: "/templates",
   status: "Writing the email template…",
@@ -124,6 +321,16 @@ const createEmailTemplate: HelpTool = {
         brand: { type: "string", enum: ["ni", "sassy", "both"], description: "Natural Inspirations, Sassy, or both." },
         audience: { type: "string", enum: ["wholesale", "d2c", "both"], description: "Wholesale retailers, direct-to-consumer shoppers, or both." },
         purposes: { type: "array", items: { type: "string", enum: [...TEMPLATE_PURPOSES] } },
+        folder: {
+          type: "string",
+          description:
+            "Optional: the folder on the Email Templates page to file it in (e.g. 'Promotions', 'Sassy Welcome Series'). Only when the user asks for one or it clearly belongs with an existing set.",
+        },
+        image_urls: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional: Image Library urls (from find_images) the email must use, most important first — the first becomes the hero.",
+        },
       },
       required: ["name", "brief", "brand", "audience"],
     },
@@ -133,39 +340,34 @@ const createEmailTemplate: HelpTool = {
     const channel = pick(input.audience, ["wholesale", "d2c", "both"] as const, "both");
     const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
     const name = str(input.name, 120) || "Untitled Template";
-    const gen = await callApi<{ subject: string; preview_text: string; blocks: unknown[] }>(ctx, "POST", "/api/email/generate", {
+    const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", {
       brand,
       channel,
       purpose,
       prompt: str(input.brief),
       name,
+      use_images: urlList(input.image_urls),
     });
-    // Same row the editor's first autosave writes for a wizard-made template.
-    const { data, error } = await supabaseServer
-      .from("email_templates")
-      .insert({
+    const wanted = str(input.folder, 60);
+    const filing = wanted ? await resolveFolder(wanted) : null;
+    const data = await saveGeneratedTemplate(
+      draftRow(name, brand, channel, purpose, gen, "Drafted by Sage"),
+      filing?.ready ? { folder: filing.folder, folder_order: null } : null,
+    );
+    return {
+      result: {
+        created: true,
+        id: data.id,
         name,
         subject: gen.subject,
-        type: "email",
-        brand,
-        channel,
-        source: "blocks",
-        blocks: gen.blocks,
-        raw_html: null,
-        text_body: null,
-        sms_body: "",
         preview_text: gen.preview_text,
-        from_name: "",
-        purpose,
-        description: "Drafted by Sage",
-        status: "draft",
-        updated_at: new Date().toISOString(),
-      })
-      .select("id")
-      .single();
-    if (error || !data) throw new Error(error?.message ?? "Couldn't save the template.");
-    return {
-      result: { created: true, id: data.id, name, subject: gen.subject, preview_text: gen.preview_text, blocks: gen.blocks.length, link: `/templates?edit=${data.id}` },
+        blocks: gen.blocks.length,
+        folder: data.filed ? filing?.folder : null,
+        ...(gen.images_missing?.length
+          ? { images_missing: gen.images_missing, tell_the_user: "Some requested images were not placed — say which, so the user can add them in the editor." }
+          : {}),
+        link: `/templates?edit=${data.id}`,
+      },
       action: { label: `Open “${name}”`, href: `/templates?edit=${data.id}` },
     };
   },
@@ -1519,6 +1721,8 @@ const STATIC_TOOLS: HelpTool[] = [
   recallConversations,
   proposePublishing,
   createEmailTemplate,
+  createEmailSequence,
+  findImages,
   createTask,
   updateTask,
   createSocialPost,
