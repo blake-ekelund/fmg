@@ -68,7 +68,8 @@ const itemVariants = {
    Zone B: Sales KPIs (pulse tiles)
    Zone C: Work queues — recent orders, open support tickets, wholesale
            accounts to approve — beside the upcoming-items calendar
-   Zone D: Everything else (ranked moves + the widget wall), collapsed
+           (the "Do today" ranked moves sit between B and C)
+   Zone D: The category widget wall, collapsed
    (Bottom-right belongs to Sage; the old "+" quick-create button is gone.)
    ═══════════════════════════════════════════════════ */
 export default function DashboardPage() {
@@ -124,7 +125,9 @@ export default function DashboardPage() {
   if (!overviewLoading && !overviewError) {
     const waiting: string[] = [];
     if (overview.ordersNewCount > 0) {
-      waiting.push(`${overview.ordersNewCount} new order${overview.ordersNewCount > 1 ? "s" : ""}`);
+      waiting.push(
+        `${overview.ordersNewCount} order${overview.ordersNewCount > 1 ? "s" : ""} to enter in Fishbowl`
+      );
     }
     if (overview.ticketsWaiting > 0) {
       waiting.push(
@@ -166,6 +169,17 @@ export default function DashboardPage() {
             custKpis={custKpis}
             invKpis={invKpis}
             loading={pulseLoading}
+          />
+        </motion.div>
+
+        {/* ═══ Do today — at most five ranked moves + standing reviews ═══ */}
+        <motion.div variants={itemVariants}>
+          <TodaysMoves
+            alerts={alerts}
+            reviews={reviews}
+            totalAtStake={totalAtStake}
+            overdueTaskCount={overdue.length}
+            loading={alertsLoading}
           />
         </motion.div>
 
@@ -215,8 +229,7 @@ export default function DashboardPage() {
         </motion.div>
 
         {/* ═══ Zone D: Everything else, collapsed ═══
-             The ranked moves (reps, inventory reviews) and every category
-             widget live here, one click away. */}
+             Every category widget lives here, one click away. */}
         <motion.div variants={itemVariants} className="pt-2">
           <button
             onClick={() => setShowAll((v) => !v)}
@@ -239,14 +252,6 @@ export default function DashboardPage() {
 
           {showAll && (
             <div className="mt-6 space-y-6">
-              <TodaysMoves
-                alerts={alerts}
-                reviews={reviews}
-                totalAtStake={totalAtStake}
-                overdueTaskCount={overdue.length}
-                loading={alertsLoading}
-              />
-
               <MonthlySalesCategory />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

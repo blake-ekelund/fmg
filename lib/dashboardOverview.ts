@@ -1,9 +1,10 @@
 import { supabaseServer } from "@/lib/supabaseServer";
+import { orderRef } from "@/lib/storefrontOrder";
 
 /**
  * The dashboard's "what needs doing" payload, read in one request:
  *
- *   • orders     the newest storefront / marketplace orders
+ *   • orders     orders that still have to be entered in Fishbowl
  *   • tickets    Customer Service chats still outstanding (waiting on a person,
  *                or a person is on it) — the same definition as the top-bar
  *                headphones badge
@@ -18,7 +19,8 @@ import { supabaseServer } from "@/lib/supabaseServer";
 
 export type OverviewOrder = {
   id: string;
-  number: number | null;
+  /** The order reference as the Purchases page shows it (SASSY-1203, …-FAIRE). */
+  ref: string;
   created_at: string;
   who: string;
   channel: "wholesale" | "d2c";
@@ -64,7 +66,9 @@ export type OverviewEvent = {
 };
 
 export type DashboardOverview = {
+  /** Orders not yet entered in Fishbowl, longest-waiting first (capped). */
   orders: OverviewOrder[];
+  /** How many orders are waiting on Fishbowl entry in total. */
   ordersNewCount: number;
   tickets: OverviewTicket[];
   ticketsWaiting: number;
@@ -94,9 +98,27 @@ function timeOf(ts: string): string {
 
 /* ─── Orders ─── */
 
+/** How many waiting orders the panel lists; the count covers all of them. */
+const MAX_ORDERS = 8;
+
+/**
+ * Orders that still have to be entered in Fishbowl — the Purchases page's
+ * "Needs Fishbowl" bucket (lib/storefrontOrder fulfillmentState): not
+ * cancelled, not shipped, no fishbowl_entered_at stamp, not archived. Unpaid
+ * D2C storefront rows are checkout-starts, not orders, and are left out the
+ * same way the Purchases list leaves them out. Longest-waiting first.
+ */
 async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder[]; newCount: number }> {
   const build = (withArchive: boolean) => {
-    let q = supabaseServer.from("orders").select("*").order("created_at", { ascending: false }).limit(8);
+    let q = supabaseServer
+      .from("orders")
+      .select("*")
+      .is("fishbowl_entered_at", null)
+      .is("tracking_code", null)
+      .neq("status", "cancelled")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(300);
     if (withArchive) q = q.is("archived_at", null);
     if (store) q = q.eq("store", store);
     return q;
@@ -105,13 +127,25 @@ async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder
   if (error && /archived_at/i.test(error.message)) ({ data, error } = await build(false));
   if (error) throw new Error(error.message);
 
-  let countQ = supabaseServer.from("orders").select("id", { count: "exact", head: true }).eq("status", "new");
-  if (store) countQ = countQ.eq("store", store);
-  const { count } = await countQ;
+  const waiting = ((data ?? []) as Row[]).filter(
+    (o) =>
+      !(
+        o.channel === "d2c" &&
+        (str(o.source) || "storefront") === "storefront" &&
+        o.payment_status !== "paid"
+      ),
+  );
+  const count = waiting.length;
 
-  const orders = ((data ?? []) as Row[]).map((o) => ({
+  const orders = waiting.slice(0, MAX_ORDERS).map((o) => ({
     id: str(o.id),
-    number: o.number == null ? null : num(o.number),
+    ref: orderRef({
+      id: str(o.id),
+      store: str(o.store),
+      number: o.number == null ? null : num(o.number),
+      source: str(o.source) || undefined,
+      external_ref: str(o.external_ref) || undefined,
+    } as Parameters<typeof orderRef>[0]),
     created_at: str(o.created_at),
     who: str(o.business_name) || str(o.contact_name) || str(o.email) || "Order",
     channel: (o.channel === "wholesale" ? "wholesale" : "d2c") as "wholesale" | "d2c",
@@ -121,7 +155,7 @@ async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder
     payment_status: str(o.payment_status) || null,
     total: num(o.total),
   }));
-  return { orders, newCount: count ?? orders.filter((o) => o.status === "new").length };
+  return { orders, newCount: count };
 }
 
 /* ─── Support tickets ─── */

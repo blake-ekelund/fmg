@@ -10,7 +10,7 @@ import type { CalendarEventKind, OverviewEvent } from "@/lib/dashboardOverview";
  * A compact month calendar of what's coming up — task due dates, scheduled
  * social and blog posts, pinned automation emails, promotion start/end dates
  * and planned content. Dots mark days with something on them; the list under
- * the grid shows the next items, or the picked day's.
+ * the grid shows the next 7 days, or the picked day's items.
  */
 
 const KIND: Record<CalendarEventKind, { label: string; dot: string }> = {
@@ -23,7 +23,7 @@ const KIND: Record<CalendarEventKind, { label: string; dot: string }> = {
 };
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
-const MAX_UPCOMING = 8;
+const UPCOMING_DAYS = 7;
 /** The overview endpoint loads this month plus the next three. */
 const MONTHS_AHEAD = 3;
 
@@ -81,10 +81,14 @@ export default function UpcomingCalendar({
 
   const overdueTasks = overdueTaskCount;
 
+  // "Coming up" is the next 7 days only (today through a week out); anything
+  // later is on the grid and shows when its day is picked.
+  const weekOut = new Date();
+  weekOut.setDate(weekOut.getDate() + UPCOMING_DAYS);
+  const weekOutISO = localISO(weekOut);
   const listed = picked
     ? (byDate.get(picked) ?? [])
-    : events.filter((e) => e.date >= todayISO).slice(0, MAX_UPCOMING);
-  const upcomingTotal = events.filter((e) => e.date >= todayISO).length;
+    : events.filter((e) => e.date >= todayISO && e.date <= weekOutISO);
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white">
@@ -200,7 +204,7 @@ export default function UpcomingCalendar({
       <div className="mt-3 border-t border-gray-100">
         <div className="flex items-baseline gap-2 px-4 pt-3 pb-1">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            {picked ? dayLabel(picked, todayISO) : "Coming up"}
+            {picked ? dayLabel(picked, todayISO) : "Coming up · next 7 days"}
           </h3>
           {picked ? (
             <button
@@ -227,10 +231,10 @@ export default function UpcomingCalendar({
           </div>
         ) : listed.length === 0 ? (
           <p className="px-4 pt-2 pb-4 text-sm text-gray-500">
-            {picked ? "Nothing on this day." : "Nothing scheduled in the next few months."}
+            {picked ? "Nothing on this day." : "Nothing in the next 7 days."}
           </p>
         ) : (
-          <ul className="pb-2">
+          <ul className="max-h-96 overflow-y-auto pb-2">
             {listed.map((e) => (
               <li key={e.id}>
                 <Link
@@ -256,11 +260,6 @@ export default function UpcomingCalendar({
               </li>
             ))}
           </ul>
-        )}
-        {!picked && !loading && upcomingTotal > listed.length && (
-          <p className="px-4 pb-3 text-xs text-gray-400">
-            +{upcomingTotal - listed.length} more later — pick a day to see it.
-          </p>
         )}
       </div>
     </section>

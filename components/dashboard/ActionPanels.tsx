@@ -117,14 +117,7 @@ function AllClear({ children }: { children: ReactNode }) {
   );
 }
 
-/* ─── Recent orders ─── */
-
-const ORDER_STATUS: Record<string, { label: string; tone: string }> = {
-  new: { label: "New", tone: "bg-amber-100 text-amber-800" },
-  processing: { label: "Processing", tone: "bg-blue-50 text-blue-700" },
-  shipped: { label: "Shipped", tone: "bg-emerald-50 text-emerald-700" },
-  cancelled: { label: "Cancelled", tone: "bg-gray-100 text-gray-500" },
-};
+/* ─── Orders waiting on Fishbowl entry ─── */
 
 function sourceLabel(o: OverviewOrder): string {
   if (o.source === "faire") return "Faire";
@@ -144,45 +137,51 @@ export function RecentOrdersPanel({
   return (
     <Panel
       icon={ShoppingBag}
-      title="Recent orders"
-      count={newCount > 0 ? `${newCount} new` : undefined}
+      title="Orders to enter in Fishbowl"
+      count={newCount > 0 ? `${newCount} waiting` : undefined}
       countTone="amber"
       href="/storefronts/purchases"
       linkLabel="All orders"
       loading={loading}
     >
       {orders.length === 0 ? (
-        <div className="px-4 py-6 text-sm text-gray-500">No orders yet.</div>
+        <AllClear>Every order is in Fishbowl.</AllClear>
       ) : (
-        <ul className="divide-y divide-gray-100">
-          {orders.map((o) => {
-            const status = ORDER_STATUS[o.status] ?? { label: o.status, tone: "bg-gray-100 text-gray-600" };
-            return (
+        <>
+          <ul className="divide-y divide-gray-100">
+            {orders.map((o) => (
               <li key={o.id}>
                 <Link
-                  href="/storefronts/purchases"
+                  href={`/storefronts/purchases/${o.id}`}
                   className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-gray-50"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-gray-900">
-                      {o.number ? <span className="text-gray-400">#{o.number} </span> : null}
-                      {o.who}
-                    </div>
+                    <div className="truncate text-sm font-medium text-gray-900">{o.who}</div>
                     <div className="truncate text-xs text-gray-500">
-                      {[sourceLabel(o), storeLabel(o.store), ago(o.created_at)].filter(Boolean).join(" · ")}
+                      {[o.ref, sourceLabel(o), storeLabel(o.store), `placed ${ago(o.created_at)}`]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </div>
                   </div>
-                  <span className={clsx("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", status.tone)}>
-                    {status.label}
+                  <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                    Needs Fishbowl
                   </span>
                   <span className="w-16 shrink-0 text-right text-sm font-semibold tabular-nums text-gray-900">
                     {money(o.total)}
                   </span>
                 </Link>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+          {newCount > orders.length && (
+            <Link
+              href="/storefronts/purchases"
+              className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
+            >
+              +{newCount - orders.length} more waiting
+            </Link>
+          )}
+        </>
       )}
     </Panel>
   );
