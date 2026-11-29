@@ -238,6 +238,7 @@ Click **Show what the AI looked up** under its reply. If the data it looked up w
 - When the AI hands a chat over, everyone who can open this page gets an alert, and it sits in the notification bell until someone takes it.
 - The AI resolves chats on its own too, and chats left idle are reviewed hourly. If a customer writes back within 12 hours of a resolution, the same chat reopens.
 - The queue and the open conversation refresh automatically every few seconds — no need to reload.
+- To close the open conversation, click the **X** at its top right, press **Esc**, or click it again in the queue.
 - Opening a conversation marks it read. The address bar holds a link to the open conversation that you can share with a teammate.
 - Which store you see follows the **All / NI / Sassy** switch at the top right of the page, the same one the rest of the site uses.
 - Replies go to the chat widget only — nothing is emailed from this page.

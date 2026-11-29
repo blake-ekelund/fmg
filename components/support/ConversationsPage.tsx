@@ -746,7 +746,8 @@ export default function ConversationsPage() {
                     agent={c.assigned_to ? agents[c.assigned_to] : undefined}
                     conversion={conversions?.ready ? conversions.byId[c.id] : undefined}
                     active={openId === c.id}
-                    onOpen={() => setOpenId(c.id)}
+                    // Clicking the open conversation again closes it.
+                    onOpen={() => setOpenId((cur) => (cur === c.id ? null : c.id))}
                   />
                 </li>
               ))}
@@ -895,6 +896,16 @@ export default function ConversationsPage() {
                     </>
                   )}
                 </div>
+                {/* Close the conversation (phones use the back arrow). */}
+                <button
+                  type="button"
+                  onClick={() => setOpenId(null)}
+                  aria-label="Close conversation"
+                  title="Close (Esc)"
+                  className="hidden shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 md:block"
+                >
+                  <X size={16} />
+                </button>
               </div>
             </header>
 
