@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import clsx from "clsx";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
-import ForecastRow, { formatVariance, varianceClass } from "./ForecastRow";
+import ForecastRow from "./ForecastRow";
 import {
   ForecastRow as Row,
   Period,
@@ -352,8 +352,8 @@ function MobileCard({
         </div>
       </div>
 
-      {/* On hand by system — Point B drives the forecast */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* On hand — Point B drives the forecast */}
+      <div>
         <div title={r.variance_note ?? undefined}>
           <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">PB Available</div>
           <div className="text-sm tabular-nums font-medium text-gray-900">
@@ -362,18 +362,6 @@ function MobileCard({
           {r.on_hand_source === "fishbowl" && (
             <div className="text-[10px] text-amber-700">Using Fishbowl</div>
           )}
-        </div>
-        <div>
-          <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Fishbowl</div>
-          <div className="text-sm tabular-nums text-gray-600">
-            {r.fishbowl_on_hand != null ? fmt(r.fishbowl_on_hand) : "—"}
-          </div>
-        </div>
-        <div title={r.variance_note ?? undefined}>
-          <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Variance</div>
-          <div className={clsx("text-sm tabular-nums", varianceClass(r.variance))}>
-            {formatVariance(r)}
-          </div>
         </div>
       </div>
 

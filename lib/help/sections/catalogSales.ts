@@ -144,8 +144,8 @@ Shows whether each current product will run out. For every product included in t
 
 ## Stock: Point B, Fishbowl and variance
 - **PB Avail** — what Point B can actually sell right now: physical stock minus anything on hold (Suspense / QC Hold), minus stock committed to open orders, and minus stock already picked for orders but not yet shipped. **The forecast and status run on this number.** Hover it to see the variance against Fishbowl and the physical / held / committed / picked breakdown.
-- **Fishbowl** (hover a **PB Avail** number) — on hand in the latest Fishbowl snapshot. On a phone it shows on the card.
-- **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). On a phone the variance shows on the card.
+- **Fishbowl** (hover a **PB Avail** number) — on hand in the latest Fishbowl snapshot. Desktop only; a phone shows PB Available alone.
+- **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). Desktop only.
 - An amber **FB** tag in the PB Avail column means that part is forecast on Fishbowl's number instead, because Point B doesn't stock it or counts it in a different unit (e.g. cases vs eaches). Hover for the reason.
 
 ## Status meanings
