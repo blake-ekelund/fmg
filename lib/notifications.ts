@@ -270,7 +270,7 @@ async function supportItems(): Promise<NotificationItem[]> {
     type: "support" as const,
     title: `Customer needs help · ${c.store === "ni" ? "NI" : "Sassy"}`,
     subtitle: [c.name || c.email, c.subject].filter(Boolean).join(" · ") || "The AI handed this chat to a person",
-    href: `/storefronts/conversations?open=${c.id}`,
+    href: `/customer-service?open=${c.id}`,
     ts: c.last_message_at,
     // Outstanding until someone takes it: a waiting customer doesn't stop
     // being urgent because the bell was opened.

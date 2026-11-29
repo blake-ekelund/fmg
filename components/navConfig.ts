@@ -14,7 +14,6 @@ import {
   Zap,
   Mail,
   MessageSquare,
-  Headphones,
   UserCheck,
   Globe,
   TicketPercent,
@@ -192,15 +191,9 @@ export const navSections: readonly NavSection[] = [
         icon: ClipboardList,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
-      {
-        // Storefront chat conversations (support_conversations): the concierge
-        // transcript, and where a human takes a thread over. Replying here
-        // silences the bot and lands in the shopper's chat widget.
-        label: "Customer Service",
-        href: "/storefronts/conversations",
-        icon: Headphones,
-        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
-      },
+      // Customer Service (storefront chats) is NOT in the sidebar: it is its
+      // own page at /customer-service, opened from the headphones icon in the
+      // top bar (SupportInboxButton). See EXTRA_ALLOWED below.
       {
         label: "Discounts",
         href: "/storefronts/discounts",
@@ -521,6 +514,10 @@ export function getDefaultRoute(role: UserRole | null): string {
  */
 const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/settings" }, // every signed-in user
+  // Customer Service: the storefront chat inbox (support_conversations).
+  // Reached from the top-bar headphones icon, not the sidebar.
+  { href: "/customer-service", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] },
+  { href: "/storefronts/conversations", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /customer-service
   { href: "/help" }, // user guide (user menu + Help assistant), filtered per role
   { href: "/integrations", roles: ["owner", "admin"] }, // admin-only integrations + upload history
   { href: "/data", roles: ["owner", "admin"] }, // legacy alias → redirects to /integrations

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-customer-service-inbox",
+    date: "2026-11-29",
+    title: "Customer Service is now an inbox, off the sidebar",
+    body:
+      "Open Customer Service with the headphones icon at the top right; it is no longer under Storefronts. The page is now an inbox: Waiting, In progress, AI and Resolved on the left, the conversation in the middle, and the customer's details and earlier chats on the right. Press Enter to send a reply. Resolved replaces the archive, with search and 25 chats per page.",
+    href: "/customer-service",
+    linkLabel: "Open Customer Service",
+  },
+  {
     id: "2026-11-29-discounts-page",
     date: "2026-11-29",
     title: "Discounts: step-by-step codes, search, and who used each one",
@@ -73,7 +82,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     title: "Customer Service is now a board",
     body:
       "Customer Service shows every chat in four columns: AI is handling → Sent to a human → Human helping → Issue handled. Drag a card to move it. Before handing a chat to a person, the AI now collects the customer's email and phone. Customers can attach photos, for example of a damaged item. When the AI escalates, everyone gets an alert, and the headphones icon counts the outstanding chats. The AI marks chats resolved itself, and handled chats move to the Archive 12 hours later. In a conversation, Ask if resolved gives the customer Yes / No buttons; Yes closes it and asks them to rate you, and ratings per rep show above the board. Chats now survive a page refresh on both stores.",
-    href: "/storefronts/conversations",
+    href: "/customer-service",
     linkLabel: "Open Customer Service",
   },
   {

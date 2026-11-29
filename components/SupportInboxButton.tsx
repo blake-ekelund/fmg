@@ -31,7 +31,7 @@ import { armDing, playDing } from "@/lib/ding";
  * can't open the inbox.
  */
 
-const HREF = "/storefronts/conversations";
+const HREF = "/customer-service";
 const POLL_MS = 30_000;
 /** How often to ding again while a customer is still waiting untaken. */
 const REDING_MS = 5 * 60_000;

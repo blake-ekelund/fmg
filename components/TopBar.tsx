@@ -33,6 +33,7 @@ export function useNavTitle(): string {
     if (pathname === base) return item.label;
   }
 
+  if (pathname === "/customer-service") return "Customer Service";
   if (pathname.startsWith("/marketing/blog/")) return "Blog Post";
   if (pathname.startsWith("/products/")) return "Product Detail";
   if (pathname.startsWith("/sales-team/")) return "Rep Detail";

@@ -186,49 +186,59 @@ Pick the store and/or status filter — the total tiles at the top recalculate f
 
   // ───────────────────────────────────────────── Customer Service
   {
-    path: "/storefronts/conversations",
+    path: "/customer-service",
     title: "Customer Service",
-    section: "Storefronts",
+    section: "",
     summary:
-      "The inbox for the storefront chat concierge — read every chat, take over a conversation, reply to the shopper live, and leave internal notes.",
+      "The inbox for the storefront chat — see who is waiting, read any chat, take it over from the AI, reply to the shopper live, and look back through resolved chats.",
     body: `
 ## What it's for
-Shoppers on sassyandco.com and naturalinspirations.com can chat with an AI concierge. Every conversation lands here. You can read what the bot said (and why), and take over a chat to answer the shopper yourself — your reply appears in their chat window within a few seconds.
+Shoppers on sassyandco.com and naturalinspirations.com can chat with an AI concierge. Every conversation lands here. You can read what the AI said (and why), and take over a chat to answer the shopper yourself — your reply appears in their chat window within a few seconds.
+
+It is not in the sidebar. Open it with the **headphones icon** at the top right of any page (on a phone: the menu, near Settings). The number on the icon is how many chats a person owns and hasn't finished; it turns amber while someone is waiting.
 
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- Status tabs: **Needs a human** (opens by default; an amber number shows how many are waiting), **With us**, **Bot handled**, **Closed**, **All**.
-- Store dropdown (**Both stores**, **Sassy**, **Natural Inspirations**) and a "Search conversations…" box.
-- Left: the inbox list — each card shows status, store (and "wholesale" if applicable), how long ago, the first question, which quick-start chip the shopper used, who it is (email/name or "Anonymous shopper"), message count and who has taken it.
-- Right: the open conversation — the shopper, store, channel, start time and the page they were on; buttons **Hand back to bot** and **Close**; then the transcript.
-- In the transcript: shopper messages, **Concierge** (bot) replies, team replies (green, with the staff name), and amber **Internal note** entries. Under bot replies there's a small "N tool calls" line you can click to see exactly what product/order information the bot looked up.
-- The reply box at the bottom with an **Internal note (the shopper never sees this)** checkbox and a **Send** (or **Save** for notes) button.
+Three parts, side by side:
+- **Left — the queue.** A search box, a store dropdown (**Both stores**, **Sassy**, **NI**), and four tabs: **Waiting** (the AI handed these to a person and nobody has taken them; longest wait first, amber number), **In progress** (someone on the team has it), **AI** (the AI is answering), and **Resolved** (every finished chat, newest first, 25 per page with Previous / Next at the bottom). Each row shows who it is, what they first asked, how long ago, the store, and tags such as **Refund**, a camera when they sent photos, an order number when the chat led to an order, a star rating, and who has it.
+- **Middle — the conversation.** The transcript with the reply box under it. Before you pick a chat, this area shows how many customers are waiting plus chat results for the last 30 days (chats, added to bag, ordered after chat, paid revenue) and each rep's customer rating.
+- **Right — the customer** (on wide screens): email and phone with copy buttons, the store, when the chat started, the page they were on, any order from the chat, their rating, and **Earlier chats** from the same shopper, which you can click to open.
+
+In the transcript: the customer is on the left, AI and team replies on the right (team replies are green with the staff name), and amber **Note** entries are internal. Under AI replies, **Show what the AI looked up** reveals the exact product/order information it used.
 
 ## How to…
-### Answer a shopper who needs a person
-1. Open the **Needs a human** tab and click the conversation.
-2. Read the transcript.
-3. Type in the "Reply to the shopper…" box and click **Send** (or press Ctrl/Cmd + Enter).
-4. Sending takes the conversation off the bot — it moves to **With us** and the bot stops answering it.
+### Answer a shopper who is waiting
+1. Click the headphones icon, then the **Waiting** tab.
+2. Click the conversation and read it.
+3. Type in the reply box and press **Enter** (Shift+Enter makes a new line), or click **Send**.
+4. Sending takes the chat from the AI — it moves to **In progress**, is assigned to you, and the AI stops answering it.
+
+### Take a chat without replying yet
+Open it and click **Take it** (or **Take over** if the AI still has it).
 
 ### Leave a note for the team
-1. Tick **Internal note (the shopper never sees this)**.
-2. Type your note and click **Save**. It appears in amber in the transcript and is never shown to the shopper.
+Click **Note** above the reply box, type, and press Enter. It appears in amber and is never shown to the shopper.
 
-### Give a conversation back to the bot
-Click **Hand back to bot**. The concierge resumes answering that shopper.
+### Finish a conversation
+- **Ask if resolved** sends the customer a Yes / No question. Yes closes the chat and asks them to rate you; No keeps it with you. Whatever is typed in the reply box is used as the question.
+- **Mark resolved** closes it straight away. It moves to **Resolved**.
 
-### Close a conversation
-Click **Close**. It moves to the **Closed** tab.
+### Give a conversation back to the AI
+Click **Back to AI**. The AI resumes answering that shopper.
 
-### Figure out why the bot said something wrong
-Click the "tool calls" line under the bot's reply. If the data it looked up was empty or wrong, the product info needs fixing; if the data was right, the bot made it up.
+### Find an old conversation
+Open the **Resolved** tab and type a name, email, phone number or a word from the outcome in the search box. Use the arrows at the bottom to page through. **Reopen** brings a resolved chat back and assigns it to you.
+
+### Figure out why the AI said something wrong
+Click **Show what the AI looked up** under its reply. If the data it looked up was empty or wrong, the product info needs fixing; if the data was right, the AI made it up.
 
 ## Good to know
-- A conversation lands in **Needs a human** when the bot escalates it (for example, it can't help or the shopper asks for a person). The bot won't override a conversation someone on the team has already taken.
-- The inbox and open conversation refresh automatically every few seconds — no need to reload.
-- Opening a conversation marks it read.
+- Before handing a chat to a person, the AI collects the customer's email and phone.
+- When the AI hands a chat over, everyone who can open this page gets an alert, and it sits in the notification bell until someone takes it.
+- The AI resolves chats on its own too, and chats left idle are reviewed hourly. If a customer writes back within 12 hours of a resolution, the same chat reopens.
+- The queue and the open conversation refresh automatically every few seconds — no need to reload.
+- Opening a conversation marks it read. The address bar holds a link to the open conversation that you can share with a teammate.
 - Replies go to the chat widget only — nothing is emailed from this page.
 `,
   },
@@ -465,7 +475,8 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 - Traffic tiles: **Unique visitors**, **Pageviews**, **Avg. time on page**, **Button clicks**.
 - **Conversions**: **Completed checkouts**, **Revenue**, **Conversion rate**, **Abandoned carts** (with "$X recoverable" when there's value in them).
 - **Traffic over time** chart.
-- Ranked lists: **Top pages**, **Top buttons**, **Devices**, **Top referrers** (where visitors came from).
+- Ranked lists: **Top pages**, **Top buttons**, **Devices**, **Top referrers** (the site each visit came from, counted once per visit) and **Campaigns** (visits that arrived on a link tagged with utm_source / utm_campaign).
+- The numbers are shoppers only: visits from the team, the Website editor and local development are left out, and checkouts count Sassy and NI storefront orders, not Faire or MarketTime. Days are Central time. To keep your own browser out of the numbers, open each store once with ?notrack=1 on the end of the address (?notrack=0 undoes it); arriving at a store from this portal does it automatically.
 
 ## How to…
 ### See one store only

@@ -13,6 +13,10 @@ export const runtime = "nodejs";
  * loaded per-conversation.
  *
  * Query: ?status=all|bot|needs_human|human|closed  &store=all|sassy|ni
+ *        ?status=inbox     the three live queues (AI, waiting, in progress)
+ *        ?status=resolved  every closed ticket, newest first, paged:
+ *                          &offset= &limit= (default 25) &q= search
+ *        ?status=board|archive  the older kanban split, kept for old clients
  */
 
 const STATUSES = ["bot", "needs_human", "human", "closed"] as const;
@@ -57,6 +61,9 @@ export async function GET(request: Request) {
   // can't break out of it.
   const q = (params.get("q") ?? "").replace(/[^\w@.+\- ]/g, " ").trim().slice(0, 80);
 
+  const paged = (h?: string) => h === "archive" || h === "all";
+  const pageSize = Math.min(100, Math.max(1, Number(params.get("limit") ?? 25) || 25));
+
   /**
    * One query. `resolution` says whether this column set includes the
    * resolution columns (migration 20261114050000); without them the
@@ -65,12 +72,12 @@ export async function GET(request: Request) {
   const one = (
     cols: string,
     resolution: boolean,
-    opts: { only?: string | null; limit: number; handled?: "recent" | "archive" },
+    opts: { only?: string | null; limit: number; handled?: "recent" | "archive" | "all" },
   ) => {
     const when = resolution ? "resolved_at" : "last_message_at";
     let query = supabaseServer
       .from("support_conversations")
-      .select(cols, opts.handled === "archive" ? { count: "exact" } : undefined)
+      .select(cols, paged(opts.handled) ? { count: "exact" } : undefined)
       .order(opts.handled ? when : "last_message_at", { ascending: false, nullsFirst: false });
     if (opts.only) query = query.eq("status", opts.only);
     if (opts.handled === "recent") query = query.gte(when, handledCutoff);
@@ -78,6 +85,10 @@ export async function GET(request: Request) {
       query = resolution
         ? query.or(`resolved_at.lt.${handledCutoff},resolved_at.is.null`)
         : query.lt("last_message_at", handledCutoff);
+    }
+    if (paged(opts.handled)) {
+      // A unique tiebreak, or paging can skip or repeat rows that share a time.
+      query = query.order("id", { ascending: true });
       if (q) {
         const like = `%${q}%`;
         query = query.or(
@@ -90,7 +101,7 @@ export async function GET(request: Request) {
     if (store === "sassy" || store === "ni") {
       query = query.eq("store", store);
     }
-    return opts.handled === "archive"
+    return paged(opts.handled)
       ? query.range(offset, offset + opts.limit - 1).returns<Row[]>()
       : query.limit(opts.limit).returns<Row[]>();
   };
@@ -119,6 +130,18 @@ export async function GET(request: Request) {
       const failed = parts.find((p) => p.error);
       if (failed) return { data: null, error: failed.error };
       return { data: parts.flatMap((p) => p.data ?? []), error: null };
+    }
+    if (status === "inbox") {
+      const live = STATUSES.filter((s) => s !== "closed");
+      const parts = await Promise.all(
+        live.map((s) => one(cols, resolution, { only: s, limit: BOARD_LIMITS[s] })),
+      );
+      const failed = parts.find((p) => p.error);
+      if (failed) return { data: null, error: failed.error };
+      return { data: parts.flatMap((p) => p.data ?? []), error: null };
+    }
+    if (status === "resolved") {
+      return one(cols, resolution, { only: "closed", limit: pageSize, handled: "all" });
     }
     if (status === "archive") {
       return one(cols, resolution, { only: "closed", limit: 100, handled: "archive" });
@@ -172,8 +195,8 @@ export async function GET(request: Request) {
   return NextResponse.json({
     conversations: data ?? [],
     agents,
-    ...(status === "archive" ? { total: count ?? null, offset } : {}),
-    ...(status === "board" ? { ratings: await repRatings() } : {}),
+    ...(status === "archive" || status === "resolved" ? { total: count ?? null, offset } : {}),
+    ...(status === "board" || status === "inbox" ? { ratings: await repRatings() } : {}),
     notReady: false,
   });
 }

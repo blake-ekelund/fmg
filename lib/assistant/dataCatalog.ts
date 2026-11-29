@@ -380,7 +380,7 @@ const DATASETS: Record<string, Dataset> = {
     title: "Customer service chats",
     description: "Storefront chat conversations (the Customer Service page). status bot = still with the concierge bot.",
     source: "support_conversations",
-    page: "/storefronts/conversations",
+    page: "/customer-service",
     columns: {
       store: "",
       channel: "",

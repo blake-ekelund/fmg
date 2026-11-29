@@ -210,7 +210,7 @@ export function SupportTicketsPanel({
         waiting > 0 ? `${waiting} waiting` : tickets.length > 0 ? `${tickets.length} open` : undefined
       }
       countTone={waiting > 0 ? "amber" : "gray"}
-      href="/storefronts/conversations"
+      href="/customer-service"
       linkLabel="Customer Service"
       loading={loading}
     >
@@ -224,7 +224,7 @@ export function SupportTicketsPanel({
               return (
                 <li key={t.id}>
                   <Link
-                    href={`/storefronts/conversations?open=${t.id}`}
+                    href={`/customer-service?open=${t.id}`}
                     className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-gray-50"
                   >
                     <span
@@ -261,7 +261,7 @@ export function SupportTicketsPanel({
           </ul>
           {more > 0 && (
             <Link
-              href="/storefronts/conversations"
+              href="/customer-service"
               className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
             >
               +{more} more open

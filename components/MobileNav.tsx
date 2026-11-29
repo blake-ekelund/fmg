@@ -11,10 +11,12 @@ import {
   Blocks,
   Search,
   ChevronRight,
+  Headphones,
 } from "lucide-react";
 import clsx from "clsx";
 import {
   getNavForRole,
+  getAllowedPaths,
   isNavItemActive,
   activeSectionLabel,
   type NavItem,
@@ -280,6 +282,18 @@ export default function MobileNav() {
 
             {/* Account footer */}
             <div className="mt-4 pt-4 border-t border-white/10 space-y-0.5">
+              {/* Customer Service is off the sidebar (desktop reaches it from
+                  the top-bar headphones), so phones get it here. */}
+              {getAllowedPaths(profile?.access ?? null).includes("/customer-service") && (
+                <Link
+                  href="/customer-service"
+                  onClick={() => setOpen(false)}
+                  className={clsx(ROW, "text-white/70 hover:bg-white/10 hover:text-white")}
+                >
+                  <Headphones size={18} strokeWidth={1.6} />
+                  <span>Customer Service</span>
+                </Link>
+              )}
               <Link
                 href="/settings"
                 onClick={() => setOpen(false)}
