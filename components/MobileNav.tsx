@@ -23,6 +23,14 @@ import {
 } from "./navConfig";
 import Logo from "./ui/Logo";
 import { useUser } from "./UserContext";
+import { useBrand } from "./BrandContext";
+import type { BrandFilter } from "@/types/brand";
+
+const BRAND_OPTIONS: { value: BrandFilter; label: string }[] = [
+  { value: "all", label: "All brands" },
+  { value: "NI", label: "NI" },
+  { value: "Sassy", label: "Sassy" },
+];
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { usePageMetaValue } from "./PageMeta";
 import { useNavTitle } from "./TopBar";
@@ -43,6 +51,7 @@ export default function MobileNav() {
   const navTitle = useNavTitle();
   const title = meta.title ?? navTitle;
   const { profile } = useUser();
+  const { brand, setBrand } = useBrand();
   const navSections = getNavForRole(profile?.access ?? null);
   const isAdmin = profile?.access === "owner" || profile?.access === "admin";
   const searchRef = useRef<HTMLInputElement>(null);
@@ -168,6 +177,31 @@ export default function MobileNav() {
       {open && (
         <div className="fixed inset-0 top-16 z-40 bg-brand-900 overflow-y-auto overscroll-contain">
           <nav className="px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+            {/* Brand: the same site-wide All / NI / Sassy switch as the desktop
+                top bar, which phones don't show. Stays on the current page. */}
+            <div
+              role="group"
+              aria-label="Brand"
+              className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-white/8 p-1"
+            >
+              {BRAND_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={brand === opt.value}
+                  onClick={() => setBrand(opt.value)}
+                  className={clsx(
+                    "rounded-md py-2 text-[14px] font-medium transition-colors",
+                    brand === opt.value
+                      ? "bg-white text-brand-900"
+                      : "text-white/70 hover:bg-white/10 hover:text-white"
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             {/* Search */}
             <div className="relative mb-4">
               <Search
