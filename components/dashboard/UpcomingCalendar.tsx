@@ -18,8 +18,7 @@ import {
  * and planned content — with holidays and promo-worthy days (lib/marketingDays)
  * highlighted on the grid.
  *
- * Under the grid: the next 7 days (or the picked day), then the next few
- * promo days further out, because those need lead time to plan around.
+ * Under the grid: the next 7 days, or the picked day's items.
  */
 
 const KIND: Record<CalendarEventKind, { label: string; dot: string }> = {
@@ -33,8 +32,6 @@ const KIND: Record<CalendarEventKind, { label: string; dot: string }> = {
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 const UPCOMING_DAYS = 7;
-/** How many promo days beyond the 7-day window to list under "plan ahead". */
-const PLAN_AHEAD_COUNT = 5;
 const PROMO_HREF = "/storefronts/discounts";
 
 function localISO(d: Date): string {
@@ -57,12 +54,6 @@ function dayLabel(iso: string, todayISO: string): string {
     day: "numeric",
     ...(sameYear ? {} : { year: "numeric" }),
   });
-}
-
-function daysUntil(iso: string, todayISO: string): number {
-  return Math.round(
-    (new Date(`${iso}T12:00:00`).getTime() - new Date(`${todayISO}T12:00:00`).getTime()) / 86_400_000,
-  );
 }
 
 /** One row in a list: a scheduled item or a holiday / promo day. */
@@ -188,10 +179,6 @@ export default function UpcomingCalendar({
   const listed = picked
     ? rowsFor((d) => d === picked)
     : rowsFor((d) => d >= todayISO && d <= weekOutISO);
-
-  const planAhead = picked
-    ? []
-    : marketingDays.filter((d) => d.date > weekOutISO).slice(0, PLAN_AHEAD_COUNT);
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white">
@@ -371,44 +358,6 @@ export default function UpcomingCalendar({
           </ul>
         )}
       </div>
-
-      {planAhead.length > 0 && (
-        <div className="border-t border-gray-100">
-          <h3 className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-            Promo days to plan for
-          </h3>
-          <ul className="pb-2">
-            {planAhead.map((d) => {
-              const n = daysUntil(d.date, todayISO);
-              return (
-                <li key={d.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = new Date(`${d.date}T12:00:00`);
-                      setOffset(
-                        (target.getFullYear() - now.getFullYear()) * 12 + (target.getMonth() - now.getMonth()),
-                      );
-                      setPicked(d.date);
-                    }}
-                    className="flex w-full items-start gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-gray-50"
-                  >
-                    <Star size={12} className="mt-1 shrink-0 fill-amber-400 text-amber-500" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-gray-900">{d.name}</span>
-                      <span className="block truncate text-xs text-gray-500">
-                        {MARKETING_KIND_LABEL[d.kind]} · {dayLabel(d.date, todayISO)}
-                        {d.approximate ? " · confirm date" : ""}
-                      </span>
-                    </span>
-                    <span className="shrink-0 pt-0.5 text-xs tabular-nums text-gray-400">in {n} days</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
