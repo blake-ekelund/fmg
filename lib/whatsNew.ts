@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-reports-starters",
+    date: "2026-11-29",
+    title: "Reports: ready-made reports, previews and cards",
+    body:
+      "Create new report now offers six ready-made reports (sales, products, wholesale accounts, storefront orders, D2C shoppers, email blasts) next to describing one to Sage. Either way it opens as a preview on your live numbers, and only you see it until you click Save report. Saved reports show as cards with their headline number and trend; the list button has the table for schedules and deleting.",
+    href: "/reports",
+    linkLabel: "Open Reports",
+  },
+  {
     id: "2026-11-29-sage-email-sequences",
     date: "2026-11-29",
     title: "Sage builds emails and whole sequences; templates get folders",

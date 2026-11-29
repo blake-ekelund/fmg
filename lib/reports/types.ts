@@ -67,6 +67,8 @@ export type Report = {
   period?: ReportPeriod | null;
   schedule: Schedule | null;
   schedule_enabled: boolean;
+  /** An unsaved preview: only its creator sees it, and nothing is emailed, until they Save. */
+  is_draft?: boolean;
   next_run_at: string | null;
   last_run_at: string | null;
   last_run_status: string | null;

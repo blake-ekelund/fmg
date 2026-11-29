@@ -1096,8 +1096,8 @@ async function scheduleInput(input: Record<string, unknown>, ctx: ToolContext) {
 }
 
 function customReportTools(datasets: string[]): HelpTool[] {
-  const reportAction = (id: string, title: string): ToolAction => ({
-    label: `Open report “${title}”`,
+  const reportAction = (id: string, title: string, draft = false): ToolAction => ({
+    label: `${draft ? "Preview" : "Open"} report “${title}”`,
     // A fresh query string so the page reloads when Sage edits the report you're on.
     href: `/reports/${id}?v=${Date.now().toString(36)}`,
   });
@@ -1131,12 +1131,18 @@ ${houseRulesText()}`,
           title: input.title,
           description: input.description,
           widgets,
+          draft: true,
           ...(input.period !== undefined ? { period: input.period } : {}),
           ...(await scheduleInput(input, ctx)),
         });
         return {
           result: {
             saved: true,
+            // A preview: built and running, but only this person sees it until they click Save report on it.
+            preview: report.is_draft === true,
+            ...(report.is_draft
+              ? { next_step: "Tell the user it's ready to PREVIEW (not 'saved'): they open it, check it, and click Save report to keep it — until then it isn't in the team's list and any email schedule waits. You can keep changing it with update_report." }
+              : {}),
             id: report.id,
             title: report.title,
             widgets: probe,
@@ -1144,7 +1150,7 @@ ${houseRulesText()}`,
             next_send: report.next_run_at,
             ...(warnings.length ? { rule_warnings: warnings, hint: WARNING_HINT } : {}),
           },
-          action: reportAction(report.id, report.title),
+          action: reportAction(report.id, report.title, report.is_draft === true),
         };
       },
     },
@@ -1205,7 +1211,7 @@ ${houseRulesText()}`,
             next_send: report.next_run_at,
             ...(warnings.length ? { rule_warnings: warnings, hint: WARNING_HINT } : {}),
           },
-          action: reportAction(report.id, report.title),
+          action: reportAction(report.id, report.title, report.is_draft === true),
         };
       },
     },
@@ -1221,7 +1227,7 @@ ${houseRulesText()}`,
           properties: { id: { type: "string" }, search: { type: "string", description: "Words in the title." } },
         },
       },
-      async run(input) {
+      async run(input, ctx) {
         const id = str(input.id, 60);
         if (id) {
           const r = await getReport(id);
@@ -1233,7 +1239,7 @@ ${houseRulesText()}`,
             },
           };
         }
-        const { ready, items } = await listReports();
+        const { ready, items } = await listReports(ctx.userId);
         if (!ready) return { result: { error: "Reports aren't switched on yet (database migration pending) — ask Blake." } };
         const words = str(input.search, 80).toLowerCase().split(/\s+/).filter(Boolean);
         return {

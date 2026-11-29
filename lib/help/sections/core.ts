@@ -119,11 +119,19 @@ The Daily Sales Log shows every day of a month — orders, sales and average ord
     body: `## What it's for
 Your own reports on anything in the portal (sales, orders, customers, inventory, email, tasks…). Every time you open one it re-runs on today's data — "this month" or "last 30 days" always mean now. Reports are shared with the team, but each person only sees the numbers their role can see.
 
-## The reports table
-**Saved reports** lists every report with its owner, email schedule (and next send), when it last went out, and when it was last changed. **Search reports** filters it. Each row's buttons: **Open**, **Download Excel**, and — on reports you made (or any, for owners/admins) — **Rename**, **Change email schedule** (or **+ Add schedule**), **Pause / Resume emails**, and **Delete**.
+## The Reports page
+- **Cards** (the default): each saved report shows its headline number, how it compares with the period before, a small trend line, the period it covers, and its email schedule. Click a card to open the report.
+- **List** (the list button, top right): every report in a table with its owner, email schedule (and next send), when it last went out and when it was last changed. This is where you manage them: **Open**, **Download Excel**, and — on reports you made (or any, for owners/admins) — **Change email schedule** (or **+ Add schedule**), **Pause / Resume emails** and **Delete**. The page remembers which view you chose.
+- **Search reports** filters either view.
+- **Not saved yet** (only when you have some): previews you opened but haven't saved. Only you can see them; open one to save or discard it. They are removed after 7 days.
+- With no reports at all, the page shows the ways to start one instead.
 
 ## Making a report
-Click **Create new report** — it opens a chat with Sage. Say what you want to track and, if you like, when it should land in your inbox (e.g. "Monthly NI wholesale revenue by rep, emailed to me the 1st at 7am"). Sage builds it, opens it, and recommends what else to add.
+Click **Create new report**. You get two ways to start, and either way you see the report on live numbers before anything is saved:
+- **Describe the report you want** — opens a chat with Sage. Say what you want to track and, if you like, when it should land in your inbox (e.g. "Monthly NI wholesale revenue by rep, emailed to me the 1st at 7am"). Sage builds it, gives you a **Preview report** button, and recommends what else to add.
+- **A ready-made report** — one click on **Sales overview**, **Product performance**, **Wholesale accounts**, **Storefront and marketplace orders**, **D2C shoppers** or **Email blasts**. They are starting points: once open, change the dates, tiles and charts like any report.
+
+The new report opens as a **preview** with a banner across the top. Only you can see it. Click **Save report** to add it to the team's reports (an email schedule on it starts then), or **Discard** to throw it away.
 
 ## On a report
 - **Charts over time** have a period picker: choose a range (last 30 days … last 24 months, year to date, last year), then Day / Week / Month / Quarter / Year. It changes only your view; the report's owner can click **Save as default**.

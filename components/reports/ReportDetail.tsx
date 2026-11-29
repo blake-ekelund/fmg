@@ -4,22 +4,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  CalendarClock,
-  Columns2,
-  Download,
-  Loader2,
-  Mail,
-  MoreHorizontal,
-  Plus,
-  RefreshCw,
-  Sparkles,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Download, Loader2, Mail, MoreHorizontal, Plus, RefreshCw, Sparkles, Square, Trash2, Check } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { SAGE_REPORT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
 import { downloadReport, reportsApi } from "@/lib/reports/client";
@@ -321,6 +306,36 @@ export default function ReportDetail({ id }: { id: string }) {
           </div>
         )}
       </div>
+
+      {/* A preview: built and live, but not on the team's list until its creator saves it. */}
+      {report.is_draft && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent-300 bg-accent-50 px-5 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-ink">This is a preview. It isn&rsquo;t saved yet.</div>
+            <div className="text-sm text-ink-secondary">
+              Only you can see it. Change the dates, click into a chart, rename it, or ask Sage to change it. Saving adds it to the team&rsquo;s reports
+              {report.schedule ? " and starts its email schedule" : ""}.
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button className={btn} disabled={!!busy} onClick={() => setDeleting(true)}>
+              Discard
+            </button>
+            <button
+              disabled={!!busy}
+              onClick={() =>
+                void run("save", async () => {
+                  await patch({ is_draft: false });
+                  setNotice("Saved. It's now in the team's reports.");
+                })
+              }
+              className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
+            >
+              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save report
+            </button>
+          </div>
+        </div>
+      )}
 
       {data.period && (
         <PeriodBar
