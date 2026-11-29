@@ -58,7 +58,7 @@ function TaskGroup({ label, tasks, accent, onComplete }: {
 
 export default function MyTasksWidget() {
   const { profile } = useUser();
-  const { overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name);
+  const { pushed, overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name);
 
   const handleComplete = async (id: string) => {
     await supabase.from("tasks").update({ status: "done", completed: true }).eq("id", id);
@@ -66,7 +66,7 @@ export default function MyTasksWidget() {
     window.location.reload();
   };
 
-  const totalTasks = overdue.length + dueToday.length + dueThisWeek.length;
+  const totalTasks = pushed.length + overdue.length + dueToday.length + dueThisWeek.length;
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-5">
@@ -93,6 +93,7 @@ export default function MyTasksWidget() {
         </div>
       ) : (
         <div className="space-y-3">
+          <TaskGroup label="Sent to you" tasks={pushed} accent="border-indigo-400" onComplete={handleComplete} />
           <TaskGroup label="Overdue" tasks={overdue} accent="border-rose-400" onComplete={handleComplete} />
           <TaskGroup label="Due Today" tasks={dueToday} accent="border-amber-400" onComplete={handleComplete} />
           <TaskGroup label="This Week" tasks={dueThisWeek} accent="border-sky-400" onComplete={handleComplete} />

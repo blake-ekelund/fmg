@@ -14,6 +14,9 @@ import {
   Minus,
   List,
   CalendarDays,
+  BellRing,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -23,8 +26,42 @@ import { DeleteTaskModal } from "@/components/tasks/DeleteTaskModal";
 import { TaskCalendar } from "@/components/tasks/TaskCalendar";
 import { useTeamOwners, getOwnerColor } from "@/lib/team-owners";
 import PageMeta from "@/components/PageMeta";
+import { useUser } from "@/components/UserContext";
 
 type ViewMode = "list" | "calendar";
+
+/** Which slice of the list is showing. "open" (everything not Done) is the default. */
+type Scope = "open" | "overdue" | "today" | "week" | "pushed" | "done";
+
+const SCOPES: { value: Scope; label: string; tone?: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "overdue", label: "Overdue", tone: "text-red-600" },
+  { value: "today", label: "Due today" },
+  { value: "week", label: "Next 7 days" },
+  { value: "pushed", label: "Pushed" },
+  { value: "done", label: "Done" },
+];
+
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function inScope(t: Task, scope: Scope, today: string, weekEnd: string): boolean {
+  const done = (t.status ?? "todo") === "done";
+  if (scope === "done") return done;
+  if (done) return false;
+  switch (scope) {
+    case "overdue":
+      return !!t.due_date && t.due_date < today;
+    case "today":
+      return t.due_date === today;
+    case "week":
+      return !!t.due_date && t.due_date >= today && t.due_date <= weekEnd;
+    case "pushed":
+      return !!t.pushed_at;
+    default:
+      return true;
+  }
+}
 
 /* ─── Main Page ─── */
 
@@ -32,6 +69,8 @@ export default function TaskListPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const { owners } = useTeamOwners();
+  const { profile } = useUser();
+  const me = profile?.first_name?.trim() || "";
 
   // View
   const [view, setView] = useState<ViewMode>("list");
@@ -39,7 +78,7 @@ export default function TaskListPage() {
   // Filters
   const [search, setSearch] = useState("");
   const [ownerFilter, setOwnerFilter] = useState("");
-  const [showDone, setShowDone] = useState(false);
+  const [scope, setScope] = useState<Scope>("open");
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -70,14 +109,44 @@ export default function TaskListPage() {
 
   /* ─── Filtering ─── */
 
-  const filteredTasks = useMemo(() => {
+  // /task-list?filter=overdue&owner=Julie — the morning overdue email links here.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const f = params.get("filter");
+    const o = params.get("owner");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL on load
+    if (f && SCOPES.some((x) => x.value === f)) setScope(f as Scope);
+    if (o) setOwnerFilter(o);
+    if (f || o) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  // Search + owner first; the scope tabs count and slice what's left.
+  const matchingTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (!showDone && (t.status ?? "todo") === "done") return false;
-      if (search && !t.name.toLowerCase().includes(search.toLowerCase())) return false;
-      if (ownerFilter && t.owner !== ownerFilter) return false;
+      if (q && !t.name.toLowerCase().includes(q) && !(t.description ?? "").toLowerCase().includes(q)) return false;
+      if (ownerFilter && (t.owner ?? "").toLowerCase() !== ownerFilter.toLowerCase()) return false;
       return true;
     });
-  }, [tasks, search, ownerFilter, showDone]);
+  }, [tasks, search, ownerFilter]);
+
+  const { today, weekEnd } = useMemo(() => {
+    const now = new Date();
+    const end = new Date(now);
+    end.setDate(now.getDate() + 7);
+    return { today: ymd(now), weekEnd: ymd(end) };
+  }, []);
+
+  const scopeCounts = useMemo(() => {
+    const counts = {} as Record<Scope, number>;
+    for (const sc of SCOPES) counts[sc.value] = matchingTasks.filter((t) => inScope(t, sc.value, today, weekEnd)).length;
+    return counts;
+  }, [matchingTasks, today, weekEnd]);
+
+  const filteredTasks = useMemo(
+    () => matchingTasks.filter((t) => inScope(t, scope, today, weekEnd)),
+    [matchingTasks, scope, today, weekEnd],
+  );
 
   // Selection only ever covers tasks you can see (filters drop hidden ones).
   const visibleIds = useMemo(() => new Set(filteredTasks.map((t) => t.id)), [filteredTasks]);
@@ -112,6 +181,37 @@ export default function TaskListPage() {
       setSelected(new Set());
     }
     loadTasks();
+  }
+
+  /* ─── Push to owner ───
+     Stamps the task so it sits at the top of its owner's dashboard task list
+     and shows in their notification bell (lighting the badge until they open
+     it), whatever the due date. Pushing again clears it. */
+
+  async function setPushed(ids: string[], on: boolean) {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const targets = tasks.filter((t) => idSet.has(t.id));
+    if (on) {
+      const ownerless = targets.filter((t) => !t.owner);
+      if (ownerless.length === targets.length) {
+        alert("Give the task an owner first — a push goes to the owner's dashboard and bell.");
+        return;
+      }
+    }
+    const pushIds = on ? targets.filter((t) => t.owner).map((t) => t.id) : ids;
+    const patch = on ? { pushed_at: new Date().toISOString(), pushed_by: me || null } : { pushed_at: null, pushed_by: null };
+    const pushSet = new Set(pushIds);
+    setTasks((prev) => prev.map((t) => (pushSet.has(t.id) ? { ...t, ...patch } : t)));
+    const { error } = await supabase.from("tasks").update(patch).in("id", pushIds);
+    if (error) {
+      alert(
+        /pushed_at|pushed_by|schema cache/i.test(error.message)
+          ? "Pushing tasks needs a database update that hasn't been run yet. Ask Blake to run it."
+          : `Couldn't push: ${error.message}`,
+      );
+      loadTasks();
+    }
   }
 
   /* ─── Actions ─── */
@@ -160,7 +260,7 @@ export default function TaskListPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks…"
+              placeholder="Search name or description…"
               className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
             />
           </div>
@@ -180,23 +280,10 @@ export default function TaskListPage() {
               >
                 <span className={clsx("h-2 w-2 rounded-full", getOwnerColor(o))} />
                 {o}
+                {me && o.toLowerCase() === me.toLowerCase() && <span className="opacity-60">(me)</span>}
               </button>
             ))}
           </div>
-
-          {/* Show completed toggle */}
-          <button
-            onClick={() => setShowDone(!showDone)}
-            className={clsx(
-              "rounded-lg border px-2 py-1 text-xs font-medium transition",
-              showDone
-                ? "bg-green-50 text-green-700 border-green-200"
-                : "bg-white text-gray-400 border-gray-200 hover:border-gray-300"
-            )}
-            title={showDone ? "Hiding nothing — showing completed" : "Hiding completed tasks"}
-          >
-            {showDone ? "Hide completed" : "Show completed"}
-          </button>
 
           {/* View toggle */}
           <div className="ml-auto inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
@@ -232,6 +319,38 @@ export default function TaskListPage() {
           </button>
         </div>
 
+        {/* ─── Scope tabs with live counts ─── */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-gray-200">
+          {SCOPES.map((sc) => {
+            const n = scopeCounts[sc.value];
+            const active = scope === sc.value;
+            return (
+              <button
+                key={sc.value}
+                onClick={() => setScope(sc.value)}
+                className={clsx(
+                  "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition",
+                  active ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800",
+                )}
+              >
+                {sc.label}
+                <span
+                  className={clsx(
+                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                    n > 0 && sc.value === "overdue"
+                      ? "bg-red-100 text-red-700"
+                      : active
+                        ? "bg-gray-900 text-white"
+                        : "bg-gray-100 text-gray-500",
+                  )}
+                >
+                  {n}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* ─── Bulk action bar (only while tasks are selected) ─── */}
         {view === "list" && selectedIds.length > 0 && (
           <BulkBar
@@ -241,11 +360,12 @@ export default function TaskListPage() {
             onStatus={(status) => {
               void bulkUpdate({ status, completed: status === "done" });
               // Finished tasks drop out of view — don't leave them silently ticked.
-              if (status === "done" && !showDone) setSelected(new Set());
+              if (status === "done" && scope !== "done") setSelected(new Set());
             }}
             onPriority={(priority) => bulkUpdate({ priority })}
             onOwner={(owner) => bulkUpdate({ owner })}
             onDueDate={(due_date) => bulkUpdate({ due_date })}
+            onPush={() => setPushed(selectedIds, true)}
             onDelete={() => setBulkDeleteOpen(true)}
             onClear={() => setSelected(new Set())}
           />
@@ -261,7 +381,9 @@ export default function TaskListPage() {
             onClickTask={openEditTask}
             onStatusChange={changeStatus}
             onDelete={(t) => setDeleteTask(t)}
+            onTogglePush={(t) => setPushed([t.id], !t.pushed_at)}
             onAdd={openNewTask}
+            resetKey={`${scope}|${ownerFilter}|${search}`}
           />
         ) : (
           <TaskCalendar
@@ -341,7 +463,9 @@ function ListView({
   onClickTask,
   onStatusChange,
   onDelete,
+  onTogglePush,
   onAdd,
+  resetKey,
 }: {
   tasks: Task[];
   loading: boolean;
@@ -350,7 +474,10 @@ function ListView({
   onClickTask: (t: Task) => void;
   onStatusChange: (t: Task, s: TaskStatus) => void;
   onDelete: (t: Task) => void;
+  onTogglePush: (t: Task) => void;
   onAdd: (status: TaskStatus) => void;
+  /** Changes when the filters do — sends the list back to page 1. */
+  resetKey: string;
 }) {
   // sortKey === null means "use the smart default sort" (status → priority → due).
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
@@ -404,16 +531,40 @@ function ListView({
     });
   }, [tasks, sortKey, sortDir]);
 
+  /* ─── Pagination ─── */
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(PAGE_SIZE_KEY));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of a saved preference
+      if (PAGE_SIZES.includes(saved)) setPageSize(saved);
+    } catch {
+      /* private mode — default size */
+    }
+  }, []);
+  // New filters = a new list: back to page 1 (adjusted during render, so the
+  // old page never paints against the new rows).
+  const [lastReset, setLastReset] = useState(resetKey);
+  if (resetKey !== lastReset) {
+    setLastReset(resetKey);
+    setPage(0);
+  }
+  const pageCount = Math.max(1, Math.ceil(sortedTasks.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1); // e.g. the last page emptied out
+  const pageStart = safePage * pageSize;
+  const pageTasks = sortedTasks.slice(pageStart, pageStart + pageSize);
+
   // Shift-click range anchor (a task id, in on-screen order).
   const [anchor, setAnchor] = useState<string | null>(null);
-  const visibleSelected = sortedTasks.filter((t) => selected.has(t.id)).length;
+  const visibleSelected = pageTasks.filter((t) => selected.has(t.id)).length;
   const allState: "none" | "some" | "all" =
-    visibleSelected === 0 ? "none" : visibleSelected === sortedTasks.length ? "all" : "some";
+    visibleSelected === 0 ? "none" : visibleSelected === pageTasks.length ? "all" : "some";
 
   // Updaters build on the latest selection, so quick successive clicks
   // never overwrite each other.
   function toggleOne(task: Task, shift: boolean) {
-    const ids = sortedTasks.map((t) => t.id);
+    const ids = pageTasks.map((t) => t.id);
     const a = shift && anchor ? ids.indexOf(anchor) : -1;
     const b = ids.indexOf(task.id);
     onSelectionChange((prev) => {
@@ -435,7 +586,7 @@ function ListView({
     const all = allState === "all";
     onSelectionChange((prev) => {
       const next = new Set(prev);
-      for (const t of sortedTasks) {
+      for (const t of pageTasks) {
         if (all) next.delete(t.id);
         else next.add(t.id);
       }
@@ -444,12 +595,12 @@ function ListView({
   }
 
   const tableHeader = (
-    <div className="hidden md:grid grid-cols-[20px_1fr_120px_72px_92px_44px_28px] gap-3 px-4 py-2 border-b border-gray-100 bg-gray-50/50 items-center">
+    <div className="hidden md:grid grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-3 px-4 py-2 border-b border-gray-100 bg-gray-50/50 items-center">
       <Checkbox
         state={allState}
         onToggle={toggleAll}
-        label={allState === "all" ? "Unselect all tasks" : "Select all tasks"}
-        disabled={sortedTasks.length === 0}
+        label={allState === "all" ? "Unselect every task on this page" : "Select every task on this page"}
+        disabled={pageTasks.length === 0}
       />
       <SortHeader label="Task" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
       <SortHeader label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
@@ -481,7 +632,7 @@ function ListView({
   } else {
     body = (
       <div className="divide-y divide-gray-100">
-        {sortedTasks.map((task) => (
+        {pageTasks.map((task) => (
           <TaskRow
             key={task.id}
             task={task}
@@ -490,6 +641,7 @@ function ListView({
             onClick={() => onClickTask(task)}
             onStatusChange={(s) => onStatusChange(task, s)}
             onDelete={() => onDelete(task)}
+            onTogglePush={() => onTogglePush(task)}
           />
         ))}
       </div>
@@ -500,6 +652,126 @@ function ListView({
     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
       {tableHeader}
       {body}
+      {!loading && sortedTasks.length > 0 && (
+        <Pager
+          page={safePage}
+          pageCount={pageCount}
+          pageSize={pageSize}
+          total={sortedTasks.length}
+          onPage={setPage}
+          onPageSize={(n) => {
+            setPageSize(n);
+            setPage(0);
+            try {
+              window.localStorage.setItem(PAGE_SIZE_KEY, String(n));
+            } catch {
+              /* ignore */
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─── Pager ─── */
+
+const PAGE_SIZES = [25, 50, 100];
+const PAGE_SIZE_KEY = "fmg.tasks.pageSize";
+
+/** Page numbers to show: first, last, and a window around the current one. */
+function pageWindow(page: number, pageCount: number): (number | "gap")[] {
+  const keep = new Set([0, pageCount - 1, page - 1, page, page + 1]);
+  const out: (number | "gap")[] = [];
+  let prev = -1;
+  for (let i = 0; i < pageCount; i++) {
+    if (!keep.has(i)) continue;
+    if (i - prev > 1) out.push("gap");
+    out.push(i);
+    prev = i;
+  }
+  return out;
+}
+
+function Pager({
+  page,
+  pageCount,
+  pageSize,
+  total,
+  onPage,
+  onPageSize,
+}: {
+  page: number;
+  pageCount: number;
+  pageSize: number;
+  total: number;
+  onPage: (p: number) => void;
+  onPageSize: (n: number) => void;
+}) {
+  const from = page * pageSize + 1;
+  const to = Math.min(total, (page + 1) * pageSize);
+  const btn =
+    "inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-medium transition disabled:opacity-30 disabled:cursor-not-allowed";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/50 px-4 py-2">
+      <div className="flex items-center gap-3 text-xs text-gray-500">
+        <span className="tabular-nums">
+          {from}–{to} of {total}
+        </span>
+        <label className="inline-flex items-center gap-1.5">
+          Rows
+          <select
+            value={pageSize}
+            onChange={(e) => onPageSize(Number(e.target.value))}
+            className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          >
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {pageCount > 1 && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPage(page - 1)}
+            disabled={page === 0}
+            className={clsx(btn, "text-gray-600 hover:bg-gray-200")}
+            aria-label="Previous page"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          {pageWindow(page, pageCount).map((p, i) =>
+            p === "gap" ? (
+              <span key={`gap-${i}`} className="px-1 text-xs text-gray-400">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onPage(p)}
+                aria-current={p === page ? "page" : undefined}
+                className={clsx(btn, "tabular-nums", p === page ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-200")}
+              >
+                {p + 1}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            onClick={() => onPage(page + 1)}
+            disabled={page >= pageCount - 1}
+            className={clsx(btn, "text-gray-600 hover:bg-gray-200")}
+            aria-label="Next page"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -556,6 +828,7 @@ function TaskRow({
   onClick,
   onStatusChange,
   onDelete,
+  onTogglePush,
 }: {
   task: Task;
   selected: boolean;
@@ -563,7 +836,9 @@ function TaskRow({
   onClick: () => void;
   onStatusChange: (s: TaskStatus) => void;
   onDelete: () => void;
+  onTogglePush: () => void;
 }) {
+  const pushed = !!task.pushed_at && !isDoneStatus(task);
   const isDone = task.status === "done";
   const isOverdue = task.due_date && new Date(task.due_date + "T23:59:59") < new Date() && !isDone;
   const currentStatus = STATUS_DROPDOWN.find((s) => s.value === (task.status ?? "todo")) ?? STATUS_DROPDOWN[0];
@@ -572,7 +847,7 @@ function TaskRow({
     <div
       onClick={onClick}
       className={clsx(
-        "grid grid-cols-[20px_1fr] md:grid-cols-[20px_1fr_120px_72px_92px_44px_28px] gap-2 md:gap-3 px-4 py-2 group cursor-pointer transition items-center",
+        "grid grid-cols-[20px_1fr] md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-2 md:gap-3 px-4 py-2 group cursor-pointer transition items-center",
         selected
           ? "bg-blue-50/70 hover:bg-blue-50"
           : isOverdue
@@ -589,8 +864,19 @@ function TaskRow({
 
       {/* Task name + description */}
       <div className="min-w-0">
-        <div className={clsx("text-sm font-medium truncate", isDone ? "text-gray-400 line-through" : "text-gray-900")}>
-          {task.name}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className={clsx("text-sm font-medium truncate", isDone ? "text-gray-400 line-through" : "text-gray-900")}>
+            {task.name}
+          </span>
+          {pushed && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600"
+              title={`Pushed to ${task.owner ?? "the owner"}${task.pushed_by ? ` by ${task.pushed_by}` : ""}: on their dashboard and in their bell`}
+            >
+              <BellRing size={10} />
+              Pushed
+            </span>
+          )}
         </div>
         {task.description && (
           <div className="text-xs text-gray-500 truncate mt-0.5">{task.description}</div>
@@ -655,27 +941,52 @@ function TaskRow({
       {/* Owner avatar */}
       <div className="col-start-2 md:col-start-auto">
         {task.owner ? (
-          <span
-            className={clsx(
-              "inline-flex items-center justify-center h-6 w-6 rounded-full text-[10px] font-bold text-white",
-              getOwnerColor(task.owner)
-            )}
-            title={task.owner}
-          >
-            {task.owner[0]}
+          <span className="inline-flex min-w-0 items-center gap-1.5" title={task.owner}>
+            <span
+              className={clsx(
+                "inline-flex shrink-0 items-center justify-center h-6 w-6 rounded-full text-[10px] font-bold text-white",
+                getOwnerColor(task.owner)
+              )}
+            >
+              {task.owner[0]}
+            </span>
+            <span className="truncate text-xs text-gray-600">{task.owner}</span>
           </span>
         ) : (
           <span className="text-xs text-gray-300">—</span>
         )}
       </div>
 
-      {/* Delete */}
-      <div className="col-start-2 md:col-start-auto">
+      {/* Push to owner + delete */}
+      <div className="col-start-2 md:col-start-auto flex items-center justify-end gap-2">
+        {!isDone && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePush();
+            }}
+            title={
+              pushed
+                ? "Pushed — click to take it back off their dashboard and bell"
+                : task.owner
+                  ? `Push to ${task.owner}'s dashboard and notification bell`
+                  : "Set an owner to push this task"
+            }
+            aria-label={pushed ? "Un-push task" : "Push task to its owner"}
+            className={clsx(
+              "transition",
+              pushed ? "text-indigo-600 hover:text-indigo-800" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600",
+            )}
+          >
+            <BellRing size={13} />
+          </button>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation();
             onDelete();
           }}
+          title="Delete"
           className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition"
         >
           <Trash2 size={13} />
@@ -684,6 +995,8 @@ function TaskRow({
     </div>
   );
 }
+
+const isDoneStatus = (t: Task) => (t.status ?? "todo") === "done";
 
 /* ─── Selection checkbox ─── */
 
@@ -734,6 +1047,7 @@ function BulkBar({
   onPriority,
   onOwner,
   onDueDate,
+  onPush,
   onDelete,
   onClear,
 }: {
@@ -744,6 +1058,7 @@ function BulkBar({
   onPriority: (p: string) => void;
   onOwner: (o: string | null) => void;
   onDueDate: (d: string | null) => void;
+  onPush: () => void;
   onDelete: () => void;
   onClear: () => void;
 }) {
@@ -814,6 +1129,15 @@ function BulkBar({
           clear
         </button>
       </label>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onPush}
+        title="Put these on their owners' dashboards and notification bells"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/20"
+      >
+        <BellRing size={13} /> Push to owners
+      </button>
       <button
         type="button"
         disabled={busy}

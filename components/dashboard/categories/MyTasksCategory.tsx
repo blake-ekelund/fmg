@@ -43,7 +43,7 @@ function RecentlyCompletedView({ tasks, loading }: { tasks: { id: string; name: 
 export default function MyTasksCategory() {
   const { profile } = useUser();
   const [refreshKey, forceRefresh] = useReducer((x: number) => x + 1, 0);
-  const { overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name, refreshKey);
+  const { pushed, overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name, refreshKey);
   const { tasks: recentDone, loading: doneLoading } = useDashboardRecentlyCompleted(profile?.first_name, refreshKey);
 
   const handleComplete = useCallback(async (id: string) => {
@@ -69,6 +69,7 @@ export default function MyTasksCategory() {
           badge: overdueCount > 0 ? overdueCount : undefined,
           content: (
             <TaskListView
+              pushed={pushed}
               overdue={overdue}
               dueToday={dueToday}
               dueThisWeek={dueThisWeek}

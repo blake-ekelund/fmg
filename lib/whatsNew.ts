@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-task-list-push",
+    date: "2026-11-29",
+    title: "Task List: pages, push to a teammate, and a morning overdue email",
+    body:
+      "The Task List now has tabs with counts (Open, Overdue, Due today, Next 7 days, Pushed, Done) and pages of 25, 50 or 100. Hover a task and click the bell to push it to its owner: it goes to the top of their dashboard tasks and lights their notification bell. Anyone with overdue tasks also gets one email each morning listing them.",
+    href: "/task-list",
+    linkLabel: "Open Task List",
+  },
+  {
     id: "2026-11-29-customer-service-inbox",
     date: "2026-11-29",
     title: "Customer Service is now an inbox, off the sidebar",

@@ -54,6 +54,7 @@ function TaskGroup({ label, tasks, accent, onComplete }: {
 }
 
 type Props = {
+  pushed?: Task[];
   overdue: Task[];
   dueToday: Task[];
   dueThisWeek: Task[];
@@ -61,8 +62,8 @@ type Props = {
   onComplete: (id: string) => void;
 };
 
-export default function TaskListView({ overdue, dueToday, dueThisWeek, loading, onComplete }: Props) {
-  const totalTasks = overdue.length + dueToday.length + dueThisWeek.length;
+export default function TaskListView({ pushed = [], overdue, dueToday, dueThisWeek, loading, onComplete }: Props) {
+  const totalTasks = pushed.length + overdue.length + dueToday.length + dueThisWeek.length;
 
   if (loading) {
     return (
@@ -85,6 +86,7 @@ export default function TaskListView({ overdue, dueToday, dueThisWeek, loading, 
 
   return (
     <div className="space-y-3">
+      <TaskGroup label="Sent to you" tasks={pushed} accent="border-indigo-400" onComplete={onComplete} />
       <TaskGroup label="Overdue" tasks={overdue} accent="border-rose-400" onComplete={onComplete} />
       <TaskGroup label="Due Today" tasks={dueToday} accent="border-amber-400" onComplete={onComplete} />
       <TaskGroup label="This Week" tasks={dueThisWeek} accent="border-sky-400" onComplete={onComplete} />

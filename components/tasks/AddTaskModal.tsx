@@ -20,6 +20,10 @@ export type Task = {
   status: TaskStatus;
   due_date: string | null;
   created_at: string;
+  /** Set when someone pushed this task to its owner (dashboard + bell). */
+  pushed_at?: string | null;
+  /** First name of whoever pushed it. */
+  pushed_by?: string | null;
 };
 
 const PRIORITIES: TaskPriority[] = ["Low", "Medium", "High"];

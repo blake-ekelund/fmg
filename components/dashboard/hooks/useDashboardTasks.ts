@@ -20,6 +20,8 @@ function getWeekBounds() {
 }
 
 export type DashboardTasks = {
+  /** Tasks a teammate pushed to you that aren't already in a group below. */
+  pushed: Task[];
   overdue: Task[];
   dueToday: Task[];
   dueThisWeek: Task[];
@@ -27,6 +29,7 @@ export type DashboardTasks = {
 };
 
 export function useDashboardTasks(ownerName: string | undefined, refreshKey?: number): DashboardTasks {
+  const [pushed, setPushed] = useState<Task[]>([]);
   const [overdue, setOverdue] = useState<Task[]>([]);
   const [dueToday, setDueToday] = useState<Task[]>([]);
   const [dueThisWeek, setDueThisWeek] = useState<Task[]>([]);
@@ -63,6 +66,19 @@ export function useDashboardTasks(ownerName: string | undefined, refreshKey?: nu
         else if (t.due_date >= monday && t.due_date <= sunday) tw.push(t);
       }
 
+      // Pushed tasks show whatever their due date. A failed read (the column
+      // isn't there until the database update runs) just means none.
+      const pushedRes = await supabase
+        .from("tasks")
+        .select("*")
+        .ilike("owner", ownerName)
+        .neq("status", "done")
+        .not("pushed_at", "is", null)
+        .order("pushed_at", { ascending: false });
+      const listed = new Set([...od, ...td, ...tw].map((t) => t.id));
+      const ps = ((pushedRes.data as Task[] | null) ?? []).filter((t) => !listed.has(t.id));
+
+      setPushed(ps);
       setOverdue(od);
       setDueToday(td);
       setDueThisWeek(tw);
@@ -70,5 +86,5 @@ export function useDashboardTasks(ownerName: string | undefined, refreshKey?: nu
     })();
   }, [ownerName, refreshKey]);
 
-  return { overdue, dueToday, dueThisWeek, loading };
+  return { pushed, overdue, dueToday, dueThisWeek, loading };
 }

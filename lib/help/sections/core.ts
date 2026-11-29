@@ -153,9 +153,12 @@ Set by the business, the same on every report: money is $x,xxx (whole dollars), 
 The Task List is the shared to-do list for the whole internal team. Every task has a name, status (To Do / In Progress / Done), priority, optional due date, owner, description and notes. It's available to owner, admin, user, sales, marketing and operations roles, and is the home page for operations staff.
 
 ## What's on the page
-- **Search tasks…** box — filters by task name as you type.
-- **Owner pills** — one per team member. Click a name to show only their tasks; click it again to clear.
-- **Show completed / Hide completed** — Done tasks are hidden by default; this toggles them in.
+- **Search name or description…** box — filters as you type.
+- **Owner pills** — one per team member (yours is marked "(me)"). Click a name to show only their tasks; click it again to clear.
+- **Tabs with counts** — **Open** (everything not Done, the default), **Overdue**, **Due today**, **Next 7 days**, **Pushed** and **Done**. The counts follow the search box and owner pill.
+- **Pages** — the list shows 25 tasks a page; the bar under the table has the page numbers and a **Rows** choice of 25, 50 or 100 (remembered). The header checkbox selects the tasks on the current page.
+- **Push (bell icon)** — hover a task and click the bell to push it to its owner. A pushed task sits at the top of the owner's dashboard tasks under "Sent to you" and appears in their notification bell, lighting the badge until they open it. It works whatever the due date; the task needs an owner. Click the bell again to take it back. Tick several tasks and use **Push to owners** in the bulk bar to push them together.
+- **Morning overdue email** — at 7 AM Central every day, each team member with overdue tasks (due date passed, not Done) gets one email listing them, with a button that opens the Task List on their overdue tasks. No overdue tasks, no email.
 - **New task** button (top-right).
 - **Task table** with columns **Task**, **Status**, **Priority**, **Due Date** and **Owner**. Click a column header to sort by it; click again to reverse. Until you pick a column, tasks are sorted In Progress first, then To Do, then by priority (High first), then by due date.
 - Each row shows a checkbox, the name (and description underneath), a **Status** dropdown you can change in place, a priority badge, the due date ("Today", "Tomorrow", "Yesterday" or a date), the owner's initial, and a trash icon on hover.

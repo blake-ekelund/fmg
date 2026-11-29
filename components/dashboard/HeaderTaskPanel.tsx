@@ -72,7 +72,7 @@ function TaskRow({ task, onComplete }: { task: Task; onComplete: (id: string) =>
 export default function HeaderTaskPanel() {
   const { profile } = useUser();
   const [refreshKey, forceRefresh] = useReducer((x: number) => x + 1, 0);
-  const { overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name, refreshKey);
+  const { pushed, overdue, dueToday, dueThisWeek, loading } = useDashboardTasks(profile?.first_name, refreshKey);
   const [showModal, setShowModal] = useState(false);
 
   const handleComplete = useCallback(async (id: string) => {
@@ -80,7 +80,7 @@ export default function HeaderTaskPanel() {
     forceRefresh();
   }, []);
 
-  const totalTasks = overdue.length + dueToday.length + dueThisWeek.length;
+  const totalTasks = pushed.length + overdue.length + dueToday.length + dueThisWeek.length;
 
   // Combine and limit to ~6 tasks for the compact view
   const urgentTasks = [...overdue, ...dueToday, ...dueThisWeek].slice(0, 6);
@@ -133,6 +133,15 @@ export default function HeaderTaskPanel() {
           </div>
         ) : (
           <div className="space-y-0.5">
+            {pushed.length > 0 && (
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-500 mt-1 mb-0.5">
+                Sent to you
+              </div>
+            )}
+            {pushed.slice(0, 3).map((t) => (
+              <TaskRow key={t.id} task={t} onComplete={handleComplete} />
+            ))}
+
             {overdue.length > 0 && (
               <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-400 mt-1 mb-0.5">
                 Overdue

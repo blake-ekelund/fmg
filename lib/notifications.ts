@@ -45,6 +45,8 @@ export type NotificationItem = {
   ts: string | null;
   /** Newer than last_seen_at (orders/reviews) — drives the unread badge. */
   unread: boolean;
+  /** A task a teammate pushed to this user: counts toward the badge while unread. */
+  pushed?: boolean;
 };
 
 export type NotifPrefs = {
@@ -168,7 +170,49 @@ async function taskItems(userId: string, since: string): Promise<NotificationIte
     .limit(20);
   if (error) throw new Error(error.message);
 
-  return ((data ?? []) as { id: string; name: string; due_date: string; priority: string | null }[]).map((t) => {
+  // Tasks a teammate pushed to this user, whatever the due date. Read apart
+  // from the due-date query so a missing column (before the database update)
+  // only loses the pushed ones.
+  const pushedRes = await supabaseServer
+    .from("tasks")
+    .select("id, name, due_date, pushed_at, pushed_by")
+    .eq("owner", firstName)
+    .neq("status", "done")
+    .not("pushed_at", "is", null)
+    .order("pushed_at", { ascending: false })
+    .limit(20);
+  const pushedRows = (pushedRes.error ? [] : pushedRes.data ?? []) as {
+    id: string;
+    name: string;
+    due_date: string | null;
+    pushed_at: string;
+    pushed_by: string | null;
+  }[];
+  const pushedIds = new Set(pushedRows.map((t) => t.id));
+  const pushedItems: NotificationItem[] = pushedRows.map((t) => {
+    const due = !t.due_date
+      ? ""
+      : t.due_date < today
+        ? ` · overdue, was due ${t.due_date}`
+        : t.due_date === today
+          ? " · due today"
+          : ` · due ${t.due_date}`;
+    return {
+      id: `task:${t.id}`,
+      type: "task" as const,
+      title: t.name,
+      subtitle: `${t.pushed_by || "A teammate"} sent you this${due}`,
+      href: "/task-list",
+      ts: t.pushed_at,
+      unread: t.pushed_at > since,
+      pushed: true,
+    };
+  });
+
+  const dueRows = ((data ?? []) as { id: string; name: string; due_date: string; priority: string | null }[]).filter(
+    (t) => !pushedIds.has(t.id),
+  );
+  return [...pushedItems, ...dueRows.map((t) => {
     const overdue = t.due_date < today;
     const dueToday = t.due_date === today;
     return {
@@ -182,7 +226,7 @@ async function taskItems(userId: string, since: string): Promise<NotificationIte
       // consistent with the others even though tasks aren't event-stamped.
       unread: overdue || dueToday ? true : t.due_date > since.slice(0, 10),
     };
-  });
+  })];
 }
 
 async function orderItems(since: string): Promise<NotificationItem[]> {
@@ -398,8 +442,12 @@ export async function getNotifications(userId: string): Promise<NotificationsPay
     return b.ts.localeCompare(a.ts);
   });
 
-  // The badge counts genuinely new events (orders + reviews) since last opened.
-  const unreadCount = items.filter((i) => i.unread && (i.type === "order" || i.type === "review" || i.type === "support")).length;
+  // The badge counts genuinely new events since last opened: orders, reviews,
+  // waiting customers, and tasks a teammate pushed to this user. Ordinary
+  // due/overdue tasks stay out of it (they would keep it permanently lit).
+  const unreadCount = items.filter(
+    (i) => i.unread && (i.type === "order" || i.type === "review" || i.type === "support" || i.pushed),
+  ).length;
 
   return { items, unreadCount, prefs };
 }
