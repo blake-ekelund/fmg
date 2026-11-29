@@ -425,8 +425,8 @@ export default function AnalyticsPage() {
         browser out of the numbers, open each store once with <code>?notrack=1</code> on the end of the address.
       </p>
       <p className="text-[11px] text-gray-400">
-        First-party &amp; cookieless — anonymous visitor ids, no PII, Do-Not-Track
-        and Global Privacy Control respected. Live on Sassy and Natural
+        First-party only — an anonymous visitor id kept in one cookie of our own, no PII, no ad
+        trackers; Do-Not-Track and Global Privacy Control respected. Live on Sassy and Natural
         Inspirations (NI from Nov 5, 2026).
       </p>
     </div>
