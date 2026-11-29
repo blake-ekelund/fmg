@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Loader2, RefreshCw, Search, Download, Copy, Check, ChevronDown, ChevronRight, Layers, SlidersHorizontal, AlertTriangle, FileDown, Printer, X } from "lucide-react";
+import { Loader2, RefreshCw, Search, Download, Copy, Check, ChevronDown, ChevronRight, SlidersHorizontal, AlertTriangle, FileDown, Printer, X, MoreHorizontal } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { useForecastData } from "@/components/inventory/forecasting/hooks/useForecastData";
 import StatusFilterDropdown from "@/components/inventory/forecasting/StatusFilterDropdown";
@@ -88,11 +88,14 @@ type Row = PlanRow & { p: ForecastRow };
  * Purchasing, one SKU family at a time.
  *
  * A family = products that share a real ingredient (or a product line) — see
- * bomFamilies(). Pick a family on the left; the middle is that family's
- * products in the Inventory page's own terms (status, months left), with how
- * many each could make from ingredients on hand and an editable Make; the
- * right is the family's order list, one line per vendor, coloured by how soon
- * it has to go out. Read-only: nothing is ordered in Fishbowl.
+ * bomFamilies(). The page reads top to bottom, one job at a time:
+ *   1. Pick a family (most urgent first).
+ *   2. What to make — product, months left, and an editable Make. Stock
+ *      figures and the recipe are in the row you click open.
+ *   3. What to order — one card per vendor, coloured by how soon it has to go
+ *      out, with Download PO as the one main action.
+ * Months of cover, minimums and prices sit behind Settings. Read-only: nothing
+ * is ordered in Fishbowl.
  */
 export default function PurchasingPage({
   initialPart,
@@ -105,6 +108,8 @@ export default function PurchasingPage({
   const { universe, stockOf, whereUsed, loading: bomLoading, error, reload } = useBomData();
   const { partSettings, vendorSettings, save, ready: settingsReady, saveError } = usePurchasingSettings();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [familyMenuOpen, setFamilyMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [targetMonths, setTargetMonths] = useState(6);
   const [statusFilter, setStatusFilter] = useState<Set<InventoryStatus>>(
@@ -236,8 +241,12 @@ export default function PurchasingPage({
   const loading = productsLoading || (bomLoading && !universe);
   const familyName = (f: Family) => f.lines.slice(0, 2).join(" & ") + (f.lines.length > 2 ? ` +${f.lines.length - 2}` : "");
 
+  const selectedCard = familyCards.find((c) => c.f.id === selectedId) ?? null;
+  const urgentFamilies = familyCards.filter((c) => c.now > 0);
+  const urgentCost = urgentFamilies.reduce((sum, c) => sum + c.cost, 0);
+
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-5xl space-y-6">
       <PageMeta title="Purchasing" description="Order ingredients one product family at a time, from Fishbowl recipes, stock and open POs." />
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Couldn&rsquo;t load the recipes from Fishbowl: {error}</div>}
@@ -247,44 +256,115 @@ export default function PurchasingPage({
           <Loader2 size={15} className="animate-spin" /> Working out what to order…
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_360px]">
-          {/* ─── Families ─── */}
-          <aside className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-500">Families</h2>
-              <button onClick={reload} title="Re-read recipes, stock and open POs from Fishbowl" className="text-gray-400 hover:text-gray-700">
-                <RefreshCw size={13} className={clsx(bomLoading && "animate-spin")} />
-              </button>
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
-              {familyCards.map((c) => (
-                <button
-                  key={c.f.id}
-                  onClick={() => { setPicked(c.f.id); setOpenRow(null); setSearch(""); }}
-                  className={clsx(
-                    "min-w-[190px] rounded-xl border px-3 py-2 text-left transition lg:min-w-0",
-                    c.f.id === selectedId ? "border-gray-900 bg-white shadow-sm" : "border-gray-200 bg-white hover:border-gray-300",
-                  )}
-                >
-                  <div className="truncate text-sm font-medium text-gray-900" title={c.f.lines.join(", ")}>{familyName(c.f)}</div>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
-                    {c.atRisk > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />{c.atRisk}</span>}
-                    {c.review > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />{c.review}</span>}
-                    <span>{c.f.parts.length} products</span>
-                    {c.cost > 0 && <span className={clsx("ml-auto font-medium", c.now > 0 ? "text-red-700" : "text-gray-700")}>{money(c.cost)}</span>}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </aside>
+        <>
+          {/* ─── 1. Pick a family ─── */}
+          <section className="space-y-2">
+            <StepHeading n={1} title="Pick a family">
+              <span className="text-sm text-gray-500">
+                {urgentFamilies.length > 0 ? (
+                  <>
+                    <b className="font-semibold text-red-700">
+                      {urgentFamilies.length} famil{urgentFamilies.length === 1 ? "y needs" : "ies need"} ordering now
+                    </b>
+                    {urgentCost > 0 && <> · about {money(urgentCost)}</>}
+                  </>
+                ) : (
+                  "Nothing has to be ordered right now."
+                )}
+              </span>
+            </StepHeading>
 
-          {/* ─── The family's products ─── */}
-          <section className="min-w-0 space-y-3">
-            {family && (
-              <>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Family picker */}
+              <div className="relative min-w-0 flex-1 sm:max-w-md">
+                <button
+                  onClick={() => setFamilyMenuOpen((o) => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={familyMenuOpen}
+                  className="flex w-full items-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-left shadow-sm hover:border-gray-400"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-semibold text-gray-900">{family ? familyName(family) : "Choose a family"}</span>
+                    {selectedCard && <FamilyMeta c={selectedCard} />}
+                  </span>
+                  <ChevronDown size={16} className={clsx("shrink-0 text-gray-400 transition-transform", familyMenuOpen && "rotate-180")} />
+                </button>
+                {familyMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setFamilyMenuOpen(false)} />
+                    <div role="listbox" className="absolute left-0 right-0 z-30 mt-1 max-h-[60vh] overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+                      {familyCards.map((c) => (
+                        <button
+                          key={c.f.id}
+                          role="option"
+                          aria-selected={c.f.id === selectedId}
+                          onClick={() => { setPicked(c.f.id); setOpenRow(null); setSearch(""); setFamilyMenuOpen(false); }}
+                          className={clsx("block w-full px-4 py-2 text-left hover:bg-gray-50", c.f.id === selectedId && "bg-gray-50")}
+                        >
+                          <span className="block truncate text-sm font-medium text-gray-900" title={c.f.lines.join(", ")}>{familyName(c.f)}</span>
+                          <FamilyMeta c={c} />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Settings: months of cover, minimums and prices */}
+              <div className="relative ml-auto flex items-center gap-2">
+                <button onClick={reload} title="Re-read recipes, stock and open POs from Fishbowl" className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 hover:text-gray-800">
+                  <RefreshCw size={15} className={clsx(bomLoading && "animate-spin")} />
+                </button>
+                <button
+                  onClick={() => setSettingsOpen((o) => !o)}
+                  aria-expanded={settingsOpen}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <SlidersHorizontal size={14} /> Settings
+                </button>
+                {settingsOpen && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setSettingsOpen(false)} />
+                    <div className="absolute right-0 top-full z-30 mt-1 w-72 space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
+                      <label className="block text-sm text-gray-700">
+                        <span className="font-medium">Make enough to stock for</span>
+                        <span className="mt-1 flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={24}
+                            value={targetMonths}
+                            onChange={(e) => setTargetMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
+                            className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-right tabular-nums"
+                          />
+                          months of sales
+                        </span>
+                      </label>
+                      <button
+                        onClick={() => { setSettingsOpen(false); setDrawerOpen(true); }}
+                        disabled={!family}
+                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Minimums, prices &amp; lead times…
+                        <span className="block text-xs font-normal text-gray-500">For this family&rsquo;s ingredients and vendors</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {family && (
+            <>
+              {/* ─── 2. What to make ─── */}
+              <section className="space-y-2">
+                <StepHeading n={2} title="What to make">
+                  <span className="text-sm text-gray-500">Change any Make number you disagree with. Click a product for its stock and recipe.</span>
+                </StepHeading>
+
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="mr-2 text-lg font-semibold text-gray-900">{familyName(family)}</h1>
-                  <div className="relative w-[200px]">
+                  <div className="relative w-[220px]">
                     <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                       value={search}
@@ -293,6 +373,7 @@ export default function PurchasingPage({
                       className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
                     />
                   </div>
+                  <span className="text-sm text-gray-500">Ordering for</span>
                   <StatusFilterDropdown
                     className="w-[190px]"
                     options={STATUS_OPTIONS}
@@ -301,25 +382,6 @@ export default function PurchasingPage({
                     totalCount={family.parts.length}
                     onChange={(next) => { setStatusFilter(next); setMakeOverride(new Map()); }}
                   />
-                  <button
-                    onClick={() => setDrawerOpen(true)}
-                    className="order-last inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:order-none sm:ml-auto"
-                    title="Prices, minimums and lead times for this family's ingredients"
-                  >
-                    <SlidersHorizontal size={14} /> Ingredients &amp; minimums
-                  </button>
-                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-600" title="Make enough to cover this many months of sales">
-                    Stock for
-                    <input
-                      type="number"
-                      min={1}
-                      max={24}
-                      value={targetMonths}
-                      onChange={(e) => setTargetMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
-                      className="w-11 rounded border border-gray-200 px-1 text-right tabular-nums"
-                    />
-                    months
-                  </label>
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
@@ -328,12 +390,8 @@ export default function PurchasingPage({
                       <tr className="border-b border-gray-200 text-left text-[11px] uppercase tracking-wider text-gray-400">
                         <th className="w-8 px-2 py-2.5" />
                         <th className="px-2 py-2.5 font-medium">Product</th>
-                        <th className="px-2 py-2.5 text-right font-medium">On Hand</th>
-                        <th className="px-2 py-2.5 text-right font-medium">On Order</th>
-                        <th className="px-2 py-2.5 text-right font-medium">Avg / Mo</th>
-                        <th className="px-2 py-2.5 text-right font-medium">Months left</th>
-                        <th className="px-2 py-2.5 text-right font-medium" title="Units the ingredients on hand (and on order) could make — then after this order">Can make</th>
-                        <th className="px-2 py-2.5 text-right font-medium">Make</th>
+                        <th className="px-2 py-2.5 text-right font-medium" title="Stock on hand and on order, divided by average monthly sales">Months left</th>
+                        <th className="px-3 py-2.5 text-right font-medium">Make</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -359,30 +417,27 @@ export default function PurchasingPage({
                   </table>
                   {tableRows.length === 0 && <div className="p-6 text-center text-sm text-gray-400">No products match.</div>}
                 </div>
-              </>
-            )}
-          </section>
+              </section>
 
-          {/* ─── Order list ─── */}
-          <aside className="lg:col-span-2 xl:col-span-1">
-            <div className="xl:sticky xl:top-4">
-              {family && current && (
-                <OrderList
-                  familyName={familyName(family)}
-                  lines={current.lines}
-                  req={current.req}
-                  parts={parts}
-                  nameOf={(p) => rowOf.get(p)?.name ?? parts[p]?.description ?? p}
-                  onBuy={setBuy}
-                  overridden={(p) => buyOverride.has(p)}
-                  vendorSettings={vendorSettings}
-                  partSettings={partSettings}
-                  onEditRules={() => setDrawerOpen(true)}
-                />
+              {/* ─── 3. What to order ─── */}
+              {current && (
+                <section className="space-y-2">
+                  <OrderList
+                    familyName={familyName(family)}
+                    lines={current.lines}
+                    req={current.req}
+                    parts={parts}
+                    nameOf={(p) => rowOf.get(p)?.name ?? parts[p]?.description ?? p}
+                    onBuy={setBuy}
+                    overridden={(p) => buyOverride.has(p)}
+                    vendorSettings={vendorSettings}
+                    partSettings={partSettings}
+                  />
+                </section>
               )}
-            </div>
-          </aside>
-        </div>
+            </>
+          )}
+        </>
       )}
 
       {family && (
@@ -402,7 +457,34 @@ export default function PurchasingPage({
   );
 }
 
-/* ─── One product row, with its recipe on click ─────────────────────────── */
+/* ─── Small pieces of the step layout ───────────────────────────────────── */
+
+function StepHeading({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-gray-900">
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white">{n}</span>
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
+}
+
+/** A family's one-line summary: products at risk / to review, size, order cost. */
+function FamilyMeta({ c }: { c: { f: Family; atRisk: number; review: number; cost: number; now: number } }) {
+  return (
+    <span className="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
+      {c.now > 0 && <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800">Order now</span>}
+      {c.atRisk > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />{c.atRisk} at risk</span>}
+      {c.review > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />{c.review} to review</span>}
+      <span>{c.f.parts.length} product{c.f.parts.length === 1 ? "" : "s"}</span>
+      {c.cost > 0 && <span className={clsx("ml-auto font-medium", c.now > 0 ? "text-red-700" : "text-gray-700")}>{money(c.cost)}</span>}
+    </span>
+  );
+}
+
+/* ─── One product row, with its stock and recipe on click ───────────────── */
 
 function ProductRow({
   r, make, overridden, onMake, open, onToggle, boms, parts, supply, afterSupply, req, whereUsed, stockOf,
@@ -440,18 +522,8 @@ function ProductRow({
           </div>
           <div className="pl-[17px] text-xs text-gray-400">{r.p.part}{r.p.fragrance ? ` · ${r.p.fragrance}` : ""}</div>
         </td>
-        <td className="px-2 py-2 text-right tabular-nums">{fmt(r.p.on_hand)}</td>
-        <td className="px-2 py-2 text-right tabular-nums text-gray-600">{r.p.on_order ? fmt(r.p.on_order) : "—"}</td>
-        <td className="px-2 py-2 text-right tabular-nums text-gray-600">{fmt(r.p.avg_monthly_demand)}</td>
         <td className={clsx("px-2 py-2 text-right tabular-nums", coverClass)}>{cover === null ? "—" : cover >= 99 ? "99+" : cover.toFixed(1)}</td>
-        <td
-          className="px-2 py-2 text-right tabular-nums"
-          title={now.bottleneck ? `Runs out of: ${friendlyName(parts[now.bottleneck]?.description, now.bottleneck)}` : undefined}
-        >
-          <span className={clsx(make > 0 && now.units < make ? "text-red-700" : "text-gray-800")}>{fmt(now.units)}</span>
-          {after > now.units && <span className="text-green-700"> → {fmt(after)}</span>}
-        </td>
-        <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+        <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
           <input
             inputMode="numeric"
             value={make === 0 ? "" : String(make)}
@@ -466,7 +538,19 @@ function ProductRow({
       </tr>
       {open && bom && (
         <tr className="border-b border-gray-100 bg-gray-50">
-          <td colSpan={8} className="px-4 pb-4 pt-1 sm:pl-10">
+          <td colSpan={4} className="px-4 pb-4 pt-3 sm:pl-10">
+            <div className="mb-3 grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 sm:grid-cols-4">
+              <Figure align="left" label="On hand" value={fmt(r.p.on_hand)} />
+              <Figure align="left" label="On order" value={r.p.on_order ? fmt(r.p.on_order) : "—"} />
+              <Figure align="left" label="Sells / month" value={fmt(r.p.avg_monthly_demand)} />
+              <div title={now.bottleneck ? `Runs out of: ${friendlyName(parts[now.bottleneck]?.description, now.bottleneck)}` : undefined}>
+                <div className="text-[10px] uppercase tracking-wide text-gray-400">Can make with ingredients</div>
+                <div className="text-sm tabular-nums">
+                  <span className={clsx(make > 0 && now.units < make ? "text-red-700" : "text-gray-800")}>{fmt(now.units)} now</span>
+                  {after > now.units && <span className="text-green-700"> → {fmt(after)} after this order</span>}
+                </div>
+              </div>
+            </div>
             <div className="mb-1.5 text-xs font-medium text-gray-500">What goes into one</div>
             <div className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
               {bom.lines.map((l) => {
@@ -515,9 +599,9 @@ function ProductRow({
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value, align = "right" }: { label: string; value: string; align?: "left" | "right" }) {
   return (
-    <div className="text-right">
+    <div className={align === "left" ? "text-left" : "text-right"}>
       <div className="text-[10px] uppercase tracking-wide text-gray-400">{label}</div>
       <div className="text-sm tabular-nums text-gray-800">{value}</div>
     </div>
@@ -547,7 +631,7 @@ function whereText(p: BomPart | undefined, isSub: boolean): string {
 /* ─── The family's order list ───────────────────────────────────────────── */
 
 function OrderList({
-  familyName, lines, req, parts, nameOf, onBuy, overridden, vendorSettings, partSettings, onEditRules,
+  familyName, lines, req, parts, nameOf, onBuy, overridden, vendorSettings, partSettings,
 }: {
   familyName: string;
   lines: BuyLine[];
@@ -558,12 +642,11 @@ function OrderList({
   overridden: (part: string) => boolean;
   vendorSettings: Map<string, VendorSetting>;
   partSettings: Map<string, PartSetting>;
-  onEditRules: () => void;
 }) {
   const [openVendor, setOpenVendor] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [showCheck, setShowCheck] = useState(false);
-  const [showKapra, setShowKapra] = useState(false);
+  const [showChecks, setShowChecks] = useState(false);
+  const [menuVendor, setMenuVendor] = useState<string | null>(null);
 
   const ordering = lines.filter((l) => l.urgency !== "check");
   const toCheck = lines.filter((l) => l.urgency === "check");
@@ -699,87 +782,152 @@ function OrderList({
     URL.revokeObjectURL(url);
   }
 
+  const poVendors = vendors.filter((v) => v.vendor !== NO_VENDOR);
+  const checkCount = toKapra.length + toCheck.length;
+
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-gray-200 bg-white">
-        <div className="border-b border-gray-100 px-4 py-3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Order list</div>
-          {ordering.length === 0 ? (
-            <div className="mt-1 text-sm text-gray-600">Nothing to order for the ticked products.</div>
-          ) : (
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tabular-nums text-gray-900">{money(total)}</span>
-              <span className="text-sm text-gray-500">{vendors.length} vendor{vendors.length === 1 ? "" : "s"} · {ordering.length} item{ordering.length === 1 ? "" : "s"}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="divide-y divide-gray-100">
-          {vendors.map((v) => {
-            const under = v.runMin !== null && v.units < v.runMin;
-            return (
+      <StepHeading n={3} title="What to order">
+        {ordering.length === 0 ? (
+          <span className="text-sm text-gray-500">Nothing to order for the ticked products.</span>
+        ) : (
+          <span className="text-sm text-gray-500">
+            <b className="text-base font-semibold tabular-nums text-gray-900">{money(total)}</b> · {vendors.length} vendor{vendors.length === 1 ? "" : "s"} · {ordering.length} item{ordering.length === 1 ? "" : "s"}
+          </span>
+        )}
+        {ordering.length > 0 && (
+          <span className="ml-auto flex items-center gap-4">
+            {poVendors.length > 1 && (
               <button
-                key={v.vendor}
-                onClick={() => { setOpenVendor(v.vendor); setShownVendor(v.vendor); }}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50"
+                onClick={() => poFiles(poVendors)}
+                disabled={poBusy}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-gray-900 disabled:opacity-50"
+                title="Every vendor's PO in one Fishbowl import file"
               >
-                <span className={clsx("h-2.5 w-2.5 shrink-0 rounded-full", URGENCY_STYLE[v.worst].dot)} title={URGENCY_STYLE[v.worst].label} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-gray-900">{v.vendor}</span>
-                  <span className={clsx("block truncate text-xs", under ? "font-medium text-amber-700" : "text-gray-500")}>
-                    {under
-                      ? `${fmt((v.runMin as number) - v.units)} under minimum`
-                      : `${v.items.length} item${v.items.length === 1 ? "" : "s"} · ~${v.weeks} wk${v.guessed ? "?" : ""}`}
-                  </span>
-                </span>
-                <span className="text-sm font-semibold tabular-nums text-gray-900">{money(v.total)}</span>
-                <ChevronRight size={15} className="shrink-0 text-gray-300" />
+                <FileDown size={14} /> All POs in one file
               </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-gray-100 px-4 py-2.5">
-          {ordering.length > 0 && (
-            <button
-              onClick={() => poFiles(vendors.filter((v) => v.vendor !== NO_VENDOR))}
-              disabled={poBusy}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-900 hover:underline disabled:opacity-50"
-              title="Every vendor's PO in one Fishbowl import file"
-            >
-              <FileDown size={14} /> All vendors as Fishbowl POs
-            </button>
-          )}
-          {ordering.length > 0 && (
-            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900">
+            )}
+            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-gray-900">
               <Download size={14} /> Spreadsheet
             </button>
-          )}
-          <button onClick={onEditRules} className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900">
-            <SlidersHorizontal size={14} /> Minimums &amp; prices
-          </button>
-          {poError && <p className="w-full text-xs text-red-700">{poError}</p>}
-        </div>
+          </span>
+        )}
+      </StepHeading>
+
+      {poError && <p className="text-sm text-red-700">{poError}</p>}
+
+      {/* One card per vendor */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {vendors.map((v) => {
+          const under = v.runMin !== null && v.units < v.runMin;
+          const canPo = v.vendor !== NO_VENDOR;
+          const open = () => { setOpenVendor(v.vendor); setShownVendor(v.vendor); };
+          return (
+            <div key={v.vendor} className="flex flex-col rounded-xl border border-gray-200 bg-white p-4">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <span className={clsx("inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", URGENCY_STYLE[v.worst].pill)}>{URGENCY_STYLE[v.worst].label}</span>
+                  <div className="mt-1.5 truncate text-sm font-semibold text-gray-900" title={v.vendor}>{v.vendor}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-semibold tabular-nums text-gray-900">{money(v.total)}</div>
+                </div>
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                {v.items.length} item{v.items.length === 1 ? "" : "s"} · arrives in ~{v.weeks} week{v.weeks === 1 ? "" : "s"}{v.guessed ? " (guess)" : ""}
+              </div>
+              {under && (
+                <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800">
+                  <AlertTriangle size={12} className="shrink-0" />
+                  {fmt((v.runMin as number) - v.units)} under their minimum
+                </div>
+              )}
+
+              <div className="mt-auto flex items-center gap-2 pt-3">
+                {canPo ? (
+                  <button
+                    onClick={() => poFiles([v])}
+                    disabled={poBusy}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                    title="A Fishbowl import file: File → Import → Purchase Order. Arrives as a draft to check and issue."
+                  >
+                    <FileDown size={14} /> Download PO
+                  </button>
+                ) : (
+                  <span className="flex-1 text-xs text-gray-500">No vendor set in Fishbowl, so no PO.</span>
+                )}
+                <button
+                  onClick={open}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  title="See the items and change quantities"
+                >
+                  Review
+                </button>
+                {canPo && (
+                  <div className="relative">
+                    <button
+                      onClick={() => setMenuVendor((m) => (m === v.vendor ? null : v.vendor))}
+                      aria-label={`More actions for ${v.vendor}`}
+                      className="rounded-lg border border-gray-300 bg-white p-2 text-gray-600 hover:bg-gray-50"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                    {menuVendor === v.vendor && (
+                      <>
+                        <div className="fixed inset-0 z-20" onClick={() => setMenuVendor(null)} />
+                        <div className="absolute bottom-full right-0 z-30 mb-1 w-44 rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+                          <button
+                            onClick={() => { setMenuVendor(null); void printPo(v); }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                          >
+                            <Printer size={14} /> Print PO
+                          </button>
+                          <button
+                            onClick={() => { void copyOrder(v); setTimeout(() => setMenuVendor(null), 900); }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                          >
+                            {copied === v.vendor ? <Check size={14} className="text-green-600" /> : <Copy size={14} />}
+                            {copied === v.vendor ? "Copied" : "Copy as text"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {toKapra.length > 0 && (
-        <Collapsible title={`Send to Kapra first (${toKapra.length})`} open={showKapra} onToggle={() => setShowKapra((s) => !s)} icon={<Layers size={14} />}>
-          {toKapra.map((t) => <div key={t.part}>{t.text}</div>)}
-        </Collapsible>
-      )}
-
-      {toCheck.length > 0 && (
+      {/* Everything that needs a human look, in one place */}
+      {checkCount > 0 && (
         <Collapsible
-          title={`Check in Fishbowl first (${toCheck.length})`}
-          hint="Zero everywhere and none on order — may just not be counted. Left out of the total."
-          open={showCheck}
-          onToggle={() => setShowCheck((s) => !s)}
+          title={`Needs checking (${checkCount})`}
+          open={showChecks}
+          onToggle={() => setShowChecks((x) => !x)}
+          icon={<AlertTriangle size={14} className="text-amber-600" />}
         >
-          {toCheck.map((l) => (
-            <div key={l.r.part}>
-              {friendlyName(l.part?.description, l.r.part)} <span className="text-gray-500">— needs {fmt(l.buy)}{unitWord(l.part?.uom, l.buy) ? ` ${unitWord(l.part?.uom, l.buy)}` : ""}</span>
+          {toKapra.length > 0 && (
+            <div>
+              <div className="font-medium text-gray-900">Send to Kapra first</div>
+              <div className="text-xs text-gray-500">The plan needs these and they are sitting somewhere else.</div>
+              <div className="mt-1 space-y-1">{toKapra.map((t) => <div key={t.part}>{t.text}</div>)}</div>
             </div>
-          ))}
+          )}
+          {toCheck.length > 0 && (
+            <div className={clsx(toKapra.length > 0 && "mt-3 border-t border-gray-100 pt-3")}>
+              <div className="font-medium text-gray-900">Check in Fishbowl first</div>
+              <div className="text-xs text-gray-500">Zero everywhere and none on order. They may just not be counted, so they are left out of the total.</div>
+              <div className="mt-1 space-y-1">
+                {toCheck.map((l) => (
+                  <div key={l.r.part}>
+                    {friendlyName(l.part?.description, l.r.part)} <span className="text-gray-500">— needs {fmt(l.buy)}{unitWord(l.part?.uom, l.buy) ? ` ${unitWord(l.part?.uom, l.buy)}` : ""}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </Collapsible>
       )}
 

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-purchasing-steps",
+    date: "2026-11-29",
+    title: "Purchasing is now three steps",
+    body:
+      "Purchasing reads top to bottom: 1. pick a family, 2. check what to make, 3. see what to order. Each vendor is a card with one Download PO button; Review opens the items, and the ⋯ menu has Print and Copy. Stock figures and the recipe are in the product row you click open, and months of cover, minimums and prices are under Settings.",
+    href: "/inventory/purchasing",
+    linkLabel: "Open Purchasing",
+  },
+  {
     id: "2026-11-29-task-list-push",
     date: "2026-11-29",
     title: "Task List: pages, push to a teammate, and a morning overdue email",

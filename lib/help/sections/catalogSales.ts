@@ -201,32 +201,43 @@ Click any row (outside the editable boxes) to go to its product page.
 Turns "what's running low" (the Inventory page) into "what ingredients do I order, from whom, and how soon". It reads each product's recipe (bill of materials) from Fishbowl and works one **family** at a time — products that share an ingredient (the same tube, bottle, pump, fill or label) or the same product line, so testers sit with their parents. Read-only: nothing is ordered in Fishbowl. Visible to owner, admin, full-access users and operations.
 
 ## What's on the page
-- **Families** (left) — most urgent first. Each shows red / amber dots for products at risk / to review, how many products, and roughly what its order costs (red when something must be ordered now). Click one to work on it.
-- **The family's products** (middle) — the Inventory page's own columns and colours: status dot, On Hand, On Order, Avg / Mo, **Months left**. Then **Can make** (units the ingredients on hand and on order could make; "→ 1,450" in green is what the order list would add) and **Make** (editable — blue once you've changed it).
-- The **status** dropdown works like the Inventory page: the ticked statuses are the products you're ordering for (At risk + Review by default). **Stock for N months** sets how much to make.
-- Click a product to see its **recipe**: each ingredient, how much per unit, what we have, what the whole family needs, what's short, and where it is (Kapra, the FMG location, "made by Kapra" for fill). "In N products" marks a shared ingredient.
-- **Order list** (right) — the total, then one line per vendor with a coloured dot: **red = order now** (the products would run out before it could arrive and be filled), **amber = order soon**, **green = can wait**. Click a vendor to see and change quantities, see which products one buy covers, and **Copy order** (ready to paste into an email). **Download this order list** saves it as a spreadsheet.
-- **Send to Kapra first** — ingredients the plan needs that are sitting somewhere other than Kapra.
-- **Check in Fishbowl first** — ingredients that show zero everywhere with nothing on order. They may just not be counted in Fishbowl, so they're left out of the total.
-- **Ingredients & minimums** (button above the products, or **Minimums & prices** under the order list) opens a drawer with every ingredient in the family, grouped by vendor:
+The page reads top to bottom in three numbered steps.
+
+**1. Pick a family**
+- A line says how many families need ordering now and roughly what that costs.
+- The **family picker** lists every family, most urgent first. Each shows an **Order now** tag when something must go out, how many products are at risk or to review, how many products it has, and roughly what its order costs.
+- **Settings** (right): **Make enough to stock for N months** sets how much to make, and **Minimums, prices & lead times…** opens the drawer described below. The round-arrow button re-reads recipes, stock and open POs from Fishbowl.
+
+**2. What to make**
+- One row per product: status dot, **Months left** (same colours as the Inventory page) and **Make** (editable — blue once you've changed it).
+- **Ordering for** works like the Inventory page's status filter: the ticked statuses are the products you're ordering for (At risk + Review by default).
+- Click a product to open it: **On hand**, **On order**, **Sells / month** and **Can make with ingredients** (now, and after this order in green), then its **recipe** — each ingredient, how much per unit, what we have, what the whole family needs, what's short, and where it is (Kapra, the FMG location, "made by Kapra" for fill). "Used in N products" marks a shared ingredient.
+
+**3. What to order**
+- The total, then one **card per vendor**: **Order now** (red — the products would run out before it could arrive and be filled), **Order soon** (amber) or **Can wait** (green), the amount, how many items and when it arrives.
+- **Download PO** on a card saves that vendor's Fishbowl import file. **Review** opens the items so you can change quantities and see which products one buy covers. The **⋯** menu has **Print PO** and **Copy as text** (ready to paste into an email).
+- **All POs in one file** and **Spreadsheet** sit at the top right of this step.
+- **Needs checking** (only when there is something): ingredients to **send to Kapra first** because they're sitting somewhere else, and ingredients to **check in Fishbowl first** because they show zero everywhere with nothing on order. The second group may just not be counted in Fishbowl, so it's left out of the total.
+
+**Minimums, prices & lead times** (from **Settings**) opens a drawer with every ingredient in the family, grouped by vendor:
   - Per vendor: **Run minimum** (the whole order must reach this many units — e.g. Kapra's batch size), **Each item at least** (e.g. 500 of each fragrance) and **Lead time**.
   - Per ingredient: **Price**, **Min**, **Multiple** (order in packs of) and **Lead** time. A blank box uses the vendor's rule, then Fishbowl — the grey number shows what's in effect, and blue boxes are your changes. Saves when you leave a box, for everyone.
   - What they mean: **Min** = never order less than this (a vendor's minimum, e.g. 1,200 labels). **Multiple** = order in packs of this — the amount is rounded up to it (cases of 48 bottles → 100 short becomes 144). **Lead** = days from ordering until it arrives at Kapra; with 2 weeks for filling it decides red/amber/green. Vendor **Run minimum** = the whole order to that vendor must reach this many units (Kapra's batch); **Each item at least** = every item on that order at least this many (e.g. 500 of each fragrance).
-- When a vendor's order is under its run minimum, the order list says how far under, and **Top up** spreads the extra across that vendor's items in proportion to how much each needs.
+- When a vendor's order is under its run minimum, its card says how far under, and **Top up** (inside **Review**) spreads the extra across that vendor's items in proportion to how much each needs.
 
 ## How to…
 ### Order for the most urgent family
-1. Click the top family on the left.
+1. The most urgent family is already picked; use the family picker to change it.
 2. Check the **Make** numbers (change any you disagree with).
-3. Open each red vendor in the **Order list**, adjust quantities if needed, then click **Fishbowl PO** (or **All vendors as Fishbowl POs** at the bottom).
+3. On each red vendor card, click **Review** to adjust quantities if needed, then **Download PO** (or **All POs in one file** at the top of step 3).
 4. In Fishbowl: **File → Import → Purchase Order**, pick the file. Each vendor arrives as a draft PO (Bid Request) with its usual contact, remit-to, ship-to, terms, carrier and standing note copied from its last PO, and Fishbowl assigns the PO number. Check it — especially the ship-to — and issue it.
-5. **Print PO** gives a printable copy in the same layout to email the vendor. **Copy order** puts a plain list on the clipboard.
+5. In a card's **⋯** menu, **Print PO** gives a printable copy in the same layout to email the vendor, and **Copy as text** puts a plain list on the clipboard.
 
 ### Start from the Inventory page
 Click **Order ingredients** on the Inventory page — Purchasing opens with the same status filter.
 
 ## Good to know
-- **Ask Sage** can do this with you: "What should I order this week?", "What's in the Sea Salt mini hand creme?", "What uses the white lotion bottle?", or tell it a rule ("Kapra's minimum is 3,000 a run, 500 per fragrance") and it saves it. It can't issue POs — use **Fishbowl PO**.
+- **Ask Sage** can do this with you: "What should I order this week?", "What's in the Sea Salt mini hand creme?", "What uses the white lotion bottle?", or tell it a rule ("Kapra's minimum is 3,000 a run, 500 per fragrance") and it saves it. It can't issue POs — use **Download PO**.
 - Fill ("goop") is made and held by Kapra and ordered from them with each run, so zero fill in stock is normal.
 - "How soon" = months left on the most urgent product using the ingredient, minus the vendor's lead time plus 2 weeks for filling. When Fishbowl has no lead time, 8 weeks is assumed (shown as "~8 wk?").
 - Ingredient stock counts Kapra, the FMG location and Point B (live); Amazon stock isn't counted.
