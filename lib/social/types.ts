@@ -45,9 +45,10 @@ export type SocialPost = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-  /** Set while a draft is waiting for approval (lib/approvals.ts). Absent
-   *  until migration 20261129010000 is applied. */
-  review_requested_at?: string | null;
+  /** Sign-off to go out (lib/approvals.ts). A scheduled post without it is
+   *  held. Absent until migration 20261129040000 is applied. */
+  approved_at?: string | null;
+  approved_by?: string | null;
 };
 
 /** GET /api/social/status — which Page / IG account each brand posts to. */

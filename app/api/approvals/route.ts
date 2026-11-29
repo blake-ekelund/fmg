@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
-import { clearReview, requestReview, type ApprovalKind } from "@/lib/approvals";
+import { approvePost, canApprove, sendBackPost, type ApprovalKind } from "@/lib/approvals";
 
 export const runtime = "nodejs";
 
 /**
- * POST /api/approvals { kind: "blog" | "social", id, action: "request" | "clear" }
+ * POST /api/approvals { kind: "blog" | "social", id, action: "approve" | "sendBack" }
  *
- *   request  the writer sends a draft for approval
- *   clear    withdrawn, sent back, or just approved (the approver schedules
- *            the post through its own endpoint first, then clears the flag)
+ *   approve   sign off a scheduled post so it can go out (owner / admin only)
+ *   sendBack  return a scheduled post to its writer as a draft
  */
 export async function POST(request: Request) {
   const user = await requireInternalUser(request);
@@ -22,17 +21,21 @@ export async function POST(request: Request) {
   } | null;
   const kind = body?.kind === "blog" || body?.kind === "social" ? (body.kind as ApprovalKind) : null;
   const id = typeof body?.id === "string" && /^[0-9a-f-]{36}$/i.test(body.id) ? body.id : null;
-  const action = body?.action === "request" || body?.action === "clear" ? body.action : null;
+  const action = body?.action === "approve" || body?.action === "sendBack" ? body.action : null;
   if (!kind || !id || !action) {
     return NextResponse.json(
-      { error: "expected { kind: blog | social, id, action: request | clear }" },
+      { error: "expected { kind: blog | social, id, action: approve | sendBack }" },
       { status: 400 },
     );
   }
 
+  if (!(await canApprove(user.id))) {
+    return NextResponse.json({ error: "Only an owner or admin can approve posts." }, { status: 403 });
+  }
+
   try {
-    if (action === "request") await requestReview(kind, id, user.id);
-    else await clearReview(kind, id);
+    if (action === "approve") await approvePost(kind, id, user.id);
+    else await sendBackPost(kind, id);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't save." }, { status: 400 });

@@ -74,7 +74,7 @@ import { convertLayoutSlide } from "./canvas/convertLayout";
 import { useHistory } from "./canvas/useHistory";
 import { blankCanvas, type CanvasSlide } from "@/lib/social/canvas";
 import PageMeta from "@/components/PageMeta";
-import RequestApprovalButton from "@/components/approvals/RequestApprovalButton";
+import ApprovalNote from "@/components/approvals/ApprovalNote";
 
 /**
  * The social post builder (/marketing/social/[id]).
@@ -425,21 +425,11 @@ export default function SocialPostBuilder({ id }: { id: string }) {
         onRetry={() => void retry()}
         onDelete={() => setConfirm({ kind: "delete" })}
         onPreview={() => setPreviewOpen(true)}
-        approvalSlot={
-          status === "draft" ? (
-            <RequestApprovalButton
-              kind="social"
-              id={post.id}
-              requestedAt={post.review_requested_at}
-              disabled={!!busy}
-              className="hidden sm:block"
-            />
-          ) : null
-        }
         extraAction={design ? { label: "Use my own photos instead", onClick: () => setConfirm({ kind: "photos" }) } : null}
       />
 
       <div className="space-y-4 px-4 pb-10 pt-4 md:px-8">
+        <ApprovalNote kind="social" id={post.id} status={status} approvedAt={post.approved_at} />
       {design?.source?.kind === "blog" && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
           <Newspaper size={15} className="text-gray-400" />

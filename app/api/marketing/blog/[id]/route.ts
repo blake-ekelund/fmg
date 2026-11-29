@@ -15,6 +15,13 @@ import { normalizeBlogBlocks } from "@/lib/blog/normalize";
 import { renderBlogBlocks } from "@/lib/blog/render";
 import { heroCreditFor } from "@/lib/blog/heroCredit";
 import { builderColumnMissing, BUILDER_MIGRATION_HINT } from "@/lib/blog/serverCompat";
+import {
+  APPROVAL_LEAD_DAYS,
+  approvalsOn,
+  canApprove,
+  contentChanged,
+  earliestUnapprovedPublish,
+} from "@/lib/approvals";
 
 export const runtime = "nodejs";
 
@@ -37,6 +44,11 @@ export const runtime = "nodejs";
  * compiled from them here, in the post brand format — a sent body is
  * ignored. Changing the brand re-renders the body in the new brand format.
  * Sending `blocks: null` detaches the post back to plain HTML.
+ *
+ * Approval (lib/approvals.ts): a post can't go live without sign-off. Publish
+ * now needs an approved post or an approver (whose publish counts as the
+ * approval); editing an approved post's content voids the approval; and a
+ * writer who can't approve has to schedule at least APPROVAL_LEAD_DAYS out.
  *
  * The one thing that can fail on a save is the slug: two LIVE posts on a brand
  * can't share one. That comes back as 409 with a plain message, not a 500.
@@ -226,6 +238,53 @@ export async function PATCH(
       if (!patch.published_at) patch.published_at = existing.published_at ?? nowIso;
     }
     patch.status = status;
+  }
+
+  // Approval. Skipped entirely on a database without the approval columns.
+  if (approvalsOn(existing)) {
+    const nextStatus = (patch.status as BlogStatus | undefined) ?? existing.status;
+    const wasLive = existing.status === "published";
+    const edited = contentChanged(
+      existing as unknown as Record<string, unknown>,
+      patch,
+      ["title", "body", "hero_image_url", "brand"],
+    );
+    // A live post stays live through edits; anything not yet out loses its
+    // sign-off the moment what was signed off changes.
+    let approved = !!existing.approved_at && (wasLive || !edited);
+    const goingLive = nextStatus === "published" && !wasLive;
+    const needsCheck = goingLive || (input.status === "scheduled" && !approved);
+    const approver = needsCheck ? await canApprove(user.id) : false;
+
+    if (goingLive && !approved) {
+      if (!approver) {
+        return NextResponse.json(
+          {
+            error:
+              "This post needs approval before it can go out. Schedule it for a date and it will be sent for approval.",
+          },
+          { status: 403 },
+        );
+      }
+      approved = true;
+      patch.approved_at = new Date().toISOString();
+      patch.approved_by = user.id;
+    }
+    if (!approved && existing.approved_at) {
+      patch.approved_at = null;
+      patch.approved_by = null;
+    }
+    if (input.status === "scheduled" && nextStatus === "scheduled" && !approved && !approver) {
+      const at = (patch.publish_at as string | null | undefined) ?? existing.publish_at;
+      if (at && Date.parse(at) < earliestUnapprovedPublish()) {
+        return NextResponse.json(
+          {
+            error: `Pick a publish date at least ${APPROVAL_LEAD_DAYS} days out, so there is time to approve it.`,
+          },
+          { status: 400 },
+        );
+      }
+    }
   }
 
   let { data, error } = await supabaseServer

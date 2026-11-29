@@ -107,10 +107,12 @@ export type DashboardOverview = {
   reviews: OverviewReview[];
   reviewsPending: number;
   failedPosts: OverviewFailedPost[];
-  /** Blog and social drafts sent for approval, oldest request first. */
+  /** Scheduled blog and social posts not approved yet, soonest first. */
   pendingPosts: PendingPost[];
-  /** False until the approvals migration (20261129010000) is applied. */
+  /** False until the approvals migration (20261129040000) is applied. */
   postApprovalsReady: boolean;
+  /** Whether the viewer may approve posts (owner / admin). */
+  canApprovePosts: boolean;
   /** Null for roles that can't open the Accounting pages. */
   accounting: DashboardAccounting | null;
   events: OverviewEvent[];
@@ -493,7 +495,8 @@ export async function getDashboardOverview(opts: {
   /** Calendar window, yyyy-mm-dd inclusive. */
   from: string;
   to: string;
-  /** Load the Accounting card (owner / admin only). */
+  /** The viewer is an owner or admin: load the Accounting card, and they
+   *  may approve posts. */
   includeAccounting: boolean;
 }): Promise<DashboardOverview> {
   const { brand, from, to, includeAccounting } = opts;
@@ -549,6 +552,7 @@ export async function getDashboardOverview(opts: {
     failedPosts,
     pendingPosts: pending.posts,
     postApprovalsReady: pending.ready,
+    canApprovePosts: includeAccounting,
     accounting,
     events,
     errors,

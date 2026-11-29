@@ -5,6 +5,7 @@ import { validatePost, type SocialPost } from "@/lib/social/types";
 import { claimPost, publishClaimed } from "@/lib/social/publish";
 import { designProblems, readPostFields } from "@/lib/social/server";
 import { syncDesign } from "@/lib/social/designServer";
+import { approvalsOn, canApprove, contentChanged } from "@/lib/approvals";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,6 +16,10 @@ export const maxDuration = 300;
  * "Publish now": saves any sent fields, queues the post for right now and
  * publishes it inline. A reel Instagram is still processing comes back as
  * 'publishing' and is finished by the cron.
+ *
+ * A post can't go out without approval (lib/approvals.ts): it has to be
+ * approved already, or the person posting has to be an approver — in which
+ * case posting it is the approval.
  */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireInternalUser(request);
@@ -43,10 +48,32 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const problems = validatePost(next);
   if (problems.length) return NextResponse.json({ error: problems.join(" "), problems }, { status: 400 });
 
+  const approval: Record<string, unknown> = {};
+  if (approvalsOn(post)) {
+    const edited = contentChanged(post as unknown as Record<string, unknown>, fields, [
+      "caption",
+      "media",
+      "design",
+      "platforms",
+      "brand",
+      "post_type",
+    ]);
+    if (!post.approved_at || edited) {
+      if (!(await canApprove(user.id))) {
+        return NextResponse.json(
+          { error: "This post needs approval before it can go out. Schedule it and it will be sent for approval." },
+          { status: 403 },
+        );
+      }
+      approval.approved_at = new Date().toISOString();
+      approval.approved_by = user.id;
+    }
+  }
+
   const now = new Date().toISOString();
   const { error } = await supabaseServer
     .from("social_posts")
-    .update({ ...fields, status: "scheduled", scheduled_at: now, results: {}, attempts: 0, claimed_at: null, last_error: null, updated_at: now })
+    .update({ ...fields, ...approval, status: "scheduled", scheduled_at: now, results: {}, attempts: 0, claimed_at: null, last_error: null, updated_at: now })
     .eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

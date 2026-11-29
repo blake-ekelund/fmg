@@ -5,20 +5,21 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Check, ClipboardCheck, X } from "lucide-react";
 import type { PendingPost } from "@/lib/approvals";
+import { APPROVAL_LEAD_DAYS } from "@/lib/approvalRules";
 import type { OverviewApproval, OverviewReview } from "@/lib/dashboardOverview";
 import { AllClear, Panel, Stars, ago, storeLabel } from "./ActionPanels";
 
 /**
  * One card for everything waiting on a yes or no:
  *
- *   • blog posts and social posts a writer sent for approval
+ *   • blog posts and social posts that are scheduled but not approved —
+ *     they are held until someone signs them off (lib/approvals.ts)
  *   • product reviews awaiting moderation
  *   • wholesale account applications
  *
  * Each group shows only when it has something in it, with the decision on the
- * row. Approving a post schedules it for the time its writer picked; a post
- * with no time yet can only be opened, because approving it would have nothing
- * to schedule.
+ * row. Posts are listed soonest first; one going out within the lead time is
+ * marked, and one whose time has already passed is shown as held.
  */
 
 const MAX_PER_GROUP = 4;
@@ -60,10 +61,9 @@ function Group({
   );
 }
 
-function plannedText(iso: string | null): { text: string; future: boolean } {
-  if (!iso) return { text: "no date picked", future: false };
+/** When a held post is due, and how pressing that is. */
+function timing(iso: string): { text: string; tone: "gray" | "amber" | "rose" } {
   const t = new Date(iso);
-  const future = t.getTime() > Date.now();
   const when = t.toLocaleString("en-US", {
     weekday: "short",
     month: "short",
@@ -71,12 +71,21 @@ function plannedText(iso: string | null): { text: string; future: boolean } {
     hour: "numeric",
     minute: "2-digit",
   });
-  return { text: future ? `goes out ${when}` : `date has passed (${when})`, future };
+  const ms = t.getTime() - Date.now();
+  if (ms <= 0) return { text: `Held · was due ${when}`, tone: "rose" };
+  const days = Math.floor(ms / 86_400_000);
+  const inText = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return {
+    // Days first: the row truncates, and how soon matters more than the hour.
+    text: `Goes out ${inText} · ${when}`,
+    tone: ms <= APPROVAL_LEAD_DAYS * 86_400_000 ? "amber" : "gray",
+  };
 }
 
 export default function ApprovalsPanel({
   posts,
   postsReady,
+  canApprovePosts,
   reviews,
   reviewsPending,
   accounts,
@@ -88,6 +97,8 @@ export default function ApprovalsPanel({
   posts: PendingPost[];
   /** False until the approvals database update is applied. */
   postsReady: boolean;
+  /** Owner / admin: may approve or send back posts. */
+  canApprovePosts: boolean;
   reviews: OverviewReview[];
   reviewsPending: number;
   accounts: OverviewApproval[];
@@ -116,7 +127,7 @@ export default function ApprovalsPanel({
   const postRow = (p: PendingPost) => {
     const key = `${p.kind}:${p.id}`;
     const busy = busyKey === key;
-    const planned = plannedText(p.plannedAt);
+    const due = timing(p.plannedAt);
     const href = p.kind === "blog" ? `/marketing/blog/${p.id}` : `/marketing/social/${p.id}`;
     return (
       <li key={key} className="px-4 py-2.5">
@@ -125,34 +136,42 @@ export default function ApprovalsPanel({
         </Link>
         {p.detail && <p className="mt-0.5 line-clamp-2 text-xs text-gray-600">{p.detail}</p>}
         <div className="mt-1.5 flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
-            {[p.brand, planned.text, p.requestedBy ? `from ${p.requestedBy}` : null, ago(p.requestedAt)]
-              .filter(Boolean)
-              .join(" · ")}
+          <span
+            className={clsx(
+              "min-w-0 flex-1 truncate text-xs",
+              due.tone === "rose" && "font-medium text-rose-700",
+              due.tone === "amber" && "font-medium text-amber-700",
+              due.tone === "gray" && "text-gray-500",
+            )}
+          >
+            {p.brand} · {due.text}
           </span>
-          {planned.future ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(key, () => onDecidePost(p.kind, p.id, "approve"))}
-              className={approveBtn}
-            >
-              <Check size={12} /> {busy ? "Saving…" : "Approve"}
-            </button>
+          {canApprovePosts ? (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(key, () => onDecidePost(p.kind, p.id, "approve"))}
+                className={approveBtn}
+              >
+                <Check size={12} /> {busy ? "Saving…" : "Approve"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(key, () => onDecidePost(p.kind, p.id, "sendBack"))}
+                aria-label={`Send back ${p.title}`}
+                title="Returns it to its writer as a draft"
+                className={declineBtn}
+              >
+                <X size={12} /> Send back
+              </button>
+            </>
           ) : (
-            <Link href={href} className={openBtn} title="Pick a date on the post, then schedule it there">
+            <Link href={href} className={openBtn}>
               Open
             </Link>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => run(key, () => onDecidePost(p.kind, p.id, "sendBack"))}
-            aria-label={`Send back ${p.title}`}
-            className={declineBtn}
-          >
-            <X size={12} /> Send back
-          </button>
         </div>
       </li>
     );
@@ -173,7 +192,7 @@ export default function ApprovalsPanel({
       )}
       {!postsReady && (
         <div className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-          Blog and social approvals turn on after the database update is run.
+          Blog and social posts aren&apos;t held for approval yet — that starts once the database update is run.
         </div>
       )}
       {total === 0 ? (

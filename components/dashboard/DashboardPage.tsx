@@ -180,6 +180,7 @@ export default function DashboardPage() {
             <ApprovalsPanel
               posts={overview.pendingPosts}
               postsReady={overview.postApprovalsReady}
+              canApprovePosts={overview.canApprovePosts}
               reviews={overview.reviews}
               reviewsPending={overview.reviewsPending}
               accounts={overview.approvals}

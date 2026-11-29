@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
+import { approvalsOn, contentChanged } from "@/lib/approvals";
 import { validatePost, type PlatformResult, type SocialPlatform, type SocialPost } from "@/lib/social/types";
 import {
   DESIGN_MIGRATION_HINT,
@@ -35,6 +36,8 @@ export const maxDuration = 120;
  */
 
 const EDITABLE = new Set(["draft", "scheduled", "failed"]);
+/** The parts of a post an approval covers. */
+const APPROVAL_CONTENT_KEYS = ["caption", "media", "design", "platforms", "brand", "post_type"] as const;
 
 async function load(id: string): Promise<SocialPost | null> {
   const { data } = await supabaseServer.from("social_posts").select("*").eq("id", id).maybeSingle();
@@ -90,6 +93,18 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (next.design) Object.assign(fields, designFields(next.design));
     Object.assign(patch, fields);
     next = { ...next, ...fields };
+
+    // Changing what was signed off voids the sign-off (lib/approvals.ts).
+    // Moving the time or renaming the post doesn't.
+    if (
+      approvalsOn(post) &&
+      post.approved_at &&
+      EDITABLE.has(post.status) &&
+      contentChanged(post as unknown as Record<string, unknown>, fields, APPROVAL_CONTENT_KEYS)
+    ) {
+      patch.approved_at = null;
+      patch.approved_by = null;
+    }
 
     if (action === "draft") {
       if (!EDITABLE.has(post.status)) return NextResponse.json({ error: "This post can't go back to draft." }, { status: 409 });

@@ -169,18 +169,31 @@ async function saveResults(id: string, patch: Partial<SocialPost>) {
   if (error) console.error(`[social] save ${id} failed:`, error.message);
 }
 
-/** Atomically take a due post. Returns the row if this worker now owns it. */
+/** A database from before the approvals migration (20261129040000). */
+const approvalColumnMissing = (msg: string) => /approved_at/i.test(msg);
+
+/**
+ * Atomically take a due post. Returns the row if this worker now owns it.
+ *
+ * Only an APPROVED post can be taken (lib/approvals.ts) — an unapproved one
+ * is held, however far past its time. On a database without the approval
+ * column the check is skipped, so posts go out as they did before.
+ */
 export async function claimPost(id: string): Promise<SocialPost | null> {
   const now = new Date();
   const stale = new Date(now.getTime() - STALE_CLAIM_MS).toISOString();
-  const { data, error } = await supabaseServer
-    .from("social_posts")
-    .update({ status: "publishing", claimed_at: now.toISOString(), updated_at: now.toISOString() })
-    .eq("id", id)
-    .lte("scheduled_at", now.toISOString())
-    .or(`status.eq.scheduled,and(status.eq.publishing,claimed_at.is.null),and(status.eq.publishing,claimed_at.lt.${stale})`)
-    .select("*")
-    .maybeSingle();
+  const take = (requireApproval: boolean) => {
+    let q = supabaseServer
+      .from("social_posts")
+      .update({ status: "publishing", claimed_at: now.toISOString(), updated_at: now.toISOString() })
+      .eq("id", id)
+      .lte("scheduled_at", now.toISOString())
+      .or(`status.eq.scheduled,and(status.eq.publishing,claimed_at.is.null),and(status.eq.publishing,claimed_at.lt.${stale})`);
+    if (requireApproval) q = q.not("approved_at", "is", null);
+    return q.select("*").maybeSingle();
+  };
+  let { data, error } = await take(true);
+  if (error && approvalColumnMissing(error.message)) ({ data, error } = await take(false));
   if (error) throw new Error(error.message);
   return (data as SocialPost | null) ?? null;
 }
@@ -295,14 +308,19 @@ export async function processDueSocialPosts(deadline: number): Promise<PublishRu
   const out: PublishRunResult = { claimed: 0, published: 0, failed: 0, waiting: 0, ids: [] };
   const nowIso = new Date().toISOString();
 
-  const { data, error } = await supabaseServer
-    .from("social_posts")
-    .select("id")
-    .in("status", ["scheduled", "publishing"])
-    .lte("scheduled_at", nowIso)
-    .order("scheduled_at", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(25);
+  // Held (unapproved) posts are left out here too, or a backlog of them
+  // would fill the batch and starve the approved ones behind it.
+  const due = (requireApproval: boolean) => {
+    let q = supabaseServer
+      .from("social_posts")
+      .select("id")
+      .in("status", ["scheduled", "publishing"])
+      .lte("scheduled_at", nowIso);
+    if (requireApproval) q = q.not("approved_at", "is", null);
+    return q.order("scheduled_at", { ascending: true }).order("id", { ascending: true }).limit(25);
+  };
+  let { data, error } = await due(true);
+  if (error && approvalColumnMissing(error.message)) ({ data, error } = await due(false));
   if (error) {
     if (/relation .*social_posts.* does not exist/i.test(error.message)) return out; // migration not applied yet
     throw new Error(error.message);

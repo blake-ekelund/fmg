@@ -45,6 +45,7 @@ const EMPTY: DashboardOverview = {
   failedPosts: [],
   pendingPosts: [],
   postApprovalsReady: true,
+  canApprovePosts: false,
   accounting: null,
   events: [],
   errors: [],
@@ -169,53 +170,32 @@ export function useDashboardOverview(brand: BrandFilter) {
   );
 
   /**
-   * Approve a blog or social draft sent for approval — schedule it for the
-   * time its writer picked, through the post's own endpoint (so its usual
-   * checks run), then clear the approval flag. `sendBack` only clears the
-   * flag: the post stays a draft for its writer to fix.
+   * Approve a scheduled blog or social post so it can go out, or send it back
+   * to its writer as a draft. Approving is owner / admin only (the endpoint
+   * enforces it).
    */
   const decidePost = useCallback(
     async (kind: "blog" | "social", id: string, decision: "approve" | "sendBack"): Promise<string | null> => {
       try {
-        const headers = { "Content-Type": "application/json", ...(await authHeader()) };
-        if (decision === "approve") {
-          const res =
-            kind === "social"
-              ? await fetch(`/api/social/posts/${id}`, {
-                  method: "PATCH",
-                  headers,
-                  body: JSON.stringify({ action: "schedule" }),
-                })
-              : await fetch(`/api/marketing/blog/${id}`, {
-                  method: "PATCH",
-                  headers,
-                  body: JSON.stringify({ status: "scheduled" }),
-                });
-          if (!res.ok) {
-            const json = await res.json().catch(() => null);
-            return json?.error ?? `Couldn't schedule it (${res.status})`;
-          }
-        }
-        const cleared = await fetch("/api/approvals", {
+        const res = await fetch("/api/approvals", {
           method: "POST",
-          headers,
-          body: JSON.stringify({ kind, id, action: "clear" }),
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ kind, id, action: decision }),
         });
-        if (!cleared.ok) {
-          const json = await cleared.json().catch(() => null);
-          return json?.error ?? `Couldn't save (${cleared.status})`;
+        if (!res.ok) {
+          const json = await res.json().catch(() => null);
+          return json?.error ?? `Couldn't save (${res.status})`;
         }
         setData((d) => ({
           ...d,
           pendingPosts: d.pendingPosts.filter((p) => !(p.kind === kind && p.id === id)),
         }));
-        void load();
         return null;
       } catch {
         return "Couldn't reach the server.";
       }
     },
-    [load],
+    [],
   );
 
   /** Mark a month's commissions paid, dropping the reminder on success. */

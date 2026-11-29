@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -76,8 +76,6 @@ type Props = {
   onRetry: () => void;
   onDelete: () => void;
   onPreview: () => void;
-  /** "Send for approval" control, shown beside Schedule on an editable post. */
-  approvalSlot?: ReactNode;
   /** Extra "More" menu item, e.g. switching between slides and own photos. */
   extraAction?: { label: string; onClick: () => void } | null;
 };
@@ -143,7 +141,6 @@ export default function BuilderHeader(p: Props) {
               </button>
             ) : !p.locked ? (
               <>
-                {p.approvalSlot}
                 <SchedulePopover
                   scheduledAt={p.status === "scheduled" ? p.scheduledAt : null}
                   suggestedAt={p.status === "scheduled" ? null : p.suggestedAt ?? null}
