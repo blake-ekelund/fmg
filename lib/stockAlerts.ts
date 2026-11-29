@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { dispatchEmail } from "@/lib/email/dispatch";
 import { resolveSender } from "@/lib/email/sender";
+import { tagStorefrontUrl } from "@/lib/email/utm";
 
 /**
  * Back-in-stock alerts (table: stock_alerts, filled by the NI storefront's
@@ -44,7 +45,8 @@ function escapeHtml(s: string): string {
 
 function alertEmail(productName: string, url: string): { subject: string; html: string } {
   const name = escapeHtml(productName);
-  const href = escapeHtml(url);
+  // Tagged so the visit shows under Campaigns on /storefronts/analytics.
+  const href = escapeHtml(tagStorefrontUrl(url, { campaign: "ni-back-in-stock" }));
   return {
     subject: `It's back: ${productName}`,
     html: `<!doctype html><html><body style="margin:0;background:#FBF9F4;font-family:Helvetica,Arial,sans-serif;color:#2A3B35">
