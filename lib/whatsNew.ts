@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-template-library",
+    date: "2026-11-29",
+    title: "Templates is now a gallery",
+    body:
+      "Every email template shows as a card with a picture of the real email. Search by name or subject, filter by brand, audience or purpose, and sort by most sent or lowest grade. Cards show which automations send the email, and Preview opens it full size on desktop or phone without opening the editor. Prefer the old table? Use the list button on the right.",
+    href: "/templates",
+    linkLabel: "Open Templates",
+  },
+  {
     id: "2026-11-14-demand-overrides",
     date: "2026-11-14",
     title: "Set the forecast by hand, month by month",

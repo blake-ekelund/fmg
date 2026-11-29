@@ -3,13 +3,10 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import {
-  Plus,
-  Trash2,
   X,
   Mail,
   MessageSquare,
   ChevronLeft,
-  Copy,
   Eye,
   Pencil,
   Type,
@@ -30,7 +27,6 @@ import {
   MonitorSmartphone,
   SlidersHorizontal,
   Send,
-  GraduationCap,
   Loader2,
 } from "lucide-react";
 import clsx from "clsx";
@@ -57,6 +53,7 @@ import ConfirmDeleteModal from "./ConfirmDeleteModal";
 import HtmlTemplateEditor from "./HtmlTemplateEditor";
 import ClientPreviewMatrix from "./ClientPreviewMatrix";
 import SendTestModal from "./SendTestModal";
+import TemplateLibrary from "./TemplateLibrary";
 import NewTemplateWizard, { onTemplateGenerated, type NewTemplateResult } from "./NewTemplateWizard";
 import MergeFieldTextarea from "@/components/email/MergeFieldTextarea";
 import PageMeta from "@/components/PageMeta";
@@ -281,6 +278,8 @@ export default function TemplateEditorPage() {
   // Per-template send counts for the library table (sends made since tracking
   // shipped). Fetched once; keyed by template id.
   const [sendCounts, setSendCounts] = useState<Record<string, { sends: number; campaigns: number }>>({});
+  // Automations that send each template (same request), keyed by template id.
+  const [usage, setUsage] = useState<Record<string, string[]>>({});
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -292,7 +291,10 @@ export default function TemplateEditorPage() {
         });
         if (!res.ok) return;
         const json = await res.json();
-        if (!cancelled) setSendCounts(json.counts ?? {});
+        if (!cancelled) {
+          setSendCounts(json.counts ?? {});
+          setUsage(json.usage ?? {});
+        }
       } catch {
         /* non-critical — the column just shows 0 */
       }
@@ -845,211 +847,59 @@ export default function TemplateEditorPage() {
   if (!editingId && !isNew) {
     return (
       <div className="px-4 md:px-8 py-6 md:py-8 space-y-6">
-        <PageMeta title="Templates" description="Create and manage email templates." />
+        <PageMeta title="Templates" description="Every email template with a live preview. Search, filter, and open one to edit." />
 
-        {/* Header */}
-        <div className="flex items-center justify-end flex-wrap gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={gradeAll}
-              disabled={grading || templates.length === 0}
-              title="Have AI score every template for content, design, subject line, deliverability, accessibility, and brand"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {grading ? <Loader2 size={16} className="animate-spin" /> : <GraduationCap size={16} />}
-              {grading ? "Grading…" : "Grade emails"}
-            </button>
-            <button
-              onClick={() => setShowWizard(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition shadow-sm"
-            >
-              <Plus size={16} />
-              New template
-            </button>
-          </div>
-        </div>
-
-        {/* Count + grade run status (the result arrives as a toast) */}
-        <div className="flex items-center gap-4 text-xs">
-          <span className="text-gray-500">{templates.length} templates</span>
-          {grading && (
-            <span className="text-gray-400">Scoring each template with AI — you can keep working; a notice says when it&apos;s done.</span>
-          )}
-        </div>
-
-        {/* Template cards */}
-        {loading ? (
-          <div className="flex items-center justify-center py-20 text-sm text-gray-400">Loading templates...</div>
-        ) : templates.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <Mail size={48} className="text-gray-200 mb-4" />
-            <h3 className="text-lg font-semibold text-gray-700">No templates yet</h3>
-            <p className="text-sm text-gray-500 mt-1">Start a plain-text email, a blank builder, or import an HTML file — the wizard walks you through it.</p>
-            <div className="flex items-center gap-2 mt-4">
+        <TemplateLibrary
+          templates={templates}
+          loading={loading}
+          sendCounts={sendCounts}
+          usage={usage}
+          grading={grading}
+          onGradeAll={gradeAll}
+          onNew={() => setShowWizard(true)}
+          onOpen={(t) => openEditor(t)}
+          onDuplicate={(t) => void duplicate(t)}
+          onDelete={(t) => setDeleteTarget(t)}
+          gradeScore={(t) => grades[t.id]?.overall_score ?? null}
+          renderGrade={(t) => {
+            const g = grades[t.id];
+            if (!g) return null;
+            const fixingCount = (fixActive[t.id] ? 1 : 0) + (fixQueued[t.id]?.length ?? 0);
+            const stale =
+              !!g.template_updated_at &&
+              new Date(t.updated_at).getTime() > new Date(g.template_updated_at).getTime();
+            return (
               <button
-                onClick={() => setShowWizard(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setGradeDetail({ template: t, grade: g });
+                }}
+                className="inline-flex items-center gap-1.5"
+                title="View grade breakdown"
               >
-                <Plus size={16} />
-                New template
+                <GradeBadge letter={g.letter} score={g.overall_score} />
+                {fixingCount > 0 ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-indigo-600"
+                    title={`The AI is applying ${fixingCount} fix${fixingCount === 1 ? "" : "es"} to this template`}
+                  >
+                    <Loader2 size={9} className="animate-spin" />
+                    AI fixing{fixingCount > 1 ? ` (${fixingCount})` : ""}
+                  </span>
+                ) : (
+                  stale && (
+                    <span
+                      className="text-[9px] font-semibold uppercase tracking-wide text-amber-500"
+                      title="Template edited since it was graded — re-grade to refresh"
+                    >
+                      stale
+                    </span>
+                  )
+                )}
               </button>
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-100 bg-gray-50 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                    <th className="px-4 py-2.5 font-semibold">Template</th>
-                    <th className="px-3 py-2.5 font-semibold">Type</th>
-                    <th className="px-3 py-2.5 font-semibold hidden md:table-cell">Audience</th>
-                    <th className="px-3 py-2.5 font-semibold">Grade</th>
-                    <th className="px-3 py-2.5 font-semibold text-right">Sends</th>
-                    <th className="px-3 py-2.5 font-semibold hidden lg:table-cell">Updated</th>
-                    <th className="px-3 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {templates.map((t) => {
-                    const count = sendCounts[t.id];
-                    return (
-                      <tr
-                        key={t.id}
-                        onClick={() => openEditor(t)}
-                        className="group cursor-pointer transition hover:bg-gray-50"
-                      >
-                        {/* Template — icon + name + subject */}
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
-                              {t.source === "html" ? <FileCode size={16} /> : t.source === "text" ? <Type size={16} /> : <Mail size={16} />}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="truncate font-medium text-gray-800 max-w-[240px]">{t.name || "Untitled"}</div>
-                              <div className="truncate text-[11px] text-gray-500 max-w-[240px]">{t.subject || "(no subject)"}</div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Type */}
-                        <td className="px-3 py-3">
-                          <span className={clsx(
-                            "inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                            t.source === "html" && "bg-gray-800 text-white",
-                            t.source === "text" && "bg-gray-200 text-gray-600",
-                            t.source === "blocks" && "bg-indigo-100 text-indigo-700",
-                          )}>
-                            {t.source === "html" ? "HTML" : t.source === "text" ? "Text" : "Designed"}
-                          </span>
-                        </td>
-
-                        {/* Audience — brand + channel */}
-                        <td className="px-3 py-3 hidden md:table-cell">
-                          <div className="flex items-center gap-1.5">
-                            {t.brand && t.brand !== "both" && (
-                              <span className={clsx("rounded px-1.5 py-0.5 text-[9px] font-bold uppercase", t.brand === "ni" ? "bg-emerald-100 text-emerald-700" : "bg-pink-100 text-pink-700")}>
-                                {t.brand === "ni" ? "NI" : "Sassy"}
-                              </span>
-                            )}
-                            {t.channel && t.channel !== "both" && (
-                              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-gray-600">
-                                {t.channel === "wholesale" ? "Wholesale" : "D2C"}
-                              </span>
-                            )}
-                            {(!t.brand || t.brand === "both") && (!t.channel || t.channel === "both") && (
-                              <span className="text-[11px] text-gray-300">—</span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Grade */}
-                        <td className="px-3 py-3">
-                          {(() => {
-                            const g = grades[t.id];
-                            if (!g) return <span className="text-[11px] text-gray-300">—</span>;
-                            const fixingCount =
-                              (fixActive[t.id] ? 1 : 0) + (fixQueued[t.id]?.length ?? 0);
-                            const stale =
-                              !!g.template_updated_at &&
-                              new Date(t.updated_at).getTime() >
-                                new Date(g.template_updated_at).getTime();
-                            return (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setGradeDetail({ template: t, grade: g });
-                                }}
-                                className="inline-flex items-center gap-1.5"
-                                title="View grade breakdown"
-                              >
-                                <GradeBadge letter={g.letter} score={g.overall_score} />
-                                {fixingCount > 0 ? (
-                                  <span
-                                    className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-indigo-600"
-                                    title={`The AI is applying ${fixingCount} fix${fixingCount === 1 ? "" : "es"} to this template`}
-                                  >
-                                    <Loader2 size={9} className="animate-spin" />
-                                    AI fixing{fixingCount > 1 ? ` (${fixingCount})` : ""}
-                                  </span>
-                                ) : (
-                                  stale && (
-                                    <span
-                                      className="text-[9px] font-semibold uppercase tracking-wide text-amber-500"
-                                      title="Template edited since it was graded — re-grade to refresh"
-                                    >
-                                      stale
-                                    </span>
-                                  )
-                                )}
-                              </button>
-                            );
-                          })()}
-                        </td>
-
-                        {/* Sends */}
-                        <td className="px-3 py-3 text-right">
-                          {count && count.sends > 0 ? (
-                            <span className="tabular-nums font-medium text-gray-700" title={`${count.campaigns} send${count.campaigns === 1 ? "" : "s"} · ${count.sends} recipients`}>
-                              {count.sends.toLocaleString()}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-gray-300">0</span>
-                          )}
-                        </td>
-
-                        {/* Updated */}
-                        <td className="px-3 py-3 hidden lg:table-cell text-[11px] text-gray-400 whitespace-nowrap">
-                          {new Date(t.updated_at).toLocaleDateString()}
-                        </td>
-
-                        {/* Actions */}
-                        <td className="px-3 py-3">
-                          <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); duplicate(t); }}
-                              className="rounded-lg p-1.5 text-gray-400 transition hover:bg-blue-50 hover:text-blue-600"
-                              title="Duplicate"
-                            >
-                              <Copy size={14} />
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); setDeleteTarget(t); }}
-                              className="rounded-lg p-1.5 text-gray-400 transition hover:bg-rose-50 hover:text-rose-600"
-                              title="Delete"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+            );
+          }}
+        />
 
         {/* Promotion Picker Modal */}
         <PromotionPickerModal
