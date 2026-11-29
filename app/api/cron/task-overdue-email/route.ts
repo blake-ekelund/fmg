@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/email/server-auth";
 import { resolveSystemSenderUserId } from "@/lib/email/systemSender";
 import { getAccessTokenForUser } from "@/lib/email/tokens";
-import { sendEmail } from "@/lib/email/send";
+import { dispatchEmail } from "@/lib/email/dispatch";
+import { resendConfigured, resolveSender } from "@/lib/email/sender";
 import { supabaseServer } from "@/lib/supabaseServer";
 
 export const runtime = "nodejs";
@@ -23,6 +24,11 @@ export const maxDuration = 120;
  *
  * The schedule fires at 12:00 and 13:00 UTC; only the run that lands on 7 AM
  * Central sends, so daylight saving never doubles or skips a morning.
+ *
+ * Sent through Resend from the company sending domain as "FMG Tasks" (the
+ * same route report emails take), so it doesn't depend on anyone's Outlook
+ * mailbox staying connected. If Resend isn't configured it falls back to the
+ * designated Outlook system mailbox.
  *
  * Auth: Vercel cron (Bearer CRON_SECRET) or a signed-in user. `?dry=1` reports
  * who would be emailed without sending; `?force=1` sends off-hour.
@@ -127,24 +133,33 @@ export async function GET(request: Request) {
       dry: true,
       today,
       overdue: tasks.length,
+      via: resendConfigured() ? "resend" : "outlook",
+      from: resendConfigured() ? resolveSender({ fromName: "FMG Tasks" }).from : null,
       recipients: plan.map((p) => ({ owner: p.owner, emails: p.emails, count: p.tasks.length })),
       unmatched,
     });
   }
   if (plan.length === 0) return NextResponse.json({ sent: 0, overdue: tasks.length, unmatched });
 
-  const senderUserId = await resolveSystemSenderUserId();
-  if (!senderUserId) {
-    return NextResponse.json({ error: "No connected Outlook account to send from." }, { status: 500 });
-  }
   const origin =
     (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || "https://app.fragrancemarketinggroup.com";
 
-  let accessToken: string;
-  try {
-    ({ accessToken } = await getAccessTokenForUser(senderUserId));
-  } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  // Resend first; an Outlook mailbox only when Resend isn't set up.
+  const sender = resendConfigured() ? resolveSender({ fromName: "FMG Tasks" }) : null;
+  let accessToken: string | null = null;
+  if (!sender) {
+    const senderUserId = await resolveSystemSenderUserId();
+    if (!senderUserId) {
+      return NextResponse.json(
+        { error: "No way to send: Resend isn't configured and no Outlook mailbox is connected." },
+        { status: 500 },
+      );
+    }
+    try {
+      ({ accessToken } = await getAccessTokenForUser(senderUserId));
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    }
   }
 
   let sent = 0;
@@ -152,10 +167,14 @@ export async function GET(request: Request) {
   for (const p of plan) {
     const n = p.tasks.length;
     try {
-      await sendEmail(accessToken, {
-        subject: `${n} overdue task${n === 1 ? "" : "s"} on your list`,
-        bodyHtml: buildHtml(p.owner, p.tasks, today, origin),
-        to: p.emails.map((address) => ({ address, name: p.owner })),
+      await dispatchEmail({
+        sender,
+        accessToken,
+        input: {
+          subject: `${n} overdue task${n === 1 ? "" : "s"} on your list`,
+          bodyHtml: buildHtml(p.owner, p.tasks, today, origin),
+          to: p.emails.map((address) => ({ address, name: p.owner })),
+        },
       });
       sent += 1;
     } catch (e) {
