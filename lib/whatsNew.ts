@@ -90,7 +90,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-11-29",
     title: "Sage can create discount codes",
     body:
-      "Ask Sage for a discount code, or click Create with Sage on the Discounts page. It asks the same questions as the New code form, reads the code back to you, and creates it once you say yes.",
+      "Ask Sage for a discount code from any page. It asks the same questions as the New code form, reads the code back to you, and creates it once you say yes.",
     href: "/storefronts/discounts",
     linkLabel: "Open Discounts",
   },

@@ -261,7 +261,7 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 ## What's on the page
 - Summary tiles: **Active codes**, **Uses**, **Spent**, **Discount given** — for the whole store, whatever the list is filtered to.
 - A **Search codes** box, and status buttons with counts: **All**, **Active**, **Scheduled**, **Expired**, **Paused**.
-- **Create with Sage** and **New code** buttons (top right).
+- A **New code** button (top right).
 - The codes table: **Code**, **Discount**, **Status**, **Dates**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Single-use** tag and "redeemed / generated".
 - Click a row to open the code's detail panel.
 - Row buttons: a checkbox that pauses/activates the code, **Codes** (for single-use batches), **Edit** (pencil), and a trash icon to delete.
@@ -282,7 +282,7 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 6. **Review** step: check the summary (**Change** on any line jumps back to it), then click **Create code**.
 
 ### Have Sage create a code
-1. Click **Create with Sage** (or just ask Sage for a discount code from any page).
+1. Open **Ask Sage** (bottom right of any page) and ask for a discount code.
 2. Answer its questions one at a time — click one of the answer buttons under each question, or type a short reply. They're the same ones as **New code**: code, store, what it gives, which products, limits and dates, and whether you want single-use codes.
 3. Sage reads the code back. Say yes and it's created; it appears in the table straight away and works at checkout unless you asked for it paused.
 

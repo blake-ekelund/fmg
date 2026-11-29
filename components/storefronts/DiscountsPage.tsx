@@ -17,7 +17,6 @@ import {
   Plus,
   Scissors,
   Search,
-  Sparkles,
   TicketPercent,
   Trash2,
   X,
@@ -25,7 +24,7 @@ import {
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
-import { SAGE_DISCOUNT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
+import { SAGE_DISCOUNT_EVENT } from "@/components/HelpAssistant";
 import DiscountWizard from "./discounts/DiscountWizard";
 import DiscountDetail from "./discounts/DiscountDetail";
 import { CodesModal, DeleteDiscountModal } from "./discounts/DiscountModals";
@@ -55,7 +54,6 @@ const STATUS_RANK: Record<Status, number> = { active: 0, scheduled: 1, expired: 
 
 const PAGE_SIZE = 10;
 
-const startWithSage = () => openHelpAssistant("I'd like to create a new discount code.", { fresh: true });
 
 export default function DiscountsPage() {
   const { brand: storeFilter } = useBrand(); // global toggle in the top bar: "all" | "Sassy" | "NI"
@@ -418,14 +416,6 @@ export default function DiscountsPage() {
         ) : null}
 
         <div className="ml-auto flex items-center gap-2">
-          {/* Sage asks the form's questions one at a time and creates the code. */}
-          <button
-            type="button"
-            onClick={startWithSage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
-          >
-            <Sparkles size={14} /> Create with Sage
-          </button>
           <button
             type="button"
             onClick={() => setWizard({ editingId: null })}
@@ -476,13 +466,6 @@ export default function DiscountsPage() {
             The Sassy newsletter promises 15% off the first order, so that&apos;s a natural first one.
           </p>
           <div className="mt-4 flex justify-center gap-2">
-            <button
-              type="button"
-              onClick={startWithSage}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-secondary hover:border-line-strong"
-            >
-              <Sparkles size={13} /> Create with Sage
-            </button>
             <button
               type="button"
               onClick={() => setWizard({ editingId: null })}
