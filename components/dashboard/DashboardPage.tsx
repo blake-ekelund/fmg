@@ -43,10 +43,6 @@ function formatToday(): string {
   });
 }
 
-function fmt(n: number): string {
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
 /* ─── Stagger animation variants ─── */
 const containerVariants = {
   hidden: {},
@@ -62,7 +58,7 @@ const itemVariants = {
 
 /* ═══════════════════════════════════════════════════
    Main Page — Zoned Layout
-   Zone A: Header (greeting + summary sentence)
+   Zone A: Header (greeting; shown in the top bar)
    Left column:  sales KPIs (pulse tiles), orders to enter in Fishbowl,
                  customer health (Wholesale + D2C)
    Right column: open support tickets, wholesale accounts to approve,
@@ -106,38 +102,6 @@ export default function DashboardPage() {
   const greeting = getGreeting();
   const todayStr = formatToday();
 
-  /* One-line read of the business, so the page says something before any
-     widget renders. */
-  const summaryParts: string[] = [];
-  if (!salesLoading && salesKpis.total_variance !== 0) {
-    const dir = salesKpis.total_variance > 0 ? "up" : "down";
-    summaryParts.push(
-      `Sales ${dir} ${fmt(Math.abs(salesKpis.total_variance))} YTD`
-    );
-  }
-  if (!monthlyLoading && pace.paceRevenue > 0) {
-    summaryParts.push(`${pace.monthLabel} pacing to ${fmt(pace.paceRevenue)}`);
-  }
-  if (!overviewLoading && !overviewError) {
-    const waiting: string[] = [];
-    if (overview.ordersNewCount > 0) {
-      waiting.push(
-        `${overview.ordersNewCount} order${overview.ordersNewCount > 1 ? "s" : ""} to enter in Fishbowl`
-      );
-    }
-    if (overview.ticketsWaiting > 0) {
-      waiting.push(
-        `${overview.ticketsWaiting} customer${overview.ticketsWaiting > 1 ? "s" : ""} waiting on support`
-      );
-    }
-    if (overview.approvals.length > 0) {
-      waiting.push(
-        `${overview.approvals.length} wholesale account${overview.approvals.length > 1 ? "s" : ""} to approve`
-      );
-    }
-    if (waiting.length > 0) summaryParts.push(waiting.join(", "));
-  }
-
   return (
     <>
       <motion.div
@@ -151,11 +115,6 @@ export default function DashboardPage() {
           title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
           description={todayStr}
         />
-        {summaryParts.length > 0 && (
-          <motion.div variants={itemVariants}>
-            <p className="text-sm text-gray-500">{summaryParts.join(". ")}.</p>
-          </motion.div>
-        )}
 
         {overviewError && (
           <motion.div variants={itemVariants}>
