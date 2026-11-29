@@ -247,7 +247,7 @@ Discount codes shoppers type at checkout on the two storefronts. Checkout only a
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- **New code** button (top right).
+- **New code** button (top right), and **Create with Sage** beside it.
 - Summary tiles: **Active codes**, **Uses**, **Spent**, **Discount given**.
 - The codes table: **Code**, **Discount**, **Status**, **Window**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Unique** tag and "redeemed / generated".
 - Row actions: click the **Status** chip to pause/activate, **Codes** (for unique-code batches), **Edit** (pencil), and a trash icon to delete.
@@ -265,6 +265,11 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 4. Under **Product discount** choose **% off** or **$ off** and enter the amount.
 5. Optionally open **Limits, dates & note** to set a **Minimum subtotal**, **Starts** / **Ends** dates, **Max uses per customer**, and an **Internal note**.
 6. Click **Create code**.
+
+### Have Sage create a code
+1. Click **Create with Sage** (or just ask Sage for a discount code from any page).
+2. Answer its questions — the same ones as the **New code** form: code, store, what it gives, which products, limits and dates, and whether you want unique one-time codes.
+3. Sage reads the code back. Say yes and it's created; it appears in the table straight away and works at checkout unless you asked for it paused.
 
 ### Make a free-shipping code
 1. In **New code**, set **Product discount** to **None** — Free shipping is then switched on automatically.

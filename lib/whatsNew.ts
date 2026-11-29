@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-sage-discounts",
+    date: "2026-11-29",
+    title: "Sage can create discount codes",
+    body:
+      "Ask Sage for a discount code, or click Create with Sage on the Discounts page. It asks the same questions as the New code form, reads the code back to you, and creates it once you say yes.",
+    href: "/storefronts/discounts",
+    linkLabel: "Open Discounts",
+  },
+  {
     id: "2026-11-29-template-library",
     date: "2026-11-29",
     title: "Templates is now a gallery",

@@ -18,6 +18,7 @@ import {
   Pencil,
   Plus,
   Scissors,
+  Sparkles,
   TicketPercent,
   Trash2,
   X,
@@ -26,6 +27,7 @@ import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useBrand } from "@/components/BrandContext";
+import { SAGE_DISCOUNT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
 
 type Discount = {
   id: string;
@@ -410,6 +412,13 @@ export default function DiscountsPage() {
     })();
   }, [reload]);
 
+  // A code Sage just created shows up without a page reload.
+  useEffect(() => {
+    const onSage = () => void reload();
+    window.addEventListener(SAGE_DISCOUNT_EVENT, onSage);
+    return () => window.removeEventListener(SAGE_DISCOUNT_EVENT, onSage);
+  }, [reload]);
+
   // The store toggle changes which codes show — go back to the first page.
   useEffect(() => {
     setPage(0);
@@ -778,7 +787,17 @@ export default function DiscountsPage() {
         title="Discounts"
         description="Sassy and NI discount codes — checkout honors active codes within their dates."
       />
-      <div className="flex flex-wrap items-start justify-end gap-3">
+      <div className="flex flex-wrap items-start justify-end gap-2">
+        {/* Sage asks the form's questions one at a time and creates the code. */}
+        <button
+          type="button"
+          onClick={() =>
+            openHelpAssistant("I'd like to create a new discount code.", { fresh: true })
+          }
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+        >
+          <Sparkles size={14} /> Create with Sage
+        </button>
         <button
           type="button"
           onClick={toggleForm}

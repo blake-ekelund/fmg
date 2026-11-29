@@ -325,6 +325,287 @@ const createBlogPost: HelpTool = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Storefront discount codes (the Discounts page's "New code" form)   */
+/* ------------------------------------------------------------------ */
+
+type CatalogRow = { brand: string; collection: string; form: string };
+
+/** The same catalog read the form's product picker uses. */
+async function discountCatalog(): Promise<CatalogRow[]> {
+  const { data, error } = await supabaseServer
+    .from("storefront_products")
+    .select("brand, collection, product_form")
+    .limit(5000);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, unknown>[])
+    .map((r) => ({
+      brand: String(r.brand ?? "").trim(),
+      collection: String(r.collection ?? "").trim(),
+      form: String(r.product_form ?? "").trim(),
+    }))
+    .filter((r) => r.brand || r.collection || r.form);
+}
+
+function facetCounts(rows: CatalogRow[], key: keyof CatalogRow) {
+  const m = new Map<string, number>();
+  for (const r of rows) if (r[key]) m.set(r[key], (m.get(r[key]) ?? 0) + 1);
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([value, products]) => ({ value, products }));
+}
+
+/** Match what Sage passed against real catalog values (case-insensitive). */
+function resolveFacet(wanted: unknown, options: { value: string }[]) {
+  const found: string[] = [];
+  const unknown: string[] = [];
+  for (const w of Array.isArray(wanted) ? wanted : []) {
+    const s = String(w).trim();
+    if (!s) continue;
+    const hit = options.find((o) => o.value.toLowerCase() === s.toLowerCase());
+    if (hit) {
+      if (!found.includes(hit.value)) found.push(hit.value);
+    } else unknown.push(s);
+  }
+  return { found, unknown };
+}
+
+/**
+ * Narrow the catalog the way the form does: brand narrows collections, and
+ * both narrow product titles. An empty level means "all".
+ */
+function narrowCatalog(rows: CatalogRow[], sel: { brands?: unknown; collections?: unknown; product_titles?: unknown }) {
+  const brandOptions = facetCounts(rows, "brand");
+  const brands = resolveFacet(sel.brands, brandOptions);
+  const byBrand = brands.found.length ? rows.filter((r) => brands.found.includes(r.brand)) : rows;
+  const collectionOptions = facetCounts(byBrand, "collection");
+  const collections = resolveFacet(sel.collections, collectionOptions);
+  const byCollection = collections.found.length ? byBrand.filter((r) => collections.found.includes(r.collection)) : byBrand;
+  const formOptions = facetCounts(byCollection, "form");
+  const forms = resolveFacet(sel.product_titles, formOptions);
+  const matches = forms.found.length ? byCollection.filter((r) => forms.found.includes(r.form)).length : byCollection.length;
+  return { brandOptions, collectionOptions, formOptions, brands, collections, forms, matches };
+}
+
+/** YYYY-MM-DD → ISO at the start or end of that day, Central time. */
+function centralDayIso(date: string, end: boolean): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], end ? 23 : 0, end ? 59 : 0, end ? 59 : 0);
+  if (!Number.isFinite(wall)) return null;
+  // What Central's clock reads at that UTC instant tells us the offset to undo.
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Chicago",
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(new Date(wall))
+      .map((p) => [p.type, Number(p.value)]),
+  );
+  const shown = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return new Date(wall - (shown - wall) + (end ? 999 : 0)).toISOString();
+}
+
+const discountProductOptions: HelpTool = {
+  page: "/storefronts/discounts",
+  status: "Checking the catalog…",
+  def: {
+    name: "discount_product_options",
+    description:
+      "The real choices for limiting a discount code to certain products — the same Brand → Collection → Product title lists the New code form shows, each with how many products sit behind it. Pass the brands and/or collections already chosen to narrow the next level, and product_titles to get how many products the rule would hit. Call this before offering product choices or creating a product-limited or free-item code; never guess the values.",
+    input_schema: {
+      type: "object",
+      properties: {
+        brands: { type: "array", items: { type: "string" } },
+        collections: { type: "array", items: { type: "string" } },
+        product_titles: { type: "array", items: { type: "string" } },
+      },
+    },
+  },
+  async run(input) {
+    const n = narrowCatalog(await discountCatalog(), input);
+    const unknown = [...n.brands.unknown, ...n.collections.unknown, ...n.forms.unknown];
+    return {
+      result: {
+        brands: n.brandOptions,
+        collections: n.collectionOptions,
+        product_titles: n.formOptions,
+        matching_products: n.matches,
+        ...(unknown.length ? { not_in_catalog: unknown } : {}),
+      },
+    };
+  },
+};
+
+const DISCOUNT_STORES = ["Sassy", "NI", "both"] as const;
+const DISCOUNT_TYPES = ["percent", "fixed", "free_item", "none"] as const;
+
+const createDiscountCode: HelpTool = {
+  page: "/storefronts/discounts",
+  status: "Creating the discount code…",
+  def: {
+    name: "create_discount_code",
+    description:
+      "Create a storefront discount code — exactly what the Discounts page's New code form saves, through the same checks. The code works at checkout as soon as it's created (inside its dates) unless start_paused is true, so call this ONLY after you've read the full summary back and the user has said yes. Never fill in the code, store, discount type or amount yourself — those must come from the user.",
+    input_schema: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "What shoppers type, e.g. GLOWUP15. For a unique-code batch this is the batch name / prefix (codes look like NAME-7K2QX9)." },
+        store: { type: "string", enum: [...DISCOUNT_STORES], description: "Sassy, NI (Natural Inspirations) or both." },
+        discount_type: {
+          type: "string",
+          enum: [...DISCOUNT_TYPES],
+          description: "percent = % off; fixed = $ off; free_item = the chosen products are free (needs only_products); none = no product discount, free shipping only.",
+        },
+        amount: { type: "number", description: "The percent (1–100) or dollars off. Omit for free_item and none." },
+        free_shipping: { type: "boolean", description: "Also waive shipping on top of the discount. Always on when discount_type is none." },
+        only_products: {
+          type: "object",
+          description: "Limit the discount to matching products instead of the whole order. Values must come from discount_product_options. Levels combine with AND; several values in one level are OR.",
+          properties: {
+            brands: { type: "array", items: { type: "string" } },
+            collections: { type: "array", items: { type: "string" } },
+            product_titles: { type: "array", items: { type: "string" } },
+            max_items: { type: "integer", description: "Apply to at most this many matching items per order. Free item defaults to 1." },
+          },
+        },
+        min_subtotal: { type: "number", description: "Minimum order subtotal in dollars. Omit for none." },
+        starts: { type: "string", description: "YYYY-MM-DD, valid from the start of that day (Central). Omit to start now." },
+        ends: { type: "string", description: "YYYY-MM-DD, valid through the end of that day (Central). Omit for no end." },
+        max_uses_per_customer: { type: "integer", description: "Omit for unlimited." },
+        note: { type: "string", description: "Internal note, e.g. 'newsletter welcome offer'." },
+        unique_codes: { type: "boolean", description: "true = a batch of single-use codes instead of one shared code." },
+        code_count: { type: "integer", description: "With unique_codes: how many one-time codes to generate now (1–1000). More can be generated later on the page." },
+        start_paused: { type: "boolean", description: "Create it switched off; the user turns it on from the page. Default false." },
+      },
+      required: ["code", "store", "discount_type"],
+    },
+  },
+  async run(input, ctx) {
+    const fail = (error: string, extra: Record<string, unknown> = {}) => ({ result: { created: false, error, ...extra } });
+
+    const code = str(input.code, 40).toUpperCase().replace(/\s+/g, "");
+    if (!code) return fail("Ask the user what the code should be.");
+    if (!DISCOUNT_STORES.includes(input.store as (typeof DISCOUNT_STORES)[number])) return fail("Ask which store: Sassy, NI or both.");
+    if (!DISCOUNT_TYPES.includes(input.discount_type as (typeof DISCOUNT_TYPES)[number])) {
+      return fail("Ask what the code gives: % off, $ off, a free item, or free shipping only.");
+    }
+    const type = input.discount_type as (typeof DISCOUNT_TYPES)[number];
+    const kind = type === "none" ? "free_shipping" : type;
+    const amount = Number(input.amount);
+    if (type === "percent" || type === "fixed") {
+      if (!Number.isFinite(amount) || amount <= 0) return fail("Ask for the amount.");
+      if (type === "percent" && amount > 100) return fail("A percent discount can't be more than 100.");
+    }
+
+    // Product scope — real catalog values only, or the code would save and discount nothing.
+    const wantsScope = kind !== "free_shipping" && !!input.only_products && typeof input.only_products === "object";
+    let scope: Record<string, string[]> = {};
+    let matching: number | null = null;
+    const only = (wantsScope ? input.only_products : {}) as Record<string, unknown>;
+    if (wantsScope) {
+      const n = narrowCatalog(await discountCatalog(), only);
+      const unknown = [...n.brands.unknown, ...n.collections.unknown, ...n.forms.unknown];
+      if (unknown.length) {
+        return fail(`Not in the catalog (or ruled out by the level above): ${unknown.join(", ")}. Use discount_product_options and offer real choices.`);
+      }
+      scope = { brands: n.brands.found, collections: n.collections.found, product_forms: n.forms.found };
+      matching = n.matches;
+    }
+    const hasMatchers = Object.values(scope).some((v) => v.length > 0);
+    if (kind === "free_item" && !hasMatchers) {
+      return fail("A free-item code must name which products are free — otherwise the whole cart would be. Ask, using discount_product_options.");
+    }
+    if (hasMatchers && matching === 0) return fail("No products match that combination — pick again with discount_product_options.");
+
+    const starts = str(input.starts, 10);
+    const ends = str(input.ends, 10);
+    const startsAt = starts ? centralDayIso(starts, false) : null;
+    const endsAt = ends ? centralDayIso(ends, true) : null;
+    if ((starts && !startsAt) || (ends && !endsAt)) return fail("Dates must be YYYY-MM-DD.");
+    if (startsAt && endsAt && endsAt < startsAt) return fail("The end date can't be before the start date.");
+    if (endsAt && Date.parse(endsAt) < Date.now()) return fail("That end date has already passed.");
+
+    const unique = input.unique_codes === true;
+    const count = Math.floor(Number(input.code_count));
+    if (unique && input.code_count !== undefined && (!Number.isFinite(count) || count < 1 || count > 1000)) {
+      return fail("A batch can generate 1 to 1,000 codes at a time.");
+    }
+
+    const maxItems = Math.floor(Number(only.max_items));
+    const { discount } = await callApi<{ discount: Record<string, unknown> & { id: string; code: string } }>(
+      ctx,
+      "POST",
+      "/api/storefront-discounts",
+      {
+        code,
+        brand: input.store,
+        kind,
+        value: amount,
+        free_shipping: kind === "free_shipping" || input.free_shipping === true,
+        min_subtotal: Number(input.min_subtotal) > 0 ? Number(input.min_subtotal) : null,
+        starts_at: startsAt,
+        ends_at: endsAt,
+        note: str(input.note, 300) || null,
+        per_customer_limit: Number(input.max_uses_per_customer) > 0 ? Math.floor(Number(input.max_uses_per_customer)) : null,
+        unique_codes: unique,
+        active: input.start_paused !== true,
+        scope_kind: hasMatchers ? "include" : "all",
+        scope: hasMatchers ? scope : {},
+        scope_max_items: hasMatchers && maxItems > 0 ? maxItems : null,
+      },
+    );
+
+    let generated: number | null = null;
+    let generateError: string | null = null;
+    if (unique && count > 0) {
+      try {
+        const out = await callApi<{ created: number }>(ctx, "POST", "/api/storefront-discounts/codes", {
+          discountId: discount.id,
+          count,
+          prefix: discount.code,
+        });
+        generated = out.created;
+      } catch (e) {
+        generateError = e instanceof Error ? e.message : String(e);
+      }
+    }
+
+    return {
+      result: {
+        created: true,
+        code: discount.code,
+        store: discount.brand,
+        kind: discount.kind,
+        value: discount.value,
+        free_shipping: discount.free_shipping,
+        active: discount.active,
+        starts_at: discount.starts_at,
+        ends_at: discount.ends_at,
+        min_subtotal: discount.min_subtotal,
+        per_customer_limit: discount.per_customer_limit,
+        ...(hasMatchers ? { only_products: scope, matching_products: matching, max_items: discount.scope_max_items ?? (kind === "free_item" ? 1 : null) } : {}),
+        ...(unique
+          ? {
+              unique_codes: true,
+              codes_generated: generated ?? 0,
+              ...(generateError ? { generate_error: `${generateError} — the batch exists; generate codes from its Codes button on the page.` } : {}),
+              where_the_codes_are: "The batch's Codes button on the Discounts page (copy or download CSV).",
+            }
+          : {}),
+        ...(hasMatchers
+          ? { tell_the_user: "Product-limited codes only work on a storefront whose checkout has the product-scope update; on an older checkout the code reads as invalid." }
+          : {}),
+      },
+      action: { label: `Open ${discount.code} in Discounts`, href: `/storefronts/discounts?v=${Date.now().toString(36)}` },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
 /* Read-only data lookups (shared with the Slack assistant)           */
 /* ------------------------------------------------------------------ */
 
@@ -1242,6 +1523,8 @@ const STATIC_TOOLS: HelpTool[] = [
   updateTask,
   createSocialPost,
   createBlogPost,
+  discountProductOptions,
+  createDiscountCode,
   ...dataTools,
 ];
 

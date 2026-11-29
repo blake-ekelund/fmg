@@ -333,7 +333,7 @@ const DATASETS: Record<string, Dataset> = {
   },
   discounts: {
     title: "Discount codes",
-    description: "Storefront discounts (the Discounts page). kind percent|amount; unique_codes = batch of one-time codes.",
+    description: "Storefront discounts (the Discounts page). kind percent|fixed|free_item|free_shipping (value = the percent or dollars); brand Sassy|NI|both; unique_codes = batch of one-time codes.",
     source: "storefront_discounts",
     page: "/storefronts/discounts",
     columns: {

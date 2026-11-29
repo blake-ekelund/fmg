@@ -129,6 +129,9 @@ type OpenDetail = string | { conversationId: string } | { question: string; fres
 /** Fired when Sage creates or changes a saved report, so an open Reports page reloads. */
 export const SAGE_REPORT_EVENT = "fmg:sage-report";
 
+/** Fired when Sage creates a discount code, so an open Discounts page reloads. */
+export const SAGE_DISCOUNT_EVENT = "fmg:sage-discount";
+
 /** Open Sage on a saved conversation (the sidebar's Recent chats). */
 export function openSageConversation(conversationId: string) {
   window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVENT, { detail: { conversationId } }));
@@ -504,6 +507,7 @@ export default function HelpAssistant() {
               if (dup >= 0) actions.splice(dup, 1);
               actions.push({ label: ev.label, href: ev.href });
               if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
+              if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
             }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
             else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
