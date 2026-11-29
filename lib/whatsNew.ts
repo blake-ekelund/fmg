@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-dashboard-queues",
+    date: "2026-11-29",
+    title: "The dashboard shows what needs doing",
+    body:
+      "Under the sales figures you now get recent orders, open support tickets, and wholesale accounts waiting for approval, which you can approve or deny right there. A calendar on the right shows what's coming up: tasks due, scheduled social and blog posts, automation emails and promotions. The older widgets are under More detail.",
+    href: "/dashboard",
+    linkLabel: "Open Dashboard",
+  },
+  {
     id: "2026-11-29-sage-discounts",
     date: "2026-11-29",
     title: "Sage can create discount codes",

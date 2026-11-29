@@ -14,6 +14,13 @@ import { useDashboardRepSales } from "./hooks/useDashboardRepSales";
 import { useDashboardAlerts } from "./hooks/useDashboardAlerts";
 import PulseRow from "./PulseRow";
 import TodaysMoves from "./TodaysMoves";
+import { useDashboardOverview } from "./hooks/useDashboardOverview";
+import {
+  RecentOrdersPanel,
+  SupportTicketsPanel,
+  WholesaleApprovalsPanel,
+} from "./ActionPanels";
+import UpcomingCalendar from "./UpcomingCalendar";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
@@ -58,9 +65,10 @@ const itemVariants = {
 /* ═══════════════════════════════════════════════════
    Main Page — Zoned Layout
    Zone A: Header (greeting + summary sentence)
-   Zone B: Primary row — Wholesale | D2C (2-col on lg)
-   Zone C: Secondary row — Content | Inventory (2-col on lg)
-   Zone D: Reference — Promotions, Assets, Workflows (collapsed)
+   Zone B: Sales KPIs (pulse tiles)
+   Zone C: Work queues — recent orders, open support tickets, wholesale
+           accounts to approve — beside the upcoming-items calendar
+   Zone D: Everything else (ranked moves + the widget wall), collapsed
    (Bottom-right belongs to Sage; the old "+" quick-create button is gone.)
    ═══════════════════════════════════════════════════ */
 export default function DashboardPage() {
@@ -91,6 +99,13 @@ export default function DashboardPage() {
       loading: invLoading || repLoading,
     });
 
+  const {
+    data: overview,
+    loading: overviewLoading,
+    error: overviewError,
+    decide,
+  } = useDashboardOverview(brand);
+
   const greeting = getGreeting();
   const todayStr = formatToday();
 
@@ -106,9 +121,22 @@ export default function DashboardPage() {
   if (!monthlyLoading && pace.paceRevenue > 0) {
     summaryParts.push(`${pace.monthLabel} pacing to ${fmt(pace.paceRevenue)}`);
   }
-  if (!alertsLoading && (alerts.length > 0 || reviews.length > 0)) {
-    const itemCount = alerts.length + reviews.length;
-    summaryParts.push(`${fmt(totalAtStake)} at stake across ${itemCount} items`);
+  if (!overviewLoading && !overviewError) {
+    const waiting: string[] = [];
+    if (overview.ordersNewCount > 0) {
+      waiting.push(`${overview.ordersNewCount} new order${overview.ordersNewCount > 1 ? "s" : ""}`);
+    }
+    if (overview.ticketsWaiting > 0) {
+      waiting.push(
+        `${overview.ticketsWaiting} customer${overview.ticketsWaiting > 1 ? "s" : ""} waiting on support`
+      );
+    }
+    if (overview.approvals.length > 0) {
+      waiting.push(
+        `${overview.approvals.length} wholesale account${overview.approvals.length > 1 ? "s" : ""} to approve`
+      );
+    }
+    if (waiting.length > 0) summaryParts.push(waiting.join(", "));
   }
 
   return (
@@ -141,21 +169,54 @@ export default function DashboardPage() {
           />
         </motion.div>
 
-        {/* ═══ Zone C: Do today — at most five ranked moves ═══ */}
-        <motion.div variants={itemVariants}>
-          <TodaysMoves
-            alerts={alerts}
-            reviews={reviews}
-            totalAtStake={totalAtStake}
+        {/* ═══ Zone C: Work queues + calendar ═══ */}
+        {overviewError && (
+          <motion.div variants={itemVariants}>
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              Orders, support tickets and approvals couldn&apos;t load: {overviewError}
+            </div>
+          </motion.div>
+        )}
+        {!overviewError && overview.errors.length > 0 && (
+          <motion.div variants={itemVariants}>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Some of this page couldn&apos;t load ({overview.errors.join(", ")}) — the rest is current.
+            </div>
+          </motion.div>
+        )}
+        <motion.div
+          variants={itemVariants}
+          className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3"
+        >
+          <div className="space-y-4 xl:col-span-2">
+            <RecentOrdersPanel
+              orders={overview.orders}
+              newCount={overview.ordersNewCount}
+              loading={overviewLoading}
+            />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <SupportTicketsPanel
+                tickets={overview.tickets}
+                waiting={overview.ticketsWaiting}
+                loading={overviewLoading}
+              />
+              <WholesaleApprovalsPanel
+                approvals={overview.approvals}
+                loading={overviewLoading}
+                onDecide={decide}
+              />
+            </div>
+          </div>
+          <UpcomingCalendar
+            events={overview.events}
             overdueTaskCount={overdue.length}
-            loading={alertsLoading}
+            loading={overviewLoading}
           />
         </motion.div>
 
-        {/* ═══ Zone D: The full widget wall, collapsed ═══
-             Nothing is deleted — it's just no longer the first thing you see.
-             The pulse and the move list are the founder view; this is the
-             operator view, one click away. */}
+        {/* ═══ Zone D: Everything else, collapsed ═══
+             The ranked moves (reps, inventory reviews) and every category
+             widget live here, one click away. */}
         <motion.div variants={itemVariants} className="pt-2">
           <button
             onClick={() => setShowAll((v) => !v)}
@@ -171,13 +232,21 @@ export default function DashboardPage() {
                   showAll && "rotate-180"
                 )}
               />
-              {showAll ? "Hide detail" : "Full dashboard"}
+              {showAll ? "Hide detail" : "More detail"}
             </span>
             <span className="h-px flex-1 bg-gray-200" />
           </button>
 
           {showAll && (
             <div className="mt-6 space-y-6">
+              <TodaysMoves
+                alerts={alerts}
+                reviews={reviews}
+                totalAtStake={totalAtStake}
+                overdueTaskCount={overdue.length}
+                loading={alertsLoading}
+              />
+
               <MonthlySalesCategory />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

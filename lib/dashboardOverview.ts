@@ -1,0 +1,399 @@
+import { supabaseServer } from "@/lib/supabaseServer";
+
+/**
+ * The dashboard's "what needs doing" payload, read in one request:
+ *
+ *   • orders     the newest storefront / marketplace orders
+ *   • tickets    Customer Service chats still outstanding (waiting on a person,
+ *                or a person is on it) — the same definition as the top-bar
+ *                headphones badge
+ *   • approvals  wholesale applications waiting for approve / deny
+ *   • events     dated things coming up, for the calendar: task due dates,
+ *                scheduled social + blog posts, pinned automation emails,
+ *                promotion start/end dates, planned marketing content
+ *
+ * Every source is wrapped so one missing table or column can never blank the
+ * page; a failed source reports in `errors` and comes back empty.
+ */
+
+export type OverviewOrder = {
+  id: string;
+  number: number | null;
+  created_at: string;
+  who: string;
+  channel: "wholesale" | "d2c";
+  store: string;
+  source: string;
+  status: string;
+  payment_status: string | null;
+  total: number;
+};
+
+export type OverviewTicket = {
+  id: string;
+  store: string;
+  who: string;
+  subject: string | null;
+  status: "needs_human" | "human";
+  last_message_at: string;
+  refund_requested: boolean;
+  agent_unread: boolean;
+};
+
+export type OverviewApproval = {
+  id: string;
+  business_name: string;
+  contact_name: string | null;
+  email: string | null;
+  business_type: string | null;
+  expected_monthly_volume: string | null;
+  signup_store: string | null;
+  created_at: string | null;
+};
+
+export type CalendarEventKind = "task" | "social" | "blog" | "email" | "promo" | "content";
+
+export type OverviewEvent = {
+  id: string;
+  kind: CalendarEventKind;
+  /** Local calendar day, yyyy-mm-dd. */
+  date: string;
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export type DashboardOverview = {
+  orders: OverviewOrder[];
+  ordersNewCount: number;
+  tickets: OverviewTicket[];
+  ticketsWaiting: number;
+  approvals: OverviewApproval[];
+  events: OverviewEvent[];
+  errors: string[];
+};
+
+type Row = Record<string, unknown>;
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown): number => (typeof v === "number" ? v : Number(v) || 0);
+
+/** A timestamptz as the calendar day it falls on in US Central (FMG's day). */
+function dayOf(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts.slice(0, 10);
+  return d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+}
+
+function timeOf(ts: string): string {
+  return new Date(ts).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/Chicago",
+  });
+}
+
+/* ─── Orders ─── */
+
+async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder[]; newCount: number }> {
+  const build = (withArchive: boolean) => {
+    let q = supabaseServer.from("orders").select("*").order("created_at", { ascending: false }).limit(8);
+    if (withArchive) q = q.is("archived_at", null);
+    if (store) q = q.eq("store", store);
+    return q;
+  };
+  let { data, error } = await build(true);
+  if (error && /archived_at/i.test(error.message)) ({ data, error } = await build(false));
+  if (error) throw new Error(error.message);
+
+  let countQ = supabaseServer.from("orders").select("id", { count: "exact", head: true }).eq("status", "new");
+  if (store) countQ = countQ.eq("store", store);
+  const { count } = await countQ;
+
+  const orders = ((data ?? []) as Row[]).map((o) => ({
+    id: str(o.id),
+    number: o.number == null ? null : num(o.number),
+    created_at: str(o.created_at),
+    who: str(o.business_name) || str(o.contact_name) || str(o.email) || "Order",
+    channel: (o.channel === "wholesale" ? "wholesale" : "d2c") as "wholesale" | "d2c",
+    store: str(o.store),
+    source: str(o.source) || "storefront",
+    status: str(o.status) || "new",
+    payment_status: str(o.payment_status) || null,
+    total: num(o.total),
+  }));
+  return { orders, newCount: count ?? orders.filter((o) => o.status === "new").length };
+}
+
+/* ─── Support tickets ─── */
+
+async function loadTickets(store: string | null): Promise<OverviewTicket[]> {
+  const run = (cols: string) => {
+    let q = supabaseServer
+      .from("support_conversations")
+      .select(cols)
+      .in("status", ["needs_human", "human"])
+      .order("last_message_at", { ascending: false })
+      .limit(25);
+    if (store) q = q.eq("store", store);
+    return q.returns<Row[]>();
+  };
+  const BASE = "id, store, email, name, status, subject, last_message_at, agent_unread";
+  let { data, error } = await run(`${BASE}, refund_requested`);
+  if (error && /refund_requested/i.test(error.message)) ({ data, error } = await run(BASE));
+  if (error) throw new Error(error.message);
+
+  return (data ?? [])
+    .map((c) => ({
+      id: str(c.id),
+      store: str(c.store),
+      who: str(c.name) || str(c.email) || "Customer",
+      subject: str(c.subject) || null,
+      status: (c.status === "human" ? "human" : "needs_human") as "needs_human" | "human",
+      last_message_at: str(c.last_message_at),
+      refund_requested: c.refund_requested === true,
+      agent_unread: c.agent_unread === true,
+    }))
+    // A customer nobody has picked up outranks one already being helped.
+    .sort((a, b) =>
+      a.status === b.status
+        ? b.last_message_at.localeCompare(a.last_message_at)
+        : a.status === "needs_human"
+          ? -1
+          : 1,
+    );
+}
+
+/* ─── Wholesale approvals ─── */
+
+async function loadApprovals(store: string | null): Promise<OverviewApproval[]> {
+  const { data, error } = await supabaseServer
+    .from("storefront_profiles")
+    .select("*")
+    .eq("role", "wholesale")
+    .eq("wholesale_status", "pending")
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[])
+    .filter((p) => !store || !p.signup_store || p.signup_store === store)
+    .map((p) => ({
+      id: str(p.id),
+      business_name: str(p.business_name) || str(p.contact_name) || str(p.email) || "Wholesale applicant",
+      contact_name: str(p.contact_name) || null,
+      email: str(p.email) || null,
+      business_type: str(p.business_type) || null,
+      expected_monthly_volume: str(p.expected_monthly_volume) || null,
+      signup_store: str(p.signup_store) || null,
+      created_at: str(p.created_at) || null,
+    }));
+}
+
+/* ─── Calendar events ─── */
+
+async function taskEvents(from: string, to: string): Promise<OverviewEvent[]> {
+  const { data, error } = await supabaseServer
+    .from("tasks")
+    .select("id, name, due_date, owner, priority")
+    .neq("status", "done")
+    .gte("due_date", from)
+    .lte("due_date", to)
+    .order("due_date", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(300);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((t) => ({
+    id: `task:${str(t.id)}`,
+    kind: "task" as const,
+    date: str(t.due_date).slice(0, 10),
+    title: str(t.name) || "Task",
+    detail: ["Task due", str(t.owner), str(t.priority)].filter(Boolean).join(" · "),
+    href: "/task-list",
+  }));
+}
+
+async function socialEvents(fromTs: string, toTs: string, brand: string | null): Promise<OverviewEvent[]> {
+  let q = supabaseServer
+    .from("social_posts")
+    .select("id, brand, platforms, caption, scheduled_at")
+    .eq("status", "scheduled")
+    .gte("scheduled_at", fromTs)
+    .lte("scheduled_at", toTs)
+    .order("scheduled_at", { ascending: true })
+    .limit(200);
+  if (brand) q = q.eq("brand", brand);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((p) => {
+    const platforms = Array.isArray(p.platforms) ? (p.platforms as string[]) : [];
+    const caption = str(p.caption).replace(/\s+/g, " ").trim();
+    return {
+      id: `social:${str(p.id)}`,
+      kind: "social" as const,
+      date: dayOf(str(p.scheduled_at)),
+      title: caption ? caption.slice(0, 70) : "Social post",
+      detail: [
+        "Social post",
+        str(p.brand),
+        platforms.map((x) => (x === "instagram" ? "Instagram" : "Facebook")).join(" + "),
+        timeOf(str(p.scheduled_at)),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      href: "/marketing/social",
+    };
+  });
+}
+
+async function blogEvents(fromTs: string, toTs: string, brand: string | null): Promise<OverviewEvent[]> {
+  let q = supabaseServer
+    .from("blog_posts")
+    .select("id, title, brand, publish_at")
+    .eq("status", "scheduled")
+    .gte("publish_at", fromTs)
+    .lte("publish_at", toTs)
+    .order("publish_at", { ascending: true })
+    .limit(100);
+  if (brand) q = q.eq("brand", brand);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((b) => ({
+    id: `blog:${str(b.id)}`,
+    kind: "blog" as const,
+    date: dayOf(str(b.publish_at)),
+    title: str(b.title) || "Blog post",
+    detail: ["Blog post goes live", str(b.brand), timeOf(str(b.publish_at))].filter(Boolean).join(" · "),
+    href: "/marketing/blog",
+  }));
+}
+
+async function emailEvents(from: string, to: string): Promise<OverviewEvent[]> {
+  const { data, error } = await supabaseServer
+    .from("automation_steps")
+    .select("id, automation_id, step_order, send_date")
+    .gte("send_date", from)
+    .lte("send_date", to)
+    .order("send_date", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const steps = (data ?? []) as Row[];
+  if (steps.length === 0) return [];
+
+  const ids = Array.from(new Set(steps.map((s) => str(s.automation_id))));
+  const { data: autos } = await supabaseServer.from("automations").select("id, name, enabled").in("id", ids);
+  const byId = new Map(((autos ?? []) as Row[]).map((a) => [str(a.id), a]));
+
+  return steps.map((s) => {
+    const a = byId.get(str(s.automation_id));
+    return {
+      id: `email:${str(s.id)}`,
+      kind: "email" as const,
+      date: str(s.send_date).slice(0, 10),
+      title: `${str(a?.name) || "Automation"} — email ${num(s.step_order)}`,
+      detail: a?.enabled === false ? "Automation email · automation is off" : "Automation email sends",
+      href: "/automations",
+    };
+  });
+}
+
+async function promoEvents(from: string, to: string): Promise<OverviewEvent[]> {
+  const { data, error } = await supabaseServer
+    .from("promotions")
+    .select("id, name, code, status, starts_at, ends_at")
+    .in("status", ["active", "scheduled"])
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const out: OverviewEvent[] = [];
+  for (const p of (data ?? []) as Row[]) {
+    const label = str(p.name) || str(p.code) || "Promotion";
+    for (const [edge, ts] of [["starts", str(p.starts_at)], ["ends", str(p.ends_at)]] as const) {
+      if (!ts) continue;
+      const date = dayOf(ts);
+      if (date < from || date > to) continue;
+      out.push({
+        id: `promo:${str(p.id)}:${edge}`,
+        kind: "promo",
+        date,
+        title: `${label} ${edge}`,
+        detail: ["Promotion", str(p.code)].filter(Boolean).join(" · "),
+        href: "/storefronts/discounts",
+      });
+    }
+  }
+  return out;
+}
+
+async function contentEvents(from: string, to: string, brand: string | null): Promise<OverviewEvent[]> {
+  let q = supabaseServer
+    .from("marketing_content")
+    .select("id, publish_date, platform, content_type, brand")
+    .gte("publish_date", from)
+    .lte("publish_date", to)
+    .order("publish_date", { ascending: true })
+    .limit(200);
+  if (brand) q = q.eq("brand", brand);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((c) => ({
+    id: `content:${str(c.id)}`,
+    kind: "content" as const,
+    date: str(c.publish_date).slice(0, 10),
+    title: [str(c.platform), str(c.content_type)].filter(Boolean).join(" — ") || "Planned content",
+    detail: ["Planned content", str(c.brand)].filter(Boolean).join(" · "),
+    href: "/marketing",
+  }));
+}
+
+/* ─── Aggregate ─── */
+
+export async function getDashboardOverview(opts: {
+  /** "NI" | "Sassy" | null for both. */
+  brand: string | null;
+  /** Calendar window, yyyy-mm-dd inclusive. */
+  from: string;
+  to: string;
+}): Promise<DashboardOverview> {
+  const { brand, from, to } = opts;
+  const store = brand === "NI" ? "ni" : brand === "Sassy" ? "sassy" : null;
+  // Pad the timestamp window a day each side; rows are bucketed by Central day.
+  const fromTs = new Date(`${from}T00:00:00Z`).toISOString();
+  const toTs = new Date(new Date(`${to}T00:00:00Z`).getTime() + 2 * 86_400_000).toISOString();
+
+  const errors: string[] = [];
+  async function safe<T>(label: string, fallback: T, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`[dashboard-overview] ${label} failed:`, msg);
+      errors.push(label);
+      return fallback;
+    }
+  }
+
+  const [ordersRes, tickets, approvals, ...eventGroups] = await Promise.all([
+    safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders(store)),
+    safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
+    safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
+    safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
+    safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
+    safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
+    safe("emails", [] as OverviewEvent[], () => emailEvents(from, to)),
+    safe("promotions", [] as OverviewEvent[], () => promoEvents(from, to)),
+    safe("content", [] as OverviewEvent[], () => contentEvents(from, to, brand)),
+  ]);
+
+  const events = eventGroups
+    .flat()
+    .filter((e) => e.date >= from && e.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+
+  return {
+    orders: ordersRes.orders,
+    ordersNewCount: ordersRes.newCount,
+    tickets,
+    ticketsWaiting: tickets.filter((t) => t.status === "needs_human").length,
+    approvals,
+    events,
+    errors,
+  };
+}
