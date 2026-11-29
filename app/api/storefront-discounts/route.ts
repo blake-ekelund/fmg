@@ -13,6 +13,121 @@ type CodeMetrics = { all: Metric; sassy: Metric; ni: Metric };
 
 const zeroMetric = (): Metric => ({ uses: 0, spent: 0, discount: 0 });
 
+/** The analytics route's "completed" rule: not cancelled, and D2C must be paid
+ *  (wholesale orders are placed on terms). */
+function isCompletedOrder(o: Record<string, unknown>): boolean {
+  if (o.status === "cancelled") return false;
+  return o.channel !== "d2c" || o.payment_status === "paid";
+}
+
+/** Which of the `known` codes (uppercased) this order redeemed → dollars discounted by each. */
+function codesOnOrder(o: Record<string, unknown>, known: Set<string>): Map<string, number> {
+  const list = Array.isArray(o.discounts)
+    ? (o.discounts as { code?: string; label?: string; amount?: number }[])
+    : [];
+  const matched = new Map<string, number>();
+  for (const entry of list) {
+    const key = String(entry?.code ?? entry?.label ?? "").trim().toUpperCase();
+    if (key && known.has(key)) {
+      matched.set(key, (matched.get(key) ?? 0) + (Number(entry?.amount) || 0));
+    }
+  }
+  const topCode = String((o.discount_code as string | undefined) ?? "")
+    .trim()
+    .toUpperCase();
+  if (topCode && known.has(topCode) && !matched.has(topCode)) {
+    matched.set(topCode, Number(o.discount) || 0);
+  }
+  return matched;
+}
+
+const MAX_DETAIL_ORDERS = 200;
+
+/**
+ * The orders that used one discount, newest first — the detail drawer's list.
+ * A shared code is matched the same way the usage metrics are; a unique-code
+ * batch goes through its redeemed one-time codes, which carry the order id.
+ */
+async function ordersForDiscount(discountId: string) {
+  const { data: d, error } = await supabaseServer
+    .from("storefront_discounts")
+    .select("id, code, unique_codes")
+    .eq("id", discountId)
+    .maybeSingle();
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!d) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const discount = d as { id: string; code: string; unique_codes: boolean };
+
+  const admin = wholesalePortalAdmin();
+  if (!admin) return NextResponse.json({ orders: [], ordersConnected: false });
+
+  const shape = (o: Record<string, unknown>, code: string, amount: number) => {
+    const shipTo = (o.ship_to ?? null) as { name?: string } | null;
+    return {
+      id: String(o.id),
+      number: o.number == null ? null : Number(o.number),
+      created_at: String(o.created_at ?? ""),
+      store: (o.store as string | null) ?? null,
+      channel: (o.channel as string | null) ?? null,
+      customer:
+        String(o.business_name ?? "").trim() ||
+        String(o.contact_name ?? "").trim() ||
+        String(shipTo?.name ?? "").trim() ||
+        String(o.email ?? "").trim() ||
+        "Customer",
+      total: Number(o.total) || 0,
+      discount: Math.round(amount * 100) / 100,
+      code,
+    };
+  };
+
+  if (discount.unique_codes) {
+    const { data: codes } = await supabaseServer
+      .from("storefront_discount_codes")
+      .select("code, order_id, redeemed_at")
+      .eq("discount_id", discount.id)
+      .not("order_id", "is", null)
+      .order("redeemed_at", { ascending: false })
+      .limit(MAX_DETAIL_ORDERS);
+    const rows = (codes ?? []) as { code: string; order_id: string }[];
+    if (rows.length === 0) return NextResponse.json({ orders: [], ordersConnected: true });
+    const { data: orders, error: oErr } = await admin
+      .from("orders")
+      .select("*")
+      .in("id", rows.map((r) => r.order_id));
+    if (oErr) return NextResponse.json({ orders: [], ordersConnected: false });
+    const byId = new Map(((orders ?? []) as Record<string, unknown>[]).map((o) => [String(o.id), o]));
+    return NextResponse.json({
+      ordersConnected: true,
+      orders: rows.flatMap((r) => {
+        const o = byId.get(String(r.order_id));
+        if (!o) return [];
+        // The order may record the one-time code or just a rolled-up discount.
+        const amount = codesOnOrder(o, new Set([r.code.toUpperCase()])).get(r.code.toUpperCase());
+        return [shape(o, r.code, amount ?? (Number(o.discount) || 0))];
+      }),
+    });
+  }
+
+  const { data: orders, error: oErr } = await admin
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(5000);
+  if (oErr) return NextResponse.json({ orders: [], ordersConnected: false });
+  const key = discount.code.toUpperCase();
+  const known = new Set([key]);
+  const out = [];
+  for (const o of (orders ?? []) as Record<string, unknown>[]) {
+    if (!isCompletedOrder(o)) continue;
+    const amount = codesOnOrder(o, known).get(key);
+    if (amount === undefined) continue;
+    out.push(shape(o, discount.code, amount));
+    if (out.length >= MAX_DETAIL_ORDERS) break;
+  }
+  return NextResponse.json({ orders: out, ordersConnected: true });
+}
+
 /**
  * Roll up usage for each discount code from the wholesale `orders` table,
  * split by store (sassy / ni) plus a combined `all`, so the admin's store
@@ -53,30 +168,9 @@ async function computeUsageMetrics(
   };
 
   for (const o of (data ?? []) as Record<string, unknown>[]) {
-    if (o.status === "cancelled") continue;
-    const completed = o.channel !== "d2c" || o.payment_status === "paid";
-    if (!completed) continue;
-
+    if (!isCompletedOrder(o)) continue;
     const total = Number(o.total) || 0;
-    const rolledDiscount = Number(o.discount) || 0;
-    const list = Array.isArray(o.discounts)
-      ? (o.discounts as { code?: string; label?: string; amount?: number }[])
-      : [];
-
-    // Which known codes did this order redeem, and how much was discounted for each?
-    const matched = new Map<string, number>();
-    for (const entry of list) {
-      const key = String(entry?.code ?? entry?.label ?? "").trim().toUpperCase();
-      if (key && known.has(key)) {
-        matched.set(key, (matched.get(key) ?? 0) + (Number(entry?.amount) || 0));
-      }
-    }
-    const topCode = String((o.discount_code as string | undefined) ?? "")
-      .trim()
-      .toUpperCase();
-    if (topCode && known.has(topCode) && !matched.has(topCode)) {
-      matched.set(topCode, rolledDiscount);
-    }
+    const matched = codesOnOrder(o, known);
 
     const store = o.store === "sassy" ? "sassy" : o.store === "ni" ? "ni" : null;
     for (const [key, amount] of matched) {
@@ -198,6 +292,10 @@ async function computeBatchCounts(): Promise<
 export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  // ?ordersFor=<discount id> → the orders that used that code.
+  const ordersFor = new URL(request.url).searchParams.get("ordersFor");
+  if (ordersFor) return ordersForDiscount(ordersFor);
 
   const { data, error } = await supabaseServer
     .from("storefront_discounts")

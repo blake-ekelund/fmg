@@ -68,14 +68,16 @@ const MAX_FILE_BYTES = 1_500_000;
 const FILE_ACCEPT = ".txt,.tsv,.csv,text/plain,text/csv,text/tab-separated-values";
 
 /* Sage ends each reply with "[[next: A | B]]". Pull that line out as chips —
-   and while it is still streaming in, hide the partial marker. */
+   and while it is still streaming in, hide the partial marker. Normally two
+   next steps; when Sage asked a question, they're the answers to pick from
+   (up to five). */
 function splitNext(raw: string): { content: string; next?: string[] } {
   const at = raw.lastIndexOf("[[");
   if (at < 0) return { content: raw };
   const tail = raw.slice(at);
   if (!tail.startsWith("[[next") && !"[[next".startsWith(tail)) return { content: raw };
   const m = tail.match(/^\[\[next:([^\]]*)\]\]/);
-  const next = m?.[1].split("|").map((x) => x.trim()).filter(Boolean).slice(0, 2);
+  const next = m?.[1].split("|").map((x) => x.trim()).filter(Boolean).slice(0, 5);
   return { content: raw.slice(0, at).trimEnd(), ...(next?.length ? { next } : {}) };
 }
 
@@ -821,7 +823,7 @@ export default function HelpAssistant() {
                       </button>
                     ),
                   )}
-                  {/* Two suggested next steps — on the latest reply only, once it's finished. */}
+                  {/* Suggested next steps, or the answers to Sage's question — on the latest reply only, once it's finished. */}
                   {i === messages.length - 1 && !busy && m.next?.length ? (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {m.next.map((n) => (

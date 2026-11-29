@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-29-discounts-page",
+    date: "2026-11-29",
+    title: "Discounts: step-by-step codes, search, and who used each one",
+    body:
+      "New code now asks one thing per step and shows a summary before you create it. Search codes or filter by Active, Scheduled, Expired or Paused, and click any code to see its settings, usage by store and the orders that used it. Sage also asks one short question at a time now, with buttons to answer.",
+    href: "/storefronts/discounts",
+    linkLabel: "Open Discounts",
+  },
+  {
     id: "2026-11-29-dashboard-queues",
     date: "2026-11-29",
     title: "The dashboard shows what needs doing",

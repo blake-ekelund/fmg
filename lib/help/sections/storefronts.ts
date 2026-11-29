@@ -247,51 +247,60 @@ Discount codes shoppers type at checkout on the two storefronts. Checkout only a
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- **New code** button (top right), and **Create with Sage** beside it.
-- Summary tiles: **Active codes**, **Uses**, **Spent**, **Discount given**.
-- The codes table: **Code**, **Discount**, **Status**, **Window**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Unique** tag and "redeemed / generated".
-- Row actions: click the **Status** chip to pause/activate, **Codes** (for unique-code batches), **Edit** (pencil), and a trash icon to delete.
+- Summary tiles: **Active codes**, **Uses**, **Spent**, **Discount given** — for the whole store, whatever the list is filtered to.
+- A **Search codes** box, and status buttons with counts: **All**, **Active**, **Scheduled**, **Expired**, **Paused**.
+- **Create with Sage** and **New code** buttons (top right).
+- The codes table: **Code**, **Discount**, **Status**, **Dates**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Single-use** tag and "redeemed / generated".
+- Click a row to open the code's detail panel.
+- Row buttons: a checkbox that pauses/activates the code, **Codes** (for single-use batches), **Edit** (pencil), and a trash icon to delete.
 - 10 codes per page.
-- The brand switch in the top bar filters the list: picking Sassy or NI shows that store's codes plus codes for both stores, and the usage numbers switch to that store.
+- The brand switch in the top bar filters the page: picking Sassy or NI shows that store's codes plus codes for both stores, and the usage numbers switch to that store.
 
 ### Status
 **Active** (on and in its window), **Scheduled** (start date is in the future), **Expired** (end date has passed), **Paused** (switched off).
 
 ## How to…
 ### Create a simple code (e.g. 15% off)
+**New code** asks one thing per step; **Next** moves on and **Back** returns.
 1. Click **New code**.
-2. Type the **Code** (e.g. GLOWUP15).
-3. Pick the **Store**: **Sassy**, **NI** or **Both**.
-4. Under **Product discount** choose **% off** or **$ off** and enter the amount.
-5. Optionally open **Limits, dates & note** to set a **Minimum subtotal**, **Starts** / **Ends** dates, **Max uses per customer**, and an **Internal note**.
-6. Click **Create code**.
+2. **Code** step: type the code (e.g. GLOWUP15), pick the store (**Sassy**, **NI** or **Both**), and leave **One code** selected.
+3. **Discount** step: choose **% off** or **$ off** and enter the amount (or click one of the quick amounts).
+4. **Products** step: leave **Whole order**.
+5. **Limits** step: optionally set **Minimum order**, **Uses per customer**, **Starts** / **Ends** and an **Internal note** — or leave it all blank.
+6. **Review** step: check the summary (**Change** on any line jumps back to it), then click **Create code**.
 
 ### Have Sage create a code
 1. Click **Create with Sage** (or just ask Sage for a discount code from any page).
-2. Answer its questions — the same ones as the **New code** form: code, store, what it gives, which products, limits and dates, and whether you want unique one-time codes.
+2. Answer its questions one at a time — click one of the answer buttons under each question, or type a short reply. They're the same ones as **New code**: code, store, what it gives, which products, limits and dates, and whether you want single-use codes.
 3. Sage reads the code back. Say yes and it's created; it appears in the table straight away and works at checkout unless you asked for it paused.
 
 ### Make a free-shipping code
-1. In **New code**, set **Product discount** to **None** — Free shipping is then switched on automatically.
-2. Or keep a % / $ discount and tick **Free shipping** to waive shipping on top of it.
+1. In **New code**, on the **Discount** step choose **Free shipping only** (the Products step is then skipped).
+2. Or choose % off / $ off and tick **Add free shipping too** to waive shipping on top of it.
 
 ### Limit a code to certain products, or give a free item
-1. Tick **Only certain products**.
+1. On the **Products** step choose **Certain products**.
 2. Narrow it with **Brand**, **Collection** and **Product title** (each narrows the next; leaving one empty means "all"). A sentence underneath tells you how many products qualify.
 3. Optionally set **Apply to at most** N items per order.
-4. For a free product, choose **Free item** as the Product discount — you must pick products, otherwise the save is blocked (it would make the whole cart free).
+4. For a free product, choose **Free item** on the Discount step — you must then pick products, otherwise you can't continue (it would make the whole cart free).
 
 ### Create a batch of single-use codes (e.g. for influencers)
-1. In **New code**, tick **Unique one-time codes — generate a batch of single-use codes** (only available when creating).
-2. The code field becomes **Batch name (prefix)**. Enter **How many to generate**.
-3. Click **Create batch**.
+1. In **New code**, on the **Code** step choose **Single-use codes** (only available when creating).
+2. The code becomes the batch name. Enter **How many to generate now**.
+3. Finish the steps and click **Create batch**.
 4. On the row, click **Codes** to see them: **Copy available** copies unused codes, **Download CSV** exports all of them with status, and **Generate** adds more.
 
+### See who used a code
+Click the code's row. The panel shows its settings, usage (split by store when it runs on both), and the **Orders** that used it — click an order to open it. **Edit**, **Pause** / **Activate**, **Codes** and **Delete** are at the top of the panel.
+
+### Find a code
+Type in **Search codes** (matches the code, its note, and what it gives), or click a status button such as **Expired**.
+
 ### Pause or reactivate a code
-Click the code's **Status** chip. It toggles between Active and Paused right away.
+Click the checkbox at the right of the row (or **Pause** / **Activate** in the code's panel). It switches right away.
 
 ### Edit a code
-Click **Edit**, change fields, click **Save changes**.
+Click **Edit** (pencil). The same steps open with the code's answers filled in; click any step to jump to it, then **Save changes**.
 
 ### Delete a code
 Click the trash icon, read the warning, then click **Delete code** (or **Delete batch**).
