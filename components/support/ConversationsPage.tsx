@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { useBrand } from "@/components/BrandContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 /**
@@ -325,7 +326,11 @@ export default function ConversationsPage() {
   // Until the user (or a deep link) picks a queue, the first load picks the
   // one that most needs attention.
   const queuePicked = useRef(false);
-  const [storeFilter, setStoreFilter] = useState<"all" | "sassy" | "ni">("all");
+  // Which store's chats to show follows the brand toggle in the top bar
+  // (All / NI / Sassy), the same switch every other page uses.
+  const { brand } = useBrand();
+  const storeFilter: "all" | "sassy" | "ni" =
+    brand === "NI" ? "ni" : brand === "Sassy" ? "sassy" : "all";
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
 
@@ -662,7 +667,7 @@ export default function ConversationsPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search chats…"
+                placeholder="Search name, email, phone…"
                 aria-label="Search conversations"
                 className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-7 text-sm focus:border-gray-400 focus:outline-none"
               />
@@ -677,16 +682,6 @@ export default function ConversationsPage() {
                 </button>
               ) : null}
             </div>
-            <select
-              value={storeFilter}
-              onChange={(e) => setStoreFilter(e.target.value as "all" | "sassy" | "ni")}
-              aria-label="Store"
-              className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-700 focus:border-gray-400 focus:outline-none"
-            >
-              <option value="all">Both stores</option>
-              <option value="sassy">Sassy</option>
-              <option value="ni">NI</option>
-            </select>
           </div>
 
           <div role="tablist" aria-label="Queue" className="grid grid-cols-4 gap-0.5 rounded-lg bg-gray-100 p-0.5">

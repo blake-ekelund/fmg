@@ -201,7 +201,7 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
 Three parts, side by side:
-- **Left — the queue.** A search box, a store dropdown (**Both stores**, **Sassy**, **NI**), and four tabs: **Waiting** (the AI handed these to a person and nobody has taken them; longest wait first, amber number), **In progress** (someone on the team has it), **AI** (the AI is answering), and **Resolved** (every finished chat, newest first, 25 per page with Previous / Next at the bottom). Each row shows who it is, what they first asked, how long ago, the store, and tags such as **Refund**, a camera when they sent photos, an order number when the chat led to an order, a star rating, and who has it.
+- **Left — the queue.** A search box and four tabs: **Waiting** (the AI handed these to a person and nobody has taken them; longest wait first, amber number), **In progress** (someone on the team has it), **AI** (the AI is answering), and **Resolved** (every finished chat, newest first, 25 per page with Previous / Next at the bottom). Each row shows who it is, what they first asked, how long ago, the store, and tags such as **Refund**, a camera when they sent photos, an order number when the chat led to an order, a star rating, and who has it.
 - **Middle — the conversation.** The transcript with the reply box under it. Before you pick a chat, this area shows how many customers are waiting plus chat results for the last 30 days (chats, added to bag, ordered after chat, paid revenue) and each rep's customer rating.
 - **Right — the customer** (on wide screens): email and phone with copy buttons, the store, when the chat started, the page they were on, any order from the chat, their rating, and **Earlier chats** from the same shopper, which you can click to open.
 
@@ -239,6 +239,7 @@ Click **Show what the AI looked up** under its reply. If the data it looked up w
 - The AI resolves chats on its own too, and chats left idle are reviewed hourly. If a customer writes back within 12 hours of a resolution, the same chat reopens.
 - The queue and the open conversation refresh automatically every few seconds — no need to reload.
 - Opening a conversation marks it read. The address bar holds a link to the open conversation that you can share with a teammate.
+- Which store you see follows the **All / NI / Sassy** switch at the top right of the page, the same one the rest of the site uses.
 - Replies go to the chat widget only — nothing is emailed from this page.
 `,
   },
