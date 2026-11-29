@@ -128,9 +128,9 @@ The **BOM** tab shows the product's bill of materials from Fishbowl (read-only):
     title: "Inventory",
     section: "Catalog",
     summary:
-      "Inventory forecast for every current product: Point B available stock next to Fishbowl's count and the variance, on order, average monthly demand and projected stock for the next 12 months, colour-coded by risk.",
+      "Inventory forecast for every current product: Point B available stock (hover for Fishbowl's count and the variance), on order, average monthly demand and projected stock for the next 12 months, colour-coded by risk.",
     body: `## What it's for
-Shows whether each current product will run out. For every product included in the forecast it combines stock available at the Point B warehouse and on order with average monthly demand and projects stock month by month. Point B is the warehouse, so its count is the source of truth; Fishbowl's count is shown alongside so you can see where the two disagree. Visible to owner, admin, full-access users and operations.
+Shows whether each current product will run out. For every product included in the forecast it combines stock available at the Point B warehouse and on order with average monthly demand and projects stock month by month. Point B is the warehouse, so its count is the source of truth; hover a PB Avail number to see Fishbowl's count and where the two disagree. Visible to owner, admin, full-access users and operations.
 
 ## What's on the page
 - **Search** ("Search part, name, fragrance…") — also matches status words like "at risk".
@@ -140,11 +140,11 @@ Shows whether each current product will run out. For every product included in t
 - **Refresh inventory** — in one click: pulls a fresh Fishbowl snapshot, updates the Sassy and NI storefronts' stock from Point B, and re-reads Point B here. A line under the toolbar says what happened (e.g. "Fishbowl re-pulled (540 parts) · stores updated from Point B (285 in stock) · Point B re-read live"). Nothing changes in Fishbowl or Point B.
 - **Point B** chip — "Loading Point B…", then "Point B live" (or "Point B live · N on Fishbowl" when some parts had to use Fishbowl's count). Red "Point B unavailable · using Fishbowl" means the live read failed and the whole forecast is on Fishbowl. Click it to open the Variance Report.
 - **Fishbowl** badge on the right, e.g. "Fishbowl Oct 20 · 1d ago" — the age of the Fishbowl snapshot. It turns amber when 14+ days old. Owners/admins also see an **Upload** link here (goes to Integrations).
-- Table: status dot, Part, Name, Brand (when the top bar is on "All"), Fragrance, **PB Avail** (hover for the variance), **Fishbowl**, **On Order** (editable), **Avg / Mo** (editable), then the projection columns. Click a header to sort.
+- Table: status dot, Part, Name, Brand (when the top bar is on "All"), Fragrance, **PB Avail** (hover for Fishbowl's count and the variance), **On Order** (editable), **Avg / Mo** (editable), then the projection columns. Click a header to sort.
 
-## The stock columns
+## Stock: Point B, Fishbowl and variance
 - **PB Avail** — what Point B can actually sell right now: physical stock minus anything on hold (Suspense / QC Hold), minus stock committed to open orders, and minus stock already picked for orders but not yet shipped. **The forecast and status run on this number.** Hover it to see the variance against Fishbowl and the physical / held / committed / picked breakdown.
-- **Fishbowl** — on hand in the latest Fishbowl snapshot.
+- **Fishbowl** (hover a **PB Avail** number) — on hand in the latest Fishbowl snapshot. On a phone it shows on the card.
 - **Variance** (hover a **PB Avail** number) — Point B **physical** minus Fishbowl on hand (both totals, the same rule as the Variance Report). Blue **+** = Point B holds more than Fishbowl thinks; red **−** = less; "—" = can't be compared (the card says why). On a phone the variance shows on the card.
 - An amber **FB** tag in the PB Avail column means that part is forecast on Fishbowl's number instead, because Point B doesn't stock it or counts it in a different unit (e.g. cases vs eaches). Hover for the reason.
 

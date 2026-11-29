@@ -158,21 +158,12 @@ export default function ForecastTable({
               />
               <SortableTh
                 label="PB Avail"
-                title="Available at Point B (live): physical minus held and committed. The forecast runs on this. Hover a number for its variance against Fishbowl."
+                title="Available at Point B (live): physical minus held and committed. The forecast runs on this. Hover a number for Fishbowl's count and the variance."
                 sortKey="on_hand"
                 activeKey={sortKey}
                 dir={sortDir}
                 onSort={onSort}
                 widthClass="text-right whitespace-nowrap"
-              />
-              <SortableTh
-                label="Fishbowl"
-                title="On hand in the latest Fishbowl snapshot"
-                sortKey="fishbowl_on_hand"
-                activeKey={sortKey}
-                dir={sortDir}
-                onSort={onSort}
-                widthClass="text-right"
               />
               <SortableTh
                 label="On Order"

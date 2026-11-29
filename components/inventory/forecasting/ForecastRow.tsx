@@ -246,15 +246,6 @@ export default function ForecastRow({
         )}
       </td>
 
-      {/* Fishbowl on hand */}
-      <td className="px-2 py-2 text-right tabular-nums text-xs text-gray-500">
-        {row.fishbowl_on_hand != null ? (
-          formatNumber(row.fishbowl_on_hand)
-        ) : (
-          <span className="text-gray-300">—</span>
-        )}
-      </td>
-
       {/* On Order (editable). A typed figure sticks through Fishbowl syncs
           (amber) until ↺ puts Fishbowl's own number back. */}
       <td
