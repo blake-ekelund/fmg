@@ -107,8 +107,12 @@ const MAX_ORDERS = 5;
  * cancelled, not shipped, no fishbowl_entered_at stamp, not archived. Unpaid
  * D2C storefront rows are checkout-starts, not orders, and are left out the
  * same way the Purchases list leaves them out. Longest-waiting first.
+ *
+ * Deliberately NOT filtered by the Store picker in the nav: this is a work
+ * queue, and an order waiting on Fishbowl is waiting whichever store is
+ * selected.
  */
-async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder[]; newCount: number }> {
+async function loadOrders(): Promise<{ orders: OverviewOrder[]; newCount: number }> {
   const build = (withArchive: boolean) => {
     let q = supabaseServer
       .from("orders")
@@ -120,7 +124,6 @@ async function loadOrders(store: string | null): Promise<{ orders: OverviewOrder
       .order("id", { ascending: true })
       .limit(300);
     if (withArchive) q = q.is("archived_at", null);
-    if (store) q = q.eq("store", store);
     return q;
   };
   let { data, error } = await build(true);
@@ -405,7 +408,7 @@ export async function getDashboardOverview(opts: {
   }
 
   const [ordersRes, tickets, approvals, ...eventGroups] = await Promise.all([
-    safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders(store)),
+    safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),
     safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
