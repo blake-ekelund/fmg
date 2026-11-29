@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { orderRef } from "@/lib/storefrontOrder";
+import { getDashboardAccounting, type DashboardAccounting } from "@/lib/dashboardAccounting";
 
 /**
  * The dashboard's "what needs doing" payload, read in one request:
@@ -9,6 +10,10 @@ import { orderRef } from "@/lib/storefrontOrder";
  *                or a person is on it) — the same definition as the top-bar
  *                headphones badge
  *   • approvals  wholesale applications waiting for approve / deny
+ *   • reviews    product reviews waiting for moderation
+ *   • failedPosts social posts that failed to publish, fully or on one platform
+ *   • accounting Amazon / commission / Faire chores that are due
+ *                (lib/dashboardAccounting; owner and admin only)
  *   • events     dated things coming up, for the calendar: task due dates,
  *                scheduled social + blog posts, pinned automation emails,
  *                promotion start/end dates, planned marketing content
@@ -53,6 +58,30 @@ export type OverviewApproval = {
   created_at: string | null;
 };
 
+export type OverviewReview = {
+  id: string;
+  created_at: string;
+  store: string;
+  product_name: string;
+  rating: number | null;
+  title: string | null;
+  body: string | null;
+  display_name: string | null;
+  verified: boolean;
+};
+
+export type OverviewFailedPost = {
+  id: string;
+  brand: string;
+  caption: string;
+  /** 'failed' = nothing went out; 'partial' = one platform did, one didn't. */
+  status: "failed" | "partial";
+  /** Platforms that did not publish, e.g. ["instagram"]. */
+  failedPlatforms: string[];
+  error: string | null;
+  updated_at: string;
+};
+
 export type CalendarEventKind = "task" | "social" | "blog" | "email" | "promo" | "content";
 
 export type OverviewEvent = {
@@ -73,6 +102,12 @@ export type DashboardOverview = {
   tickets: OverviewTicket[];
   ticketsWaiting: number;
   approvals: OverviewApproval[];
+  /** Product reviews awaiting moderation, oldest first (capped). */
+  reviews: OverviewReview[];
+  reviewsPending: number;
+  failedPosts: OverviewFailedPost[];
+  /** Null for roles that can't open the Accounting pages. */
+  accounting: DashboardAccounting | null;
   events: OverviewEvent[];
   errors: string[];
 };
@@ -223,6 +258,71 @@ async function loadApprovals(store: string | null): Promise<OverviewApproval[]> 
       signup_store: str(p.signup_store) || null,
       created_at: str(p.created_at) || null,
     }));
+}
+
+/* ─── Product reviews awaiting moderation ─── */
+
+const MAX_REVIEWS = 5;
+
+async function loadReviews(store: string | null): Promise<{ reviews: OverviewReview[]; pending: number }> {
+  let q = supabaseServer
+    .from("product_reviews")
+    .select("id, created_at, store, product_name, rating, title, body, display_name, verified", { count: "exact" })
+    .eq("status", "pending")
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(MAX_REVIEWS);
+  if (store) q = q.eq("store", store);
+  const { data, error, count } = await q;
+  if (error) throw new Error(error.message);
+  const reviews = ((data ?? []) as Row[]).map((r) => ({
+    id: str(r.id),
+    created_at: str(r.created_at),
+    store: str(r.store),
+    product_name: str(r.product_name) || "Product",
+    rating: r.rating == null ? null : num(r.rating),
+    title: str(r.title) || null,
+    body: str(r.body) || null,
+    display_name: str(r.display_name) || null,
+    verified: r.verified === true,
+  }));
+  return { reviews, pending: count ?? reviews.length };
+}
+
+/* ─── Social posts that failed to publish ─── */
+
+const FAILED_POST_DAYS = 30;
+
+async function loadFailedPosts(brand: string | null): Promise<OverviewFailedPost[]> {
+  let q = supabaseServer
+    .from("social_posts")
+    .select("id, brand, title, caption, status, platforms, results, last_error, updated_at")
+    .in("status", ["failed", "partial"])
+    // A failure older than this has been seen or no longer matters.
+    .gte("updated_at", new Date(Date.now() - FAILED_POST_DAYS * 86_400_000).toISOString())
+    .order("updated_at", { ascending: false })
+    .limit(10);
+  if (brand) q = q.eq("brand", brand);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).map((p) => {
+    const platforms = Array.isArray(p.platforms) ? (p.platforms as string[]) : [];
+    const results = (p.results && typeof p.results === "object" ? p.results : {}) as Record<
+      string,
+      { status?: string; error?: string } | undefined
+    >;
+    const failedPlatforms = platforms.filter((pl) => results[pl]?.status !== "published");
+    const platformError = failedPlatforms.map((pl) => results[pl]?.error).find(Boolean);
+    return {
+      id: str(p.id),
+      brand: str(p.brand),
+      caption: str(p.title).trim() || str(p.caption).replace(/\s+/g, " ").trim(),
+      status: (p.status === "partial" ? "partial" : "failed") as "failed" | "partial",
+      failedPlatforms: failedPlatforms.length ? failedPlatforms : platforms,
+      error: str(p.last_error) || platformError || null,
+      updated_at: str(p.updated_at),
+    };
+  });
 }
 
 /* ─── Calendar events ─── */
@@ -388,8 +488,10 @@ export async function getDashboardOverview(opts: {
   /** Calendar window, yyyy-mm-dd inclusive. */
   from: string;
   to: string;
+  /** Load the Accounting card (owner / admin only). */
+  includeAccounting: boolean;
 }): Promise<DashboardOverview> {
-  const { brand, from, to } = opts;
+  const { brand, from, to, includeAccounting } = opts;
   const store = brand === "NI" ? "ni" : brand === "Sassy" ? "sassy" : null;
   // Pad the timestamp window a day each side; rows are bucketed by Central day.
   const fromTs = new Date(`${from}T00:00:00Z`).toISOString();
@@ -407,10 +509,16 @@ export async function getDashboardOverview(opts: {
     }
   }
 
-  const [ordersRes, tickets, approvals, ...eventGroups] = await Promise.all([
+  // Started first so the commission task, when it has just been created, is
+  // there for the calendar's task read below.
+  const accounting = includeAccounting ? await getDashboardAccounting(safe) : null;
+
+  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, ...eventGroups] = await Promise.all([
     safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),
     safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
+    safe("reviews", { reviews: [] as OverviewReview[], pending: 0 }, () => loadReviews(store)),
+    safe("failed posts", [] as OverviewFailedPost[], () => loadFailedPosts(brand)),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
     safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
     safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
@@ -430,6 +538,10 @@ export async function getDashboardOverview(opts: {
     tickets,
     ticketsWaiting: tickets.filter((t) => t.status === "needs_human").length,
     approvals,
+    reviews: reviewsRes.reviews,
+    reviewsPending: reviewsRes.pending,
+    failedPosts,
+    accounting,
     events,
     errors,
   };

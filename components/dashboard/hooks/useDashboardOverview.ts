@@ -40,6 +40,10 @@ const EMPTY: DashboardOverview = {
   tickets: [],
   ticketsWaiting: 0,
   approvals: [],
+  reviews: [],
+  reviewsPending: 0,
+  failedPosts: [],
+  accounting: null,
   events: [],
   errors: [],
 };
@@ -64,7 +68,7 @@ export function useDashboardOverview(brand: BrandFilter) {
       if (!res.ok) {
         setError(json?.error ?? `Couldn't load (${res.status})`);
       } else {
-        setData(json as DashboardOverview);
+        setData({ ...EMPTY, ...(json as DashboardOverview) });
         setError(null);
       }
     } catch {
@@ -105,5 +109,92 @@ export function useDashboardOverview(brand: BrandFilter) {
     [],
   );
 
-  return { data, loading, error, decide, reload: load };
+  /** Approve or reject a product review, dropping it from the list on success. */
+  const moderateReview = useCallback(
+    async (id: string, status: "approved" | "rejected"): Promise<string | null> => {
+      try {
+        const res = await fetch(`/api/product-reviews/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ status }),
+        });
+        if (!res.ok) {
+          const json = await res.json().catch(() => null);
+          return json?.error ?? `Couldn't save (${res.status})`;
+        }
+        setData((d) => ({
+          ...d,
+          reviews: d.reviews.filter((r) => r.id !== id),
+          reviewsPending: Math.max(0, d.reviewsPending - 1),
+        }));
+        // Pull the next one in behind it.
+        void load();
+        return null;
+      } catch {
+        return "Couldn't reach the server.";
+      }
+    },
+    [load],
+  );
+
+  /**
+   * Publish a failed social post again, now. Only offered for posts where
+   * nothing went out — the publish endpoint starts every platform over, so a
+   * half-published post is fixed from its own page instead.
+   */
+  const retryPost = useCallback(
+    async (id: string): Promise<string | null> => {
+      try {
+        const res = await fetch(`/api/social/posts/${id}/publish`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: "{}",
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) return json?.error ?? `Couldn't publish (${res.status})`;
+        const status = json?.post?.status as string | undefined;
+        if (status === "failed" || status === "partial") {
+          void load();
+          return json?.post?.last_error || "It failed again. Open the post to see why.";
+        }
+        setData((d) => ({ ...d, failedPosts: d.failedPosts.filter((p) => p.id !== id) }));
+        return null;
+      } catch {
+        return "Couldn't reach the server.";
+      }
+    },
+    [load],
+  );
+
+  /** Mark a month's commissions paid, dropping the reminder on success. */
+  const markCommissionPaid = useCallback(async (taskId: string): Promise<string | null> => {
+    try {
+      const res = await fetch("/api/dashboard/commissions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ taskId }),
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        return json?.error ?? `Couldn't save (${res.status})`;
+      }
+      setData((d) =>
+        d.accounting
+          ? {
+              ...d,
+              accounting: {
+                ...d.accounting,
+                commissions: d.accounting.commissions.filter((c) => c.taskId !== taskId),
+              },
+              events: d.events.filter((e) => e.id !== `task:${taskId}`),
+            }
+          : d,
+      );
+      return null;
+    } catch {
+      return "Couldn't reach the server.";
+    }
+  }, []);
+
+  return { data, loading, error, decide, moderateReview, retryPost, markCommissionPaid, reload: load };
 }

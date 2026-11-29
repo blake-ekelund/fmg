@@ -14,7 +14,10 @@ import PulseRow from "./PulseRow";
 import CustomerHealthSection from "./CustomerHealthSection";
 import { useDashboardOverview } from "./hooks/useDashboardOverview";
 import {
+  AccountingPanel,
+  FailedPostsPanel,
   RecentOrdersPanel,
+  ReviewsPanel,
   SupportTicketsPanel,
   WholesaleApprovalsPanel,
 } from "./ActionPanels";
@@ -60,8 +63,10 @@ const itemVariants = {
    Main Page — Zoned Layout
    Zone A: Header (greeting; shown in the top bar)
    Left column:  sales KPIs (pulse tiles), orders to enter in Fishbowl,
+                 reviews to approve + social posts that failed,
                  customer health (Wholesale + D2C)
    Right column: open support tickets, wholesale accounts to approve,
+                 accounting (Amazon payouts, commissions, Faire payouts),
                  the upcoming-items calendar
    Zone E: The category widget wall, collapsed
    (Bottom-right belongs to Sage; the old "+" quick-create button is gone.)
@@ -97,6 +102,9 @@ export default function DashboardPage() {
     loading: overviewLoading,
     error: overviewError,
     decide,
+    moderateReview,
+    retryPost,
+    markCommissionPaid,
   } = useDashboardOverview(brand);
 
   const greeting = getGreeting();
@@ -152,6 +160,19 @@ export default function DashboardPage() {
               newCount={overview.ordersNewCount}
               loading={overviewLoading}
             />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <ReviewsPanel
+                reviews={overview.reviews}
+                pending={overview.reviewsPending}
+                loading={overviewLoading}
+                onModerate={moderateReview}
+              />
+              <FailedPostsPanel
+                posts={overview.failedPosts}
+                loading={overviewLoading}
+                onRetry={retryPost}
+              />
+            </div>
             <CustomerHealthSection
               wholesale={{ customers: wsCustomers, kpis: custKpis, loading: custLoading }}
               d2c={{ customers: d2cCustomers, kpis: d2cKpis, loading: d2cLoading }}
@@ -169,6 +190,14 @@ export default function DashboardPage() {
               loading={overviewLoading}
               onDecide={decide}
             />
+            {/* Owner / admin only — the endpoint sends null to everyone else. */}
+            {(overviewLoading || overview.accounting) && (
+              <AccountingPanel
+                accounting={overview.accounting}
+                loading={overviewLoading}
+                onCommissionPaid={markCommissionPaid}
+              />
+            )}
             <UpcomingCalendar
               events={overview.events}
               overdueTaskCount={overdue.length}

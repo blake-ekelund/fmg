@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { getDashboardOverview } from "@/lib/dashboardOverview";
+import { supabaseServer } from "@/lib/supabaseServer";
 
 export const runtime = "nodejs";
 
@@ -27,8 +28,17 @@ export async function GET(request: Request) {
   const from = DAY.test(params.get("from") ?? "") ? (params.get("from") as string) : fallbackFrom;
   const to = DAY.test(params.get("to") ?? "") ? (params.get("to") as string) : fallbackTo;
 
+  // The Accounting pages are owner / admin only, so the card is too.
+  const { data: profile } = await supabaseServer
+    .from("profiles")
+    .select("access")
+    .eq("id", user.id)
+    .maybeSingle();
+  const access = (profile as { access: string | null } | null)?.access ?? "";
+  const includeAccounting = access === "owner" || access === "admin";
+
   try {
-    return NextResponse.json(await getDashboardOverview({ brand, from, to }));
+    return NextResponse.json(await getDashboardOverview({ brand, from, to, includeAccounting }));
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Couldn't load the dashboard." },

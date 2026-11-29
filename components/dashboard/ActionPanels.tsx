@@ -8,13 +8,21 @@ import {
   Check,
   CheckCircle2,
   Headphones,
+  Landmark,
+  MessageSquareText,
+  RotateCw,
+  Send,
+  Star,
   ShoppingBag,
   Store,
   X,
   type LucideIcon,
 } from "lucide-react";
+import type { DashboardAccounting } from "@/lib/dashboardAccounting";
 import type {
   OverviewApproval,
+  OverviewFailedPost,
+  OverviewReview,
   OverviewOrder,
   OverviewTicket,
 } from "@/lib/dashboardOverview";
@@ -391,6 +399,382 @@ export function WholesaleApprovalsPanel({
             </Link>
           )}
         </>
+      )}
+    </Panel>
+  );
+}
+
+/* ─── Product reviews awaiting moderation ─── */
+
+function Stars({ rating }: { rating: number | null }) {
+  const n = Math.max(0, Math.min(5, Math.round(rating ?? 0)));
+  return (
+    <span className="inline-flex shrink-0 items-center gap-px" aria-label={`${n} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star
+          key={i}
+          size={11}
+          className={i <= n ? "fill-amber-400 text-amber-400" : "fill-gray-200 text-gray-200"}
+        />
+      ))}
+    </span>
+  );
+}
+
+export function ReviewsPanel({
+  reviews,
+  pending,
+  loading,
+  onModerate,
+}: {
+  reviews: OverviewReview[];
+  pending: number;
+  loading: boolean;
+  onModerate: (id: string, status: "approved" | "rejected") => Promise<string | null>;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function moderate(id: string, status: "approved" | "rejected") {
+    setBusyId(id);
+    setError(null);
+    const err = await onModerate(id, status);
+    if (err) setError(err);
+    setBusyId(null);
+  }
+
+  const more = pending - reviews.length;
+  return (
+    <Panel
+      icon={MessageSquareText}
+      title="Reviews to approve"
+      count={pending > 0 ? `${pending} pending` : undefined}
+      countTone="amber"
+      href="/storefronts/reviews"
+      linkLabel="All reviews"
+      loading={loading}
+    >
+      {error && (
+        <div className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</div>
+      )}
+      {reviews.length === 0 ? (
+        <AllClear>No reviews are waiting.</AllClear>
+      ) : (
+        <>
+          <ul className="divide-y divide-gray-100">
+            {reviews.map((r) => {
+              const busy = busyId === r.id;
+              const text = [r.title, r.body].filter(Boolean).join(" — ");
+              return (
+                <li key={r.id} className="px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <Stars rating={r.rating} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-900">
+                      {r.product_name}
+                    </span>
+                  </div>
+                  {text && <p className="mt-1 line-clamp-2 text-xs text-gray-600">{text}</p>}
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
+                      {[
+                        r.display_name || "A customer",
+                        r.verified ? "verified buyer" : null,
+                        storeLabel(r.store),
+                        ago(r.created_at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => moderate(r.id, "approved")}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
+                    >
+                      <Check size={12} /> {busy ? "Saving…" : "Approve"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => moderate(r.id, "rejected")}
+                      aria-label={`Reject the review of ${r.product_name}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-rose-300 hover:text-rose-700 disabled:opacity-50"
+                    >
+                      <X size={12} /> Reject
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {more > 0 && (
+            <Link
+              href="/storefronts/reviews"
+              className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
+            >
+              +{more} more pending
+            </Link>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/* ─── Social posts that failed to publish ─── */
+
+const MAX_FAILED_POSTS = 5;
+
+function platformLabel(p: string): string {
+  return p === "instagram" ? "Instagram" : p === "facebook" ? "Facebook" : p;
+}
+
+export function FailedPostsPanel({
+  posts,
+  loading,
+  onRetry,
+}: {
+  posts: OverviewFailedPost[];
+  loading: boolean;
+  onRetry: (id: string) => Promise<string | null>;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  async function retry(id: string) {
+    setBusyId(id);
+    setErrors((e) => ({ ...e, [id]: "" }));
+    const err = await onRetry(id);
+    if (err) setErrors((e) => ({ ...e, [id]: err }));
+    setBusyId(null);
+  }
+
+  const shown = posts.slice(0, MAX_FAILED_POSTS);
+  const more = posts.length - shown.length;
+  return (
+    <Panel
+      icon={Send}
+      title="Social posts that failed"
+      count={posts.length > 0 ? `${posts.length} failed` : undefined}
+      countTone="amber"
+      href="/marketing/social"
+      linkLabel="Social"
+      loading={loading}
+    >
+      {posts.length === 0 ? (
+        <AllClear>Every post went out.</AllClear>
+      ) : (
+        <>
+          <ul className="divide-y divide-gray-100">
+            {shown.map((p) => {
+              const busy = busyId === p.id;
+              const partial = p.status === "partial";
+              const where = p.failedPlatforms.map(platformLabel).join(" + ");
+              return (
+                <li key={p.id} className="px-4 py-2.5">
+                  <div className="truncate text-sm font-medium text-gray-900">
+                    {p.caption || "Untitled post"}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-rose-700">
+                    {errors[p.id] || p.error || "No reason was recorded."}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-xs text-gray-500">
+                      {[
+                        p.brand,
+                        where ? `${partial ? "didn't reach" : "failed on"} ${where}` : null,
+                        ago(p.updated_at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    {!partial && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => retry(p.id)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gray-900 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-gray-800 disabled:opacity-50"
+                      >
+                        <RotateCw size={12} className={busy ? "animate-spin" : undefined} />
+                        {busy ? "Publishing…" : "Publish again"}
+                      </button>
+                    )}
+                    <Link
+                      href={`/marketing/social/${p.id}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-gray-300 hover:text-gray-900"
+                    >
+                      Open
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {more > 0 && (
+            <Link
+              href="/marketing/social"
+              className="border-t border-gray-100 px-4 py-2 text-xs font-medium text-gray-500 hover:text-gray-900"
+            >
+              +{more} more
+            </Link>
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/* ─── Accounting: Amazon payouts, commissions, Faire payouts ─── */
+
+function shortDate(ymd: string | null): string {
+  if (!ymd) return "";
+  return new Date(`${ymd}T12:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Whole days from today to a yyyy-mm-dd (negative = past). */
+function daysFromToday(ymd: string): number {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime();
+  return Math.round((new Date(`${ymd}T12:00:00`).getTime() - today) / 86_400_000);
+}
+
+function dueText(ymd: string | null): { text: string; overdue: boolean } {
+  if (!ymd) return { text: "No due date", overdue: false };
+  const n = daysFromToday(ymd);
+  if (n < 0) return { text: `Overdue · was due ${shortDate(ymd)}`, overdue: true };
+  if (n === 0) return { text: "Due today", overdue: false };
+  return { text: `Due ${shortDate(ymd)} · in ${n} day${n > 1 ? "s" : ""}`, overdue: false };
+}
+
+function AccountingRow({
+  title,
+  detail,
+  tone = "gray",
+  children,
+}: {
+  title: string;
+  detail: string;
+  tone?: "gray" | "rose";
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium text-gray-900">{title}</div>
+        <div className={clsx("truncate text-xs", tone === "rose" ? "font-medium text-rose-700" : "text-gray-500")}>
+          {detail}
+        </div>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+const rowLink =
+  "inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-gray-300 hover:text-gray-900";
+
+export function AccountingPanel({
+  accounting,
+  loading,
+  onCommissionPaid,
+}: {
+  accounting: DashboardAccounting | null;
+  loading: boolean;
+  onCommissionPaid: (taskId: string) => Promise<string | null>;
+}) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function paid(taskId: string) {
+    setBusyId(taskId);
+    setError(null);
+    const err = await onCommissionPaid(taskId);
+    if (err) setError(err);
+    setBusyId(null);
+  }
+
+  const amazon = accounting?.amazon ?? [];
+  const commissions = accounting?.commissions ?? [];
+  const faire = accounting?.faire ?? null;
+  const faireOpen = faire ? faire.recentCount + faire.olderCount : 0;
+  const dueCount = amazon.length + commissions.length + (faireOpen > 0 ? 1 : 0);
+
+  return (
+    <Panel
+      icon={Landmark}
+      title="Accounting"
+      count={dueCount > 0 ? `${dueCount} to do` : undefined}
+      countTone="amber"
+      href="/accounting/amazon-payments"
+      linkLabel="Accounting"
+      loading={loading}
+    >
+      {error && (
+        <div className="border-b border-rose-100 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</div>
+      )}
+      {dueCount === 0 ? (
+        <AllClear>Nothing is due.</AllClear>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {commissions.map((c) => {
+            const due = dueText(c.dueDate);
+            const busy = busyId === c.taskId;
+            return (
+              <AccountingRow
+                key={c.taskId}
+                title={`Pay commissions · ${c.period}`}
+                detail={due.text}
+                tone={due.overdue ? "rose" : "gray"}
+              >
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => paid(c.taskId)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
+                >
+                  <Check size={12} /> {busy ? "Saving…" : "Mark paid"}
+                </button>
+              </AccountingRow>
+            );
+          })}
+
+          {amazon.map((a) => (
+            <AccountingRow
+              key={a.label}
+              title="Amazon payout to enter"
+              detail={`${a.label} · deposit expected ${shortDate(a.expectedDeposit)}${a.kind === "gap" ? " · skipped period" : ""}`}
+            >
+              <Link href="/accounting/amazon-payments" className={rowLink}>
+                Upload
+              </Link>
+            </AccountingRow>
+          ))}
+
+          {faire && faireOpen > 0 && (
+            <AccountingRow
+              title={
+                faire.recentCount > 0
+                  ? `Faire payouts · ${faire.recentCount} to enter (${money(faire.recentTotal)})`
+                  : `Faire payouts · ${faire.olderCount} older to enter`
+              }
+              detail={[
+                faire.recentCount > 0 ? "Last 30 days, not in QuickBooks yet" : "Not in QuickBooks yet",
+                faire.recentCount > 0 && faire.olderCount > 0 ? `${faire.olderCount} older also open` : null,
+                faire.latestDate ? `latest ${shortDate(faire.latestDate)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <Link href="/accounting/faire-payouts" className={rowLink}>
+                Open
+              </Link>
+            </AccountingRow>
+          )}
+        </ul>
       )}
     </Panel>
   );
