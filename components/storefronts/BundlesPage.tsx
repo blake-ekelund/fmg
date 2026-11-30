@@ -9,6 +9,8 @@ import ProductMultiSelect from "./bundles/ProductMultiSelect";
 import { FIELD_CLS, authHeader, fmtMoney } from "./discounts/shared";
 import {
   BUNDLE_STATUS_LABEL,
+  RETAIL_RESERVE,
+  bundleStock,
   piecesPrice,
   saleProblem,
   slugify,
@@ -76,6 +78,42 @@ const STORE_SITE: Record<BundleBrand, { name: string; host: string; chip: string
 const STORES_WITH_BUNDLES: BundleBrand[] = ["NI"];
 
 const label = "mb-1 block text-xs font-medium text-ink-muted";
+
+/** Whether the stock allows the bundle: sold out and why, or how many more. */
+function StockLine({
+  bundle,
+  products,
+  detailed = false,
+}: {
+  bundle: { brand: BundleBrand; slots: BundleSlot[]; same_scent: boolean };
+  products: BundleProductOption[];
+  detailed?: boolean;
+}) {
+  const { canMake, out, tightest } = bundleStock(bundle, products.filter((p) => p.brand === bundle.brand));
+  if (out.length || canMake === 0) {
+    const text = out.length ? `Sold out: ${out.join(", ")}` : "Sold out: no scent has every piece";
+    return detailed ? (
+      <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {text}. Shoppers see it as sold out and can ask to be emailed; it goes back on sale by itself when the stock
+        does.
+      </div>
+    ) : (
+      <span className="mt-1.5 block text-xs font-medium text-red-700">{text}</span>
+    );
+  }
+  if (canMake == null) return null;
+  const low = canMake <= 50;
+  const text = `Stock for about ${canMake.toLocaleString("en-US")} more`;
+  return detailed ? (
+    <p className={clsx("text-sm", low ? "text-warning" : "text-ink-muted")}>
+      {text}
+      {tightest ? `, limited by ${tightest}` : ""}. Shared with ordinary sales of the same products, after the {RETAIL_RESERVE} kept
+      in reserve of each.
+    </p>
+  ) : low ? (
+    <span className="mt-1.5 block text-xs font-medium text-warning">{text}</span>
+  ) : null;
+}
 
 export default function BundlesPage() {
   const { brand: storeFilter } = useBrand(); // "all" | "Sassy" | "NI"
@@ -340,6 +378,7 @@ export default function BundlesPage() {
                         {s.percent_off != null ? <span>{s.percent_off}% off</span> : null}
                         {s.is_gift ? <span>Gift</span> : null}
                       </span>
+                      <StockLine bundle={s} products={products} />
                     </button>
                   </li>
                 ))}
@@ -398,6 +437,10 @@ export default function BundlesPage() {
             </div>
             {saveError ? (
               <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{saveError}</div>
+            ) : null}
+
+            {draft.slots.length ? (
+              <StockLine bundle={draft} products={products} detailed />
             ) : null}
 
             {/* Basics */}

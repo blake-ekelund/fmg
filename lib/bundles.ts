@@ -50,7 +50,54 @@ export type BundleProductOption = {
   form: string;
   msrp: number | null;
   images: string[];
+  /** Units the storefront can still sell: none when it's switched off or down
+   *  to the reserve. Null = no count, so stock doesn't limit it. */
+  sellable: number | null;
 };
+
+/** The storefront stops selling an item at this many left (its SAFETY_STOCK). */
+export const RETAIL_RESERVE = 18;
+
+/** How many of a bundle the stock allows, and the pieces that stop it. Shared
+ *  with ordinary sales of the same products, so it is a ceiling. */
+export function bundleStock(
+  b: { slots: BundleSlot[]; same_scent: boolean },
+  products: BundleProductOption[],
+): { canMake: number | null; out: string[]; tightest: string | null } {
+  const units = (p: BundleProductOption) => p.sellable ?? Infinity;
+  const ways = (s: BundleSlot) =>
+    s.kind === "product"
+      ? products.filter((p) => p.part === s.part)
+      : s.kind === "type"
+        ? products.filter((p) => typeKey(p.form) === typeKey(s.type))
+        : [];
+  const real = b.slots.filter((s) => s.kind !== "note");
+  if (!real.length) return { canMake: null, out: [], tightest: null };
+  const out = [...new Set(real.filter((s) => !ways(s).some((p) => units(p) >= s.quantity)).map((s) => s.name))];
+  // Same scent: each scent makes its own; unscented pieces go with any.
+  const scents = b.same_scent ? [...new Set(real.flatMap((s) => ways(s).map((p) => p.fragrance)).filter(Boolean))] : [];
+  const makes = (scent: string | null) => {
+    let n = Infinity;
+    let tightest: string | null = null;
+    for (const s of real) {
+      const total = ways(s)
+        .filter((p) => !scent || !p.fragrance || p.fragrance === scent)
+        .reduce((sum, p) => sum + units(p), 0);
+      const m = Math.floor(total / s.quantity);
+      if (m < n) {
+        n = m;
+        tightest = s.name;
+      }
+    }
+    return { n, tightest };
+  };
+  if (scents.length) {
+    const n = scents.reduce((sum, sc) => sum + makes(sc).n, 0);
+    return { canMake: Number.isFinite(n) ? n : null, out, tightest: null };
+  }
+  const { n, tightest } = makes(null);
+  return { canMake: Number.isFinite(n) ? n : null, out, tightest };
+}
 
 export const BUNDLE_STATUS_LABEL: Record<BundleStatus, string> = {
   draft: "Draft",

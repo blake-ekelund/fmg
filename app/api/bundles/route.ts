@@ -3,6 +3,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import {
   BUNDLES_MIGRATION_HINT,
+  RETAIL_RESERVE,
   saleProblem,
   slugify,
   type Bundle,
@@ -153,6 +154,8 @@ async function loadProducts(): Promise<BundleProductOption[]> {
           .sort((a, b) => rank(a.asset_type) - rank(b.asset_type))
           .slice(0, 4)
           .map((a) => url(a.storage_path as string)),
+        sellable:
+          r.in_stock === false ? 0 : r.on_hand == null ? null : Math.max(0, Number(r.on_hand) - RETAIL_RESERVE),
       };
     });
 }
