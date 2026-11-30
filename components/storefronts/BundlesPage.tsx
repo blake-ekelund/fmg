@@ -22,7 +22,7 @@ import {
 } from "@/lib/bundles";
 
 /**
- * Storefronts → Bundles. A predetermined grouping of products that saves a
+ * Catalog → Bundles. A predetermined grouping of products that saves a
  * percentage when bought together — website only, retail only. Nothing is
  * created in Products or Fishbowl: the storefront spots the grouping in a bag
  * and orders arrive as their real parts. A gift set is a bundle that is also
@@ -68,7 +68,12 @@ const STATUS_CHIP: Record<BundleStatus, string> = {
 
 const STATUS_CHOICES: BundleStatus[] = ["draft", "coming_soon", "live"];
 
-const STORE_SITE: Record<BundleBrand, string> = { NI: "Natural Inspirations", Sassy: "Sassy + Co" };
+const STORE_SITE: Record<BundleBrand, { name: string; host: string; chip: string }> = {
+  NI: { name: "Natural Inspirations", host: "www.redek.io", chip: "bg-emerald-50 text-emerald-800" },
+  Sassy: { name: "Sassy + Co", host: "sassyandco.com", chip: "bg-pink-50 text-pink-800" },
+};
+/** Storefronts that show bundles. Sassy's doesn't read them yet. */
+const STORES_WITH_BUNDLES: BundleBrand[] = ["NI"];
 
 const label = "mb-1 block text-xs font-medium text-ink-muted";
 
@@ -322,11 +327,13 @@ export default function BundlesPage() {
                       )}
                     >
                       <span className="block truncate text-sm font-medium text-ink">{s.name}</span>
-                      <span className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+                        <span className={clsx("rounded px-1.5 py-0.5 font-medium", STORE_SITE[s.brand].chip)}>
+                          {STORE_SITE[s.brand].name}
+                        </span>
                         <span className={clsx("rounded px-1.5 py-0.5 font-medium", STATUS_CHIP[s.status])}>
                           {BUNDLE_STATUS_LABEL[s.status]}
                         </span>
-                        <span>{s.brand}</span>
                         <span>
                           {s.slots.reduce((n, x) => n + x.quantity, 0)} pieces
                         </span>
@@ -356,7 +363,22 @@ export default function BundlesPage() {
                 <p className="truncate text-xs text-ink-muted">
                   {draft.status === "draft"
                     ? "Draft — not on the storefront."
-                    : `${STORE_SITE[draft.brand]} · /bundles/${address || "…"}`}
+                    : "Shows on "}
+                  {draft.status !== "draft" ? (
+                    // Only a saved address has a page to open.
+                    draft.id && !dirty && STORES_WITH_BUNDLES.includes(draft.brand) ? (
+                      <a
+                        href={`https://${STORE_SITE[draft.brand].host}/bundles/${address}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline underline-offset-2 hover:text-ink"
+                      >
+                        {STORE_SITE[draft.brand].name}: {STORE_SITE[draft.brand].host}/bundles/{address}
+                      </a>
+                    ) : (
+                      `${STORE_SITE[draft.brand].name}: ${STORE_SITE[draft.brand].host}/bundles/${address || "…"}`
+                    )
+                  ) : null}
                 </p>
               </div>
               {savedAt && !dirty ? (
@@ -393,7 +415,7 @@ export default function BundlesPage() {
                   />
                 </div>
                 <div>
-                  <label className={label} htmlFor="bundle-brand">Store</label>
+                  <label className={label} htmlFor="bundle-brand">Shows on</label>
                   <select
                     id="bundle-brand"
                     value={draft.brand}
@@ -402,10 +424,19 @@ export default function BundlesPage() {
                     disabled={draft.slots.length > 0}
                     className={FIELD_CLS}
                   >
-                    <option value="NI">Natural Inspirations</option>
-                    {/* Sassy's storefront doesn't read bundles yet. */}
-                    {draft.brand === "Sassy" ? <option value="Sassy">Sassy + Co</option> : null}
+                    {(Object.keys(STORE_SITE) as BundleBrand[]).map((b) => {
+                      const ready = STORES_WITH_BUNDLES.includes(b);
+                      return (
+                        <option key={b} value={b} disabled={!ready && draft.brand !== b}>
+                          {STORE_SITE[b].name} ({STORE_SITE[b].host}){ready ? "" : ", not available yet"}
+                        </option>
+                      );
+                    })}
                   </select>
+                  <p className="mt-1.5 text-xs text-ink-muted">
+                    A bundle shows on this store only, and uses only its products.
+                    {draft.slots.length > 0 ? " To change the store, remove its pieces first." : ""}
+                  </p>
                 </div>
                 <div>
                   <label className={label} htmlFor="bundle-status">Status</label>

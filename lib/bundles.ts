@@ -1,7 +1,7 @@
 /**
  * Bundles — predetermined groupings of products that save a percentage when
  * bought together. Website only, retail only: no bundle product, no Fishbowl
- * kit, never wholesale. Built on Storefronts → Bundles; the table is
+ * kit, never wholesale. Built on Catalog → Bundles; the table is
  * `storefront_bundles` (migration 20261130020000). The storefront recognizes
  * the grouping in a bag and prices it (ni/src/lib/bundle-engine.ts).
  *
