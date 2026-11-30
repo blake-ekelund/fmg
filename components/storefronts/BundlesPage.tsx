@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Gift, Loader2, Plus, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Gift, Loader2, Plus, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
+import ProductMultiSelect from "./bundles/ProductMultiSelect";
 import { FIELD_CLS, authHeader, fmtMoney } from "./discounts/shared";
 import {
   BUNDLE_STATUS_LABEL,
@@ -86,7 +87,6 @@ export default function BundlesPage() {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const [query, setQuery] = useState("");
   const [typeChoice, setTypeChoice] = useState("");
   const [typedPiece, setTypedPiece] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -149,7 +149,6 @@ export default function BundlesPage() {
     setSaveError(null);
     setSavedAt(null);
     setConfirmDelete(false);
-    setQuery("");
   };
 
   async function save() {
@@ -235,14 +234,13 @@ export default function BundlesPage() {
     edit({ slots });
   };
 
-  const matches = useMemo(() => {
-    if (!draft) return [];
-    const q = query.trim().toLowerCase();
-    const pool = products.filter((p) => p.brand === draft.brand);
-    if (!q) return [];
-    const words = q.split(/\s+/);
-    return pool.filter((p) => words.every((w) => `${p.label} ${p.part}`.toLowerCase().includes(w))).slice(0, 8);
-  }, [draft, products, query]);
+  const toggleProduct = (p: BundleProductOption) =>
+    draft &&
+    edit({
+      slots: draft.slots.some((x) => x.kind === "product" && x.part === p.part)
+        ? draft.slots.filter((x) => !(x.kind === "product" && x.part === p.part))
+        : [...draft.slots, { kind: "product", part: p.part, name: p.label, quantity: 1 }],
+    });
 
   // Photos Julie can tick: the ones already on the pieces she added.
   const suggestedImages = useMemo(() => {
@@ -307,7 +305,9 @@ export default function BundlesPage() {
               </div>
             ) : listed.length === 0 ? (
               <p className="px-4 py-6 text-sm text-ink-muted">
-                No bundles yet. Start one with the button above.
+                {sets.length > 0
+                  ? `${sets.length} bundles are hidden because the store filter in the top bar is set to ${storeFilter}. Choose All or NI to see them.`
+                  : "No bundles yet. Start one with the button above."}
               </p>
             ) : (
               <ul className="divide-y divide-line">
@@ -470,9 +470,19 @@ export default function BundlesPage() {
                 </span>
               </div>
 
+              {/* Above the list, so it stays put while products are ticked. */}
+              <ProductMultiSelect
+                key={draft.id ?? "new"}
+                labelText="Products in this bundle"
+                products={products.filter((p) => p.brand === draft.brand)}
+                selected={draft.slots.flatMap((x) => (x.kind === "product" ? [x.part] : []))}
+                full={draft.slots.reduce((n, x) => n + x.quantity, 0) >= 24}
+                onToggle={toggleProduct}
+              />
+
               {draft.slots.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-line px-4 py-5 text-sm text-ink-muted">
-                  Nothing in the bundle yet. Add an exact product, or any scent of a product type, below.
+                  Nothing in the bundle yet. Choose its products above, or any scent of a product type below.
                 </p>
               ) : (
                 <ul className="divide-y divide-line rounded-lg border border-line">
@@ -538,45 +548,6 @@ export default function BundlesPage() {
               ) : null}
 
               <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <label className={label} htmlFor="bundle-search">Add an exact product</label>
-                  <div className="relative">
-                    <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
-                    <input
-                      id="bundle-search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search by name or part, e.g. cyprès lotion"
-                      className={clsx(FIELD_CLS, "pl-9")}
-                    />
-                  </div>
-                  {query.trim() ? (
-                    matches.length ? (
-                      <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
-                        {matches.map((p) => (
-                          <li key={p.part}>
-                            <button
-                              type="button"
-                              onClick={() => addSlot({ kind: "product", part: p.part, name: p.label, quantity: 1 })}
-                              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition hover:bg-surface-sunken"
-                            >
-                              <span className="min-w-0 truncate text-ink">{p.label}</span>
-                              <span className="shrink-0 text-xs text-ink-muted">
-                                {p.part}
-                                {p.msrp != null ? ` · ${fmtMoney(p.msrp)}` : ""}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="mt-2 text-xs text-ink-muted">
-                        No {draft.brand} retail product matches that.
-                      </p>
-                    )
-                  ) : null}
-                </div>
-                <div className="space-y-4">
                   <div>
                   <label className={label} htmlFor="bundle-type">Or any scent of a product type</label>
                   <div className="flex gap-2">
@@ -627,7 +598,6 @@ export default function BundlesPage() {
                     </button>
                   </div>
                   </div>
-                </div>
               </div>
             </section>
 
