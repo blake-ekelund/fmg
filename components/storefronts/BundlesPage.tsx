@@ -684,7 +684,7 @@ export default function BundlesPage() {
                   rows={8}
                   value={draft.long_description}
                   onChange={(e) => edit({ long_description: e.target.value })}
-                  placeholder="Leave a blank line between paragraphs."
+                  placeholder="Leave a blank line between paragraphs. A short first line with no full stop becomes the heading."
                   className={FIELD_CLS}
                 />
               </div>
