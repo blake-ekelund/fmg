@@ -28,7 +28,7 @@ import {
  * percentage when bought together — website only, retail only. Nothing is
  * created in Products or Fishbowl: the storefront spots the grouping in a bag
  * and orders arrive as their real parts. A gift set is a bundle that is also
- * listed under Gifts.
+ * featured in the Gifts + Bundles menu.
  *
  * The list is on the left; the bundle being worked on fills the right. Nothing
  * reaches the storefront while it is a draft.
@@ -376,7 +376,7 @@ export default function BundlesPage() {
                           {s.slots.reduce((n, x) => n + x.quantity, 0)} pieces
                         </span>
                         {s.percent_off != null ? <span>{s.percent_off}% off</span> : null}
-                        {s.is_gift ? <span>Gift</span> : null}
+                        {s.is_gift ? <span>In menu</span> : null}
                       </span>
                       <StockLine bundle={s} products={products} />
                     </button>
@@ -498,7 +498,7 @@ export default function BundlesPage() {
                   {notForSale ? <p className="mt-1.5 text-xs text-ink-muted">Can&apos;t go on sale yet: {notForSale}</p> : null}
                   <label className="mt-2 flex items-center gap-2 text-sm text-ink">
                     <input type="checkbox" checked={draft.is_gift} onChange={(e) => edit({ is_gift: e.target.checked })} />
-                    Also list it under Gifts
+                    Feature it in the Gifts + Bundles menu
                   </label>
                 </div>
                 <div>
