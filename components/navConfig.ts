@@ -16,6 +16,7 @@ import {
   UserCheck,
   Globe,
   TicketPercent,
+  Gift,
   Activity,
   Receipt,
   ClipboardList,
@@ -191,6 +192,14 @@ export const navSections: readonly NavSection[] = [
         label: "Discounts",
         href: "/storefronts/discounts",
         icon: TicketPercent,
+        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
+      },
+      {
+        // Predetermined groupings of products that save a percentage together
+        // (retail only), gift sets included. Table: storefront_bundles.
+        label: "Bundles",
+        href: "/storefronts/bundles",
+        icon: Gift,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
       {
