@@ -89,6 +89,40 @@ export function photoProblem(p: BundlePhoto): string | null {
   return null;
 }
 
+/** A moment on the bundle's page: a photo that opens to show its pieces.
+ *  Migration 20261130040000. */
+export type BundleMoment = { title: string; image: string; /** slotKey of each. */ pieces: string[] };
+
+export const MAX_MOMENTS = 6;
+
+/** What a moment calls a piece. Keep in step with the storefront's slotKey. */
+export const slotKey = (s: BundleSlot) =>
+  s.kind === "product" ? s.part : s.kind === "type" ? `type:${typeKey(s.type)}` : `note:${s.name}`;
+
+/** Moments as saved or sent, cleaned. Unfinished ones are kept. */
+export function parseMoments(raw: unknown): BundleMoment[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, MAX_MOMENTS).flatMap((x) => {
+    if (!x || typeof x !== "object") return [];
+    const m = x as Record<string, unknown>;
+    const pieces = (Array.isArray(m.pieces) ? m.pieces : []).filter((k): k is string => typeof k === "string" && k.length <= 160);
+    return [
+      {
+        title: String(m.title ?? "").trim().slice(0, 40),
+        image: isPhotoUrl(m.image) ? m.image : "",
+        pieces: [...new Set(pieces)].slice(0, 24),
+      },
+    ];
+  });
+}
+
+/** What a moment still needs before the page can show it, or null. */
+export function momentProblem(m: BundleMoment, slots: BundleSlot[]): string | null {
+  if (!m.title.trim()) return "Needs a title.";
+  if (!m.image) return "Needs a photo.";
+  if (!slots.some((s) => m.pieces.includes(slotKey(s)))) return "Needs at least one piece.";
+  return null;
+}
+
 export type Bundle = {
   id: string;
   created_at: string;
@@ -101,6 +135,7 @@ export type Bundle = {
   /** One benefit per line. */
   benefits: string;
   images: BundlePhoto[];
+  moments: BundleMoment[];
   slots: BundleSlot[];
   same_scent: boolean;
   percent_off: number | null;

@@ -6,10 +6,12 @@ import {
   MAX_PHOTOS,
   RETAIL_RESERVE,
   isPhotoUrl,
+  parseMoments,
   parsePhotos,
   photoProblem,
   photosToSave,
   saleProblem,
+  slotKey,
   slugify,
   type Bundle,
   type BundleBrand,
@@ -31,8 +33,10 @@ export const runtime = "nodejs";
 
 const BRANDS: BundleBrand[] = ["NI", "Sassy"];
 const STATUSES: BundleStatus[] = ["draft", "coming_soon", "live"];
-const COLS =
-  "id, created_at, updated_at, brand, slug, name, short_description, long_description, benefits, images, slots, same_scent, percent_off, status, is_gift, coming_label, remind, sort_order";
+// Everything, so the page works before moments (migration 20261130040000) exist.
+const COLS = "*";
+const MOMENTS_HINT =
+  "Moments need a database update first — run supabase/migrations/20261130040000_bundle_moments.sql (npx supabase db push). Remove the moments to save the rest.";
 
 const tableMissing = (msg: string | undefined) => !!msg && /storefront_bundles|schema cache|does not exist/i.test(msg);
 const migrationResponse = () =>
@@ -45,6 +49,7 @@ function shape(row: Record<string, unknown>): Bundle {
     ...(row as unknown as Bundle),
     percent_off: row.percent_off == null ? null : Number(row.percent_off),
     images: parsePhotos(row.images),
+    moments: parseMoments(row.moments),
     slots: Array.isArray(row.slots) ? (row.slots as BundleSlot[]) : [],
   };
 }
@@ -122,6 +127,11 @@ function clean(body: Record<string, unknown>, partial: boolean): { fields: Recor
       else if (it.kind === "note") slots.push({ kind: "note", name, quantity, ...image });
     }
     f.slots = slots;
+  }
+  if (has("moments")) {
+    const moments = parseMoments(body.moments);
+    const keys = f.slots ? new Set((f.slots as BundleSlot[]).map(slotKey)) : null;
+    f.moments = keys ? moments.map((m) => ({ ...m, pieces: m.pieces.filter((k) => keys.has(k)) })) : moments;
   }
   return { fields: f };
 }
@@ -204,9 +214,12 @@ export async function POST(request: Request) {
   if ("error" in cleaned) return NextResponse.json({ error: cleaned.error }, { status: 400 });
   const problem = liveProblem(cleaned.fields);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  // None is the column's default, and saves without the migration.
+  if (!(cleaned.fields.moments as unknown[] | undefined)?.length) delete cleaned.fields.moments;
 
   const { data, error } = await supabaseServer.from("storefront_bundles").insert(cleaned.fields).select(COLS).single();
   if (error) {
+    if (/moments/i.test(error.message)) return NextResponse.json({ error: MOMENTS_HINT }, { status: 503 });
     if (tableMissing(error.message)) return migrationResponse();
     if (error.code === "23505") {
       return NextResponse.json({ error: "Another bundle already uses that page address." }, { status: 409 });
@@ -235,6 +248,12 @@ export async function PATCH(request: Request) {
   if (!current) return NextResponse.json({ error: "That bundle no longer exists." }, { status: 404 });
   const problem = liveProblem({ ...(current as Record<string, unknown>), ...cleaned.fields });
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  if (!("moments" in (current as Record<string, unknown>))) {
+    if ((cleaned.fields.moments as unknown[] | undefined)?.length) {
+      return NextResponse.json({ error: MOMENTS_HINT }, { status: 503 });
+    }
+    delete cleaned.fields.moments;
+  }
 
   const { data, error } = await supabaseServer
     .from("storefront_bundles")

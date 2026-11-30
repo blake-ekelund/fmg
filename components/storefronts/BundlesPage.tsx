@@ -7,6 +7,7 @@ import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
 import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
 import BundlePhotos, { BUNDLE_INBOX } from "./bundles/BundlePhotos";
+import BundleMoments from "./bundles/BundleMoments";
 import ProductMultiSelect from "./bundles/ProductMultiSelect";
 import { FIELD_CLS, authHeader, fmtMoney } from "./discounts/shared";
 import {
@@ -54,6 +55,7 @@ const blank = (brand: BundleBrand): Draft => ({
   long_description: "",
   benefits: "",
   images: [],
+  moments: [],
   slots: [],
   same_scent: false,
   percent_off: "",
@@ -591,7 +593,7 @@ export default function BundlesPage() {
                           type="button"
                           onClick={() => setPhotoSlot(i)}
                           aria-label={`Choose the photo for ${x.name}`}
-                          title="Photo shown under What's included"
+                          title="Photo shown for this piece on the page"
                           className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-ink-subtle transition hover:border-brand-400"
                         >
                           {photo ? (
@@ -798,6 +800,7 @@ export default function BundlesPage() {
               onChange={setPhotos}
               onBusy={setUploading}
             />
+            <BundleMoments moments={draft.moments} slots={draft.slots} onChange={(moments) => edit({ moments })} />
             <MediaLibraryModal
               open={photoSlot != null}
               libraryOnly
