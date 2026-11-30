@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-key-dates",
+    date: "2026-11-30",
+    title: "Key Dates: the deadlines we can't miss",
+    body:
+      "Shows, catalogs, new products and ecommerce campaigns now have a page of their own. Each has a due date, how long the work takes and an owner, and repeats every year. When it's time to start, a task goes on the owner's Task List; emails follow as the date gets close, and the dashboard shows what's due or late until it's done.",
+    href: "/key-dates",
+    linkLabel: "Open Key Dates",
+  },
+  {
     id: "2026-11-30-bundle-photos",
     date: "2026-11-30",
     title: "Choose the photos on a bundle",

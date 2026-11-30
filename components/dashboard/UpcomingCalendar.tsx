@@ -22,6 +22,7 @@ import {
  */
 
 const KIND: Record<CalendarEventKind, { label: string; dot: string }> = {
+  key: { label: "Key dates", dot: "bg-red-600" },
   task: { label: "Tasks", dot: "bg-gray-700" },
   social: { label: "Social", dot: "bg-pink-500" },
   blog: { label: "Blog", dot: "bg-violet-500" },
@@ -237,7 +238,8 @@ export default function UpcomingCalendar({
             const iso = localISO(new Date(year, m, i + 1));
             const dayEvents = eventsByDate.get(iso) ?? [];
             const special = daysByDate.get(iso) ?? [];
-            const kinds = Array.from(new Set(dayEvents.map((e) => e.kind))).slice(0, 3);
+            // In KIND's order, so a key date always gets its dot.
+            const kinds = (Object.keys(KIND) as CalendarEventKind[]).filter((k) => dayEvents.some((e) => e.kind === k)).slice(0, 3);
             const isToday = iso === todayISO;
             const isPicked = iso === picked;
             const isPast = iso < todayISO;

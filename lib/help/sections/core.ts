@@ -149,6 +149,37 @@ Set by the business, the same on every report: money is $x,xxx (whole dollars), 
 - Needs migration 20261031000000; until it's applied nothing saves.`,
   },
 
+  /* ───────────────────────────── Key Dates ───────────────────────────── */
+  {
+    path: "/key-dates",
+    title: "Key Dates",
+    section: "",
+    summary:
+      "Deadlines that can't be missed (shows, catalogs, new products, ecommerce campaigns), each with when to start, when it's due and who owns it.",
+    body: `
+## What it's for
+Each key date is entered once and repeats every year. The page works out **Start by** and **Due** from the day itself, how long the work takes, and (for campaigns) how many days before the day everything has to be ready.
+
+Every staff role can see the page and mark a date done. Only an owner or admin can add, change or delete one.
+
+## What happens on its own
+- On the **Start by** date, a High priority task goes on the owner's Task List with the due date and checklist. Finishing that task marks the key date done, and the other way around.
+- On weekdays at 7 AM Central the owner is emailed when the work starts and 30, 14, 7, 3, 1 and 0 days before it's due. With no owner, the emails go to the owner accounts, and every weekday once it's late.
+- Start, due and event days are on the dashboard calendar with a red dot. The dashboard **Key dates** card lists what's late, due soon or under way; a late one stays until it's marked done.
+- Sage plans around these when planning a month, and can tell you what's coming up.
+
+## How to…
+### Add or change one
+Click **New key date**, or the pencil on a row. The grey line shows the dates your settings work out to.
+
+### Set the real date for one year
+Click the pencil and change **The real day in [year]**. Other years aren't affected.
+
+### Mark it done
+Click **Done** once the work has started. **Undo** appears on the row afterwards.
+`,
+  },
+
   /* ───────────────────────────── Task List ───────────────────────────── */
   {
     path: "/task-list",
