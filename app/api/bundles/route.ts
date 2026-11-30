@@ -36,7 +36,7 @@ const STATUSES: BundleStatus[] = ["draft", "coming_soon", "live"];
 // Everything, so the page works before moments (migration 20261130040000) exist.
 const COLS = "*";
 const MOMENTS_HINT =
-  "Moments need a database update first — run supabase/migrations/20261130040000_bundle_moments.sql (npx supabase db push). Remove the moments to save the rest.";
+  "Moments need a database update first (20261130040000_bundle_moments.sql). Remove the moments to save the rest.";
 
 const tableMissing = (msg: string | undefined) => !!msg && /storefront_bundles|schema cache|does not exist/i.test(msg);
 const migrationResponse = () =>
