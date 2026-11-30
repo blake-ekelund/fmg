@@ -3,7 +3,12 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import {
   BUNDLES_MIGRATION_HINT,
+  MAX_PHOTOS,
   RETAIL_RESERVE,
+  isPhotoUrl,
+  parsePhotos,
+  photoProblem,
+  photosToSave,
   saleProblem,
   slugify,
   type Bundle,
@@ -39,7 +44,7 @@ function shape(row: Record<string, unknown>): Bundle {
   return {
     ...(row as unknown as Bundle),
     percent_off: row.percent_off == null ? null : Number(row.percent_off),
-    images: Array.isArray(row.images) ? (row.images as string[]) : [],
+    images: parsePhotos(row.images),
     slots: Array.isArray(row.slots) ? (row.slots as BundleSlot[]) : [],
   };
 }
@@ -91,10 +96,15 @@ function clean(body: Record<string, unknown>, partial: boolean): { fields: Recor
   if (has("remind")) f.remind = body.remind === true;
   if (has("sort_order")) f.sort_order = Math.max(0, Math.min(9999, Math.floor(Number(body.sort_order) || 0)));
   if (has("images")) {
-    f.images = (Array.isArray(body.images) ? body.images : [])
-      .map((u) => text(u, 600))
-      .filter((u) => /^https:\/\/[^\s"'<>]+$/i.test(u))
-      .slice(0, 12);
+    const raw = Array.isArray(body.images) ? body.images : [];
+    if (raw.length > MAX_PHOTOS) return { error: `A bundle can hold up to ${MAX_PHOTOS} photos.` };
+    const photos = parsePhotos(raw);
+    if (photos.length < raw.length) {
+      return { error: "One of the photos isn't from the Image Library. Remove it, then upload it or choose it from the library." };
+    }
+    const bad = photos.map(photoProblem).find(Boolean);
+    if (bad) return { error: `A photo shown between dates needs fixing. ${bad}` };
+    f.images = photosToSave(photos);
   }
   if (has("slots")) {
     const slots: BundleSlot[] = [];
@@ -106,9 +116,10 @@ function clean(body: Record<string, unknown>, partial: boolean): { fields: Recor
       const part = text(it.part, 40);
       const type = text(it.type, 80);
       if (!name) continue;
-      if (it.kind === "product" && part) slots.push({ kind: "product", part, name, quantity });
-      else if (it.kind === "type" && type) slots.push({ kind: "type", type, name, quantity });
-      else if (it.kind === "note") slots.push({ kind: "note", name, quantity });
+      const image = isPhotoUrl(it.image) ? { image: it.image } : {};
+      if (it.kind === "product" && part) slots.push({ kind: "product", part, name, quantity, ...image });
+      else if (it.kind === "type" && type) slots.push({ kind: "type", type, name, quantity, ...image });
+      else if (it.kind === "note") slots.push({ kind: "note", name, quantity, ...image });
     }
     f.slots = slots;
   }
@@ -139,8 +150,11 @@ async function loadProducts(): Promise<BundleProductOption[]> {
       // The storefront reads a product's type from its display name too.
       const name = String(r.display_name ?? r.product_form ?? r.product_type ?? "").trim();
       const form = name;
-      const assets = (Array.isArray(r.assets) ? r.assets : []) as { asset_type?: string; storage_path?: string }[];
-      const rank = (t: string | undefined) => (t === "lifestyle" ? 0 : t === "front" ? 1 : 2);
+      const assets = (Array.isArray(r.assets) ? r.assets : []) as { asset_type?: string; storage_path?: string; sort_order?: number | null }[];
+      // The storefront gallery's order: as dragged on the product page, else by type.
+      const types = ["front", "benefits", "lifestyle", "fragrance", "ingredients"];
+      const rank = (t: string | undefined) => (types.includes(t ?? "") ? types.indexOf(t as string) : types.length);
+      const last = Number.MAX_SAFE_INTEGER;
       return {
         part: String(r.part),
         brand: (String(r.brand).toLowerCase() === "ni" ? "NI" : "Sassy") as BundleBrand,
@@ -150,9 +164,9 @@ async function loadProducts(): Promise<BundleProductOption[]> {
         form,
         msrp: r.msrp == null ? null : Number(r.msrp),
         images: assets
-          .filter((a) => a.storage_path && (a.asset_type === "front" || a.asset_type === "lifestyle"))
-          .sort((a, b) => rank(a.asset_type) - rank(b.asset_type))
-          .slice(0, 4)
+          .filter((a) => a.storage_path)
+          .sort((a, b) => (a.sort_order ?? last) - (b.sort_order ?? last) || rank(a.asset_type) - rank(b.asset_type))
+          .slice(0, 8)
           .map((a) => url(a.storage_path as string)),
         sellable:
           r.in_stock === false ? 0 : r.on_hand == null ? null : Math.max(0, Number(r.on_hand) - RETAIL_RESERVE),

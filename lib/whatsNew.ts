@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-11-30-bundle-photos",
+    date: "2026-11-30",
+    title: "Choose the photos on a bundle",
+    body:
+      "On Bundles, upload photos or pick them from the Image Library, drag them into order, and set when each one shows: always, while the bundle is coming soon, once it is on sale, or between two dates. Click a piece to change the photo it has under What is included.",
+    href: "/storefronts/bundles",
+    linkLabel: "Open Bundles",
+  },
+  {
     id: "2026-11-29-monthly-plan",
     date: "2026-11-29",
     title: "Plan the month with Sage",
@@ -41,15 +50,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     linkLabel: "Open Customer Service",
   },
   {
-    id: "2026-11-29-reports-starters",
-    date: "2026-11-29",
-    title: "Reports: ready-made reports, previews and cards",
-    body:
-      "Create new report now offers six ready-made reports (sales, products, wholesale accounts, storefront orders, D2C shoppers, email blasts) next to describing one to Sage. Either way it opens as a preview on your live numbers, and only you see it until you click Save report. Saved reports show as cards with their headline number and trend; the list button has the table for schedules and deleting.",
-    href: "/reports",
-    linkLabel: "Open Reports",
-  },
-  {
     id: "2026-11-29-sage-email-sequences",
     date: "2026-11-29",
     title: "Sage builds emails and whole sequences; templates get folders",
@@ -57,6 +57,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       "Ask Sage for an email or a sequence (welcome series, abandoned cart, win-back). It asks a few short questions, shows the plan, and builds the drafts. A sequence lands in its own folder on Email Templates, in send order. Name the photos you want and Sage uses them from the Image Library. You can also file any template in a folder with the folder icon on its card.",
     href: "/templates",
     linkLabel: "Open Templates",
+  },
+  {
+    id: "2026-11-29-reports-starters",
+    date: "2026-11-29",
+    title: "Reports: ready-made reports, previews and cards",
+    body:
+      "Create new report now offers six ready-made reports (sales, products, wholesale accounts, storefront orders, D2C shoppers, email blasts) next to describing one to Sage. Either way it opens as a preview on your live numbers, and only you see it until you click Save report. Saved reports show as cards with their headline number and trend; the list button has the table for schedules and deleting.",
+    href: "/reports",
+    linkLabel: "Open Reports",
   },
   {
     id: "2026-11-29-variance-download",
@@ -68,15 +77,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     linkLabel: "Open Inventory",
   },
   {
-    id: "2026-11-29-feedback-page",
-    date: "2026-11-29",
-    title: "Feedback & Testimonials is easier to work through",
-    body:
-      "The page now opens on what you haven't read yet. Testimonials has its own list with a Copy quote button, you can leave a note for the team on any entry, and feedback can be deleted (it asks you to confirm first).",
-    href: "/storefronts/feedback",
-    linkLabel: "Open Feedback",
-  },
-  {
     id: "2026-11-29-purchasing-steps",
     date: "2026-11-29",
     title: "Purchasing is now three steps",
@@ -84,6 +84,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       "Purchasing reads top to bottom: 1. pick a family, 2. check what to make, 3. see what to order. Each vendor is a card with one Download PO button; Review opens the items, and the ⋯ menu has Print and Copy. Stock figures and the recipe are in the product row you click open, and months of cover, minimums and prices are under Settings.",
     href: "/inventory/purchasing",
     linkLabel: "Open Purchasing",
+  },
+  {
+    id: "2026-11-29-feedback-page",
+    date: "2026-11-29",
+    title: "Feedback & Testimonials is easier to work through",
+    body:
+      "The page now opens on what you haven't read yet. Testimonials has its own list with a Copy quote button, you can leave a note for the team on any entry, and feedback can be deleted (it asks you to confirm first).",
+    href: "/storefronts/feedback",
+    linkLabel: "Open Feedback",
   },
   {
     id: "2026-11-29-task-list-push",
@@ -117,7 +126,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-11-29",
     title: "The dashboard shows what needs doing",
     body:
-      "Under the sales figures you now get recent orders, open support tickets, and wholesale accounts waiting for approval, which you can approve or deny right there. A calendar on the right shows what's coming up: tasks due, scheduled social and blog posts, automation emails and promotions. The older widgets are under More detail.",
+      "Under the sales figures and Do today you now get orders still to enter in Fishbowl, open support tickets, and wholesale accounts waiting for approval, which you can approve or deny right there. A calendar on the right shows what's coming up: tasks due, scheduled social and blog posts, automation emails and promotions. The older widgets are under More detail.",
     href: "/dashboard",
     linkLabel: "Open Dashboard",
   },

@@ -11,12 +11,83 @@
 export type BundleBrand = "NI" | "Sassy";
 export type BundleStatus = "draft" | "coming_soon" | "live";
 
-/** A piece of a bundle. Keep in step with the storefront's BundleSlot. */
+/** A piece of a bundle. Keep in step with the storefront's BundleSlot.
+ *  `image` is its photo under "What's included"; without one, the product's. */
 export type BundleSlot =
-  | { kind: "product"; part: string; name: string; quantity: number }
-  | { kind: "type"; type: string; name: string; quantity: number }
+  | { kind: "product"; part: string; name: string; quantity: number; image?: string }
+  | { kind: "type"; type: string; name: string; quantity: number; image?: string }
   /** A piece with no product behind it: can be shown, can't be sold. */
-  | { kind: "note"; name: string; quantity: number };
+  | { kind: "note"; name: string; quantity: number; image?: string };
+
+/** When a photo shows on the bundle's page. Keep in step with the storefront's
+ *  photosNow (ni/src/lib/bundle-photos.ts). */
+export type PhotoWhen = "always" | "coming_soon" | "live" | "dates";
+
+/** Saved in `images`, in page order. A photo that always shows is saved as just
+ *  its URL; the rest as this object. */
+export type BundlePhoto = {
+  url: string;
+  when: PhotoWhen;
+  /** yyyy-mm-dd, both inclusive, in Eastern time. Only with `when: "dates"`. */
+  from?: string;
+  until?: string;
+};
+
+export const PHOTO_WHEN_LABEL: Record<PhotoWhen, string> = {
+  always: "Always",
+  coming_soon: "While coming soon",
+  live: "Once on sale",
+  dates: "Between dates",
+};
+
+/** How many a bundle can hold, and how many its page shows at once. */
+export const MAX_PHOTOS = 12;
+export const MAX_PHOTOS_SHOWN = 8;
+
+/** The storefront only shows photos kept in FMG's own storage. */
+const PHOTO_URL = /^https:\/\/vxisjubwezhxfxocoawk\.supabase\.co\/storage\/v1\/object\/public\/[^\s"'<>]+$/i;
+export const isPhotoUrl = (u: unknown): u is string => typeof u === "string" && u.length <= 600 && PHOTO_URL.test(u);
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Photos as saved (URLs or objects), cleaned and without repeats. */
+export function parsePhotos(raw: unknown): BundlePhoto[] {
+  const out: BundlePhoto[] = [];
+  for (const x of Array.isArray(raw) ? raw : []) {
+    const o = (typeof x === "string" ? { url: x } : x) as Record<string, unknown> | null;
+    const url = o?.url;
+    if (!o || !isPhotoUrl(url) || out.some((p) => p.url === url)) continue;
+    const when = typeof o.when === "string" && Object.hasOwn(PHOTO_WHEN_LABEL, o.when) ? (o.when as PhotoWhen) : "always";
+    const photo: BundlePhoto = { url, when };
+    if (when === "dates") {
+      if (typeof o.from === "string" && DATE.test(o.from)) photo.from = o.from;
+      if (typeof o.until === "string" && DATE.test(o.until)) photo.until = o.until;
+    }
+    out.push(photo);
+  }
+  return out.slice(0, MAX_PHOTOS);
+}
+
+/** What goes in the row: a plain URL unless the photo has a rule. */
+export const photosToSave = (photos: BundlePhoto[]): (string | BundlePhoto)[] =>
+  photos.map((p) => (p.when === "always" ? p.url : p));
+
+/** Today in Eastern time, yyyy-mm-dd. */
+export const easternToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+
+export function photoShows(p: BundlePhoto, status: BundleStatus, today: string): boolean {
+  if (p.when === "always") return true;
+  if (p.when === "dates") return (!p.from || today >= p.from) && (!p.until || today <= p.until);
+  return p.when === status;
+}
+
+/** What's wrong with a photo's rule, or null. */
+export function photoProblem(p: BundlePhoto): string | null {
+  if (p.when !== "dates") return null;
+  if (!p.from && !p.until) return "Set a start or end date.";
+  if (p.from && p.until && p.until < p.from) return "The end date is before the start date.";
+  return null;
+}
 
 export type Bundle = {
   id: string;
@@ -29,7 +100,7 @@ export type Bundle = {
   long_description: string;
   /** One benefit per line. */
   benefits: string;
-  images: string[];
+  images: BundlePhoto[];
   slots: BundleSlot[];
   same_scent: boolean;
   percent_off: number | null;
