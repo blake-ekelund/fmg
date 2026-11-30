@@ -40,6 +40,7 @@ import {
   CalendarCheck,
   ListTree,
   BarChart3,
+  CalendarClock,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -86,6 +87,14 @@ export const navSections: readonly NavSection[] = [
         label: "Task List",
         href: "/task-list",
         icon: KanbanSquare,
+        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
+      },
+      {
+        // Deadlines that can't be missed (shows, catalogs, products, campaigns).
+        // Every staff role sees and finishes them; owner / admin edits.
+        label: "Key Dates",
+        href: "/key-dates",
+        icon: CalendarClock,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
       {

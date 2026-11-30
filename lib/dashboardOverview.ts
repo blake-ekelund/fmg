@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { orderRef } from "@/lib/storefrontOrder";
 import { getDashboardAccounting, type DashboardAccounting } from "@/lib/dashboardAccounting";
+import { keyDateEvents } from "@/lib/keyDatesStore";
 import { listPendingPosts, type PendingPost } from "@/lib/approvals";
 import { listPendingResolutions, type PendingResolution } from "@/lib/supportResolutions";
 
@@ -88,7 +89,7 @@ export type OverviewFailedPost = {
   updated_at: string;
 };
 
-export type CalendarEventKind = "task" | "social" | "blog" | "email" | "promo" | "content";
+export type CalendarEventKind = "key" | "task" | "social" | "blog" | "email" | "promo" | "content";
 
 export type OverviewEvent = {
   id: string;
@@ -534,7 +535,7 @@ export async function getDashboardOverview(opts: {
   // there for the calendar's task read below.
   const accounting = includeAccounting ? await getDashboardAccounting(safe) : null;
 
-  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, resolutions, ...eventGroups] = await Promise.all([
+  const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, resolutions, keyDates, ...eventGroups] = await Promise.all([
     safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),
     safe("tickets", [] as OverviewTicket[], () => loadTickets(store)),
     safe("approvals", [] as OverviewApproval[], () => loadApprovals(store)),
@@ -542,6 +543,7 @@ export async function getDashboardOverview(opts: {
     safe("failed posts", [] as OverviewFailedPost[], () => loadFailedPosts(brand)),
     safe("post approvals", { ready: true, posts: [] as PendingPost[] }, () => listPendingPosts(brand, APPROVAL_WINDOW_DAYS)),
     safe("chat resolutions", [] as PendingResolution[], async () => (await listPendingResolutions(store)).resolutions),
+    safe("key dates", { events: [], taskIds: [] } as Awaited<ReturnType<typeof keyDateEvents>>, () => keyDateEvents(from, to)),
     safe("tasks", [] as OverviewEvent[], () => taskEvents(from, to)),
     safe("social", [] as OverviewEvent[], () => socialEvents(fromTs, toTs, brand)),
     safe("blog", [] as OverviewEvent[], () => blogEvents(fromTs, toTs, brand)),
@@ -550,8 +552,12 @@ export async function getDashboardOverview(opts: {
     safe("content", [] as OverviewEvent[], () => contentEvents(from, to, brand)),
   ]);
 
-  const events = eventGroups
-    .flat()
+  // A key date's task is the same deadline: show it once.
+  const keyTasks = new Set(keyDates.taskIds.map((id) => `task:${id}`));
+  const events = [
+    ...keyDates.events.map((e): OverviewEvent => ({ ...e, kind: "key", href: "/key-dates" })),
+    ...eventGroups.flat().filter((e) => !keyTasks.has(e.id)),
+  ]
     .filter((e) => e.date >= from && e.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 
