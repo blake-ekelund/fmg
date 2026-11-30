@@ -5,6 +5,8 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
 import { searchConversations } from "./sageMemory";
+import { listKeyDates } from "@/lib/keyDatesStore";
+import { addDays, fmgToday } from "@/lib/keyDates";
 import { searchLibraryImages } from "@/lib/email/libraryImages";
 import {
   PLAN_AUDIENCES,
@@ -1746,6 +1748,47 @@ const NOT_READY_PLAN = {
     "Monthly plans can't be saved yet: the database update for them hasn't been applied. You can still talk the plan through here, but it won't be kept. An admin needs to apply the pending database update first.",
 };
 
+const getKeyDates: HelpTool = {
+  page: "/key-dates",
+  status: "Checking key dates…",
+  def: {
+    name: "get_key_dates",
+    description:
+      "The company's own deadlines from the Key Dates page (trade shows, catalogs, new products, ecommerce campaigns): what each one's start-by, ready-by and actual day are, its owner, and whether it's done. Use it for 'when is the catalog due', 'what deadlines are coming up', 'what are we late on', 'who owns…'. You can't change them; an owner or admin does that on the page.",
+    input_schema: {
+      type: "object",
+      properties: { months_ahead: { type: "number", description: "How far ahead to look, 1 to 24. Default 6." } },
+    },
+  },
+  async run(input) {
+    const months = Math.max(1, Math.min(24, Math.floor(Number(input.months_ahead) || 6)));
+    const today = fmgToday();
+    const items = await listKeyDates(today);
+    if (!items) return { result: { ready: false, tell_the_user: "Key Dates isn't available yet: an admin needs to apply the pending database update first." } };
+    const until = addDays(today, months * 31);
+    return {
+      result: {
+        today,
+        key_dates: items
+          .filter((k) => k.current && (k.current.start <= until || k.current.due <= until))
+          .map((k) => ({
+            name: k.name,
+            section: k.section,
+            status: k.state,
+            start_by: k.kind === "deadline" ? k.current!.start : null,
+            ready_by: k.kind === "deadline" ? k.current!.due : null,
+            day: k.current!.day,
+            date_confirmed: !k.current!.tentative,
+            owner: k.owner,
+            checklist: k.checklist,
+            notes: k.notes,
+          })),
+      },
+      action: { label: "Open Key Dates", href: "/key-dates" },
+    };
+  },
+};
+
 const marketingPlanContext: HelpTool = {
   page: "/marketing/plan",
   status: "Reading the month ahead…",
@@ -1912,6 +1955,7 @@ const STATIC_TOOLS: HelpTool[] = [
   createEmailTemplate,
   createEmailSequence,
   findImages,
+  getKeyDates,
   marketingPlanContext,
   getMarketingPlan,
   saveMarketingPlan,

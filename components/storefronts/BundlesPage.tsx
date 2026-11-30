@@ -1,16 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowUp, Check, Gift, Loader2, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Gift, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
+import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
+import BundlePhotos, { BUNDLE_INBOX } from "./bundles/BundlePhotos";
 import ProductMultiSelect from "./bundles/ProductMultiSelect";
 import { FIELD_CLS, authHeader, fmtMoney } from "./discounts/shared";
 import {
   BUNDLE_STATUS_LABEL,
   RETAIL_RESERVE,
   bundleStock,
+  isPhotoUrl,
   piecesPrice,
   saleProblem,
   slugify,
@@ -18,6 +21,7 @@ import {
   typeLabel,
   type Bundle,
   type BundleBrand,
+  type BundlePhoto,
   type BundleProductOption,
   type BundleSlot,
   type BundleStatus,
@@ -132,7 +136,10 @@ export default function BundlesPage() {
 
   const [typeChoice, setTypeChoice] = useState("");
   const [typedPiece, setTypedPiece] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  /** Photos on their way up: saving now would leave them out. */
+  const [uploading, setUploading] = useState(false);
+  /** The piece whose photo is being chosen. */
+  const [photoSlot, setPhotoSlot] = useState<number | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -266,7 +273,7 @@ export default function BundlesPage() {
     addSlot({ kind: "note", name, quantity: 1 });
     setTypedPiece("");
   };
-  const setSlot = (i: number, patch: { name?: string; quantity?: number }) =>
+  const setSlot = (i: number, patch: { name?: string; quantity?: number; image?: string }) =>
     draft && edit({ slots: draft.slots.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
   const moveSlot = (i: number, dir: -1 | 1) => {
     if (!draft) return;
@@ -285,22 +292,29 @@ export default function BundlesPage() {
         : [...draft.slots, { kind: "product", part: p.part, name: p.label, quantity: 1 }],
     });
 
-  // Photos Julie can tick: the ones already on the pieces she added.
-  const suggestedImages = useMemo(() => {
-    if (!draft) return [];
-    const urls = draft.slots.flatMap((x) =>
-      x.kind === "product"
-        ? (byPart.get(x.part)?.images ?? [])
-        : x.kind === "type"
-          ? products.filter((p) => p.brand === draft.brand && typeKey(p.form) === typeKey(x.type)).slice(0, 3).flatMap((p) => p.images.slice(0, 1))
-          : [],
-    );
-    return Array.from(new Set(urls)).slice(0, 16);
-  }, [draft, byPart, products]);
+  // The pieces' own photos, offered on the Photos card.
+  const piecePhotos = useMemo(
+    () =>
+      (draft?.slots ?? []).map((x, i) => ({
+        key: String(i),
+        name: x.name,
+        images:
+          x.kind === "product"
+            ? (byPart.get(x.part)?.images ?? [])
+            : x.kind === "type"
+              ? products
+                  .filter((p) => p.brand === draft?.brand && typeKey(p.form) === typeKey(x.type))
+                  .flatMap((p) => p.images.slice(0, 1))
+              : [],
+      })),
+    [draft, byPart, products],
+  );
 
-  const toggleImage = (url: string) =>
-    draft &&
-    edit({ images: draft.images.includes(url) ? draft.images.filter((u) => u !== url) : [...draft.images, url].slice(0, 12) });
+  const setPhotos = (update: (photos: BundlePhoto[]) => BundlePhoto[]) => {
+    setDraft((d) => (d ? { ...d, images: update(d.images) } : d));
+    setDirty(true);
+    setSavedAt(null);
+  };
 
   const pieces = draft ? piecesPrice(draft.slots, products.filter((p) => p.brand === draft.brand)) : { low: 0, high: 0 };
   const pct = draft ? Number(draft.percent_off) || 0 : 0;
@@ -428,11 +442,11 @@ export default function BundlesPage() {
               <button
                 type="button"
                 onClick={save}
-                disabled={saving || !dirty}
+                disabled={saving || uploading || !dirty}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-50"
               >
-                {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-                {draft.id ? "Save changes" : "Create bundle"}
+                {saving || uploading ? <Loader2 size={14} className="animate-spin" /> : null}
+                {uploading ? "Uploading photos…" : draft.id ? "Save changes" : "Create bundle"}
               </button>
             </div>
             {saveError ? (
@@ -562,6 +576,7 @@ export default function BundlesPage() {
                 <ul className="divide-y divide-line rounded-lg border border-line">
                   {draft.slots.map((x, i) => {
                     const prod = x.kind === "product" ? byPart.get(x.part) : null;
+                    const photo = x.image ?? piecePhotos[i]?.images[0];
                     return (
                       <li key={`${x.kind}-${x.kind === "product" ? x.part : x.kind === "type" ? x.type : "note"}-${i}`} className="flex items-center gap-3 px-3 py-2.5">
                         <div className="flex flex-col">
@@ -572,6 +587,20 @@ export default function BundlesPage() {
                             <ArrowDown size={13} />
                           </button>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setPhotoSlot(i)}
+                          aria-label={`Choose the photo for ${x.name}`}
+                          title="Photo shown under What's included"
+                          className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-ink-subtle transition hover:border-brand-400"
+                        >
+                          {photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" />
+                          ) : (
+                            <ImagePlus size={16} />
+                          )}
+                        </button>
                         <div className="min-w-0 flex-1">
                           <input
                             value={x.name}
@@ -587,6 +616,18 @@ export default function BundlesPage() {
                               : x.kind === "type"
                                 ? `Any scent of ${x.type}`
                                 : "Not a product yet — the bundle can't go on sale with this in it"}
+                            {x.image ? (
+                              <>
+                                {" · "}
+                                <button
+                                  type="button"
+                                  onClick={() => setSlot(i, { image: undefined })}
+                                  className="underline underline-offset-2 hover:text-ink"
+                                >
+                                  {x.kind === "note" ? "Remove its photo" : "Use the product's photo"}
+                                </button>
+                              </>
+                            ) : null}
                           </p>
                         </div>
                         <label className="flex items-center gap-1.5 text-xs text-ink-muted">
@@ -749,88 +790,24 @@ export default function BundlesPage() {
             </section>
 
             {/* Photos */}
-            <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-sm font-semibold text-ink">Photos</h2>
-                <span className="text-xs text-ink-muted">The first is the lead photo.</span>
-              </div>
-              {draft.images.length ? (
-                <ul className="flex flex-wrap gap-3">
-                  {draft.images.map((url, i) => (
-                    <li key={url} className="relative">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={url} alt="" className="h-24 w-24 rounded-lg border border-line object-cover" />
-                      {i === 0 ? (
-                        <span className="absolute left-1 top-1 rounded bg-brand-900 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                          Lead
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => edit({ images: [url, ...draft.images.filter((u) => u !== url)] })}
-                          className="absolute left-1 top-1 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-surface"
-                        >
-                          Make lead
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label="Remove photo"
-                        onClick={() => toggleImage(url)}
-                        className="absolute right-1 top-1 rounded bg-surface/90 p-0.5 text-ink hover:bg-red-50 hover:text-red-700"
-                      >
-                        <X size={12} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-ink-muted">
-                  No photos chosen. Without one, the bundle page opens on its pieces&apos; own product photos.
-                </p>
-              )}
-              {suggestedImages.some((u) => !draft.images.includes(u)) ? (
-                <div>
-                  <p className={label}>From the pieces in this bundle — click to add</p>
-                  <ul className="flex flex-wrap gap-2">
-                    {suggestedImages
-                      .filter((u) => !draft.images.includes(u))
-                      .map((url) => (
-                        <li key={url}>
-                          <button type="button" onClick={() => toggleImage(url)} className="block rounded-lg border border-line transition hover:border-brand-400">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt="" loading="lazy" className="h-16 w-16 rounded-lg object-cover" />
-                          </button>
-                        </li>
-                      ))}
-                  </ul>
-                </div>
-              ) : null}
-              <div>
-                <label className={label} htmlFor="bundle-image-url">Or paste a photo&apos;s web address (from the Image Library)</label>
-                <div className="flex gap-2">
-                  <input
-                    id="bundle-image-url"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://…"
-                    className={FIELD_CLS}
-                  />
-                  <button
-                    type="button"
-                    disabled={!/^https:\/\/\S+$/i.test(imageUrl.trim())}
-                    onClick={() => {
-                      const url = imageUrl.trim();
-                      if (!draft.images.includes(url)) edit({ images: [...draft.images, url].slice(0, 12) });
-                      setImageUrl("");
-                    }}
-                    className="shrink-0 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink transition hover:bg-surface-sunken disabled:opacity-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
-            </section>
+            <BundlePhotos
+              key={`photos-${draft.id ?? "new"}`}
+              photos={draft.images}
+              status={draft.status}
+              pieces={piecePhotos}
+              onChange={setPhotos}
+              onBusy={setUploading}
+            />
+            <MediaLibraryModal
+              open={photoSlot != null}
+              libraryOnly
+              inbox={BUNDLE_INBOX}
+              onClose={() => setPhotoSlot(null)}
+              onSelect={(url) => {
+                if (photoSlot != null && isPhotoUrl(url)) setSlot(photoSlot, { image: url });
+                setPhotoSlot(null);
+              }}
+            />
 
             {draft.id ? (
               <div className="flex items-center justify-end gap-2">

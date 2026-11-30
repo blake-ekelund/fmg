@@ -33,6 +33,7 @@ function usageSummary(u: ImageUsage): string {
     count(u.pages.length + u.sections.length, "website page", "website pages"),
     count(u.blogPosts.length, "blog post", "blog posts"),
     count(u.emails.length, "email", "emails"),
+    count(u.bundles.length, "bundle", "bundles"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -51,7 +52,7 @@ function UsageList({ usage, error }: { usage: ImageUsage | null; error: string |
   if (!usage.inUse) {
     return (
       <p className="text-[15px] text-gray-600">
-        Not on any product, website page, blog post or email. A link pasted somewhere outside FMG can&apos;t be seen
+        Not on any product, bundle, website page, blog post or email. A link pasted somewhere outside FMG can&apos;t be seen
         here.
       </p>
     );
@@ -122,6 +123,19 @@ function UsageList({ usage, error }: { usage: ImageUsage | null; error: string |
               <li key={b.id} className={row}>
                 <span className="min-w-0 truncate">{b.title}</span>
                 <span className="shrink-0">{b.live ? <LiveTag /> : <QuietTag>Not published</QuietTag>}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {usage.bundles.length ? (
+        <div>
+          <div className="text-sm font-medium text-gray-500">Bundles</div>
+          <ul className="divide-y divide-gray-100">
+            {usage.bundles.map((b) => (
+              <li key={b.id} className={row}>
+                <span className="min-w-0 truncate">{b.name}</span>
+                <span className="shrink-0">{b.live ? <LiveTag /> : <QuietTag>Draft only</QuietTag>}</span>
               </li>
             ))}
           </ul>

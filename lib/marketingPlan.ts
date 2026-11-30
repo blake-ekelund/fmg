@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabaseServer";
+import { keyDatesForPlanning } from "@/lib/keyDatesStore";
 
 /**
  * The monthly marketing plan (/marketing/plan).
@@ -285,12 +286,13 @@ export async function gatherPlanContext(month: string) {
   const lastMonth = shiftMonth(monthKey("this"), -1);
   const sameMonthLastYear = shiftMonth(month, -12);
 
-  const [wholesale, d2c, lastYear, recent, scheduled] = await Promise.all([
+  const [wholesale, d2c, lastYear, recent, scheduled, companyDates] = await Promise.all([
     safe("Wholesale customer health", notes, () => customerHealth("customer_summary"), null),
     safe("D2C customer health", notes, () => customerHealth("d2c_customer_summary"), null),
     safe("Sales for the same month last year", notes, () => topSellers(sameMonthLastYear), []),
     safe("Last month's sales", notes, () => topSellers(lastMonth), []),
     safe("What is already scheduled", notes, () => alreadyScheduled(from, to), null),
+    safe("Company key dates", notes, () => keyDatesForPlanning(from, lookaheadTo), []),
   ]);
 
   return {
@@ -299,6 +301,8 @@ export async function gatherPlanContext(month: string) {
     days: { from, to },
     key_dates_in_month: keyDatesBetween(from, to),
     key_dates_coming_after: keyDatesBetween(shiftMonth(month, 1), lookaheadTo),
+    // Ours, from Key Dates: deadlines that can't be missed, with start-by and ready-by days.
+    company_key_dates: companyDates,
     customers: {
       definitions: "current = ordered in the last 180 days · at risk = last order 181–365 days ago · churned = last order more than 365 days ago (the Customers pages' buckets)",
       wholesale,

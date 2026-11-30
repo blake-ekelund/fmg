@@ -38,6 +38,7 @@ export type ImageUsage = {
   sections: { brand: string | null; name: string; live: boolean; draft: boolean }[];
   blogPosts: { id: string; title: string; brand: string | null; live: boolean }[];
   emails: { id: string; name: string; status: string | null }[];
+  bundles: { id: string; name: string; brand: string; live: boolean }[];
   liveOnSite: boolean;
   inUse: boolean;
 };

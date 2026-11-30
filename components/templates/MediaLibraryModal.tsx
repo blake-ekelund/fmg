@@ -23,6 +23,8 @@ type Props = {
   stacked?: boolean;
   /** Only offer images big enough for this use (e.g. a grid of social posts). */
   sizeFilter?: SizeFilter;
+  /** Leave out the Unsplash tab, where a photographer credit can't be shown. */
+  libraryOnly?: boolean;
 };
 
 /**
@@ -39,7 +41,7 @@ export default function MediaLibraryModal(props: Props) {
   return props.stacked ? createPortal(<Picker {...props} />, document.body) : <Picker {...props} />;
 }
 
-function Picker({ onClose, onSelect, inbox = "email-uploads", uploader, stacked, sizeFilter }: Props) {
+function Picker({ onClose, onSelect, inbox = "email-uploads", uploader, stacked, sizeFilter, libraryOnly }: Props) {
   const [tab, setTab] = useState<"library" | "unsplash">("library");
   const [query, setQuery] = useState("");
 
@@ -62,6 +64,7 @@ function Picker({ onClose, onSelect, inbox = "email-uploads", uploader, stacked,
         {/* Header */}
         <div className="flex flex-shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-5 py-3">
           <h2 className="text-base font-semibold text-gray-900">Choose an image</h2>
+          {!libraryOnly && (
           <div className="flex shrink-0 rounded-full bg-gray-100 p-1 text-sm font-medium">
             {(["library", "unsplash"] as const).map((t) => (
               <button
@@ -75,6 +78,7 @@ function Picker({ onClose, onSelect, inbox = "email-uploads", uploader, stacked,
               </button>
             ))}
           </div>
+          )}
           {tab === "unsplash" && (
             <div className="relative ml-2 max-w-xs flex-1">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />

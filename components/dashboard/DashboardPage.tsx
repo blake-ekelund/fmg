@@ -21,6 +21,7 @@ import {
 } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
+import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
@@ -174,6 +175,8 @@ export default function DashboardPage() {
           </div>
 
           <div className="space-y-4">
+            {/* Deadlines that can't be missed: late, due soon, or under way. */}
+            <KeyDatesCard />
             <SupportTicketsPanel
               tickets={overview.tickets}
               waiting={overview.ticketsWaiting}

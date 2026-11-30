@@ -226,3 +226,11 @@ export function getMarketingDays(): MarketingDay[] {
   cache = out;
   return out;
 }
+
+/** One listed day in a year (yyyy-mm-dd), by its key; null if it isn't listed. */
+export function marketingDayOn(key: string, year: number): string | null {
+  return RULES.find((r) => r.key === key)?.on(year) ?? null;
+}
+
+/** Every listed day, for choosing one. */
+export const MARKETING_DAY_CHOICES: { key: string; name: string }[] = RULES.map(({ key, name }) => ({ key, name }));

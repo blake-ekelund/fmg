@@ -10,8 +10,8 @@ import { LIBRARY_BUCKET, PRODUCT_BUCKET, type Bucket } from "./registry";
  *              that point at a media-kit file. A linked product that is live
  *              on a storefront shows the photo to shoppers.
  *   mentions — places whose saved content contains the image's URL: website
- *              pages and saved sections (draft and published), blog posts and
- *              email templates.
+ *              pages and saved sections (draft and published), blog posts,
+ *              bundles and email templates.
  *
  * It can't see a URL pasted somewhere outside FMG (storefront code, a sent
  * email, another site), so "not used" means "not used anywhere FMG knows of".
@@ -24,6 +24,7 @@ export type ImageUsage = {
   sections: { brand: string | null; name: string; live: boolean; draft: boolean }[];
   blogPosts: { id: string; title: string; brand: string | null; live: boolean }[];
   emails: { id: string; name: string; status: string | null }[];
+  bundles: { id: string; name: string; brand: string; live: boolean }[];
   /** Shoppers can see it right now (live product, published page/section, or published post). */
   liveOnSite: boolean;
   /** Anything at all points at it. */
@@ -68,6 +69,7 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
     sections: [],
     blogPosts: [],
     emails: [],
+    bundles: [],
     liveOnSite: false,
     inUse: false,
   };
@@ -113,7 +115,7 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
   }
 
   /* Mentions — saved content holding the URL. */
-  const [pages, widgets, posts, templates] = await Promise.all([
+  const [pages, widgets, posts, templates, bundles] = await Promise.all([
     allRows<{ brand: string; slug: string; draft_blocks: unknown; published_blocks: unknown }>(
       "site_pages",
       "id, brand, slug, draft_blocks, published_blocks",
@@ -129,6 +131,10 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
     allRows<{ id: string; name: string; status: string | null; blocks: unknown; raw_html: string | null }>(
       "email_templates",
       "id, name, status, blocks, raw_html",
+    ),
+    allRows<{ id: string; name: string; brand: string; status: string; images: unknown; slots: unknown }>(
+      "storefront_bundles",
+      "id, name, brand, status, images, slots",
     ),
   ]);
 
@@ -151,13 +157,19 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
   for (const t of templates) {
     if (mentions(t.blocks) || mentions(t.raw_html)) usage.emails.push({ id: t.id, name: t.name, status: t.status });
   }
+  for (const b of bundles) {
+    if (mentions(b.images) || mentions(b.slots)) {
+      usage.bundles.push({ id: b.id, name: b.name, brand: b.brand, live: b.status !== "draft" });
+    }
+  }
 
   usage.liveOnSite =
     usage.products.some((p) => p.live) ||
     usage.pages.some((p) => p.live) ||
     usage.sections.some((s) => s.live) ||
-    usage.blogPosts.some((b) => b.live);
+    usage.blogPosts.some((b) => b.live) ||
+    usage.bundles.some((b) => b.live);
   usage.inUse =
-    usage.products.length + usage.fragrances.length + usage.pages.length + usage.sections.length + usage.blogPosts.length + usage.emails.length > 0;
+    usage.products.length + usage.fragrances.length + usage.pages.length + usage.sections.length + usage.blogPosts.length + usage.emails.length + usage.bundles.length > 0;
   return usage;
 }
