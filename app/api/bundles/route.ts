@@ -50,6 +50,7 @@ function shape(row: Record<string, unknown>): Bundle {
     percent_off: row.percent_off == null ? null : Number(row.percent_off),
     images: parsePhotos(row.images),
     moments: parseMoments(row.moments),
+    sell_short: row.sell_short === true,
     slots: Array.isArray(row.slots) ? (row.slots as BundleSlot[]) : [],
   };
 }
@@ -96,6 +97,7 @@ function clean(body: Record<string, unknown>, partial: boolean): { fields: Recor
     }
   }
   if (has("same_scent")) f.same_scent = body.same_scent === true;
+  if (has("sell_short")) f.sell_short = body.sell_short === true;
   if (has("is_gift")) f.is_gift = body.is_gift === true;
   if (has("coming_label")) f.coming_label = text(body.coming_label, 60) || null;
   if (has("remind")) f.remind = body.remind === true;
@@ -216,6 +218,7 @@ export async function POST(request: Request) {
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   // None is the column's default, and saves without the migration.
   if (!(cleaned.fields.moments as unknown[] | undefined)?.length) delete cleaned.fields.moments;
+  if (!cleaned.fields.sell_short) delete cleaned.fields.sell_short;
 
   const { data, error } = await supabaseServer.from("storefront_bundles").insert(cleaned.fields).select(COLS).single();
   if (error) {
@@ -254,6 +257,8 @@ export async function PATCH(request: Request) {
     }
     delete cleaned.fields.moments;
   }
+  // Off is the column's default, and saves without its migration.
+  if (!("sell_short" in (current as Record<string, unknown>)) && !cleaned.fields.sell_short) delete cleaned.fields.sell_short;
 
   const { data, error } = await supabaseServer
     .from("storefront_bundles")

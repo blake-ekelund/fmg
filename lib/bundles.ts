@@ -138,6 +138,9 @@ export type Bundle = {
   moments: BundleMoment[];
   slots: BundleSlot[];
   same_scent: boolean;
+  /** Keeps selling, at the same percentage, without its sold-out pieces.
+   *  Migration 20261130050000. Storefront: availableRule in bundle-engine.ts. */
+  sell_short: boolean;
   percent_off: number | null;
   status: BundleStatus;
   is_gift: boolean;
@@ -167,9 +170,9 @@ export const RETAIL_RESERVE = 18;
 /** How many of a bundle the stock allows, and the pieces that stop it. Shared
  *  with ordinary sales of the same products, so it is a ceiling. */
 export function bundleStock(
-  b: { slots: BundleSlot[]; same_scent: boolean },
+  b: { slots: BundleSlot[]; same_scent: boolean; sell_short?: boolean },
   products: BundleProductOption[],
-): { canMake: number | null; out: string[]; tightest: string | null } {
+): { canMake: number | null; out: string[]; tightest: string | null; without: string[] } {
   const units = (p: BundleProductOption) => p.sellable ?? Infinity;
   const ways = (s: BundleSlot) =>
     s.kind === "product"
@@ -177,9 +180,17 @@ export function bundleStock(
       : s.kind === "type"
         ? products.filter((p) => typeKey(p.form) === typeKey(s.type))
         : [];
-  const real = b.slots.filter((s) => s.kind !== "note");
-  if (!real.length) return { canMake: null, out: [], tightest: null };
-  const out = [...new Set(real.filter((s) => !ways(s).some((p) => units(p) >= s.quantity)).map((s) => s.name))];
+  let real = b.slots.filter((s) => s.kind !== "note");
+  if (!real.length) return { canMake: null, out: [], tightest: null, without: [] };
+  let out = [...new Set(real.filter((s) => !ways(s).some((p) => units(p) >= s.quantity)).map((s) => s.name))];
+  // Selling short: the sold-out pieces drop out, while two or more are left.
+  let without: string[] = [];
+  const left = real.filter((s) => ways(s).some((p) => units(p) > 0));
+  if (b.sell_short && left.length < real.length && left.reduce((n, s) => n + s.quantity, 0) >= 2) {
+    without = [...new Set(real.filter((s) => !left.includes(s)).map((s) => s.name))];
+    real = left;
+    out = [...new Set(real.filter((s) => !ways(s).some((p) => units(p) >= s.quantity)).map((s) => s.name))];
+  }
   // Same scent: each scent makes its own; unscented pieces go with any.
   const scents = b.same_scent ? [...new Set(real.flatMap((s) => ways(s).map((p) => p.fragrance)).filter(Boolean))] : [];
   const makes = (scent: string | null) => {
@@ -199,10 +210,10 @@ export function bundleStock(
   };
   if (scents.length) {
     const n = scents.reduce((sum, sc) => sum + makes(sc).n, 0);
-    return { canMake: Number.isFinite(n) ? n : null, out, tightest: null };
+    return { canMake: Number.isFinite(n) ? n : null, out, tightest: null, without };
   }
   const { n, tightest } = makes(null);
-  return { canMake: Number.isFinite(n) ? n : null, out, tightest };
+  return { canMake: Number.isFinite(n) ? n : null, out, tightest, without };
 }
 
 export const BUNDLE_STATUS_LABEL: Record<BundleStatus, string> = {

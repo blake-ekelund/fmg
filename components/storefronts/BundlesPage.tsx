@@ -58,6 +58,7 @@ const blank = (brand: BundleBrand): Draft => ({
   moments: [],
   slots: [],
   same_scent: false,
+  sell_short: false,
   percent_off: "",
   status: "draft",
   is_gift: false,
@@ -91,11 +92,11 @@ function StockLine({
   products,
   detailed = false,
 }: {
-  bundle: { brand: BundleBrand; slots: BundleSlot[]; same_scent: boolean };
+  bundle: { brand: BundleBrand; slots: BundleSlot[]; same_scent: boolean; sell_short: boolean };
   products: BundleProductOption[];
   detailed?: boolean;
 }) {
-  const { canMake, out, tightest } = bundleStock(bundle, products.filter((p) => p.brand === bundle.brand));
+  const { canMake, out, tightest, without } = bundleStock(bundle, products.filter((p) => p.brand === bundle.brand));
   if (out.length || canMake === 0) {
     const text = out.length ? `Sold out: ${out.join(", ")}` : "Sold out: no scent has every piece";
     return detailed ? (
@@ -105,6 +106,16 @@ function StockLine({
       </div>
     ) : (
       <span className="mt-1.5 block text-xs font-medium text-red-700">{text}</span>
+    );
+  }
+  if (without.length) {
+    return detailed ? (
+      <div className="rounded-xl border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning">
+        Selling without {without.join(", ")} (sold out). Shoppers are told plainly and save the same percentage on the
+        rest; it rejoins the bundle by itself when the stock does.
+      </div>
+    ) : (
+      <span className="mt-1.5 block text-xs font-medium text-warning">Selling without {without.join(", ")}</span>
     );
   }
   if (canMake == null) return null;
@@ -744,6 +755,21 @@ export default function BundlesPage() {
                       : `${range(pieces.low, pieces.high)} bought separately.`}
                 </p>
               </div>
+              <label className="flex items-start gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={draft.sell_short}
+                  onChange={(e) => edit({ sell_short: e.target.checked })}
+                />
+                <span>
+                  Keep selling when a piece sells out
+                  <span className="block text-xs text-ink-muted">
+                    The page says clearly what&apos;s sold out, and buying every piece still in stock (two at least) saves the
+                    same percentage.
+                  </span>
+                </span>
+              </label>
               <p className="text-xs text-ink-muted">
                 It comes off by itself whenever a bag holds these pieces, however they got there. Each item counts once,
                 and shoppers get the combination that saves the most. A percentage code and bundles don&apos;t add up:
