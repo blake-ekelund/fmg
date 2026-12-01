@@ -132,9 +132,10 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
       "email_templates",
       "id, name, status, blocks, raw_html",
     ),
-    allRows<{ id: string; name: string; brand: string; status: string; images: unknown; slots: unknown }>(
+    allRows<{ id: string; name: string; brand: string; status: string; images: unknown; slots: unknown; moments?: unknown; draft?: unknown }>(
       "storefront_bundles",
-      "id, name, brand, status, images, slots",
+      // Everything: unpublished edits hold photos too.
+      "*",
     ),
   ]);
 
@@ -158,7 +159,7 @@ export async function imageUsage(bucket: Bucket, path: string): Promise<ImageUsa
     if (mentions(t.blocks) || mentions(t.raw_html)) usage.emails.push({ id: t.id, name: t.name, status: t.status });
   }
   for (const b of bundles) {
-    if (mentions(b.images) || mentions(b.slots)) {
+    if (mentions(b.images) || mentions(b.slots) || mentions(b.moments) || mentions(b.draft)) {
       usage.bundles.push({ id: b.id, name: b.name, brand: b.brand, live: b.status !== "draft" });
     }
   }
