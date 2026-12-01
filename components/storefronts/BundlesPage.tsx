@@ -772,8 +772,8 @@ export default function BundlesPage() {
               </label>
               <p className="text-xs text-ink-muted">
                 It comes off by itself whenever a bag holds these pieces, however they got there. Each item counts once,
-                and shoppers get the combination that saves the most. A percentage code and bundles don&apos;t add up:
-                whichever saves more applies. Store credit and free shipping always stack. Wholesale never sees bundles.
+                and shoppers get the combination that saves the most. A code never comes off an
+                item already in a bundle, only off the rest of the bag. Store credit and free shipping always stack. Wholesale never sees bundles.
               </p>
             </section>
 

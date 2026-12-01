@@ -554,7 +554,7 @@ const FAQ: PageBlock[] = [
   faq("orders", "Orders & shipping", [
     [
       "How much is shipping, and when will my order arrive?",
-      "Shipping is free on orders over $75 (a flat $7.50 below that). Orders placed before 12pm CT ship the same business day, and standard ground arrives in 3–5 business days within the contiguous US.",
+      "Shipping is free on orders over $75 (a flat $8.95 below that). Orders placed before 12pm CT ship the same business day, and standard ground arrives in 3–5 business days within the contiguous US.",
     ],
     [
       "What's your return policy?",
@@ -648,7 +648,7 @@ const SHIPPING: PageBlock[] = [
     ],
     [
       "How much does shipping cost?",
-      "Shipping is free on orders over $75. Below that, a flat $7.50 covers standard ground anywhere in the contiguous US.",
+      "Shipping is free on orders over $75. Below that, a flat $8.95 covers standard ground anywhere in the contiguous US.",
     ],
     [
       "How long does delivery take?",
