@@ -80,7 +80,9 @@ export async function mintUniqueCode(
     const minted = `${parent.code}-${token()}`;
     const { error } = await supabaseServer
       .from("storefront_discount_codes")
-      .insert({ discount_id: parent.id, code: minted });
+      // Taken from the start: it is made for one person, so nothing that hands
+      // out unclaimed codes may give it to someone else.
+      .insert({ discount_id: parent.id, code: minted, claimed_at: new Date().toISOString() });
     if (!error) {
       return {
         code: minted,
