@@ -423,7 +423,7 @@ const DATASETS: Record<string, Dataset> = {
   },
   tasks: {
     title: "Tasks",
-    description: "The Task List. status todo | in_progress | done.",
+    description: "The Task List. status todo | in_progress | done. Open one at /task-list/<id>.",
     source: "tasks",
     page: "/task-list",
     columns: {

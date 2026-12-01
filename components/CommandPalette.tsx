@@ -168,7 +168,7 @@ export default function CommandPalette({
             category: "tasks",
             title: t.name,
             subtitle: [t.status, t.owner].filter(Boolean).join(" · "),
-            href: `/task-list`,
+            href: `/task-list/${t.id}`,
             icon: CheckSquare,
           })
         );

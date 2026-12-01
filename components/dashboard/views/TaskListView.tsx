@@ -25,7 +25,9 @@ function TaskRow({ task, onComplete }: { task: Task; onComplete: (id: string) =>
       >
         <Circle size={16} />
       </button>
-      <span className="text-sm text-gray-800 truncate flex-1">{task.name}</span>
+      <Link href={`/task-list/${task.id}`} title={task.name} className="text-sm text-gray-800 truncate flex-1 hover:underline">
+        {task.name}
+      </Link>
       {task.priority && (
         <span className={clsx("px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase", PRIORITY_STYLE[task.priority] ?? PRIORITY_STYLE.Low)}>
           {task.priority}

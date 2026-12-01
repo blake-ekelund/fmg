@@ -192,7 +192,7 @@ Click **Done** once the work has started. **Undo** appears on the row afterwards
 The Task List is the shared to-do list for the whole internal team. Every task has a name, status (To Do / In Progress / Done), priority, optional due date, owner, description and notes. It's available to owner, admin, user, sales, marketing and operations roles, and is the home page for operations staff.
 
 ## What's on the page
-- **Search name or description…** box — filters as you type.
+- **Search tasks and notes…** box — filters as you type by name, description and notes.
 - **Owner pills** — one per team member (yours is marked "(me)"). Click a name to show only their tasks; click it again to clear.
 - **Tabs with counts** — **Open** (everything not Done, the default), **Overdue**, **Due today**, **Next 7 days**, **Pushed** and **Done**. The counts follow the search box and owner pill.
 - **Pages** — the list shows 25 tasks a page; the bar under the table has the page numbers and a **Rows** choice of 25, 50 or 100 (remembered). The header checkbox selects the tasks on the current page.
@@ -200,7 +200,7 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 - **Morning overdue email** — at 7 AM Central, Monday to Friday, each team member with overdue tasks (due date passed, not Done) gets one email listing them, with a button that opens the Task List on their overdue tasks. No overdue tasks, no email.
 - **New task** button (top-right).
 - **Task table** with columns **Task**, **Status**, **Priority**, **Due Date** and **Owner**. Click a column header to sort by it; click again to reverse. Until you pick a column, tasks are sorted In Progress first, then To Do, then by priority (High first), then by due date.
-- Each row shows a checkbox, the name (and description underneath), a **Status** dropdown you can change in place, a priority badge, the due date ("Today", "Tomorrow", "Yesterday" or a date), the owner's initial, and a trash icon on hover.
+- Each row shows a checkbox, the name (and the start of the description underneath), a **Status** dropdown you can change in place, a priority badge, the due date ("Today", "Tomorrow", "Yesterday" or a date), the owner's initial, and a trash icon on hover.
 - Overdue tasks (due date passed and not Done) are tinted red with a warning icon.
 - **Bulk action bar** — appears when one or more tasks are ticked.
 
@@ -210,14 +210,22 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 2. Enter a **Task Name** (required). Optionally set **Status**, **Owner**, **Priority** (defaults to Medium), **Due Date**, **Description** and **Notes**.
 3. Click **Create**.
 
-**Edit a task**
-1. Click anywhere on the task's row.
-2. Change any field in the **Edit Task** window.
-3. Click **Update**. (Closing the window or clicking **Cancel** discards changes.)
+**Read or edit a task**
+1. Click anywhere on the task's row. It opens on its own page, with the full description (numbered steps, bullets and working links) and its own web address you can share with **Copy link**.
+2. Change the status, owner, due date or priority on the right. Each change saves by itself.
+3. Click the name to change it, or **Edit** beside **Description** or **Notes & updates**. It saves as you type; there is no Update button. Start lines with "1." or "-" to make a list.
+4. Use the arrows at the top to go to the previous or next task on the list you came from. **Task List** takes you back with your filters still on.
+
+**Post an update on a task**
+1. Open the task and type in **Write an update…** under the notes.
+2. Click **Post update**. It's added to the end of the notes with your name and the date and time.
+
+**Push a task from its page**
+1. Click **Push to [owner]** on the right. **Take back the push** undoes it.
 
 **Mark a task done or in progress**
 1. Use the **Status** dropdown on the row and pick **To Do**, **In Progress** or **Done**.
-2. It saves immediately. Done tasks disappear from view unless **Show completed** is on.
+2. It saves immediately. Done tasks move to the **Done** tab.
 
 **Update many tasks at once**
 1. Tick the checkbox on each task you want. Hold **Shift** while clicking a checkbox to select every task between it and the last one you clicked. The checkbox in the header selects all visible tasks.
@@ -232,7 +240,7 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 1. Click your name in the owner pills at the top.
 
 ## Good to know
-- There is no Save button on the list itself — status changes and bulk edits save the moment you make them.
+- There is no Save button on the list or on a task's page — changes save as you make them.
 - Deleting a task is permanent and cannot be undone.
 - Selections only apply to tasks you can currently see; if a filter hides a ticked task, it's left out of bulk actions.
 - Owners are the named team members in the app. Accounts without a first name (for example subscribers) don't appear as owners.

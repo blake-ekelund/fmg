@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-01-task-page",
+    date: "2026-12-01",
+    title: "Every task has its own page",
+    body:
+      "Click a task to open it on a full page: the whole description with numbered steps and working links, notes, and the status, owner, due date and priority beside it. Changes save by themselves, you can post a dated update, and the arrows step through your list. The bell, dashboard, search and morning email now open the task itself.",
+    href: "/task-list",
+    linkLabel: "Open Task List",
+  },
+  {
     id: "2026-11-30-key-dates",
     date: "2026-11-30",
     title: "Key Dates: the deadlines we can't miss",

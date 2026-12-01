@@ -60,7 +60,9 @@ function TaskRow({ task, onComplete }: { task: Task; onComplete: (id: string) =>
       >
         <Circle size={14} />
       </button>
-      <span className="text-xs text-gray-700 truncate flex-1">{task.name}</span>
+      <Link href={`/task-list/${task.id}`} title={task.name} className="text-xs text-gray-700 truncate flex-1 hover:underline">
+        {task.name}
+      </Link>
       {task.priority && (
         <span className={clsx("w-1.5 h-1.5 rounded-full shrink-0", PRIORITY_DOT[task.priority] ?? "bg-gray-300")} />
       )}

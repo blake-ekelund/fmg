@@ -363,7 +363,7 @@ async function taskEvents(from: string, to: string): Promise<OverviewEvent[]> {
     date: str(t.due_date).slice(0, 10),
     title: str(t.name) || "Task",
     detail: ["Task due", str(t.owner), str(t.priority)].filter(Boolean).join(" · "),
-    href: "/task-list",
+    href: `/task-list/${str(t.id)}`,
   }));
 }
 

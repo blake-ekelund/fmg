@@ -205,7 +205,7 @@ function buildHtml(owner: string, tasks: TaskRow[], today: string, origin: strin
       const priority = t.priority === "High" ? ` <span style="color:#b91c1c;font-weight:600;">· High</span>` : "";
       return (
         `<tr>` +
-        `<td style="padding:8px 12px 8px 0;border-bottom:1px solid #eee;font-size:14px;color:#111;">${esc(t.name)}${priority}</td>` +
+        `<td style="padding:8px 12px 8px 0;border-bottom:1px solid #eee;font-size:14px;color:#111;"><a href="${origin}/task-list/${t.id}" style="color:#111;">${esc(t.name)}</a>${priority}</td>` +
         `<td style="padding:8px 0;border-bottom:1px solid #eee;font-size:13px;color:#b91c1c;white-space:nowrap;text-align:right;">` +
         `Due ${prettyDate(t.due_date)} · ${late} day${late === 1 ? "" : "s"} late</td>` +
         `</tr>`
