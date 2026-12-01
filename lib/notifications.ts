@@ -203,7 +203,7 @@ async function taskItems(userId: string, since: string): Promise<NotificationIte
       type: "task" as const,
       title: t.name,
       subtitle: `${t.pushed_by || "A teammate"} sent you this${due}`,
-      href: "/task-list",
+      href: `/task-list/${t.id}`,
       ts: t.pushed_at,
       unread: t.pushed_at > since,
       pushed: true,
@@ -221,7 +221,7 @@ async function taskItems(userId: string, since: string): Promise<NotificationIte
       type: "task" as const,
       title: t.name,
       subtitle: overdue ? `Overdue · was due ${t.due_date}` : dueToday ? "Due today" : `Due ${t.due_date}`,
-      href: "/task-list",
+      href: `/task-list/${t.id}`,
       ts: `${t.due_date}T09:00:00`,
       // Overdue/today tasks read as needing attention; `since` keeps the type
       // consistent with the others even though tasks aren't event-stamped.

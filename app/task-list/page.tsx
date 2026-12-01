@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useCallback } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Plus,
   Search,
@@ -24,6 +26,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AddTaskModal, type Task, type TaskStatus } from "@/components/tasks/AddTaskModal";
 import { DeleteTaskModal } from "@/components/tasks/DeleteTaskModal";
 import { TaskCalendar } from "@/components/tasks/TaskCalendar";
+import { daysUntil, formatTaskDate, saveTaskOrder, taskPreview } from "@/lib/taskText";
 import { useTeamOwners, getOwnerColor } from "@/lib/team-owners";
 import PageMeta from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
@@ -66,6 +69,7 @@ function inScope(t: Task, scope: Scope, today: string, weekEnd: string): boolean
 /* ─── Main Page ─── */
 
 export default function TaskListPage() {
+  const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const { owners } = useTeamOwners();
@@ -82,7 +86,6 @@ export default function TaskListPage() {
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [editTask, setEditTask] = useState<Task | null>(null);
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>("todo");
   const [defaultDueDate, setDefaultDueDate] = useState<string | undefined>(undefined);
   const [deleteTask, setDeleteTask] = useState<Task | null>(null);
@@ -109,7 +112,10 @@ export default function TaskListPage() {
 
   /* ─── Filtering ─── */
 
-  // /task-list?filter=overdue&owner=Julie — the morning overdue email links here.
+  // The filters live in the address (?filter=overdue&owner=Julie&q=…&view=calendar):
+  // the morning overdue email links here, and coming back from a task's page
+  // finds the list as it was left.
+  const [urlRead, setUrlRead] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const f = params.get("filter");
@@ -117,14 +123,30 @@ export default function TaskListPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL on load
     if (f && SCOPES.some((x) => x.value === f)) setScope(f as Scope);
     if (o) setOwnerFilter(o);
-    if (f || o) window.history.replaceState(null, "", window.location.pathname);
+    if (params.get("q")) setSearch(params.get("q")!);
+    if (params.get("view") === "calendar") setView("calendar");
+    setUrlRead(true);
   }, []);
+
+  const listUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (scope !== "open") params.set("filter", scope);
+    if (ownerFilter) params.set("owner", ownerFilter);
+    if (search.trim()) params.set("q", search.trim());
+    if (view !== "list") params.set("view", view);
+    const qs = params.toString();
+    return qs ? `/task-list?${qs}` : "/task-list";
+  }, [scope, ownerFilter, search, view]);
+
+  useEffect(() => {
+    if (urlRead) window.history.replaceState(null, "", window.location.pathname + listUrl.slice("/task-list".length));
+  }, [urlRead, listUrl]);
 
   // Search + owner first; the scope tabs count and slice what's left.
   const matchingTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (q && !t.name.toLowerCase().includes(q) && !(t.description ?? "").toLowerCase().includes(q)) return false;
+      if (q && ![t.name, t.description, t.notes].some((v) => (v ?? "").toLowerCase().includes(q))) return false;
       if (ownerFilter && (t.owner ?? "").toLowerCase() !== ownerFilter.toLowerCase()) return false;
       return true;
     });
@@ -217,15 +239,8 @@ export default function TaskListPage() {
   /* ─── Actions ─── */
 
   function openNewTask(status: TaskStatus = "todo", dueDate?: string) {
-    setEditTask(null);
     setDefaultStatus(status);
     setDefaultDueDate(dueDate);
-    setModalOpen(true);
-  }
-
-  function openEditTask(task: Task) {
-    setEditTask(task);
-    setDefaultDueDate(undefined);
     setModalOpen(true);
   }
 
@@ -235,15 +250,20 @@ export default function TaskListPage() {
         t.id === task.id ? { ...t, status: newStatus, completed: newStatus === "done" } : t
       )
     );
-    await supabase
+    const { error } = await supabase
       .from("tasks")
       .update({ status: newStatus, completed: newStatus === "done" })
       .eq("id", task.id);
+    if (error) {
+      alert(`Couldn't change the status of "${task.name}" (${error.message}). Try again.`);
+      loadTasks();
+    }
   }
 
   async function confirmDelete() {
     if (!deleteTask) return;
-    await supabase.from("tasks").delete().eq("id", deleteTask.id);
+    const { error } = await supabase.from("tasks").delete().eq("id", deleteTask.id);
+    if (error) alert(`Couldn't delete "${deleteTask.name}" (${error.message}). Try again.`);
     setDeleteTask(null);
     loadTasks();
   }
@@ -260,7 +280,7 @@ export default function TaskListPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name or description…"
+              placeholder="Search tasks and notes…"
               className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
             />
           </div>
@@ -378,7 +398,8 @@ export default function TaskListPage() {
             loading={loading}
             selected={selected}
             onSelectionChange={setSelected}
-            onClickTask={openEditTask}
+            onOpenTask={(t) => router.push(`/task-list/${t.id}`)}
+            listUrl={listUrl}
             onStatusChange={changeStatus}
             onDelete={(t) => setDeleteTask(t)}
             onTogglePush={(t) => setPushed([t.id], !t.pushed_at)}
@@ -388,7 +409,11 @@ export default function TaskListPage() {
         ) : (
           <TaskCalendar
             tasks={filteredTasks}
-            onClickTask={openEditTask}
+            onClickTask={(t) => {
+              // Previous / next steps through the list, so the calendar has none.
+              saveTaskOrder({ ids: [t.id], back: listUrl });
+              router.push(`/task-list/${t.id}`);
+            }}
             onNewTaskOnDay={(iso) => openNewTask("todo", iso)}
           />
         )}
@@ -397,7 +422,6 @@ export default function TaskListPage() {
       {/* Modals */}
       <AddTaskModal
         open={modalOpen}
-        task={editTask}
         defaultStatus={defaultStatus}
         defaultDueDate={defaultDueDate}
         onClose={() => setModalOpen(false)}
@@ -423,7 +447,9 @@ export default function TaskListPage() {
    LIST VIEW — single flat table
    ═══════════════════════════════════════════════════ */
 
-type SortKey = "name" | "status" | "priority" | "due_date" | "owner";
+const SORT_KEYS = ["name", "status", "priority", "due_date", "owner"] as const;
+type SortKey = (typeof SORT_KEYS)[number];
+const SORT_KEY = "fmg.tasks.sort";
 type SortDir = "asc" | "desc";
 
 const STATUS_WEIGHT: Record<string, number> = { in_progress: 0, todo: 1, done: 2 };
@@ -460,7 +486,8 @@ function ListView({
   loading,
   selected,
   onSelectionChange,
-  onClickTask,
+  onOpenTask,
+  listUrl,
   onStatusChange,
   onDelete,
   onTogglePush,
@@ -471,7 +498,9 @@ function ListView({
   loading: boolean;
   selected: Set<string>;
   onSelectionChange: (update: (prev: Set<string>) => Set<string>) => void;
-  onClickTask: (t: Task) => void;
+  onOpenTask: (t: Task) => void;
+  /** This list's address, filters included: where a task's page goes back to. */
+  listUrl: string;
   onStatusChange: (t: Task, s: TaskStatus) => void;
   onDelete: (t: Task) => void;
   onTogglePush: (t: Task) => void;
@@ -484,13 +513,28 @@ function ListView({
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   function handleSort(key: SortKey) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortKey(key);
-      setSortDir("asc");
+    const dir: SortDir = sortKey === key && sortDir === "asc" ? "desc" : "asc";
+    setSortKey(key);
+    setSortDir(dir);
+    try {
+      window.sessionStorage.setItem(SORT_KEY, `${key}:${dir}`);
+    } catch {
+      /* private mode — the sort just isn't kept */
     }
   }
+
+  // Kept for the visit, so opening a task and coming back doesn't reshuffle.
+  useEffect(() => {
+    try {
+      const [key, dir] = (window.sessionStorage.getItem(SORT_KEY) ?? "").split(":");
+      if (!SORT_KEYS.includes(key as SortKey)) return;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of a saved preference
+      setSortKey(key as SortKey);
+      setSortDir(dir === "desc" ? "desc" : "asc");
+    } catch {
+      /* private mode */
+    }
+  }, []);
 
   const sortedTasks = useMemo(() => {
     if (sortKey === null) {
@@ -530,6 +574,11 @@ function ListView({
       return a.name.localeCompare(b.name);
     });
   }, [tasks, sortKey, sortDir]);
+
+  // A task's page steps through this list, in this order.
+  useEffect(() => {
+    if (!loading) saveTaskOrder({ ids: sortedTasks.map((t) => t.id), back: listUrl });
+  }, [loading, sortedTasks, listUrl]);
 
   /* ─── Pagination ─── */
   const [pageSize, setPageSize] = useState<number>(25);
@@ -638,7 +687,7 @@ function ListView({
             task={task}
             selected={selected.has(task.id)}
             onToggleSelect={(shift) => toggleOne(task, shift)}
-            onClick={() => onClickTask(task)}
+            onOpen={() => onOpenTask(task)}
             onStatusChange={(s) => onStatusChange(task, s)}
             onDelete={() => onDelete(task)}
             onTogglePush={() => onTogglePush(task)}
@@ -825,7 +874,7 @@ function TaskRow({
   task,
   selected,
   onToggleSelect,
-  onClick,
+  onOpen,
   onStatusChange,
   onDelete,
   onTogglePush,
@@ -833,21 +882,21 @@ function TaskRow({
   task: Task;
   selected: boolean;
   onToggleSelect: (shift: boolean) => void;
-  onClick: () => void;
+  onOpen: () => void;
   onStatusChange: (s: TaskStatus) => void;
   onDelete: () => void;
   onTogglePush: () => void;
 }) {
   const pushed = !!task.pushed_at && !isDoneStatus(task);
   const isDone = task.status === "done";
-  const isOverdue = task.due_date && new Date(task.due_date + "T23:59:59") < new Date() && !isDone;
-  const currentStatus = STATUS_DROPDOWN.find((s) => s.value === (task.status ?? "todo")) ?? STATUS_DROPDOWN[0];
+  const isOverdue = !!task.due_date && daysUntil(task.due_date) < 0 && !isDone;
+  const preview = taskPreview(task.description) || taskPreview(task.notes);
 
   return (
     <div
-      onClick={onClick}
+      onClick={onOpen}
       className={clsx(
-        "grid grid-cols-[20px_1fr] md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-2 md:gap-3 px-4 py-2 group cursor-pointer transition items-center",
+        "flex flex-wrap md:grid md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-x-3 gap-y-2 px-4 py-2.5 group cursor-pointer transition items-center",
         selected
           ? "bg-blue-50/70 hover:bg-blue-50"
           : isOverdue
@@ -862,12 +911,21 @@ function TaskRow({
         label={selected ? `Unselect ${task.name}` : `Select ${task.name}`}
       />
 
-      {/* Task name + description */}
-      <div className="min-w-0">
+      {/* Task name + description. On phones it takes the rest of the first line
+          and the details wrap underneath. */}
+      <div className="min-w-0 basis-[calc(100%-2rem)]">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className={clsx("text-sm font-medium truncate", isDone ? "text-gray-400 line-through" : "text-gray-900")}>
+          <Link
+            href={`/task-list/${task.id}`}
+            // The row opens it too; without this, one click would do both.
+            onClick={(e) => e.stopPropagation()}
+            className={clsx(
+              "text-sm font-medium md:truncate rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400",
+              isDone ? "text-gray-400 line-through" : "text-gray-900",
+            )}
+          >
             {task.name}
-          </span>
+          </Link>
           {pushed && (
             <span
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600"
@@ -878,18 +936,17 @@ function TaskRow({
             </span>
           )}
         </div>
-        {task.description && (
-          <div className="text-xs text-gray-500 truncate mt-0.5">{task.description}</div>
-        )}
+        {preview && <div className="text-xs leading-5 text-gray-500 line-clamp-2 mt-0.5">{preview}</div>}
       </div>
 
       {/* Status dropdown */}
-      <div onClick={(e) => e.stopPropagation()} className="col-start-2 md:col-start-auto">
+      <div onClick={(e) => e.stopPropagation()} className="ml-7 md:ml-0">
         <select
           value={task.status ?? "todo"}
           onChange={(e) => onStatusChange(e.target.value as TaskStatus)}
+          aria-label={`Status of ${task.name}`}
           className={clsx(
-            "w-full rounded-md border px-2 py-1 text-xs font-medium appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-gray-300 transition",
+            "w-full rounded-md border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-gray-300 transition",
             task.status === "done"
               ? "border-green-200 bg-green-50 text-green-700"
               : task.status === "in_progress"
@@ -904,7 +961,7 @@ function TaskRow({
       </div>
 
       {/* Priority */}
-      <div className="col-start-2 md:col-start-auto">
+      <div className="min-w-0">
         {task.priority ? (
           <span
             className={clsx("text-[10px] font-medium rounded px-1.5 py-0.5", {
@@ -921,7 +978,7 @@ function TaskRow({
       </div>
 
       {/* Due date */}
-      <div className="col-start-2 md:col-start-auto">
+      <div className="min-w-0">
         {task.due_date ? (
           <span
             className={clsx("inline-flex items-center gap-1 text-[11px] tabular-nums whitespace-nowrap", {
@@ -931,7 +988,7 @@ function TaskRow({
           >
             {isOverdue && <AlertCircle size={10} />}
             <Clock size={10} />
-            {formatDate(task.due_date)}
+            {formatTaskDate(task.due_date)}
           </span>
         ) : (
           <span className="text-xs text-gray-300">—</span>
@@ -939,7 +996,7 @@ function TaskRow({
       </div>
 
       {/* Owner avatar */}
-      <div className="col-start-2 md:col-start-auto">
+      <div className="ml-7 min-w-0 md:ml-0">
         {task.owner ? (
           <span className="inline-flex min-w-0 items-center gap-1.5" title={task.owner}>
             <span
@@ -958,7 +1015,7 @@ function TaskRow({
       </div>
 
       {/* Push to owner + delete */}
-      <div className="col-start-2 md:col-start-auto flex items-center justify-end gap-2">
+      <div className="ml-auto md:ml-0 flex items-center justify-end gap-3 md:gap-2">
         {!isDone && (
           <button
             onClick={(e) => {
@@ -975,7 +1032,7 @@ function TaskRow({
             aria-label={pushed ? "Un-push task" : "Push task to its owner"}
             className={clsx(
               "transition",
-              pushed ? "text-indigo-600 hover:text-indigo-800" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600",
+              pushed ? "text-indigo-600 hover:text-indigo-800" : "md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-indigo-600",
             )}
           >
             <BellRing size={13} />
@@ -987,7 +1044,8 @@ function TaskRow({
             onDelete();
           }}
           title="Delete"
-          className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition"
+          aria-label={`Delete ${task.name}`}
+          className="md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 text-gray-400 hover:text-red-500 transition"
         >
           <Trash2 size={13} />
         </button>
@@ -1157,22 +1215,4 @@ function BulkBar({
       </button>
     </div>
   );
-}
-
-/* ─── Helpers ─── */
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr + "T00:00:00");
-  const now = new Date();
-  const diffDays = Math.floor((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Tomorrow";
-  if (diffDays === -1) return "Yesterday";
-
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
 }

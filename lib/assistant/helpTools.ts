@@ -438,7 +438,7 @@ const createTask: HelpTool = {
       .select("id")
       .single();
     if (error || !data) throw new Error(error?.message ?? "Couldn't add the task.");
-    return { result: { created: true, id: data.id, name, owner, link: "/task-list" }, action: { label: "Open Task List", href: "/task-list" } };
+    return { result: { created: true, id: data.id, name, owner, link: `/task-list/${data.id}` }, action: { label: "Open the task", href: `/task-list/${data.id}` } };
   },
 };
 
@@ -1300,7 +1300,7 @@ const updateTask: HelpTool = {
         owner: { type: "string", description: "Team member's first name" },
         priority: { type: "string", enum: ["High", "Medium", "Low"] },
         due_date: { type: "string", description: "YYYY-MM-DD, or empty to clear" },
-        notes: { type: "string" },
+        notes: { type: "string", description: "Replaces ALL the notes, teammates' posted updates included: send the existing notes back with your addition" },
       },
       required: ["id"],
     },
@@ -1329,7 +1329,7 @@ const updateTask: HelpTool = {
     const { data, error } = await supabaseServer.from("tasks").update(patch).eq("id", id).select("id, name").maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return { result: { updated: false, error: "No task with that id." } };
-    return { result: { updated: true, task: data, changes: patch }, action: { label: "Open Task List", href: "/task-list" } };
+    return { result: { updated: true, task: data, changes: patch }, action: { label: "Open the task", href: `/task-list/${id}` } };
   },
 };
 
