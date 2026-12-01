@@ -91,9 +91,89 @@ export function photoProblem(p: BundlePhoto): string | null {
 
 /** A moment on the bundle's page: a photo that opens to show its pieces.
  *  Migration 20261130040000. */
-export type BundleMoment = { title: string; image: string; /** slotKey of each. */ pieces: string[] };
+export type BundleMoment = {
+  /** The same on every scent of a set, so a title change finds its photo. */
+  id: string;
+  title: string;
+  image: string;
+  /** How the photo sits in its panel; the middle, uncropped further, if absent. */
+  focus?: PhotoFocus;
+  /** On phones, when it should sit differently. */
+  focusPhone?: PhotoFocus;
+  /** slotKey of each. */
+  pieces: string[];
+};
+
+/** The point of a photo kept in view (percent across and down) and how far it
+ *  is zoomed in. Keep in step with the storefront's focusStyle. */
+export type PhotoFocus = { x: number; y: number; zoom: number };
+export const MAX_ZOOM = 3;
+export const CENTERED: PhotoFocus = { x: 50, y: 50, zoom: 1 };
+
+/** The moments section as a whole. Migration 20261201010000. */
+export type MomentsLayout = { height: "short" | "standard" | "tall"; /** The panel open to begin with. */ open: number };
+export const DEFAULT_LAYOUT: MomentsLayout = { height: "standard", open: 0 };
+
+export type BenefitRow = { title: string; text: string };
+export const MAX_BENEFITS = 12;
 
 export const MAX_MOMENTS = 6;
+
+const between = (v: unknown, lo: number, hi: number, fallback: number) => {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) ? Math.round(Math.max(lo, Math.min(hi, n)) * 100) / 100 : fallback;
+};
+
+export function parseFocus(raw: unknown): PhotoFocus | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const f = raw as Record<string, unknown>;
+  const out = { x: between(f.x, 0, 100, 50), y: between(f.y, 0, 100, 50), zoom: between(f.zoom, 1, MAX_ZOOM, 1) };
+  return out.x === 50 && out.y === 50 && out.zoom === 1 ? undefined : out;
+}
+
+export function parseLayout(raw: unknown): MomentsLayout | null {
+  if (!raw || typeof raw !== "object") return null;
+  const l = raw as Record<string, unknown>;
+  return {
+    height: l.height === "short" || l.height === "tall" ? l.height : "standard",
+    open: Math.floor(between(l.open, 0, MAX_MOMENTS - 1, 0)),
+  };
+}
+
+/** Benefits: rows as saved, or the older one-per-line text ("Title – the rest"). */
+export function parseBenefits(rows: unknown, legacy: string): BenefitRow[] {
+  if (Array.isArray(rows)) {
+    return rows
+      .flatMap((x) => {
+        const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+        return [{ title: String(r.title ?? "").trim().slice(0, 80), text: String(r.text ?? "").trim().slice(0, 400) }];
+      })
+      .slice(0, MAX_BENEFITS);
+  }
+  return legacy
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = line.match(/^(.{2,60}?)\s+[–—-]\s+(.+)$/);
+      return m ? { title: m[1], text: m[2] } : { title: "", text: line };
+    })
+    .slice(0, MAX_BENEFITS);
+}
+
+/** The rows as the older text, kept alongside for anything that reads it. */
+export const benefitsToText = (rows: BenefitRow[]) =>
+  rows.map((r) => (r.title && r.text ? `${r.title} – ${r.text}` : r.title || r.text)).filter(Boolean).join("\n");
+
+/** The story's heading and words. Null heading = the older way, where a short
+ *  first line with no full stop was the heading. */
+export function splitStory(heading: string | null | undefined, long: string): { heading: string; text: string } {
+  if (heading != null) return { heading, text: long };
+  const [first, ...rest] = long.split(/\r?\n\s*\r?\n/).map((p) => p.trim()).filter(Boolean);
+  return rest.length && first.length <= 48 && !/[.!?]$/.test(first) && !/</.test(first)
+    ? { heading: first, text: rest.join("\n\n") }
+    : { heading: "", text: long };
+}
 
 /** What a moment calls a piece. Keep in step with the storefront's slotKey. */
 export const slotKey = (s: BundleSlot) =>
@@ -101,14 +181,19 @@ export const slotKey = (s: BundleSlot) =>
 
 /** Moments as saved or sent, cleaned. Unfinished ones are kept. */
 export function parseMoments(raw: unknown): BundleMoment[] {
-  return (Array.isArray(raw) ? raw : []).slice(0, MAX_MOMENTS).flatMap((x) => {
+  return (Array.isArray(raw) ? raw : []).slice(0, MAX_MOMENTS).flatMap((x, i) => {
     if (!x || typeof x !== "object") return [];
     const m = x as Record<string, unknown>;
     const pieces = (Array.isArray(m.pieces) ? m.pieces : []).filter((k): k is string => typeof k === "string" && k.length <= 160);
+    const focus = parseFocus(m.focus);
+    const focusPhone = parseFocus(m.focusPhone);
     return [
       {
+        id: typeof m.id === "string" && /^[a-z0-9-]{1,40}$/i.test(m.id) ? m.id : `m${i + 1}`,
         title: String(m.title ?? "").trim().slice(0, 40),
         image: isPhotoUrl(m.image) ? m.image : "",
+        ...(focus ? { focus } : {}),
+        ...(focusPhone ? { focusPhone } : {}),
         pieces: [...new Set(pieces)].slice(0, 24),
       },
     ];
@@ -147,6 +232,16 @@ export type Bundle = {
   coming_label: string | null;
   remind: boolean;
   sort_order: number;
+  /* Migration 20261201010000. */
+  set_id: string | null;
+  scent_label: string | null;
+  /** Shared settings this scent has its own value for. */
+  overrides: string[];
+  /** Edits not yet published, by field. */
+  draft: Record<string, unknown> | null;
+  story_heading: string | null;
+  benefits_rows: BenefitRow[] | null;
+  moments_layout: MomentsLayout | null;
 };
 
 /** A product that can go in a bundle. */
@@ -221,6 +316,9 @@ export const BUNDLE_STATUS_LABEL: Record<BundleStatus, string> = {
   coming_soon: "Coming soon",
   live: "On sale",
 };
+
+export const SETS_MIGRATION_HINT =
+  "Sets and the new editor need a database update first (npx supabase db push, 20261201010000_bundle_sets.sql).";
 
 export const BUNDLES_MIGRATION_HINT =
   "Bundles need a database update first — run supabase/migrations/20261130020000_storefront_bundles.sql (npx supabase db push).";

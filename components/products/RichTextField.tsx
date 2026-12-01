@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { Bold, Italic, List, ListOrdered } from "lucide-react";
+import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
 import { plainTextToRichText, richTextToPlain, sanitizeRichText } from "@/lib/richText";
+import { linksToPlain, safeHref, sanitizeWithLinks, toEditorHtml } from "@/lib/richTextLinks";
 
 type Cmd = "bold" | "italic" | "insertUnorderedList" | "insertOrderedList";
 
@@ -29,8 +30,13 @@ export default function RichTextField({
   placeholder,
   hint,
   softMax,
+  links = false,
+  id,
 }: {
   label: string;
+  /** Also links (lib/richTextLinks.ts). Only where what shows it allows them. */
+  links?: boolean;
+  id?: string;
   value: string;
   onChange: (v: string) => void;
   rows?: number;
@@ -41,6 +47,11 @@ export default function RichTextField({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const lastEmitted = useRef<string | null>(null);
+  // The address being typed for the selected words; null when it isn't open.
+  const [href, setHref] = useState<string | null>(null);
+  const [hrefError, setHrefError] = useState(false);
+  const kept = useRef<Range | null>(null);
+  const clean = links ? sanitizeWithLinks : sanitizeRichText;
   const [active, setActive] = useState<Record<Cmd, boolean>>({
     bold: false,
     italic: false,
@@ -53,14 +64,14 @@ export default function RichTextField({
   useEffect(() => {
     const el = ref.current;
     if (!el || value === lastEmitted.current) return;
-    el.innerHTML = plainTextToRichText(value);
+    el.innerHTML = links ? toEditorHtml(value) : plainTextToRichText(value);
     lastEmitted.current = value;
-  }, [value]);
+  }, [value, links]);
 
   function emit() {
     const el = ref.current;
     if (!el) return;
-    const html = sanitizeRichText(el.innerHTML);
+    const html = clean(el.innerHTML);
     lastEmitted.current = html;
     onChange(html);
   }
@@ -83,7 +94,42 @@ export default function RichTextField({
     refreshActive();
   }
 
-  const plain = richTextToPlain(value);
+  /** The link the selection is in, if any. */
+  function linkHere(): HTMLAnchorElement | null {
+    const n = document.getSelection()?.anchorNode ?? null;
+    const a = (n instanceof Element ? n : n?.parentElement)?.closest("a") ?? null;
+    return a && ref.current?.contains(a) ? a : null;
+  }
+
+  function openLink() {
+    const sel = document.getSelection();
+    if (!sel?.rangeCount || !ref.current?.contains(sel.anchorNode)) return;
+    const a = linkHere();
+    if (sel.isCollapsed && !a) return;
+    if (a) sel.selectAllChildren(a);
+    kept.current = sel.getRangeAt(0).cloneRange();
+    setHrefError(false);
+    setHref(a?.getAttribute("href") ?? "");
+  }
+
+  function applyLink(remove = false) {
+    const raw = (href ?? "").trim();
+    const full = /^[\w-]+(\.[\w-]+)+(\/|$)/.test(raw) ? `https://${raw}` : raw;
+    const ok = remove ? null : safeHref(full);
+    if (!remove && !ok) return setHrefError(true);
+    ref.current?.focus();
+    const sel = document.getSelection();
+    if (kept.current && sel) {
+      sel.removeAllRanges();
+      sel.addRange(kept.current);
+    }
+    if (ok) document.execCommand("createLink", false, ok);
+    else document.execCommand("unlink");
+    setHref(null);
+    emit();
+  }
+
+  const plain = links ? linksToPlain(value) : richTextToPlain(value);
   const over = softMax != null && plain.length > softMax;
 
   return (
@@ -118,7 +164,54 @@ export default function RichTextField({
               <Icon size={14} />
             </button>
           ))}
+          {links ? (
+            <button
+              type="button"
+              title="Link (choose some words first)"
+              aria-label="Link"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                openLink();
+              }}
+              className="rounded-md p-1.5 text-gray-500 transition hover:bg-gray-200 hover:text-gray-900"
+            >
+              <Link2 size={14} />
+            </button>
+          ) : null}
         </div>
+        {href != null ? (
+          <div className="border-b border-gray-100 bg-gray-50/70 px-2 py-1.5">
+            <div className="flex items-center gap-2">
+              <input
+                autoFocus
+                value={href}
+                onChange={(e) => {
+                  setHref(e.target.value);
+                  setHrefError(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    applyLink();
+                  }
+                  if (e.key === "Escape") setHref(null);
+                }}
+                placeholder="/shop or https://…"
+                aria-label="Link address"
+                className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 focus:outline-none"
+              />
+              <button type="button" onClick={() => applyLink()} className="rounded-md bg-gray-900 px-2 py-1 text-xs text-white">
+                Apply
+              </button>
+              <button type="button" onClick={() => applyLink(true)} className="rounded-md px-1.5 py-1 text-xs text-gray-500 hover:text-gray-900">
+                Remove
+              </button>
+            </div>
+            {hrefError ? (
+              <p className="mt-1 text-[11px] text-red-600">Use a page on the store, like /shop, or a full address starting with https://.</p>
+            ) : null}
+          </div>
+        ) : null}
         <div className="relative">
           {!plain && placeholder ? (
             <div className="pointer-events-none absolute left-3 top-2 whitespace-pre-line text-sm text-gray-400">
@@ -127,6 +220,7 @@ export default function RichTextField({
           ) : null}
           <div
             ref={ref}
+            id={id}
             role="textbox"
             aria-multiline="true"
             aria-label={label}
@@ -141,7 +235,7 @@ export default function RichTextField({
             onMouseUp={refreshActive}
             onFocus={refreshActive}
             style={{ minHeight: `${rows * 1.5 + 1}rem` }}
-            className="px-3 py-2 text-sm leading-6 text-gray-900 outline-none [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_p+ol]:mt-2 [&_p+ul]:mt-2 [&_ul+p]:mt-2 [&_ol+p]:mt-2 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5"
+            className="px-3 py-2 text-sm leading-6 text-gray-900 outline-none [&_a]:underline [&_a]:underline-offset-2 [&_li]:my-0.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_p+ol]:mt-2 [&_p+ul]:mt-2 [&_ul+p]:mt-2 [&_ol+p]:mt-2 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5"
           />
         </div>
       </div>

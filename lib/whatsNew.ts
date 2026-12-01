@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-01-bundle-sets",
+    date: "2026-12-01",
+    title: "Bundles: one table, and an editor with a live preview",
+    body:
+      "Bundles are now a table grouped by set, with status and percent off changed right there, one row or many. Opening one shows its real page beside the controls: click something to edit it, format the words, and drag and zoom the photos in its moments for desktop and phone. Scents of a set share their settings, and nothing reaches shoppers until you publish.",
+    href: "/storefronts/bundles",
+    linkLabel: "Open Bundles",
+  },
+  {
     id: "2026-12-01-task-page",
     date: "2026-12-01",
     title: "Every task has its own page",
