@@ -59,13 +59,27 @@ Clicking Sync twice is harmless; orders already on the page are not duplicated.
 1. Click **Archived**.
 2. Search or filter as usual.
 
+### Archive or restore orders
+1. Tick the orders (the box at the top ticks the whole page), or open one order.
+2. Click **Archive**. They leave the Orders list and wait under **Archived**.
+3. To bring one back, tick it under **Archived** and click **Restore** (or **Restore from archive** on the order).
+
+Orders you archive stay archived, even if Faire or MarketTime still has them open.
+
+### Cancel an order
+1. Tick the orders and click **Cancel…**, or open one order and click **Cancel order**.
+2. Add a reason if you like (it is kept with the order), then confirm.
+3. Do what the box lists as **Still to do yourself**: FMG can't change things outside itself, so void the order in Fishbowl if it was entered, cancel it on Faire or MarketTime, and refund a paying customer.
+
+Once cancelled, FMG won't enter it in Fishbowl, email the customer about shipping, or charge a saved card for it. It shows as **Cancelled** and can be found with the status filter. **Undo cancel** puts it back.
+
 ## Good to know
 - **Syncing only imports.** Sync Faire / Sync MarketTime add orders to this page; they never push anything into Fishbowl by themselves.
 - **Automatic syncs:** Faire and MarketTime are also checked automatically about every 30 minutes.
 - **Automatic Fishbowl entry:** new storefront orders are pushed into Fishbowl as estimates automatically (right after checkout, plus a backstop check every 15 minutes). Marketplace orders with a matched customer are pushed the same way. Unpaid D2C checkouts are never pushed. If the 3PL (Point B) is short on stock, the order is held as **Needs Fishbowl** and retried automatically once stock arrives.
 - **Automatic tracking:** about every 30 minutes the app checks Fishbowl for shipped cartons and fills in tracking. For storefront orders this also emails the customer a "your order shipped" message (once only).
 - Twice a day the app also marks Faire/MarketTime orders that someone keyed into Fishbowl by hand, so their status catches up.
-- **Archive:** there is no Archive button on this page. A Faire or MarketTime order that's archived but still open on the marketplace comes back onto the Orders view on the next Sync, with its Fishbowl entry intact.
+- **Archive and Sync:** a Faire or MarketTime order archived in the September clean-up still comes back on the next Sync if the marketplace calls it open. One you archive, or cancel, stays where you put it.
 - The page shows the latest 200 orders.
 - Orders never create tasks in the Task List.
 `,

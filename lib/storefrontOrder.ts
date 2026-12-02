@@ -101,6 +101,12 @@ export type StorefrontOrder = {
    *  (the SO number, e.g. SASSY-1042). Columns exist only once the wholesale
    *  project has them added — treat as optional. */
   fishbowl_estimate_num?: string | null;
+  /** Taken off the page; archived_by null = the September clean-up. */
+  archived_at?: string | null;
+  archived_by?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancel_reason?: string | null;
   fishbowl_estimate_at?: string | null;
   /** Where the order originated: 'storefront' (checkout) or 'faire'. */
   source?: string | null;

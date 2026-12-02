@@ -58,6 +58,7 @@ export async function GET(request: Request) {
     .eq("channel", "wholesale")
     .eq("payment_terms", CARD_ON_FILE_TERMS)
     .eq("payment_status", "unpaid")
+    .neq("status", "cancelled")
     .is("charged_at", null)
     .not("shipped_at", "is", null)
     .lte("shipped_at", cutoff);

@@ -15,6 +15,7 @@ import {
   Search,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import CancelOrdersDialog from "./CancelOrdersDialog";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
   fulfillmentState,
@@ -41,6 +42,7 @@ const STATE_TABS: { key: "all" | FulfillmentKey; label: string }[] = [
   { key: "needs-fishbowl", label: "Needs Fishbowl" },
   { key: "needs-tracking", label: "Needs tracking" },
   { key: "shipped", label: "Shipped" },
+  { key: "cancelled", label: "Cancelled" },
 ];
 
 /** Format a ship date (date-only `scheduled_ship_date` or a `shipped_at`
@@ -142,6 +144,12 @@ export default function PurchasesPage() {
   const [sortKey, setSortKey] = useState<SortKey>("placed");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(0);
+  /** Rows ticked for Archive / Restore / Cancel. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const [acting, setActing] = useState(false);
+  const [actNote, setActNote] = useState<string | null>(null);
+  const [actError, setActError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const toggleSort = useCallback((key: SortKey) => {
     setSortKey((prevKey) => {
@@ -180,6 +188,37 @@ export default function PurchasesPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [view]);
+
+  /** Archive, restore, cancel or undo-cancel the ticked orders. */
+  const act = useCallback(
+    async (action: "archive" | "unarchive" | "cancel" | "uncancel", reason?: string) => {
+      setActing(true);
+      setActError(null);
+      setActNote(null);
+      try {
+        const res = await fetch("/api/storefront-orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ ids: picked, action, reason }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(json?.error ?? `That didn't work (${res.status}). Try again.`);
+        const done = { archive: "Archived", unarchive: "Restored", cancel: "Cancelled", uncancel: "Un-cancelled" }[action];
+        const skipped = Array.isArray(json?.skipped) ? json.skipped.length : 0;
+        setActNote(
+          `${done} ${json.changed} order${json.changed === 1 ? "" : "s"}.${skipped ? ` ${skipped} skipped: ${json.skipped[0].why}` : ""}`,
+        );
+        setPicked([]);
+        setCancelling(false);
+        await reload();
+      } catch (e) {
+        setActError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setActing(false);
+      }
+    },
+    [picked, reload],
+  );
 
   useEffect(() => {
     (async () => {
@@ -318,7 +357,7 @@ export default function PurchasesPage() {
           view === "abandoned"
             ? "Checkouts started but never paid — abandoned carts, not real orders."
             : view === "archived"
-              ? "Archived orders; open Faire/MarketTime ones return on the next Sync."
+              ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
               : "Orders from Sassy, NI, Faire, and MarketTime — D2C and wholesale."
         }
       />
@@ -359,6 +398,7 @@ export default function PurchasesPage() {
                 onClick={() => {
                   setView(t.key);
                   setPage(0);
+                  setPicked([]);
                 }}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                   view === t.key
@@ -374,6 +414,51 @@ export default function PurchasesPage() {
       </div>
 
       {syncNote ? <p className="text-xs text-gray-500">{syncNote}</p> : null}
+      {actNote ? <p className="text-xs text-gray-600">{actNote}</p> : null}
+      {actError && !cancelling ? (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+          {actError}
+        </div>
+      ) : null}
+
+      {picked.length ? (
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm shadow-sm">
+          <span className="font-medium text-gray-900">{picked.length} selected</span>
+          {view === "archived" ? (
+            <button type="button" disabled={acting} onClick={() => void act("unarchive")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+              Restore
+            </button>
+          ) : (
+            <button type="button" disabled={acting} onClick={() => void act("archive")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+              Archive
+            </button>
+          )}
+          {orders.some((o) => picked.includes(o.id) && o.status === "cancelled") ? (
+            <button type="button" disabled={acting} onClick={() => void act("uncancel")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+              Undo cancel
+            </button>
+          ) : null}
+          {orders.some((o) => picked.includes(o.id) && o.status !== "cancelled") ? (
+            <button type="button" disabled={acting} onClick={() => { setActError(null); setCancelling(true); }} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+              Cancel…
+            </button>
+          ) : null}
+          {acting ? <Loader2 size={14} className="animate-spin text-gray-400" /> : null}
+          <button type="button" onClick={() => setPicked([])} className="ml-auto text-xs text-gray-500 hover:text-gray-900">
+            Clear
+          </button>
+        </div>
+      ) : null}
+      {cancelling ? (
+        <CancelOrdersDialog
+          orders={orders.filter((o) => picked.includes(o.id) && o.status !== "cancelled")}
+          busy={acting}
+          error={actError}
+          onConfirm={(reason) => void act("cancel", reason)}
+          onClose={() => setCancelling(false)}
+        />
+      ) : null}
 
       {error ? (
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -472,6 +557,20 @@ export default function PurchasesPage() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-gray-100 text-left text-[10px] uppercase tracking-wider text-gray-400">
+                  <th className="w-9 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      aria-label="Select every order on this page"
+                      checked={pageItems.length > 0 && pageItems.every((o) => picked.includes(o.id))}
+                      onChange={(e) =>
+                        setPicked((p) =>
+                          e.target.checked
+                            ? [...new Set([...p, ...pageItems.map((o) => o.id)])]
+                            : p.filter((id) => !pageItems.some((o) => o.id === id)),
+                        )
+                      }
+                    />
+                  </th>
                   {COLUMNS.map((col) => {
                     const active = sortKey === col.key;
                     return (
@@ -507,7 +606,7 @@ export default function PurchasesPage() {
                 {pageItems.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={COLUMNS.length}
+                      colSpan={COLUMNS.length + 1}
                       className="px-3 py-10 text-center text-sm text-gray-400"
                     >
                       No orders match these filters.
@@ -527,8 +626,18 @@ export default function PurchasesPage() {
                         onClick={() =>
                           router.push(`/storefronts/purchases/${o.id}`)
                         }
-                        className="cursor-pointer border-b border-gray-50 last:border-0 hover:bg-gray-50"
+                        className={`cursor-pointer border-b border-gray-50 last:border-0 hover:bg-gray-50 ${picked.includes(o.id) ? "bg-gray-50" : ""}`}
                       >
+                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${orderRef(o)}`}
+                            checked={picked.includes(o.id)}
+                            onChange={(e) =>
+                              setPicked((p) => (e.target.checked ? [...p, o.id] : p.filter((id) => id !== o.id)))
+                            }
+                          />
+                        </td>
                         <td className="whitespace-nowrap px-3 py-2.5 font-mono text-gray-900">
                           {orderRef(o)}
                         </td>

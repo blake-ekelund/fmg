@@ -5,6 +5,8 @@ import { isCarrierId } from "@/lib/tracking";
 import { notifyStorefrontShipped } from "@/lib/storefrontShipped";
 import { markFaireOrderShipped } from "@/lib/faire";
 import { upcsForParts } from "@/lib/productUpc";
+import { ORDER_ACTIONS, type OrderAction } from "@/lib/orderActions";
+import { applyOrderAction } from "@/lib/orderActionsServer";
 
 /**
  * A single storefront order (for the Purchases detail / invoice view), plus
@@ -56,7 +58,9 @@ export async function PATCH(
 
   const { id } = await params;
   const body = (await request.json().catch(() => ({}))) as {
+    reason?: string;
     action?:
+      | OrderAction
       | "enter-fishbowl"
       | "clear-fishbowl"
       | "set-tracking"
@@ -74,6 +78,14 @@ export async function PATCH(
   // old "approved" action — set once the order is keyed into Fishbowl. Tracking
   // is a carrier + hand-entered number we link out to (no carrier API),
   // stamped with shipped_at the first time it's saved.
+  // Archive / cancel: shared with the list's bulk actions.
+  if (ORDER_ACTIONS.includes(body.action as OrderAction)) {
+    const r = await applyOrderAction(admin, [id], body.action as OrderAction, user.email ?? user.id, body.reason);
+    if ("error" in r) return NextResponse.json({ error: r.error }, { status: r.status });
+    if (r.skipped.length) return NextResponse.json({ error: r.skipped[0].why }, { status: 400 });
+    return NextResponse.json({ order: r.saved[0] });
+  }
+
   let patch: Record<string, unknown>;
   if (body.action === "enter-fishbowl") {
     patch = {

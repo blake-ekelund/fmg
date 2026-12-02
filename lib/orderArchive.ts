@@ -15,6 +15,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Fishbowl stamp, so a restored order is only ever re-pushed if it genuinely
  * never made it.
  *
+ * Only orders the September clean-up archived come back (archived_by is
+ * null). One a person archived, or cancelled, stays where they put it.
+ *
  * Returns how many rows were actually un-archived. Degrades to 0 (never throws)
  * until the migration is pushed.
  */
@@ -30,9 +33,11 @@ export async function unarchiveOpenOrders(
     .eq("source", source)
     .in("external_ref", refs)
     .not("archived_at", "is", null)
+    .is("archived_by", null)
+    .neq("status", "cancelled")
     .select("id");
   if (error) {
-    if (/archived_at|schema cache/i.test(error.message)) return 0;
+    if (/archived_at|archived_by|schema cache/i.test(error.message)) return 0;
     throw new Error(error.message);
   }
   return (data ?? []).length;

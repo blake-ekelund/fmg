@@ -1,6 +1,27 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
+import { ORDER_ACTIONS, type OrderAction } from "@/lib/orderActions";
+import { applyOrderAction } from "@/lib/orderActionsServer";
+
+/** POST { ids, action, reason? } — archive, restore, cancel or undo-cancel
+ *  several orders at once. Orders an action can't apply to are skipped. */
+export async function POST(request: Request) {
+  const user = await requireInternalUser(request);
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const admin = wholesalePortalAdmin();
+  if (!admin) return NextResponse.json({ error: "Supabase isn't connected." }, { status: 500 });
+  const body = (await request.json().catch(() => ({}))) as { ids?: unknown; action?: string; reason?: string };
+  const ids = (Array.isArray(body.ids) ? body.ids : [])
+    .filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x))
+    .slice(0, 200);
+  if (!ids.length || !ORDER_ACTIONS.includes(body.action as OrderAction)) {
+    return NextResponse.json({ error: "Choose some orders and what to do with them." }, { status: 400 });
+  }
+  const r = await applyOrderAction(admin, ids, body.action as OrderAction, user.email ?? user.id, body.reason);
+  if ("error" in r) return NextResponse.json({ error: r.error }, { status: r.status });
+  return NextResponse.json({ changed: r.saved.length, skipped: r.skipped });
+}
 
 /**
  * Purchases from the storefronts. The wholesale project will hold the
@@ -37,6 +58,8 @@ export async function GET(request: Request) {
     if (filterArchived) {
       q = view === "archived" ? q.not("archived_at", "is", null) : q.is("archived_at", null);
     }
+    // The archive holds every order ever put there, not just the newest 200.
+    if (view === "archived") q = q.limit(1000);
     return q;
   };
 

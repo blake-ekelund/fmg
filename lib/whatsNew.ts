@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-orders-archive-cancel",
+    date: "2026-12-02",
+    title: "Archive or cancel orders",
+    body:
+      "On Storefront orders, tick any Faire, MarketTime, NI or Sassy orders to archive them, restore them, or cancel them. Cancelling stops FMG entering them in Fishbowl, emailing about shipping or charging a card, and lists what still needs doing elsewhere, such as voiding it in Fishbowl or refunding a customer.",
+    href: "/storefronts/purchases",
+    linkLabel: "Open Orders",
+  },
+  {
     id: "2026-12-02-today-view",
     date: "2026-12-02",
     title: "A calmer dashboard: Today",

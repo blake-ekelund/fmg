@@ -24,6 +24,7 @@ import { describeStockIssue, type StockCheck } from "@/lib/orderStockCheck";
 import type { Divergence } from "@/lib/fishbowlDivergence";
 import { CARRIER_OPTIONS, carrierLabel, trackingUrl } from "@/lib/tracking";
 import PageMeta from "@/components/PageMeta";
+import CancelOrdersDialog from "./CancelOrdersDialog";
 
 async function authHeader(): Promise<Record<string, string>> {
   const sb = supabaseBrowser();
@@ -138,6 +139,7 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
       setPushing(false);
     }
   };
+  const [cancelOpen, setCancelOpen] = useState(false);
   const saveTracking = (carrier: string, tracking_code: string) =>
     patchOrder({ action: "set-tracking", carrier, tracking_code });
   const clearTracking = () => patchOrder({ action: "clear-tracking" });
@@ -179,7 +181,37 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
       {/* Action bar — hidden when printing */}
       <div className="flex items-center justify-between gap-3 print:hidden">
         <BackLink />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => void patchOrder({ action: order.archived_at ? "unarchive" : "archive" })}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+          >
+            {order.archived_at ? "Restore from archive" : "Archive"}
+          </button>
+          {order.status === "cancelled" ? (
+            <button
+              type="button"
+              onClick={() => void patchOrder({ action: "uncancel" })}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Undo cancel
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setCancelOpen(true);
+              }}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              Cancel order
+            </button>
+          )}
           <button
             type="button"
             onClick={() => window.print()}
@@ -255,6 +287,32 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           {error}
         </div>
+      ) : null}
+
+      {order.status === "cancelled" ? (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 print:hidden">
+          <p className="font-medium text-gray-900">
+            Cancelled
+            {order.cancelled_at ? ` on ${new Date(order.cancelled_at).toLocaleDateString()}` : ""}
+            {order.cancelled_by ? ` by ${order.cancelled_by}` : ""}
+          </p>
+          {order.cancel_reason ? <p className="mt-0.5">{order.cancel_reason}</p> : null}
+          <p className="mt-1 text-xs text-gray-500">FMG won&apos;t enter it in Fishbowl, email the customer about shipping or charge a card for it.</p>
+        </div>
+      ) : null}
+      {order.archived_at ? (
+        <p className="text-xs text-gray-500 print:hidden">This order is archived, so it&apos;s off the Orders list.</p>
+      ) : null}
+      {cancelOpen ? (
+        <CancelOrdersDialog
+          orders={[order]}
+          busy={saving}
+          error={error}
+          onConfirm={async (reason) => {
+            if (await patchOrder({ action: "cancel", reason })) setCancelOpen(false);
+          }}
+          onClose={() => setCancelOpen(false)}
+        />
       ) : null}
 
       {/* Point B is short — the push was refused, with the way out. */}
