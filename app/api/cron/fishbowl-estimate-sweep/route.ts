@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/email/server-auth";
+import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { pushOrderEstimate, recordStockHold, StockHoldError } from "@/lib/fishbowlEstimatePush";
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
   const isCron = !!cronSecret && authz === `Bearer ${cronSecret}`;
   const isStorefront = !!storefrontSecret && authz === `Bearer ${storefrontSecret}`;
   if (!isCron && !isStorefront) {
-    const user = await getAuthUser(request);
+    const user = await requireInternalUser(request);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

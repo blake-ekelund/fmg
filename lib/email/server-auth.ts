@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { isStaffProfile } from "@/lib/staff";
 
 /**
  * Validate the Supabase access token from a request's Authorization header and
@@ -33,6 +34,7 @@ export async function getAuthUser(
 export type AuthProfile = {
   id: string;
   email: string | null;
+  /** Null for anyone who isn't staff or a rep: store sign-ups have a profile too. */
   access: string | null;
   rep_agency_code: number | null;
 };
@@ -51,21 +53,21 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
   // internal route that uses these guards would fail until the migration is run.
   const full = await supabaseServer
     .from("profiles")
-    .select("id, email, access, rep_agency_code")
+    .select("id, email, access, first_name, rep_agency_code")
     .eq("id", user.id)
     .maybeSingle();
 
   let row = full.data as
-    | { id: string; email: string | null; access: string | null; rep_agency_code: number | null }
+    | { id: string; email: string | null; access: string | null; first_name?: string | null; rep_agency_code: number | null }
     | null;
 
   if (full.error && /rep_agency_code/i.test(full.error.message)) {
     const base = await supabaseServer
       .from("profiles")
-      .select("id, email, access")
+      .select("id, email, access, first_name")
       .eq("id", user.id)
       .maybeSingle();
-    const b = base.data as { id: string; email: string | null; access: string | null } | null;
+    const b = base.data as { id: string; email: string | null; access: string | null; first_name?: string | null } | null;
     row = b ? { ...b, rep_agency_code: null } : null;
   }
 
@@ -73,7 +75,8 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
   return {
     id: row.id,
     email: row.email ?? user.email,
-    access: row.access ?? null,
+    // A shopper's profile carries a staff role but no name: it grants nothing.
+    access: row.access === "rep" || isStaffProfile(row) ? row.access : null,
     rep_agency_code: row.rep_agency_code ?? null,
   };
 }
@@ -106,13 +109,12 @@ export async function isInternalEmail(email: string | null | undefined): Promise
 
   const { data, error } = await supabaseServer
     .from("profiles")
-    .select("access")
+    .select("access, first_name")
     .ilike("email", clean)
     .maybeSingle();
 
   if (error || !data) return false;
-  const access = (data as { access: string | null }).access;
-  return access != null && access !== "rep";
+  return isStaffProfile(data as { access: string | null; first_name: string | null });
 }
 
 /**

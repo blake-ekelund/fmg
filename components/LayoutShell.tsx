@@ -28,7 +28,7 @@ export default function LayoutShell({
   const isPublicRoute = pathname.startsWith("/quarterly-check-in");
   // External sales-rep portal — its own isolated shell, never the admin chrome.
   const isPortalRoute = pathname.startsWith("/portal");
-  const { profile, loading } = useUser();
+  const { profile, storeAccount, loading } = useUser();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
@@ -72,11 +72,12 @@ export default function LayoutShell({
       <div className="flex items-center justify-center min-h-screen bg-surface-muted">
         <div className="max-w-sm space-y-4 rounded-2xl border border-gray-200 bg-white p-6 text-center">
           <div className="text-sm font-semibold text-gray-900">
-            Your session can&apos;t be loaded
+            {storeAccount ? "This isn't an FMG team account" : "Your session can't be loaded"}
           </div>
           <p className="text-sm text-gray-500">
-            This sign-in no longer matches an active account (it may have been
-            deleted). Sign out and sign back in with your current account.
+            {storeAccount
+              ? "This email is set up for shopping on our stores, not for this workspace. If you're on the team, ask an owner to add you, then sign in with that account."
+              : "This sign-in no longer matches an active account (it may have been deleted). Sign out and sign back in with your current account."}
           </p>
           <button
             type="button"

@@ -8,6 +8,7 @@ import { getDefaultRoute } from "@/components/navConfig";
 import { LogoMark } from "@/components/ui/Logo";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import type { UserRole } from "@/components/UserContext";
+import { isStaffProfile } from "@/lib/staff";
 
 export default function SignInPage() {
   const supabase = supabaseBrowser();
@@ -42,12 +43,18 @@ export default function SignInPage() {
     // Fetch role to redirect to the correct landing page
     const { data: profile } = await supabase
       .from("profiles")
-      .select("access")
+      .select("access, first_name")
       .eq("id", data.user.id)
       .single();
 
-    const row = profile as { access: string } | null;
-    const role = (row?.access ?? "user") as UserRole;
+    const row = profile as { access: string | null; first_name: string | null } | null;
+    // Store (shopper) accounts sign in to the same system, but not to this workspace.
+    if (row?.access !== "rep" && !isStaffProfile(row)) {
+      await supabase.auth.signOut();
+      setError("That email is set up for shopping on our stores, not for this workspace. If you're on the team, ask an owner to add you.");
+      return;
+    }
+    const role = row!.access as UserRole;
     router.replace(getDefaultRoute(role));
   }
 

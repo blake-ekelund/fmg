@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/email/server-auth";
+import { requireInternalUser } from "@/lib/email/server-auth";
 import { resolveSystemSenderUserId } from "@/lib/email/systemSender";
 import { getAccessTokenForUser } from "@/lib/email/tokens";
 import { sendEmail } from "@/lib/email/send";
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   const auth = request.headers.get("authorization") ?? "";
   const isCron = !!cronSecret && auth === `Bearer ${cronSecret}`;
   if (!isCron) {
-    const user = await getAuthUser(request);
+    const user = await requireInternalUser(request);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

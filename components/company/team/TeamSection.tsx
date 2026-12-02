@@ -19,6 +19,7 @@ import {
 import clsx from "clsx";
 
 import { supabase } from "@/lib/supabaseClient";
+import { isStaffProfile } from "@/lib/staff";
 
 /* ─── Types ─── */
 
@@ -135,7 +136,9 @@ export default function TeamSection() {
       console.error("Failed to load team:", error.message);
       setMembers([]);
     } else {
-      const sorted = sortByAccess((data as TeamMember[]) ?? []);
+      // Every store sign-up has a profile too; only staff and reps belong here.
+      const team = ((data as TeamMember[]) ?? []).filter((m) => m.access === "rep" || isStaffProfile(m));
+      const sorted = sortByAccess(team);
       setMembers(sorted);
 
       if (user) {

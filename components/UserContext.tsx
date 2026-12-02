@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { isStaffProfile } from "@/lib/staff";
 
 export type UserRole =
   | "owner"
@@ -32,20 +33,32 @@ type UserProfile = {
 };
 
 type UserContextValue = {
+  /** Staff and reps only. A store account signed in here gets none. */
   profile: UserProfile | null;
+  /** Signed in with a store (shopper) account, which can't use FMG. */
+  storeAccount: boolean;
   loading: boolean;
   reload: () => void;
 };
 
 const UserCtx = createContext<UserContextValue>({
   profile: null,
+  storeAccount: false,
   loading: true,
   reload: () => {},
 });
 
+/** Staff and reps; anything else is a store sign-up. */
+const allowed = (p: UserProfile | null) => !!p && (p.access === "rep" || isStaffProfile(p));
+
 export function UserProvider({ children }: { children: React.ReactNode }) {
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profile, setRawProfile] = useState<UserProfile | null>(null);
+  const [storeAccount, setStoreAccount] = useState(false);
   const [loading, setLoading] = useState(true);
+  const setProfile = useCallback((p: UserProfile | null) => {
+    setStoreAccount(!!p && !allowed(p));
+    setRawProfile(allowed(p) ? p : null);
+  }, []);
 
   // Fetch the profile row for a given auth user id. Uses the same browser
   // client instance that performs sign-in (lib/supabase/browser) so the
@@ -56,6 +69,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) {
       setProfile(null);
+      setStoreAccount(false);
       setLoading(false);
       return;
     }
@@ -81,7 +95,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       setProfile(full.data as UserProfile | null);
     }
     setLoading(false);
-  }, []);
+  }, [setProfile]);
 
   useEffect(() => {
     const supabase = supabaseBrowser();
@@ -108,7 +122,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile]);
 
   return (
-    <UserCtx.Provider value={{ profile, loading, reload }}>
+    <UserCtx.Provider value={{ profile, storeAccount, loading, reload }}>
       {children}
     </UserCtx.Provider>
   );

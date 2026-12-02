@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthUser } from "@/lib/email/server-auth";
+import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { configuredCarriers, getDeliveryStatus } from "@/lib/carrierTracking";
 import { detectCarrier, isCarrierId, type CarrierId } from "@/lib/tracking";
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
   const authz = request.headers.get("authorization") ?? "";
   const isCron = !!cronSecret && authz === `Bearer ${cronSecret}`;
   if (!isCron) {
-    const user = await getAuthUser(request);
+    const user = await requireInternalUser(request);
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
