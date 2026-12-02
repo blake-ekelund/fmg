@@ -13,6 +13,8 @@ import {
   Megaphone,
   Briefcase,
   Store,
+  Handshake,
+  CircleHelp,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -27,7 +29,9 @@ export type AccessLevel =
   | "sales"
   | "marketing"
   | "investor"
-  | "operations";
+  | "operations"
+  /** An outside sales rep: Rep Portal only, set up from Sales Team. */
+  | "rep";
 
 type TeamMember = {
   id: string;
@@ -80,9 +84,26 @@ const ACCESS_CONFIG: Record<AccessLevel, { label: string; icon: React.ReactNode;
     color: "bg-cyan-50 text-cyan-700 border-cyan-200",
     description: "Read-only access to investor reports and dashboards.",
   },
+  rep: {
+    label: "Rep",
+    icon: <Handshake size={12} />,
+    color: "bg-orange-50 text-orange-700 border-orange-200",
+    description: "Signs in to the Rep Portal only. Added and removed from Sales Team.",
+  },
 };
 
-const ACCESS_LEVELS: AccessLevel[] = ["owner", "admin", "user", "sales", "marketing", "operations", "investor"];
+/** A role this page doesn't know yet still shows, rather than breaking it. */
+const UNKNOWN = {
+  label: "Other",
+  icon: <CircleHelp size={12} />,
+  color: "bg-gray-50 text-gray-500 border-gray-200",
+  description: "",
+};
+const configFor = (access: string) => ACCESS_CONFIG[access as AccessLevel] ?? { ...UNKNOWN, label: access || UNKNOWN.label };
+
+const ACCESS_LEVELS: AccessLevel[] = ["owner", "admin", "user", "sales", "marketing", "operations", "investor", "rep"];
+/** What a staff member's role can be changed to here. Reps are managed from Sales Team. */
+const STAFF_ROLES: AccessLevel[] = ACCESS_LEVELS.filter((l) => l !== "rep");
 
 /** Roles available when inviting someone (can't invite as owner) */
 const INVITE_ROLES: AccessLevel[] = ["user", "admin", "sales", "marketing", "operations", "investor"];
@@ -188,7 +209,7 @@ export default function TeamSection() {
       </div>
 
       {/* Roles overview */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2">
         {ACCESS_LEVELS.map((level) => {
           const cfg = ACCESS_CONFIG[level];
           const count = members.filter((m) => m.access === level).length;
@@ -223,10 +244,11 @@ export default function TeamSection() {
         ) : (
           <div className="divide-y divide-gray-100">
             {members.map((member) => {
-              const cfg = ACCESS_CONFIG[member.access];
+              const cfg = configFor(member.access);
               const isMe = member.id === currentUserId;
               const isOwner = member.access === "owner";
-              const canEdit = canManage && !isMe && !isOwner;
+              // Reps, and any role this page doesn't know, are changed elsewhere.
+              const canEdit = canManage && !isMe && !isOwner && STAFF_ROLES.includes(member.access);
 
               return (
                 <div
@@ -259,7 +281,7 @@ export default function TeamSection() {
                         autoFocus
                         className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300"
                       >
-                        {ACCESS_LEVELS.map((l) => (
+                        {STAFF_ROLES.map((l) => (
                           <option key={l} value={l}>{ACCESS_CONFIG[l].label}</option>
                         ))}
                       </select>
@@ -267,6 +289,7 @@ export default function TeamSection() {
                       <button
                         onClick={() => canEdit && setEditingId(member.id)}
                         disabled={!canEdit}
+                        title={member.access === "rep" ? "Outside reps are managed from Sales Team" : undefined}
                         className={clsx(
                           "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium transition",
                           cfg.color,
@@ -449,7 +472,7 @@ function InviteModal({ onClose, onInvited }: { onClose: () => void; onInvited: (
 /* ─── Helpers ─── */
 
 function sortByAccess(members: TeamMember[]): TeamMember[] {
-  const order: Record<AccessLevel, number> = { owner: 0, admin: 1, user: 2, sales: 3, marketing: 4, operations: 5, investor: 6 };
+  const order: Record<AccessLevel, number> = { owner: 0, admin: 1, user: 2, sales: 3, marketing: 4, operations: 5, investor: 6, rep: 7 };
   return [...members].sort((a, b) => {
     const diff = (order[a.access] ?? 9) - (order[b.access] ?? 9);
     if (diff !== 0) return diff;
