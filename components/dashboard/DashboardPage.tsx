@@ -23,6 +23,7 @@ import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
 import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
+import TodayView from "./TodayView";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
@@ -31,6 +32,14 @@ import WorkflowCategory from "./categories/WorkflowCategory";
 import WholesaleCategory from "./categories/WholesaleCategory";
 import D2CCategory from "./categories/D2CCategory";
 import MonthlySalesCategory from "./categories/MonthlySalesCategory";
+
+function storedView(key: string): "today" | "all" {
+  try {
+    return localStorage.getItem(key) === "all" ? "all" : "today";
+  } catch {
+    return "today";
+  }
+}
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -77,11 +86,27 @@ export default function DashboardPage() {
   const { brand } = useBrand();
 
   const [showAll, setShowAll] = useState(false);
+  /* Today (six lines) or Everything (the full dashboard), remembered per person
+     in this browser. Today is where everyone starts. */
+  const viewKey = profile?.id ? `fmg.dashboard.view.${profile.id}` : null;
+  const [picked, setPicked] = useState<"today" | "all" | null>(null);
+  // The page only draws once the profile is in, so the browser can be read here.
+  const view = picked ?? (viewKey ? storedView(viewKey) : "today");
+  const setView = (v: "today" | "all") => {
+    setPicked(v);
+    try {
+      if (viewKey) localStorage.setItem(viewKey, v);
+    } catch {
+      /* private mode */
+    }
+    window.scrollTo({ top: 0 });
+  };
 
   /* Every source is fetched once here and handed down, so the pulse tiles and
      the action list are guaranteed to be reading the same rows. */
   const { kpis: salesKpis, loading: salesLoading } = useDashboardSales(brand);
-  const { pace, loading: monthlyLoading } = useMonthlySales(brand);
+  const { months, pace, loading: monthlyLoading } = useMonthlySales(brand);
+  const thisMonth = months.find((m) => m.isCurrent);
   const {
     customers: wsCustomers,
     kpis: custKpis,
@@ -142,6 +167,51 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
+        {/* Today or Everything */}
+        <motion.div variants={itemVariants} className="flex justify-center">
+          <div role="tablist" aria-label="Dashboard view" className="inline-flex rounded-xl bg-gray-100 p-1">
+            {(
+              [
+                ["today", "Today"],
+                ["all", "Everything"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                onClick={() => setView(v)}
+                className={clsx(
+                  "min-h-10 rounded-lg px-5 text-sm font-medium transition",
+                  view === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </motion.div>
+
+        {view === "today" ? (
+          <motion.div variants={itemVariants}>
+            <TodayView
+              overview={overview}
+              loading={overviewLoading || monthlyLoading || invLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, markCommissionPaid }}
+              sales={{
+                mtdRevenue: pace.mtdRevenue,
+                paceRevenue: pace.paceRevenue,
+                elapsedDays: pace.elapsedDays,
+                priorMonthRevenue: thisMonth?.priorRevenue ?? null,
+                monthName: new Date().toLocaleDateString("en-US", { month: "long" }),
+              }}
+              runningLow={invKpis.at_risk}
+              onShowEverything={() => setView("all")}
+            />
+          </motion.div>
+        ) : (
+        <>
         {/* ═══ Two columns ═══
              Left: the numbers and the order queue. Right, from the top of the
              page: the two short "someone is waiting on you" lists, then the
@@ -254,6 +324,8 @@ export default function DashboardPage() {
             </div>
           )}
         </motion.div>
+        </>
+        )}
       </motion.div>
 
     </>

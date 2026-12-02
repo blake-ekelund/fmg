@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-today-view",
+    date: "2026-12-02",
+    title: "A calmer dashboard: Today",
+    body:
+      "The dashboard now opens on Today: six lines, always in the same order (sales, marketing, approvals, accounting, inventory and customer service), each either all set or saying what is waiting. Review opens the work right there, and when everything is cleared it says you are all caught up. The full dashboard is one click away under Everything, and the page remembers which one you prefer.",
+    href: "/dashboard",
+    linkLabel: "Open the dashboard",
+  },
+  {
     id: "2026-12-01-bundle-sets",
     date: "2026-12-01",
     title: "Bundles: one table, and an editor with a live preview",

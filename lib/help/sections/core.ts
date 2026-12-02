@@ -11,8 +11,16 @@ export const coreGuide: GuideEntry[] = [
     title: "Dashboard",
     section: "",
     summary:
-      "A one-screen read of the business: four headline numbers, a short ranked list of things to act on today, and the full widget wall one click away.",
+      "Opens on Today: six lines (sales, marketing, approvals, accounting, inventory, customer service), each all set or saying what waits. Everything shows the full dashboard.",
     body: `
+## Today (where the dashboard opens)
+Six lines, always in the same order: **Sales**, **Marketing**, **Approvals**, **Accounting** (owners and admins), **Inventory** and **Customer service**. Each says **All set** or what is waiting. The badge at the top counts the things that need you, and the line above it says where to start.
+- **Review** opens the work under the line: approve or send back posts and next month's marketing plan, approve or deny new wholesale shops, reviews and customer refunds, mark commissions paid, or see who is waiting in Customer service.
+- A line folds shut once it is cleared. When nothing is left, the page says **You're all caught up**.
+- **Sales** is never a to-do: it says how this month is pacing against the same month last year, in amber when it is more than 15% behind.
+- **Inventory** counts products with under 6 weeks of stock; Review opens Inventory filtered to them.
+- **Everything** (the switch at the top, or **Numbers and plans** at the bottom) shows the full dashboard below. The page remembers your choice in this browser.
+
 ## What it's for
 The Dashboard answers "is the business okay right now, and what needs me today?" It is the home page for owner, admin, user and marketing roles. (Sales staff land on Wholesale customers and operations staff land on the Task List instead.)
 
