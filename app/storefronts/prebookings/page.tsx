@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-// Prebookings moved into Orders (Prebookings view). Keep this path as a
-// redirect so old links and bookmarks still land.
+// Prebookings are rows on Orders now (lib/prebookOrders.ts). Keep this path
+// as a redirect so old links and bookmarks still land on them.
 export default function PrebookingsRedirect() {
-  redirect("/storefronts/purchases?view=prebookings");
+  redirect("/storefronts/purchases?source=prebook");
 }

@@ -100,7 +100,7 @@ export async function GET(request: Request) {
    *  recordID missed every hand-keyed MarketTime SO, so tracking never landed
    *  on those orders and the customer never got a shipped email. */
   const bareMarketplaceRefs = (o: StorefrontOrder): string[] => {
-    if (o.source !== "faire" && o.source !== "markettime") return [];
+    if (o.source !== "faire" && o.source !== "markettime" && o.source !== "prebook") return [];
     return [o.external_ref, o.external_po]
       .map((v) => String(v ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase())
       .filter((v) => v.length >= 6);
@@ -208,6 +208,9 @@ export async function GET(request: Request) {
     } else if (order.source === "markettime") {
       // Tracking recorded on the order; no MarketTime ship-back / customer email.
       shipped.push({ ...entry, note: "tracking recorded (no MarketTime ship-back)" });
+    } else if (order.source === "prebook") {
+      // A prebook isn't a storefront checkout — no storefront shipped email.
+      shipped.push({ ...entry, note: "tracking recorded (holiday prebook)" });
     } else {
       const emailed = await notifyStorefrontShipped(order.store, order.number);
       shipped.push({ ...entry, emailed });

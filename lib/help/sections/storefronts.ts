@@ -12,21 +12,21 @@ export const storefrontsGuide: GuideEntry[] = [
     title: "Orders",
     section: "Storefronts",
     summary:
-      "Every order from Sassy, NI, Faire and MarketTime in one list, with where each one stands (needs Fishbowl, needs tracking, shipped) — plus holiday prebookings, abandoned carts and archived orders.",
+      "Every order from Sassy, NI, Faire, MarketTime and holiday prebooks in one list, with where each one stands (needs Fishbowl, needs tracking, shipped) — plus abandoned carts and archived orders.",
     body: `
 ## What it's for
-One list of incoming orders — D2C and wholesale — from both storefronts plus the Faire and MarketTime marketplaces. The main job here is to see which orders still need to go into Fishbowl or still need tracking, and to open an order to act on it.
+One list of incoming orders — D2C and wholesale — from both storefronts, the Faire and MarketTime marketplaces, and holiday prebooks. The main job here is to see which orders still need to go into Fishbowl or still need tracking, and to open an order to act on it.
 
-Visible to owner, admin, user, sales and operations roles. The old Prebookings page now opens here on the **Prebookings** view.
+Visible to owner, admin, user, sales, operations and marketing roles. The old Prebookings page now opens here with the source filter set to **Holiday prebook**.
 
 ## What's on the page
 Laid out like Products: one toolbar row, then a table.
-- A view switch first: **Orders** (real, completed business), **Prebookings** (holiday reservations — the number beside it is how many are New), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
+- A view switch first: **Orders** (real, completed business), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
 - A search box ("Search order #, buyer, email").
-- Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
-- **Sync MarketTime** and **Sync Faire** buttons (right end of the toolbar) — pull open marketplace orders right now instead of waiting for the automatic sync.
+- Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Holiday prebook, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
+- **Sync MarketTime**, **Sync Faire** and **Sync prebooks** buttons (right end of the toolbar) — pull in new orders right now instead of waiting for the automatic sync (every 30 minutes).
 - The table: Order, Placed, Ship by, Shipped, Channel, Buyer, Items, Total, Status. Click any column heading to sort; click again to flip the direction.
-- For Faire/MarketTime orders the Buyer cell also shows which Fishbowl customer the order will book under (green "→ name"), or an amber **No customer match** flag.
+- For Faire, MarketTime and prebook orders the Buyer cell also shows which Fishbowl customer the order will book under (green "→ name"), or an amber **No customer match** flag.
 - Under the table: how many are showing and the dollar total of those orders; 25 per page with **Previous** / **Next**.
 
 ### What the Status badge means
@@ -48,20 +48,20 @@ Laid out like Products: one toolbar row, then a table.
 
 Clicking Sync twice is harmless; orders already on the page are not duplicated.
 
-### Fix a marketplace order flagged "No customer match"
+### Fix an order flagged "No customer match"
 1. Click the order to open it.
 2. In the **Fishbowl customer** box, click **Assign customer**, search, and pick the right Fishbowl customer.
 
-### Work through holiday prebookings
-Prebook requests come from the Sassy and NI storefronts — mostly wholesale buyers, sometimes D2C — reserving holiday product before the season. No payment is taken.
-1. Click **Prebookings** in the view switch, then pick **New** in the status filter.
-2. Click a row to see what they reserved (Product #, Item, Qty, Unit, Amount), the estimated total and any notes.
-3. Contact the buyer (their email is under the contact name), then change the row's coloured **Status** dropdown to **Contacted**, and later **Converted** or **Archived**. It saves at once.
-4. Under the table, the line totals what's showing: HC case packs, GS case packs (with individual sets — gift sets come 4 to a case), lip packs, displays and the estimated total. Filter by store or status to total just those.
+### Work through holiday prebooks
+Prebook requests come from the Sassy and NI storefronts — mostly wholesale buyers — reserving holiday product before the season. No payment is taken; the buyer is invoiced on NET 30 terms.
+1. Set the source filter to **Holiday prebook**. Each prebook is an order numbered like **3F9A12C0-PREBOOK** — that number is also its Customer PO in Fishbowl.
+2. Click a row to see its invoice. Quantities are in single units, the way Fishbowl counts them: a case of 6 mini hand crèmes shows as 6 at $5.00 (the case count is next to the item name).
+3. New prebooks come in by themselves about every 30 minutes (or click **Sync prebooks**) and are sent to Fishbowl as an estimate within 15 minutes, under the buyer's matched Fishbowl customer.
+4. If the row says **No customer match**, the buyer isn't in Fishbowl yet: open the order and **Assign customer** (or create the customer in Fishbowl first), then **Create Fishbowl estimate**.
 
-To enter one taken by phone or at a show, click **Add prebooking** (right end of the toolbar), choose the store and status, fill in business, contact and email, set quantities with the + / − counters, and click **Add prebooking**.
+Prebooks someone already keyed into Fishbowl by hand are safe: before sending one, the app checks Fishbowl for an SO for the same customer with the same holiday items, and if it finds one it stops and tells you the SO number. Use **Mark manually** on that order instead.
 
-Prebookings aren't sent to Fishbowl from here yet, and there's no delete — use **Archived**.
+Only prebooks marked New or Contacted come over. Displays go to Fishbowl as their prepack kits, so the Fishbowl total for a display is the sum of its parts rather than the line-sheet price.
 
 ### Look at abandoned carts
 1. Click **Abandoned carts** in the view switcher.

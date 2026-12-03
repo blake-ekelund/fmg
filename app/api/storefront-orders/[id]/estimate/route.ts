@@ -3,7 +3,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { pushOrderEstimate, recordStockHold, StockHoldError } from "@/lib/fishbowlEstimatePush";
-import { type StorefrontOrder } from "@/lib/storefrontOrder";
+import { isImportedOrder, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -70,7 +70,7 @@ export async function POST(
   //    the order — pushing under a real account is the whole point, and this
   //    endpoint is the deliberate human "push it" action (no auto-push).
   //  - Storefront: still the pilot allowlist until real mapping lands.
-  const isMarketplace = order.source === "faire" || order.source === "markettime";
+  const isMarketplace = isImportedOrder(order); // incl. holiday prebooks
   let customerName: string;
   if (isMarketplace) {
     const assigned = order.fishbowl_customer?.trim();

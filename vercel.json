@@ -37,6 +37,10 @@
       "schedule": "13,43 * * * *"
     },
     {
+      "path": "/api/cron/prebook-order-sync",
+      "schedule": "3,33 * * * *"
+    },
+    {
       "path": "/api/cron/markettime-order-sync",
       "schedule": "28,58 * * * *"
     },

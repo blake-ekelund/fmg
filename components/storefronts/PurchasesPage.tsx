@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import CancelOrdersDialog from "./CancelOrdersDialog";
-import PrebookingsView, { usePrebookings } from "./PrebookingsView";
 import {
   ErrorBar,
   Pager,
@@ -28,6 +27,7 @@ import {
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
   fulfillmentState,
+  isImportedOrder,
   orderRef,
   orderSource,
   ORDER_SOURCE_LABELS,
@@ -45,8 +45,17 @@ async function authHeader(): Promise<Record<string, string>> {
 
 const PAGE_SIZE = 25;
 
-type ViewKey = "orders" | "prebookings" | "abandoned" | "archived";
-const VIEWS: ViewKey[] = ["orders", "prebookings", "abandoned", "archived"];
+type ViewKey = "orders" | "abandoned" | "archived";
+const VIEWS: ViewKey[] = ["orders", "abandoned", "archived"];
+const SOURCE_KEYS = Object.keys(ORDER_SOURCE_LABELS) as OrderSourceKey[];
+
+/** The manual Sync buttons — each calls /api/cron/<key>-order-sync. */
+type SyncKey = "markettime" | "faire" | "prebook";
+const SYNC_LABELS: Record<SyncKey, string> = {
+  markettime: "MarketTime",
+  faire: "Faire",
+  prebook: "Prebooks",
+};
 
 const money0 = (n: number) =>
   n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -146,7 +155,6 @@ export default function PurchasesPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const prebook = usePrebookings();
   const [orders, setOrders] = useState<StorefrontOrder[]>([]);
   const [notReady, setNotReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -158,7 +166,13 @@ export default function PurchasesPage() {
   const [channelFilter, setChannelFilter] = useState<
     "all" | "d2c" | "wholesale"
   >("all");
-  const [sourceFilter, setSourceFilter] = useState<"all" | OrderSourceKey>("all");
+  // ?source=prebook (the old /storefronts/prebookings link lands here) or the
+  // retired ?view=prebookings both open on holiday prebooks.
+  const [sourceFilter, setSourceFilter] = useState<"all" | OrderSourceKey>(() => {
+    const s = params.get("source") as OrderSourceKey | null;
+    if (s && SOURCE_KEYS.includes(s)) return s;
+    return params.get("view") === "prebookings" ? "prebook" : "all";
+  });
   const [sortKey, setSortKey] = useState<SortKey>("placed");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(0);
@@ -182,9 +196,9 @@ export default function PurchasesPage() {
    *  (the abandoned-cart material — win-back targets, not real orders);
    *  "archived" = taken off the page, kept on file. A marketplace order comes
    *  back out of the archive on the next Sync if it's still open.
-   *  "prebookings" = holiday prebook requests (their own table; the old
-   *  /storefronts/prebookings page redirects here). Kept in ?view= so links
-   *  and the back button land on the right one. */
+   *  Holiday prebooks are ordinary rows (source 'prebook', lib/prebookOrders.ts)
+   *  under the Source filter. Kept in ?view= so links and the back button land
+   *  on the right one. */
   const paramView = params.get("view") as ViewKey | null;
   const view: ViewKey = paramView && VIEWS.includes(paramView) ? paramView : "orders";
 
@@ -199,7 +213,6 @@ export default function PurchasesPage() {
   }
 
   const reload = useCallback(async () => {
-    if (view === "prebookings") return; // PrebookingsView has its own data
     try {
       const res = await fetch(
         view === "orders"
@@ -272,12 +285,12 @@ export default function PurchasesPage() {
    * harmless — the unique index on (source, external_ref) makes a re-run a
    * no-op for anything already here.
    */
-  const [syncing, setSyncing] = useState<null | "markettime" | "faire">(null);
+  const [syncing, setSyncing] = useState<null | SyncKey>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
   const runSync = useCallback(
-    async (which: "markettime" | "faire") => {
-      const label = which === "markettime" ? "MarketTime" : "Faire";
+    async (which: SyncKey) => {
+      const label = SYNC_LABELS[which];
       setSyncing(which);
       setSyncNote(null);
       try {
@@ -305,7 +318,7 @@ export default function PurchasesPage() {
           // Restored = still open on the marketplace, so pulled back out of the
           // archive. Worth saying: the row reappears without being re-imported.
           if (restored > 0) parts.push(`${restored} restored from archive`);
-          if (checked !== null) parts.push(`${checked} open on ${label}`);
+          if (checked !== null) parts.push(which === "prebook" ? `${checked} open` : `${checked} open on ${label}`);
           if (failed > 0) parts.push(`${failed} failed to import — check the logs`);
           setSyncNote(`${label}: ${parts.join(" · ")}`);
         }
@@ -386,44 +399,28 @@ export default function PurchasesPage() {
       onChange={changeView}
       options={[
         { key: "orders", label: "Orders" },
-        {
-          key: "prebookings",
-          label: "Prebookings",
-          count: prebook.rows.filter((r) => r.status === "new").length,
-        },
         { key: "abandoned", label: "Abandoned carts" },
         { key: "archived", label: "Archived" },
       ]}
     />
   );
 
-  const pageError = view === "prebookings" ? prebook.error : error;
 
   return (
     <div className={listPageCls}>
       <PageMeta
         title="Orders"
         description={
-          view === "prebookings"
-            ? "Holiday prebook requests from Sassy and NI — mostly wholesale — and what each buyer reserved."
-            : view === "abandoned"
-              ? "Checkouts started but never paid — abandoned carts, not real orders."
-              : view === "archived"
-                ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
-                : "Orders from Sassy, NI, Faire, and MarketTime — D2C and wholesale."
+          view === "abandoned"
+            ? "Checkouts started but never paid — abandoned carts, not real orders."
+            : view === "archived"
+              ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
+              : "Orders from Sassy, NI, Faire, MarketTime, and holiday prebooks — D2C and wholesale."
         }
       />
 
-      {pageError ? (
-        <ErrorBar
-          message={pageError}
-          onDismiss={() => (view === "prebookings" ? prebook.setError(null) : setError(null))}
-        />
-      ) : null}
+      {error ? <ErrorBar message={error} onDismiss={() => setError(null)} /> : null}
 
-      {view === "prebookings" ? (
-        <PrebookingsView state={prebook} lead={lead} />
-      ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             {lead}
@@ -462,6 +459,7 @@ export default function PurchasesPage() {
               <option value="all">All sources</option>
               <option value="markettime">{ORDER_SOURCE_LABELS.markettime}</option>
               <option value="faire">{ORDER_SOURCE_LABELS.faire}</option>
+              <option value="prebook">{ORDER_SOURCE_LABELS.prebook}</option>
               <option value="sassy">{ORDER_SOURCE_LABELS.sassy}</option>
               <option value="ni">{ORDER_SOURCE_LABELS.ni}</option>
             </select>
@@ -483,6 +481,7 @@ export default function PurchasesPage() {
                 [
                   { key: "markettime", label: "Sync MarketTime" },
                   { key: "faire", label: "Sync Faire" },
+                  { key: "prebook", label: "Sync prebooks" },
                 ] as const
               ).map((b) => (
                 <button
@@ -674,7 +673,7 @@ export default function PurchasesPage() {
                           {o.email ? <div className="text-gray-400">{o.email}</div> : null}
                           {/* Marketplace orders: which Fishbowl customer the
                               estimate will book under — or the no-match flag. */}
-                          {o.source === "faire" || o.source === "markettime" ? (
+                          {isImportedOrder(o) ? (
                             o.fishbowl_customer ? (
                               <div className="text-[11px] text-emerald-700">→ {String(o.fishbowl_customer)}</div>
                             ) : (
@@ -712,7 +711,6 @@ export default function PurchasesPage() {
             />
           ) : null}
         </>
-      )}
     </div>
   );
 }

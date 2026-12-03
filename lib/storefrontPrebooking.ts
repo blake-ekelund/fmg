@@ -250,3 +250,80 @@ export function aggregateTotals(rows: PrebookRequest[]): {
 /** "$1,234.00" — money always shows cents, matching the storefront. */
 export const money = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** One prebook line as an `orders.items` entry — the shape the Orders page,
+ *  the invoice view and the Fishbowl push all read (OrderLineItem). */
+export type PrebookOrderItem = {
+  line_no: number;
+  type: "sale";
+  part: string;
+  name: string;
+  form: string | null;
+  price: number;
+  quantity: number;
+  total: number;
+};
+
+/**
+ * A prebook as order lines, in FISHBOWL units — not the case packs the buyer
+ * picked on the form.
+ *
+ * Fishbowl sells every holiday part by the each: ops keyed SO 24511 (the first
+ * hand-entered prebook) as 6 × 124-00-01 @ $5.00, not 1 case @ $30.00, and
+ * 6 × 224-00-01 @ $3.00 for a lip-butter pack. Sending case counts would ship a
+ * sixth of the order. So a case of 6 minis becomes quantity 6 at the unit
+ * price; the case count rides in `form` so the invoice still reads the way the
+ * buyer ordered it.
+ *
+ * The two displays are Fishbowl KITS (512-01-99, 515-00-99): one line each,
+ * and the push expands them into base, header, minis and testers
+ * (lib/fishbowlKits.ts). Fishbowl prices a kit from its components, so the SO
+ * total for a display lands at its parts' list prices, not the $220/$113 on the
+ * line sheet — the app's total stays the line-sheet price the buyer saw.
+ */
+export function prebookOrderItems(r: PrebookRequest): PrebookOrderItem[] {
+  const items: PrebookOrderItem[] = [];
+  const push = (part: string, name: string, form: string | null, quantity: number, price: number) =>
+    items.push({
+      line_no: items.length + 1,
+      type: "sale",
+      part,
+      name,
+      form,
+      price,
+      quantity,
+      total: Math.round(quantity * price * 100) / 100,
+    });
+  const cases = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
+
+  for (const s of SCENTS) {
+    const c = int(r[hcField(s.key)]);
+    if (c > 0)
+      push(hcSku(s.code), `${s.name} Mini Hand Crème`, `${cases(c)} of ${HAND_CREME_PER_CASE}`,
+        c * HAND_CREME_PER_CASE, HAND_CREME_CASE_PRICE / HAND_CREME_PER_CASE);
+  }
+  for (const s of SCENTS) {
+    const g = int(r[gsField(s.key)]);
+    if (g > 0)
+      push(gsSku(s.code), `${s.name} Gift Set`, `${cases(g)} of ${GIFT_SETS_PER_CASE}`,
+        g * GIFT_SETS_PER_CASE, GIFT_SET_PRICE);
+  }
+  for (const s of SCENTS) {
+    const lb = int(r[lbField(s.key)]);
+    if (lb > 0)
+      push(lbSku(s.code), `${s.name} SPF 30 Lip Butter`, `${cases(lb)} of ${LIP_BUTTER_PER_PACK}`,
+        lb * LIP_BUTTER_PER_PACK, LIP_BUTTER_UNIT_PRICE);
+  }
+  const hcd = int(r[HC_DISPLAY_KEY]);
+  if (hcd > 0) push(HC_DISPLAY_SKU, "Holiday Mini Hand Crème Display", "prepack", hcd, HC_DISPLAY_PRICE);
+  const lip = int(r[LIP_BUTTER_KEY]);
+  if (lip > 0)
+    push(LIP_DISPLAY_SKU, `Holiday SPF 30 Lip Butter Display (${LIP_BUTTER_PER_CASE}-ct)`, "prepack", lip, LIP_DISPLAY_PRICE);
+  return items;
+}
+
+/** The ref a prebook gets as an order (orders.external_ref): the first 8
+ *  characters of its id, upper-cased. Shown as `<ref>-PREBOOK`, which is also
+ *  its Customer PO in Fishbowl. */
+export const prebookRef = (prebookId: string): string =>
+  prebookId.replace(/-/g, "").slice(0, 8).toUpperCase();

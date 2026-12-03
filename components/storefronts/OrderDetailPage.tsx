@@ -16,6 +16,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
   composeInvoiceLines,
   fulfillmentState,
+  isImportedOrder,
   orderRef,
   type OrderAddress,
   type StorefrontOrder,
@@ -168,7 +169,8 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
   if (!order) return null;
 
   const wholesale = order.channel === "wholesale";
-  const isMarketplace = order.source === "faire" || order.source === "markettime";
+  // Imported orders (Faire, MarketTime, prebooks) book under a real customer.
+  const isMarketplace = isImportedOrder(order);
   const lines = composeInvoiceLines(order);
   const inFishbowl = Boolean(order.fishbowl_entered_at);
   const fulfillment = fulfillmentState(order);
@@ -327,12 +329,12 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
       ) : null}
 
       {/* Marketplace orders: which Fishbowl customer the estimate books under */}
-      {order.source === "faire" || order.source === "markettime" ? (
+      {isMarketplace ? (
         <MarketplaceCustomerCard order={order} busy={saving} onPatch={patchOrder} />
       ) : null}
 
       {/* Does Fishbowl still say what the marketplace said? Nothing else asks. */}
-      {isMarketplace ? <FishbowlCheckCard orderId={orderId} inFishbowl={inFishbowl} /> : null}
+      {order.source === "faire" || order.source === "markettime" ? <FishbowlCheckCard orderId={orderId} inFishbowl={inFishbowl} /> : null}
 
       {/* Invoice — `print-document` is the only thing that prints (globals.css) */}
       <div className="print-document rounded-2xl border border-gray-200 bg-white p-8">

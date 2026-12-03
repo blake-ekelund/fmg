@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-prebooks-as-orders",
+    date: "2026-12-02",
+    title: "Holiday prebooks are orders now, and go to Fishbowl",
+    body:
+      "Each new holiday prebook now shows up on Orders as a wholesale order with its own invoice, like Faire and MarketTime, and is sent to Fishbowl as an estimate under the buyer's Fishbowl customer. Pick Holiday prebook in the Source filter to see just those. Marketing can now open Orders too.",
+    href: "/storefronts/purchases?source=prebook",
+    linkLabel: "Open prebooks",
+  },
+  {
     id: "2026-12-02-today-sales-ytd",
     date: "2026-12-02",
     title: "Sales on Today: the year so far, by channel",
@@ -36,9 +45,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-02",
     title: "Prebookings moved into Orders; storefront pages tidied",
     body:
-      "Holiday prebookings are now a view on Orders, next to Abandoned carts and Archived — the number beside it is how many are new. Orders, Discounts and Accounts now look like Products: one toolbar, the table, totals underneath.",
-    href: "/storefronts/purchases?view=prebookings",
-    linkLabel: "Open Prebookings",
+      "Holiday prebookings moved onto the Orders page. Orders, Discounts and Accounts now look like Products: one toolbar, the table, totals underneath.",
+    href: "/storefronts/purchases",
+    linkLabel: "Open Orders",
   },
   {
     id: "2026-12-02-report-tile-editor",

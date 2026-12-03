@@ -25,6 +25,7 @@
 
 import {
   fishbowlCustomerPo,
+  isImportedOrder,
   type OrderAddress,
   type StorefrontOrder,
 } from "./storefrontOrder";
@@ -468,7 +469,10 @@ export function estimateRowsForOrder(
   // the boilerplate preamble, the customer's email, and the order note all used
   // to land here and none of it earned the room. Provenance rides in Customer
   // PO and CF-Order Source instead.
-  const isMarketplaceSource = order.source === "faire" || order.source === "markettime";
+  // Holiday prebooks take the same shape: wholesale, no tax collected, and
+  // freight is quoted by ops when the order ships (SO 24511 got its Shipping
+  // line by hand), so a Subtotal line rather than a $0 Shipping line.
+  const isMarketplaceSource = isImportedOrder(order);
 
   // Marketplace orders take "None" (taxrate id 1, Fishbowl's own default and
   // what 2,011 of 2,026 SOs this year carry). Faire and MarketTime remit sales

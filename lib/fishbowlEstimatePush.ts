@@ -1,5 +1,5 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
-import { createEstimate } from "@/lib/fishbowl";
+import { createEstimate, runDataQuery } from "@/lib/fishbowl";
 import { estimateRowsForOrder } from "@/lib/fishbowlEstimate";
 import {
   getSynapseInventoryRows,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/pointb";
 import { checkStock, stockHoldMessage, type StockCheck } from "@/lib/orderStockCheck";
 import { upcsForParts } from "@/lib/productUpc";
-import { type StorefrontOrder } from "@/lib/storefrontOrder";
+import { isImportedOrder, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 /**
  * Push ONE storefront order into Fishbowl as an Estimate and stamp it —
@@ -102,11 +102,20 @@ export async function pushOrderEstimate(
   // off the order rather than both being hardcoded to house defaults. The one
   // rule that never relaxed: a marketplace order books ONLY under its matched
   // or assigned real customer, never under the pilot/storefront customer.
-  const isMarketplace = order.source === "faire" || order.source === "markettime";
+  // Holiday prebooks follow the same rule (lib/prebookOrders.ts).
+  const isMarketplace = isImportedOrder(order);
   if (isMarketplace && !order.fishbowl_customer?.trim()) {
     throw new Error(
-      "No Fishbowl customer matched/assigned for this marketplace order — assign one first.",
+      "No Fishbowl customer matched/assigned for this order — assign one first.",
     );
+  }
+  if (order.source === "prebook") {
+    const already = await existingPrebookSo(order, customerName);
+    if (already) {
+      throw new Error(
+        `Fishbowl already has ${already} for ${customerName} with these holiday items — not pushing a second one. If that's this prebook, use Mark entered.`,
+      );
+    }
   }
 
   // UPCs ride at the end of each line's description so ops sees the barcode
@@ -201,4 +210,45 @@ export async function recordStockHold(
     .from("orders")
     .update({ fishbowl_stock_hold: stockHoldMessage(check) })
     .eq("id", orderId);
+}
+
+/**
+ * A holiday prebook ops may already have keyed by hand.
+ *
+ * createEstimate's dedupe looks for our own Customer PO (`<ref>-PREBOOK`), but
+ * every prebook entered before the push existed carries whatever PO ops typed:
+ * "24511 SHIP 10.1", "24524-EM". Those would never match, and the push would
+ * book a second SO for the same reservation. So before pushing one, look for
+ * any SO for the same customer, dated from the day before the prebook, that
+ * carries one of its parts. Finding one is a refusal, not a guess: the person
+ * marks the order as entered instead.
+ */
+export async function existingPrebookSo(
+  order: StorefrontOrder,
+  customerName: string,
+): Promise<string | null> {
+  const parts = Array.from(
+    new Set(
+      (order.items ?? [])
+        .map((it) => String(it.part ?? "").trim())
+        .filter((p) => /^[A-Za-z0-9._-]+$/.test(p)),
+    ),
+  );
+  if (parts.length === 0) return null;
+  const since = new Date(new Date(order.created_at).getTime() - 86400_000);
+  if (Number.isNaN(since.getTime())) return null;
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const rows = await runDataQuery(`
+    SELECT DISTINCT so.num AS num, so.customerPO AS po
+    FROM so
+    JOIN customer c ON c.id = so.customerId
+    JOIN soitem i ON i.soId = so.id
+    WHERE c.name = ${q(customerName)}
+      AND so.dateCreated >= ${q(since.toISOString().slice(0, 10))}
+      AND i.productNum IN (${parts.map(q).join(", ")})
+    ORDER BY so.num`);
+  if (rows.length === 0) return null;
+  return rows
+    .map((r) => `SO ${String(r.num)}${r.po ? ` (PO ${String(r.po)})` : ""}`)
+    .join(", ");
 }

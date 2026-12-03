@@ -188,13 +188,14 @@ export const navSections: readonly NavSection[] = [
     icon: Globe,
     items: [
       {
-        // Orders, holiday Prebookings (?view=prebookings — holiday_prebook_requests,
-        // its own table), Abandoned carts and Archived, one page. The old
-        // /storefronts/prebookings path redirects here.
+        // Orders (holiday prebooks are rows here, Source = Holiday prebook),
+        // Abandoned carts and Archived, one page. The old
+        // /storefronts/prebookings path redirects here. Open to marketing
+        // since 2026-12-02 (Blake), so they can see prebooks come in.
         label: "Orders",
         href: "/storefronts/purchases",
         icon: Receipt,
-        roles: [...FULL_ACCESS, "sales", "operations"],
+        roles: [...FULL_ACCESS, "sales", "operations", "marketing"],
       },
       // Customer Service (storefront chats) is NOT in the sidebar: it is its
       // own page at /customer-service, opened from the headphones icon in the
@@ -524,7 +525,7 @@ const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   // Customer Service: the storefront chat inbox (support_conversations).
   // Reached from the top-bar headphones icon, not the sidebar.
   { href: "/customer-service", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] },
-  { href: "/storefronts/prebookings", roles: [...FULL_ACCESS, "sales", "operations"] }, // legacy alias → redirects to /storefronts/purchases?view=prebookings
+  { href: "/storefronts/prebookings", roles: [...FULL_ACCESS, "sales", "operations", "marketing"] }, // legacy alias → redirects to /storefronts/purchases?source=prebook
   { href: "/storefronts/feedback", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /storefronts/reviews?view=store
   { href: "/storefronts/conversations", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /customer-service
   { href: "/help" }, // user guide (user menu + Help assistant), filtered per role

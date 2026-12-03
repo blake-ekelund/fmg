@@ -126,6 +126,7 @@ export function AllClear({ children }: { children: ReactNode }) {
 function sourceLabel(o: OverviewOrder): string {
   if (o.source === "faire") return "Faire";
   if (o.source === "markettime") return "MarketTime";
+  if (o.source === "prebook") return "Prebook";
   return o.channel === "wholesale" ? "Wholesale" : "Retail";
 }
 

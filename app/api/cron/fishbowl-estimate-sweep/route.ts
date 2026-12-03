@@ -3,7 +3,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { pushOrderEstimate, recordStockHold, StockHoldError } from "@/lib/fishbowlEstimatePush";
-import { isRealPart, orderRef, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { isImportedOrder, isRealPart, orderRef, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -59,9 +59,10 @@ export const maxDuration = 300;
 
 const LOOKBACK_DAYS = 7;
 
-/** Faire / MarketTime — the orders that carry their own real customer. */
-const isMarketplace = (o: StorefrontOrder): boolean =>
-  o.source === "faire" || o.source === "markettime";
+/** Faire / MarketTime / holiday prebooks — the orders that carry their own
+ *  real customer. Prebooks auto-push like the marketplaces (Blake,
+ *  2026-12-02); pushOrderEstimate refuses one Fishbowl already has. */
+const isMarketplace = (o: StorefrontOrder): boolean => isImportedOrder(o);
 
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;

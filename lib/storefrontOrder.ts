@@ -139,6 +139,7 @@ export function orderRef(
   if (o.external_ref) {
     if (o.source === "faire") return `${o.external_ref}-FAIRE`;
     if (o.source === "markettime") return `${o.external_ref}-MKTTIME`;
+    if (o.source === "prebook") return `${o.external_ref}-PREBOOK`;
   }
   if (o.number == null) return o.id ? o.id.slice(0, 8) : "—";
   const prefix = o.store === "ni" ? "NI" : o.store === "sassy" ? "SASSY" : "SO";
@@ -196,13 +197,27 @@ export function fishbowlCustomerPo(
  *  orders are identified by `source` (faire/markettime), storefront orders by
  *  `store` (sassy/ni). `source` wins so a marketplace order is never misfiled
  *  under a store. Legacy rows with neither return null (only shown under "All"). */
-export type OrderSourceKey = "markettime" | "faire" | "sassy" | "ni";
+export type OrderSourceKey = "markettime" | "faire" | "prebook" | "sassy" | "ni";
+
+/**
+ * Orders that came in from another system rather than a storefront checkout:
+ * Faire, MarketTime, and holiday prebooks (lib/prebookOrders.ts). They share
+ * one rule in the Fishbowl push: they book ONLY under their matched or
+ * assigned real customer, never the storefront pilot customer, and they carry
+ * no store-collected tax or shipping (Subtotal line, tax "None").
+ */
+export const IMPORTED_SOURCES = ["faire", "markettime", "prebook"] as const;
+
+export function isImportedOrder(o: Pick<StorefrontOrder, "source">): boolean {
+  return (IMPORTED_SOURCES as readonly string[]).includes(o.source ?? "");
+}
 
 export function orderSource(
   o: Pick<StorefrontOrder, "source" | "store">,
 ): OrderSourceKey | null {
   if (o.source === "markettime") return "markettime";
   if (o.source === "faire") return "faire";
+  if (o.source === "prebook") return "prebook";
   if (o.store === "ni") return "ni";
   if (o.store === "sassy") return "sassy";
   return null;
@@ -211,6 +226,7 @@ export function orderSource(
 export const ORDER_SOURCE_LABELS: Record<OrderSourceKey, string> = {
   markettime: "MarketTime",
   faire: "Faire",
+  prebook: "Holiday prebook",
   sassy: "Sassy",
   ni: "Natural Inspirations",
 };
