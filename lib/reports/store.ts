@@ -254,7 +254,9 @@ export async function createReport(ownerId: string, input: ReportInput): Promise
     ({ data, error } = await supabaseServer.from("custom_reports").insert(row).select(cols).single());
   }
   if (error) throw new Error(noPeriodColumn(error) ? PERIOD_MIGRATION : reportsReady(error) ? error.message : "Reports aren't set up yet (database migration pending).");
-  return data as unknown as Report;
+  // Read it back with every column that exists (audience etc.), so it can be published straight away.
+  const created = data as unknown as Report;
+  return (await getReport(created.id)) ?? created;
 }
 
 export async function updateReport(existing: Report, input: ReportInput): Promise<Report> {
