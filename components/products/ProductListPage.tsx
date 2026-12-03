@@ -1,5 +1,6 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -550,6 +551,7 @@ export default function ProductListPage() {
             </tr>
           </thead>
 
+          {loading && <TableSkeleton cols={COLUMNS.length} />}
           <tbody>
             {filtered.map((p, idx) => {
               const trend = getTrend(p.part);
@@ -665,12 +667,6 @@ export default function ProductListPage() {
                 ? "Try adjusting your search or filters."
                 : "Add your first product to get started."}
             </p>
-          </div>
-        )}
-
-        {loading && (
-          <div className="flex items-center justify-center py-12">
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600" />
           </div>
         )}
       </div>

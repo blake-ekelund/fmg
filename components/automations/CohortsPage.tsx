@@ -6,7 +6,6 @@ import {
   Layers,
   Loader2,
   AlertTriangle,
-  ArrowLeft,
   MailOpen,
   MousePointerClick,
   TrendingUp,
@@ -15,6 +14,7 @@ import {
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import PageMeta from "@/components/PageMeta";
+import { listPageCls, selectCls, toolbarBtnCls, SearchBox } from "@/components/listPage";
 
 /* ─── Server shapes ─── */
 
@@ -97,6 +97,7 @@ export default function CohortsPage() {
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [automations, setAutomations] = useState<{ id: string; name: string }[]>([]);
   const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -188,8 +189,12 @@ export default function CohortsPage() {
           if (filter === "cohorts") return r.kind === "cohort";
           return r.automationId === filter;
         })
-        .filter((r) => showTests || !r.isTest),
-    [rows, filter, showTests],
+        .filter((r) => showTests || !r.isTest)
+        .filter((r) => {
+          const q = query.trim().toLowerCase();
+          return !q || `${r.title} ${r.subtitle}`.toLowerCase().includes(q);
+        }),
+    [rows, filter, showTests, query],
   );
 
   const testCount = useMemo(() => rows.filter((r) => r.isTest).length, [rows]);
@@ -213,49 +218,41 @@ export default function CohortsPage() {
   }, [shown]);
 
   return (
-    <div className="px-4 md:px-8 py-6 md:py-8 space-y-4">
-      <Link
-        href="/automations"
-        className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted transition hover:text-brand-700"
-      >
-        <ArrowLeft size={12} /> Automations
-      </Link>
-
+    <div className={listPageCls}>
       <PageMeta
         title="Campaign results"
         description="Every campaign blast and automation batch, and what came of it."
       />
 
-      <div className="flex flex-wrap items-start justify-end gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {testCount > 0 && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-secondary">
-              <input
-                type="checkbox"
-                checked={showTests}
-                onChange={(e) => setShowTests(e.target.checked)}
-                className="h-3 w-3 cursor-pointer rounded border-line-strong accent-brand-700"
-              />
-              Show {testCount} test send{testCount === 1 ? "" : "s"}
-            </label>
-          )}
-          {(hasCampaigns || automations.length > 0) && (
-            <select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-secondary focus:border-brand-400 focus:outline-none"
-            >
-              <option value="all">All results</option>
-              {hasCampaigns && <option value="campaigns">Campaign blasts</option>}
-              {automations.length > 0 && <option value="cohorts">All automation batches</option>}
-              {automations.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+      {/* Single-row toolbar — same header as the Catalog pages */}
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search campaigns, batches, subjects…" />
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className={selectCls}
+          title="Filter by campaign or automation"
+        >
+          <option value="all">All results</option>
+          {hasCampaigns && <option value="campaigns">Campaign blasts</option>}
+          {automations.length > 0 && <option value="cohorts">All automation batches</option>}
+          {automations.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        {testCount > 0 && (
+          <label className={clsx(toolbarBtnCls, "cursor-pointer")}>
+            <input
+              type="checkbox"
+              checked={showTests}
+              onChange={(e) => setShowTests(e.target.checked)}
+              className="h-3 w-3 cursor-pointer rounded accent-gray-900"
+            />
+            Show {testCount} test send{testCount === 1 ? "" : "s"}
+          </label>
+        )}
       </div>
 
       {error && (
@@ -312,6 +309,10 @@ export default function CohortsPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-12 text-[11px] text-ink-muted">
           <Loader2 size={13} className="animate-spin" /> Loading results…
+        </div>
+      ) : shown.length === 0 && rows.length > 0 ? (
+        <div className="rounded-xl border border-line bg-surface px-4 py-10 text-center text-[11px] text-ink-muted shadow-card">
+          No results match these filters.
         </div>
       ) : shown.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface px-4 py-14 text-center shadow-card">

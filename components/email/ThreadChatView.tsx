@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 import { supabase } from "@/lib/supabaseClient";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -137,10 +138,7 @@ export default function ThreadChatView({
 
   if (messages === null) {
     return (
-      <div className="py-12 text-center text-sm text-gray-400 inline-flex items-center gap-2 justify-center w-full">
-        <Loader2 size={14} className="animate-spin" />
-        Loading conversation…
-      </div>
+      <ListSkeleton rows={4} label="Loading conversation…" />
     );
   }
 

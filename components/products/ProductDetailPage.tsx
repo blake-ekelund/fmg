@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailSkeleton } from "@/components/Skeletons";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -671,11 +672,7 @@ export default function ProductDetailPage({
 
   if (loading) {
     return (
-      <div className="px-4 md:px-8 py-6 md:py-8">
-        <div className="flex items-center justify-center py-32">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600" />
-        </div>
-      </div>
+      <DetailSkeleton padded />
     );
   }
 

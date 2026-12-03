@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { ArrowDownRight, ArrowUpRight, Sparkles, PauseCircle } from "lucide-react";
 import { formatMoney } from "../utils/format";
+import { ChartSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { ANALYSIS_YEARS, type AnalysisRow } from "../hooks/useCustomerSalesAnalysis";
 
 type Dim = "fragrance" | "display_name";
@@ -116,7 +117,14 @@ export default function SalesAnalysisTab({
   }, [items, yearPick]);
 
   if (loading) {
-    return <div className="text-sm text-gray-400 py-8">Loading sales analysis...</div>;
+    return (
+      <div className="space-y-5">
+        <div className="rounded-xl border border-gray-200 bg-white p-5">
+          <ChartSkeleton height="h-40" label="Loading sales analysis…" />
+        </div>
+        <ListSkeleton rows={5} avatar={false} card />
+      </div>
+    );
   }
   if (!rows.length) {
     return <div className="text-sm text-gray-400 py-8">No sales in {prev2}–{cur}.</div>;

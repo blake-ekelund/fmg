@@ -1,5 +1,6 @@
 "use client";
 
+import { CardGridSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useState } from "react";
 import { Download, ImageIcon } from "@/components/portal/icons";
 import { portalGet, type PortalAsset } from "@/components/portal/api";
@@ -78,9 +79,7 @@ export default function PortalAssets() {
       </div>
 
       {!assets ? (
-        <div className="flex h-48 items-center justify-center">
-          <div className="h-7 w-7 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
-        </div>
+        <CardGridSkeleton count={8} cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" aspect="aspect-square" />
       ) : shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 p-12 text-center text-sm text-gray-400">
           {query.trim() ? "Nothing matches that search." : "No assets available yet."}

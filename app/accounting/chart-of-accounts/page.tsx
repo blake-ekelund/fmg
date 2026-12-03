@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import Link from "next/link";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -389,9 +390,7 @@ export default function ChartOfAccountsPage() {
       {notice && <div className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{notice}</div>}
 
       {loading && !hasData ? (
-        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
-          <Loader2 size={15} className="animate-spin" /> Loading…
-        </div>
+        <ListSkeleton card rows={8} avatar={false} />
       ) : !hasData ? (
         <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
           <div className="text-base font-semibold text-gray-900">No chart imported yet</div>

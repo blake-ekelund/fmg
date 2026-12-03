@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { ListSkeleton } from "@/components/Skeletons";
 import { useBrand } from "@/components/BrandContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { onSupportPing } from "@/lib/supportRealtime";
@@ -822,9 +823,7 @@ export default function ConversationsPage() {
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {(queue === "closed" ? resolvedLoading && !resolved.length : loading) ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400">
-              <Loader2 size={15} className="animate-spin" /> Loading…
-            </div>
+            <ListSkeleton rows={8} label="Loading conversations…" />
           ) : list.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <CheckCircle2 size={22} className="mx-auto text-gray-300" />
@@ -896,8 +895,8 @@ export default function ConversationsPage() {
             </button>
           </div>
         ) : !threadOf ? (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-gray-400">
-            <Loader2 size={15} className="animate-spin" /> Loading…
+          <div className="flex-1 p-4">
+            <ListSkeleton rows={6} label="Loading conversation…" />
           </div>
         ) : (
           <>

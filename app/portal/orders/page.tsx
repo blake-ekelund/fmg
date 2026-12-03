@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton, TableSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -281,88 +282,85 @@ export default function PortalOrders() {
               <th className="px-4 py-3 text-right sr-only">Invoice</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
-            {!visible && (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-gray-400">
-                  Loading…
-                </td>
-              </tr>
-            )}
-            {visible && visible.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-gray-400">
-                  {search
-                    ? `No orders match “${search.trim()}”.`
-                    : stageSel.size > 0
-                      ? "No orders in that filter."
-                      : "No orders yet."}
-                </td>
-              </tr>
-            )}
-            {paged?.map((o) => (
-              <tr
-                key={`${o.id}-${o.num}`}
-                onClick={() => setSelected(o)}
-                className="cursor-pointer transition hover:bg-gray-50"
-              >
-                <td className="px-4 py-3">
-                  <div className="font-medium text-gray-900">{o.num ?? "—"}</div>
-                  {o.customerpo && (
-                    <div className="text-xs text-gray-400">PO {o.customerpo}</div>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-gray-700">
-                  {o.customer_name ? properCase(o.customer_name) : o.customerid ?? "—"}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_TONE[o.stage]}`}
-                    >
-                      {badgeLabel(o.stage, o.status)}
-                    </span>
-                    {o.tracking.some((t) => t.shipped) && (
-                      <Truck
-                        size={14}
-                        className="shrink-0 text-gray-400"
-                        aria-label="Shipped — tracking available"
-                      />
+          {!visible ? (
+            <TableSkeleton cols={7} />
+          ) : (
+            <tbody className="divide-y divide-gray-50">
+              {visible && visible.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">
+                    {search
+                      ? `No orders match “${search.trim()}”.`
+                      : stageSel.size > 0
+                        ? "No orders in that filter."
+                        : "No orders yet."}
+                  </td>
+                </tr>
+              )}
+              {paged?.map((o) => (
+                <tr
+                  key={`${o.id}-${o.num}`}
+                  onClick={() => setSelected(o)}
+                  className="cursor-pointer transition hover:bg-gray-50"
+                >
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-gray-900">{o.num ?? "—"}</div>
+                    {o.customerpo && (
+                      <div className="text-xs text-gray-400">PO {o.customerpo}</div>
                     )}
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-gray-600">
-                  {o.shiptocity || o.shiptostate
-                    ? [properCase(o.shiptocity), o.shiptostate].filter(Boolean).join(", ")
-                    : "—"}
-                </td>
-                <td className="px-4 py-3 text-right text-gray-600">
-                  <div>{shortDate(o.effective_date)}</div>
-                  <div className="text-xs text-gray-400">
-                    {dateLabel(o)}
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-right font-medium text-gray-900">
-                  {usd(o.totalprice)}
-                </td>
-                <td className="px-2 py-3 text-right">
-                  {o.num && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        downloadInvoice(o.num!);
-                      }}
-                      title="Download invoice"
-                      aria-label={`Download invoice for order ${o.num}`}
-                      className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-800"
-                    >
-                      <Download size={15} />
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
+                  </td>
+                  <td className="px-4 py-3 text-gray-700">
+                    {o.customer_name ? properCase(o.customer_name) : o.customerid ?? "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_TONE[o.stage]}`}
+                      >
+                        {badgeLabel(o.stage, o.status)}
+                      </span>
+                      {o.tracking.some((t) => t.shipped) && (
+                        <Truck
+                          size={14}
+                          className="shrink-0 text-gray-400"
+                          aria-label="Shipped — tracking available"
+                        />
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {o.shiptocity || o.shiptostate
+                      ? [properCase(o.shiptocity), o.shiptostate].filter(Boolean).join(", ")
+                      : "—"}
+                  </td>
+                  <td className="px-4 py-3 text-right text-gray-600">
+                    <div>{shortDate(o.effective_date)}</div>
+                    <div className="text-xs text-gray-400">
+                      {dateLabel(o)}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-right font-medium text-gray-900">
+                    {usd(o.totalprice)}
+                  </td>
+                  <td className="px-2 py-3 text-right">
+                    {o.num && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadInvoice(o.num!);
+                        }}
+                        title="Download invoice"
+                        aria-label={`Download invoice for order ${o.num}`}
+                        className="rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-800"
+                      >
+                        <Download size={15} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          )}
         </table>
       </div>
 
@@ -697,7 +695,7 @@ function OrderDrawer({
               Items
             </h3>
             {items === null ? (
-              <p className="text-sm text-gray-400">Loading…</p>
+              <ListSkeleton rows={3} avatar={false} />
             ) : items.length === 0 ? (
               <p className="text-sm text-gray-400">No line items on file.</p>
             ) : (

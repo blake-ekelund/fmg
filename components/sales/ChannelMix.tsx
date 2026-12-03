@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useMemo } from "react";
 import { Building2, ShoppingBag } from "lucide-react";
 import clsx from "clsx";
@@ -62,12 +63,7 @@ export default function ChannelMix({
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-gray-200 bg-white py-12 text-center">
-        <div className="inline-flex items-center gap-2 text-xs font-medium text-gray-500">
-          <div className="h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
-          Loading channel split…
-        </div>
-      </div>
+      <ListSkeleton card rows={3} avatar={false} />
     );
   }
 

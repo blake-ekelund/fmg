@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Images, LayoutTemplate, Loader2, Newspaper, Search, Sparkles, Square, X } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 import { SOCIAL_PURPOSES, starterDesign, type ProductOption, type SocialPurpose } from "@/lib/social/design";
 import { PLATFORM_LABEL, SOCIAL_PLATFORMS, type SocialBrand, type SocialPlatform, type SocialPost } from "@/lib/social/types";
 import { toast, updateToast } from "@/lib/toast";
@@ -411,9 +412,7 @@ function BlogStep({ brand, blogId, setBlogId }: { brand: SocialBrand; blogId: st
       </div>
       {err && <p className="text-xs text-rose-600">{err}</p>}
       {!posts && !err ? (
-        <div className="flex items-center gap-2 py-6 text-xs text-gray-400">
-          <Loader2 size={14} className="animate-spin" /> Loading blog posts…
-        </div>
+        <ListSkeleton rows={4} label="Loading blog posts…" />
       ) : posts && posts.length === 0 ? (
         <p className="py-6 text-center text-sm text-gray-400">No {brand === "NI" ? "Natural Inspirations" : "Sassy"} blog posts yet.</p>
       ) : (
@@ -500,9 +499,7 @@ function ProductStep({
       </div>
       {err && <p className="text-xs text-rose-600">{err}</p>}
       {!products && !err ? (
-        <div className="flex items-center gap-2 py-6 text-xs text-gray-400">
-          <Loader2 size={14} className="animate-spin" /> Loading products…
-        </div>
+        <ListSkeleton rows={5} label="Loading products…" />
       ) : (
         <div className="max-h-72 space-y-1 overflow-y-auto">
           {shown.map((p) => {

@@ -36,6 +36,7 @@ import RichTextEditor from "./RichTextEditor";
 import StorefrontPreview from "./StorefrontPreview";
 import { BrandPill, StatusPill, formatDateTime, isoToLocalInput, localInputToIso, relativeTime } from "./bits";
 import PageMeta from "@/components/PageMeta";
+import { EditorSkeleton } from "@/components/Skeletons";
 import ApprovalNote from "@/components/approvals/ApprovalNote";
 import { APPROVAL_LEAD_DAYS } from "@/lib/approvalRules";
 
@@ -238,8 +239,8 @@ export default function BlogPostEditor({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-24 text-sm text-gray-400">
-        <Loader2 size={16} className="animate-spin" /> Loading…
+      <div className="min-h-screen bg-white px-4 py-6 md:px-8">
+        <EditorSkeleton label="Loading the post…" />
       </div>
     );
   }

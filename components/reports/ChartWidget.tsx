@@ -2,8 +2,9 @@
 
 import clsx from "clsx";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Loader2, Sparkles, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Sparkles, X } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
+import { ChartSkeleton } from "@/components/Skeletons";
 import { reportsApi } from "@/lib/reports/client";
 import { drillWidgets } from "@/lib/reports/drill";
 import { timeAxis } from "@/lib/reports/periods";
@@ -135,9 +136,7 @@ function DrillDrawer({ w, r, pick, onClose }: { w: Widget; r: Ok; pick: ChartCli
 
           {error && <div className="rounded-lg bg-critical-soft px-3 py-2 text-xs text-critical">{error}</div>}
           {!detail && !error && widgets.length > 0 && (
-            <div className="flex items-center gap-2 text-sm text-ink-muted">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading the detail…
-            </div>
+            <ChartSkeleton height="h-48" label="Loading the detail…" />
           )}
           {detail?.widgets.map((dw, i) => (
             <section key={dw.id}>

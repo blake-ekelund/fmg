@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { ChevronDown, Copy, Check, Download, Loader2, RefreshCw, AlertTriangle } from "lucide-react";
@@ -199,9 +200,7 @@ export default function InventoryJournalPage() {
       )}
 
       {loading && !months ? (
-        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
-          <Loader2 size={15} className="animate-spin" /> Reading Fishbowl…
-        </div>
+        <ListSkeleton card rows={6} avatar={false} label="Reading Fishbowl…" />
       ) : months ? (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
           <table className="w-full text-sm">

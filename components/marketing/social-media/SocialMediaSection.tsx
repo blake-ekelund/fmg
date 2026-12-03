@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import clsx from "clsx";
+import { CardGridSkeleton } from "@/components/Skeletons";
 
 import { supabase } from "@/lib/supabaseClient";
 import { useBrand } from "@/components/BrandContext";
@@ -125,9 +126,7 @@ export default function SocialMediaSection() {
 
       {/* Feed */}
       {loading ? (
-        <div className="py-20 text-center text-sm text-gray-400">
-          Loading...
-        </div>
+        <CardGridSkeleton count={9} cols="grid-cols-3" aspect="aspect-square" label="Loading posts…" />
       ) : (
         <FeedGrid
           posts={visible}

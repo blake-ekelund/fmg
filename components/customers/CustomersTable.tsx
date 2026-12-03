@@ -20,6 +20,7 @@ import {
   type EmailQualityMaps,
 } from "./hooks/useEmailQuality";
 import { skipChip, type CampaignSkipMaps } from "./hooks/useCampaignSkips";
+import { TableSkeleton } from "@/components/Skeletons";
 
 /** Tiny inline chip flagging a customer's email state.
  *
@@ -253,14 +254,10 @@ export default function CustomersTable({
               <Th label="Revenue" align="right" />
             </tr>
           </thead>
+          {loading ? (
+            <TableSkeleton cols={colCount} rows={8} />
+          ) : (
           <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={colCount} className="py-6 text-center text-sm text-slate-400">
-                  Loading customers…
-                </td>
-              </tr>
-            )}
 
             {!loading && error && (
               <tr>
@@ -326,6 +323,7 @@ export default function CustomersTable({
                 );
               })}
           </tbody>
+          )}
         </table>
       </div>
     );
@@ -365,14 +363,10 @@ export default function CustomersTable({
             <Th label="2023" column="sales_2023" align="right" />
           </tr>
         </thead>
+        {loading ? (
+          <TableSkeleton cols={colCount} rows={8} />
+        ) : (
         <tbody>
-          {loading && (
-            <tr>
-              <td colSpan={colCount} className="py-6 text-center text-sm text-slate-400">
-                Loading customers…
-              </td>
-            </tr>
-          )}
 
           {!loading && error && (
             <tr>
@@ -449,6 +443,7 @@ export default function CustomersTable({
               );
             })}
         </tbody>
+        )}
       </table>
     </div>
   );

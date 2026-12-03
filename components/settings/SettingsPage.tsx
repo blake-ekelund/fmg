@@ -26,6 +26,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useUser } from "@/components/UserContext";
 import PageMeta from "@/components/PageMeta";
+import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { uploadEmailImage } from "@/components/templates/uploadEmailImage";
 
 import TeamSection from "@/components/company/team/TeamSection";
@@ -380,7 +381,12 @@ function SystemSenderCard() {
       </p>
 
       {loading ? (
-        <div className="py-6 text-center text-xs text-gray-400">Loading…</div>
+        <ListSkeleton
+          rows={2}
+          avatar={false}
+          className="rounded-lg border border-gray-200"
+          label="Loading mailboxes…"
+        />
       ) : !state || state.mailboxes.length === 0 ? (
         <div className="rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center">
           <div className="text-xs font-medium text-gray-600">
@@ -784,10 +790,7 @@ function EmailSignatureCard() {
         <Banner banner={banner} />
 
         {loading ? (
-          <div className="text-xs text-gray-400 inline-flex items-center gap-2">
-            <Loader2 size={12} className="animate-spin" />
-            Loading…
-          </div>
+          <FormSkeleton fields={2} label="Loading signature…" />
         ) : (
           <>
             <Field
@@ -1251,10 +1254,7 @@ function BrandSettingsCard() {
         <Banner banner={banner} />
 
         {loading || !rows ? (
-          <div className="text-xs text-gray-400 inline-flex items-center gap-2">
-            <Loader2 size={12} className="animate-spin" />
-            Loading…
-          </div>
+          <FormSkeleton fields={BRAND_KEYS.length} label="Loading brands…" />
         ) : (
           <>
             <div className="space-y-3">
@@ -1480,10 +1480,12 @@ function NotificationPrefsCard() {
         <Banner banner={banner} />
 
         {!prefs ? (
-          <div className="inline-flex items-center gap-2 text-xs text-gray-400">
-            <Loader2 size={12} className="animate-spin" />
-            Loading…
-          </div>
+          <ListSkeleton
+            rows={NOTIF_ROWS.length}
+            avatar={false}
+            className="rounded-lg border border-gray-200"
+            label="Loading notification settings…"
+          />
         ) : (
           <>
             <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">

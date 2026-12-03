@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -374,9 +375,7 @@ export default function SalesTeamPage() {
 
       {/* ─── Table ─── */}
       {loading ? (
-        <div className="flex items-center gap-2 py-10 text-[11px] text-ink-muted">
-          <Loader2 size={13} className="animate-spin" /> Loading reps…
-        </div>
+        <ListSkeleton card rows={8} />
       ) : (
         /* Panel chrome is desktop-only; on mobile each rep is a standalone card. */
         <div className="md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface md:shadow-card">

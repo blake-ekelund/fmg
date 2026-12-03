@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartSkeleton } from "@/components/Skeletons";
 import { useSearchParams } from "next/navigation";
 import { useState, useMemo } from "react";
 import { Search, DollarSign, TrendingUp, Package, Layers } from "lucide-react";
@@ -332,12 +333,7 @@ export default function SalesPage({
           </p>
         </div>
       ) : isInitialLoad ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-gray-500">
-            <div className="w-3 h-3 border-2 border-gray-300 border-t-gray-900 rounded-full animate-spin" />
-            Loading sales data…
-          </div>
-        </div>
+        <ChartSkeleton height="h-64" className="rounded-xl border border-gray-200 bg-white p-4" />
       ) : chartSeries.length === 0 ? (
         <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
           <Package size={32} className="mx-auto text-gray-300 mb-3" />

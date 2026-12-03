@@ -38,6 +38,7 @@ import {
   Check,
 } from "lucide-react";
 import clsx from "clsx";
+import { selectCls, toolbarBtnCls, primaryBtnCls, SearchBox } from "@/components/listPage";
 
 import type { EmailTemplate, TemplatePurpose } from "./types";
 import { TEMPLATE_PURPOSES, toPurposeArray } from "./types";
@@ -369,40 +370,6 @@ function MoveDialog({
   );
 }
 
-/* ─── small controls ─── */
-
-function Segmented<T extends string>({
-  value,
-  onChange,
-  options,
-}: {
-  value: T;
-  onChange: (v: T) => void;
-  options: { value: T; label: string; count?: number }[];
-}) {
-  return (
-    <div className="flex rounded-xl border border-gray-200 bg-white p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          onClick={() => onChange(o.value)}
-          className={clsx(
-            "whitespace-nowrap rounded-[10px] px-3 py-1.5 text-xs font-medium transition",
-            value === o.value ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-800",
-          )}
-        >
-          {o.label}
-          {o.count !== undefined && (
-            <span className={clsx("ml-1.5 tabular-nums", value === o.value ? "text-white/60" : "text-gray-300")}>{o.count}</span>
-          )}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const SELECT_CLS =
-  "rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 outline-none transition hover:border-gray-300 focus:border-gray-400";
 
 /* ─── The library ─── */
 
@@ -568,63 +535,23 @@ export default function TemplateLibrary({
   );
 
   return (
-    <div className="space-y-4">
-      {/* Search + primary actions */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-[220px] flex-1 md:max-w-md">
-          <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, subject, or notes"
-            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-9 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-gray-400"
-          />
-          {query && (
-            <button
-              onClick={() => setQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"
-              title="Clear search"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            onClick={onGradeAll}
-            disabled={grading || templates.length === 0}
-            title="Have AI score every template for content, design, subject line, deliverability, accessibility, and brand"
-            className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {grading ? <Loader2 size={16} className="animate-spin" /> : <GraduationCap size={16} />}
-            {grading ? "Grading…" : "Grade emails"}
-          </button>
-          {newButton}
-        </div>
-      </div>
-
-      {/* Filters */}
+    <div className="space-y-3">
+      {/* Single-row toolbar — same header as the Catalog pages: search,
+          dropdown filters with counts, then view + actions on the right. */}
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          value={brand}
-          onChange={setBrand}
-          options={[
-            { value: "all", label: "All brands", count: brandCounts.all },
-            { value: "ni", label: "Natural Inspirations", count: brandCounts.ni },
-            { value: "sassy", label: "Sassy", count: brandCounts.sassy },
-          ]}
-        />
-        <Segmented
-          value={channel}
-          onChange={setChannel}
-          options={[
-            { value: "all", label: "Everyone" },
-            { value: "wholesale", label: "Wholesale" },
-            { value: "d2c", label: "D2C" },
-          ]}
-        />
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by name, subject, or notes…" />
+        <select value={brand} onChange={(e) => setBrand(e.target.value as BrandFilter)} className={selectCls} title="Filter by brand">
+          <option value="all">All brands ({brandCounts.all})</option>
+          <option value="ni">Natural Inspirations ({brandCounts.ni})</option>
+          <option value="sassy">Sassy ({brandCounts.sassy})</option>
+        </select>
+        <select value={channel} onChange={(e) => setChannel(e.target.value as ChannelFilter)} className={selectCls} title="Filter by audience">
+          <option value="all">Everyone</option>
+          <option value="wholesale">Wholesale</option>
+          <option value="d2c">D2C</option>
+        </select>
         {purposeOptions.length > 0 && (
-          <select value={purpose} onChange={(e) => setPurpose(e.target.value as TemplatePurpose | "all")} className={SELECT_CLS}>
+          <select value={purpose} onChange={(e) => setPurpose(e.target.value as TemplatePurpose | "all")} className={selectCls} title="Filter by purpose">
             <option value="all">Any purpose</option>
             {purposeOptions.map((p) => (
               <option key={p.value} value={p.value}>
@@ -638,7 +565,7 @@ export default function TemplateLibrary({
             onClick={() => setInUseOnly((v) => !v)}
             title="Only templates an automation sends"
             className={clsx(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
               inUseOnly ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
             )}
           >
@@ -648,26 +575,39 @@ export default function TemplateLibrary({
           </button>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={SELECT_CLS} title="Sort">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={selectCls} title="Sort">
             {folder && folder !== UNFILED && <option value="order">Sequence order</option>}
             <option value="updated">Recently edited</option>
             <option value="name">Name A–Z</option>
             <option value="sends">Most sent</option>
             <option value="grade">Needs work (lowest grade)</option>
           </select>
-          <div className="flex rounded-xl border border-gray-200 bg-white p-0.5">
+          <div className="flex rounded-lg border border-gray-200 bg-white p-0.5">
             {(["grid", "list"] as const).map((v) => (
               <button
                 key={v}
                 onClick={() => chooseView(v)}
                 title={v === "grid" ? "Gallery" : "List"}
-                className={clsx("rounded-[10px] p-1.5 transition", view === v ? "bg-gray-900 text-white" : "text-gray-400 hover:text-gray-700")}
+                className={clsx("rounded-md p-1 transition", view === v ? "bg-gray-900 text-white" : "text-gray-400 hover:text-gray-700")}
               >
-                {v === "grid" ? <LayoutGrid size={15} /> : <List size={15} />}
+                {v === "grid" ? <LayoutGrid size={14} /> : <List size={14} />}
               </button>
             ))}
           </div>
+          <button
+            onClick={onGradeAll}
+            disabled={grading || templates.length === 0}
+            title="Have AI score every template for content, design, subject line, deliverability, accessibility, and brand"
+            className={toolbarBtnCls}
+          >
+            {grading ? <Loader2 size={14} className="animate-spin" /> : <GraduationCap size={14} />}
+            {grading ? "Grading…" : "Grade emails"}
+          </button>
+          <button onClick={onNew} className={primaryBtnCls}>
+            <Plus size={14} />
+            New template
+          </button>
         </div>
       </div>
 

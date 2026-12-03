@@ -24,6 +24,7 @@ import { describeStockIssue, type StockCheck } from "@/lib/orderStockCheck";
 import type { Divergence } from "@/lib/fishbowlDivergence";
 import { CARRIER_OPTIONS, carrierLabel, trackingUrl } from "@/lib/tracking";
 import PageMeta from "@/components/PageMeta";
+import { DetailSkeleton } from "@/components/Skeletons";
 import CancelOrdersDialog from "./CancelOrdersDialog";
 
 async function authHeader(): Promise<Record<string, string>> {
@@ -146,8 +147,8 @@ export default function OrderDetailPage({ orderId }: { orderId: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 p-6 text-sm text-gray-400">
-        <Loader2 size={15} className="animate-spin" /> Loading order…
+      <div className="mx-auto max-w-5xl p-6">
+        <DetailSkeleton label="Loading order…" />
       </div>
     );
   }

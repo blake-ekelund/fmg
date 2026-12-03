@@ -18,6 +18,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import { mergeGroupsFor } from "@/lib/email/mergeFields";
 import { trackSendJob } from "@/lib/email/trackSendJob";
 import MergeFieldTextarea from "@/components/email/MergeFieldTextarea";
+import { ListSkeleton } from "@/components/Skeletons";
 
 type Props = {
   open: boolean;
@@ -527,9 +528,12 @@ export default function ComposeEmailModal({
                   </label>
 
                   {blockTemplatesLoading ? (
-                    <div className="rounded-lg border border-gray-200 py-6 text-center text-xs text-gray-400">
-                      Loading templates…
-                    </div>
+                    <ListSkeleton
+                      rows={3}
+                      avatar={false}
+                      className="rounded-lg border border-gray-200"
+                      label="Loading templates…"
+                    />
                   ) : blockTemplates.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center">
                       <div className="text-xs font-medium text-gray-600">

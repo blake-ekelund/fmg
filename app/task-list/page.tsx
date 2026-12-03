@@ -29,6 +29,7 @@ import { TaskCalendar } from "@/components/tasks/TaskCalendar";
 import { daysUntil, formatTaskDate, saveTaskOrder, taskPreview } from "@/lib/taskText";
 import { useTeamOwners, getOwnerColor } from "@/lib/team-owners";
 import PageMeta from "@/components/PageMeta";
+import { ListSkeleton } from "@/components/Skeletons";
 import { useUser } from "@/components/UserContext";
 
 type ViewMode = "list" | "calendar";
@@ -663,9 +664,7 @@ function ListView({
   let body: React.ReactNode;
   if (loading) {
     body = (
-      <div className="px-4 py-6 text-center text-sm text-gray-400">
-        Loading tasks…
-      </div>
+      <ListSkeleton rows={6} avatar={false} label="Loading tasks…" />
     );
   } else if (sortedTasks.length === 0) {
     body = (

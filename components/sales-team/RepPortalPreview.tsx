@@ -1,11 +1,11 @@
 "use client";
 
+import { PageSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   Eye,
-  Loader2,
   AlertTriangle,
   ExternalLink,
   Monitor,
@@ -163,9 +163,7 @@ export default function RepPortalPreview() {
 
       {/* ─── The portal itself ─── */}
       {reps === null ? (
-        <div className="flex items-center gap-2 py-10 text-[11px] text-ink-muted">
-          <Loader2 size={13} className="animate-spin" /> Loading reps…
-        </div>
+        <PageSkeleton />
       ) : !src ? (
         <div className="rounded-xl border border-line bg-surface px-6 py-14 text-center shadow-card">
           <Eye size={20} className="mx-auto mb-2 text-ink-subtle" />

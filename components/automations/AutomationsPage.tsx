@@ -15,6 +15,7 @@ import AutomationEditor from "./AutomationEditor";
 import SendingLimits from "./SendingLimits";
 import { flowKind, flowPriority } from "@/lib/automations/overlap";
 import PageMeta from "@/components/PageMeta";
+import { listPageCls, selectCls, primaryBtnCls, SearchBox } from "@/components/listPage";
 
 type Automation = {
   id: string;
@@ -47,6 +48,7 @@ export default function AutomationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "live" | "paused">("all");
 
   const reload = useCallback(async () => {
     try {
@@ -108,51 +110,56 @@ export default function AutomationsPage() {
     setActiveId(json.automation.id); // expand the new card straight away
   }
 
+  const liveCount = automations.filter((a) => a.enabled).length;
+
   const filtered = automations.filter((a) => {
+    if (status === "live" && !a.enabled) return false;
+    if (status === "paused" && a.enabled) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return `${a.name} ${plainDescription(a)}`.toLowerCase().includes(q);
   });
 
   return (
-    <div className="px-4 md:px-8 py-6 md:py-8">
+    <div className={listPageCls}>
       <PageMeta
         title="Automations"
         description="Triggered email sequences; runs twice daily, 7:45am and 3:45pm Eastern."
       />
-      <div className="flex items-start justify-end gap-3 mb-4">
-        <div className="flex shrink-0 items-center gap-2">
+
+      {/* Single-row toolbar — same header as the Catalog pages */}
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search automations…" />
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value as typeof status)}
+          className={selectCls}
+          title="Filter by status"
+        >
+          <option value="all">All ({automations.length})</option>
+          <option value="live">Live ({liveCount})</option>
+          <option value="paused">Paused ({automations.length - liveCount})</option>
+        </select>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <SendingLimits />
-          <button
-            onClick={createNew}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-700 text-white px-3 py-2 text-[11px] font-medium hover:bg-brand-800 transition"
-          >
-            <Plus size={13} />
+          <button onClick={createNew} className={primaryBtnCls}>
+            <Plus size={14} />
             New automation
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-critical/20 bg-critical-soft px-3 py-2 text-[11px] text-critical inline-flex items-start gap-2 mb-3">
+        <div className="rounded-lg border border-critical/20 bg-critical-soft px-3 py-2 text-[11px] text-critical inline-flex items-start gap-2">
           <AlertTriangle size={13} className="mt-px shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {banner && (
-        <div className="rounded-lg border border-positive/20 bg-positive-soft px-3 py-2 text-[11px] text-positive inline-flex items-center gap-2 mb-3">
+        <div className="rounded-lg border border-positive/20 bg-positive-soft px-3 py-2 text-[11px] text-positive inline-flex items-center gap-2">
           <CheckCircle2 size={13} />
           {banner}
         </div>
-      )}
-
-      {automations.length > 3 && (
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search automations"
-          className="mb-3 w-full rounded-lg border border-line bg-surface px-3 py-2 text-[11px] text-ink placeholder:text-ink-subtle focus:border-brand-400 focus:outline-none sm:w-72"
-        />
       )}
 
       {/* One card per automation, expanding in place. Replaces the list +
@@ -269,9 +276,15 @@ export default function AutomationsPage() {
 
           {filtered.length === 0 && (
             <div className="rounded-xl border border-line bg-surface px-4 py-10 text-center text-[11px] text-ink-muted shadow-card">
-              No automations match “{query.trim()}”.
+              No automations match these filters.
             </div>
           )}
+        </div>
+      )}
+
+      {!loading && automations.length > 0 && (
+        <div className="text-xs text-gray-400">
+          Showing {filtered.length} of {automations.length} automations
         </div>
       )}
     </div>

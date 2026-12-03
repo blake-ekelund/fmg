@@ -17,6 +17,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { stageOf, type OrderStage } from "@/lib/orderStage";
 import type { OrderSortKey } from "../hooks/useCustomerOrders";
 import OrderDrawer from "./OrderDrawer";
+import { TableSkeleton } from "@/components/Skeletons";
 
 /** Sortable table columns, in display order. Items isn't sortable: units are
  *  counted per page, so the DB can't order on them. */
@@ -158,8 +159,11 @@ export default function OrdersTab({
 
   if (ordersLoading && orders.length === 0) {
     return (
-      <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-        <Loader2 size={15} className="animate-spin" /> Loading orders…
+      <div role="status" className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+        <span className="sr-only">Loading orders…</span>
+        <table className="w-full text-xs">
+          <TableSkeleton cols={COLUMNS.length} rows={6} />
+        </table>
       </div>
     );
   }

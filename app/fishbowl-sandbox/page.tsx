@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useState } from "react";
 import { Loader2, Database, Play, Boxes, AlertTriangle, Download } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -276,9 +277,7 @@ function ResultArea({
 }) {
   if (loading) {
     return (
-      <div className="py-10 text-center text-sm text-gray-400 inline-flex items-center gap-2 justify-center w-full">
-        <Loader2 size={14} className="animate-spin" /> Calling Fishbowl…
-      </div>
+      <ListSkeleton rows={6} avatar={false} label="Calling Fishbowl…" />
     );
   }
   if (error) {

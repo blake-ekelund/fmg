@@ -15,6 +15,7 @@ import { MailX, MailMinus, AlertOctagon, Search, ShieldOff, Link2Off, ChevronLef
 import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import PageMeta from "@/components/PageMeta";
+import { TableSkeleton } from "@/components/Skeletons";
 
 /* One row of /api/email/suppressions — a person we must not email again. */
 type Suppression = {
@@ -287,14 +288,11 @@ export default function DeliverabilityPage() {
                 <th className="text-right px-4 py-2 font-medium whitespace-nowrap">When</th>
               </tr>
             </thead>
+            {loading ? (
+              <TableSkeleton cols={5} />
+            ) : (
             <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-12">
-                    <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600" />
-                  </td>
-                </tr>
-              ) : pageRows.length === 0 ? (
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
                     {rows.length === 0 ? "Nobody is suppressed yet." : "No matches for this filter."}
@@ -352,6 +350,7 @@ export default function DeliverabilityPage() {
                 })
               )}
             </tbody>
+            )}
           </table>
         </div>
         {filter === "bounce" && counts.bounce > 0 && (

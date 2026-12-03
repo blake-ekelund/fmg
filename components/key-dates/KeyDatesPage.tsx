@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Check, Loader2, Pencil, Plus, RotateCcw } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import { ListSkeleton } from "@/components/Skeletons";
 import { KEY_DATE_SECTIONS, dayText, type KeyDateView } from "@/lib/keyDates";
 import KeyDateEditor from "./KeyDateEditor";
 import { STATE_CHIP, fetchKeyDates, setKeyDateDone, stateText, type KeyDatesPayload } from "./api";
@@ -64,9 +65,7 @@ export default function KeyDatesPage() {
       {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
 
       {!data && !error ? (
-        <p className="flex items-center gap-2 text-sm text-ink-muted">
-          <Loader2 size={14} className="animate-spin" /> Loading…
-        </p>
+        <ListSkeleton rows={6} avatar={false} card label="Loading key dates…" />
       ) : null}
 
       {data?.ready ? (

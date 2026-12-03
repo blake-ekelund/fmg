@@ -14,6 +14,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MERGE_GROUPS, SAMPLE_VARS, applyMergeSample } from "@/lib/email/mergeFields";
 
@@ -110,10 +111,7 @@ export default function EmailTemplatesPage() {
           )}
         >
           {loading ? (
-            <div className="py-12 text-center text-sm text-gray-400 inline-flex items-center gap-2 justify-center w-full">
-              <Loader2 size={14} className="animate-spin" />
-              Loading templates…
-            </div>
+            <ListSkeleton rows={6} avatar={false} label="Loading templates…" />
           ) : templates.length === 0 ? (
             <div className="px-4 py-10 text-center">
               <FileText size={24} className="mx-auto text-gray-300 mb-2" />

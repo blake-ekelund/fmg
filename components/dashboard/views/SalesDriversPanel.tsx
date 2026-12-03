@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useState } from "react";
 import {
   ResponsiveContainer,
@@ -12,7 +13,7 @@ import {
   CartesianGrid,
   LabelList,
 } from "recharts";
-import { Loader2, AlertTriangle, Sparkles, ChevronDown } from "lucide-react";
+import { AlertTriangle, Sparkles, ChevronDown } from "lucide-react";
 import clsx from "clsx";
 import { useBrand } from "@/components/BrandContext";
 import {
@@ -90,9 +91,7 @@ export default function SalesDriversPanel() {
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-gray-400">
-              <Loader2 size={15} className="animate-spin" /> Crunching the numbers…
-            </div>
+            <ListSkeleton rows={4} avatar={false} />
           ) : error ? (
             <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               <AlertTriangle size={15} className="mt-0.5 shrink-0" />

@@ -13,6 +13,7 @@ import clsx from "clsx";
 
 import { formatDate, formatMoney } from "../utils/format";
 import { CHART_NAVY } from "@/lib/colors";
+import { CardGridSkeleton, ChartSkeleton } from "@/components/Skeletons";
 import type { CustomerContact } from "../hooks/useCustomerContact";
 import type { CustomField } from "../hooks/useCustomerCustomFields";
 
@@ -59,7 +60,12 @@ export default function DetailsTab({
 }) {
   if (loading && contactLoading) {
     return (
-      <div className="text-sm text-gray-400 py-8">Loading details...</div>
+      <div className="space-y-5">
+        <CardGridSkeleton count={2} cols="grid-cols-1 md:grid-cols-2" label="Loading details…" />
+        <div className="rounded-xl border border-gray-200 bg-white p-5">
+          <ChartSkeleton height="h-48" label="Loading sales chart…" />
+        </div>
+      </div>
     );
   }
 

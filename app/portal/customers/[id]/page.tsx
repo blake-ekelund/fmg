@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -8,7 +9,6 @@ import {
   ArrowRight,
   ChevronDown,
   Download,
-  Loader2,
   Mail,
   MapPin,
   Package,
@@ -371,7 +371,7 @@ function OrdersSection({
       </div>
 
       {orders === undefined ? (
-        <p className="px-5 py-6 text-sm text-gray-400">Loading…</p>
+        <ListSkeleton rows={4} avatar={false} />
       ) : shown && shown.length > 0 ? (
         <ul className="divide-y divide-gray-50">
           {shown.map((o) => (
@@ -454,10 +454,7 @@ function OrderRow({ order }: { order: PortalOrder }) {
       {open && (
         <div className="bg-gray-50/60 px-5 pb-4 pl-12">
           {loading ? (
-            <div className="flex items-center gap-2 py-3 text-xs text-gray-400">
-              <Loader2 size={13} className="animate-spin" />
-              Loading items…
-            </div>
+            <ListSkeleton rows={2} avatar={false} className="py-2" />
           ) : items && items.length > 0 ? (
             <div className="space-y-1.5 py-2">
               {items.map((it, i) => (

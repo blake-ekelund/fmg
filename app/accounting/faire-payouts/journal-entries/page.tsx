@@ -1,9 +1,10 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import type { FaireJournalEntry } from "@/lib/faireJournal";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
@@ -63,52 +64,50 @@ export default function FaireJournalEntriesPage() {
               ))}
             </tr>
           </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-gray-400">
-                  <Loader2 size={16} className="inline animate-spin" />
-                </td>
-              </tr>
-            ) : entries.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-sm text-gray-500">
-                  No journal entries yet — on <Link href="/accounting/faire-payouts" className="font-medium underline">Faire Payouts</Link>,
-                  select payouts and click <span className="font-medium">Create journal entry</span>.
-                </td>
-              </tr>
-            ) : (
-              entries.map((e, idx) => (
-                <tr
-                  key={e.id}
-                  onClick={() => router.push(jeHref(e.id))}
-                  className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
-                >
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <Link href={jeHref(e.id)} onClick={(ev) => ev.stopPropagation()} className="font-mono font-medium text-[#0b2a4a] hover:underline">
-                      {e.number}
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{shortDate(e.date)}</td>
-                  <td className="px-3 py-2 text-gray-700">{e.memo}</td>
-                  <td className="px-3 py-2 text-right">{e.payoutDates.length}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(e.net)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
-                    {[e.createdBy, shortDate(e.createdAt.slice(0, 10))].filter(Boolean).join(" · ")}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs">
-                    {e.qboEnteredAt ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-green-700" title={`By ${e.qboEnteredBy ?? "someone"}`}>
-                        <CheckCircle2 size={12} /> Entered in QBO
-                      </span>
-                    ) : (
-                      <span className="font-medium text-amber-700">Not entered</span>
-                    )}
+          {loading ? (
+            <TableSkeleton cols={7} />
+          ) : (
+            <tbody>
+              {entries.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-10 text-center text-sm text-gray-500">
+                    No journal entries yet — on <Link href="/accounting/faire-payouts" className="font-medium underline">Faire Payouts</Link>,
+                    select payouts and click <span className="font-medium">Create journal entry</span>.
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
+              ) : (
+                entries.map((e, idx) => (
+                  <tr
+                    key={e.id}
+                    onClick={() => router.push(jeHref(e.id))}
+                    className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
+                  >
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <Link href={jeHref(e.id)} onClick={(ev) => ev.stopPropagation()} className="font-mono font-medium text-[#0b2a4a] hover:underline">
+                        {e.number}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap">{shortDate(e.date)}</td>
+                    <td className="px-3 py-2 text-gray-700">{e.memo}</td>
+                    <td className="px-3 py-2 text-right">{e.payoutDates.length}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(e.net)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
+                      {[e.createdBy, shortDate(e.createdAt.slice(0, 10))].filter(Boolean).join(" · ")}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs">
+                      {e.qboEnteredAt ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-green-700" title={`By ${e.qboEnteredBy ?? "someone"}`}>
+                          <CheckCircle2 size={12} /> Entered in QBO
+                        </span>
+                      ) : (
+                        <span className="font-medium text-amber-700">Not entered</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          )}
         </table>
       </div>
     </div>

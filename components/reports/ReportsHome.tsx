@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { LayoutGrid, List, Loader2, Plus, Search, X } from "lucide-react";
+import { LayoutGrid, List, Plus, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { CardGridSkeleton } from "@/components/Skeletons";
 import { SAGE_REPORT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
 import { reportsApi } from "@/lib/reports/client";
 import ReportGallery from "./ReportGallery";
@@ -92,9 +93,7 @@ export default function ReportsHome() {
       {error ? (
         <div className="rounded-2xl border border-line bg-surface p-5 text-sm text-critical">{error}</div>
       ) : !data ? (
-        <div className="flex items-center gap-2 p-6 text-sm text-ink-muted">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading…
-        </div>
+        <CardGridSkeleton cols="sm:grid-cols-2 xl:grid-cols-3" label="Loading reports…" />
       ) : !data.ready ? (
         <div className="rounded-2xl border border-warning/30 bg-warning-soft p-5 text-sm text-warning">
           Saving reports needs a database update (migration 20261031000000).

@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -91,8 +92,8 @@ export default function RepDetailPage({ repId }: { repId: string }) {
 
   if (reps === null) {
     return (
-      <div className="flex items-center gap-2 p-6 text-[11px] text-ink-muted">
-        <Loader2 size={13} className="animate-spin" /> Loading rep…
+      <div className="p-5 md:px-7">
+        <DetailSkeleton />
       </div>
     );
   }

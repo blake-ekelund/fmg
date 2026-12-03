@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartSkeleton } from "@/components/Skeletons";
 import { useState } from "react";
 import {
   ResponsiveContainer,
@@ -11,7 +12,7 @@ import {
   CartesianGrid,
   ReferenceLine,
 } from "recharts";
-import { Loader2, Receipt, AlertTriangle, Gauge } from "lucide-react";
+import { Receipt, AlertTriangle, Gauge } from "lucide-react";
 import clsx from "clsx";
 import type { DaySummary, DailySalesKPIs } from "../hooks/useDailySalesLog";
 
@@ -231,9 +232,7 @@ export default function DailySalesLogView({ days, kpis, loading, error }: Props)
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-        <Loader2 size={15} className="animate-spin" /> Loading sales…
-      </div>
+      <ChartSkeleton height="h-72" />
     );
   }
 

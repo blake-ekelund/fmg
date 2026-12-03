@@ -1,9 +1,10 @@
 "use client";
 
+import { PageSkeleton } from "@/components/Skeletons";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { useBrand } from "@/components/BrandContext";
 import PageMeta from "@/components/PageMeta";
 import DailySalesLogView from "@/components/dashboard/views/DailySalesLogView";
@@ -96,9 +97,7 @@ export default function Page() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center gap-2 p-8 text-sm text-gray-400">
-          <Loader2 size={15} className="animate-spin" /> Loading…
-        </div>
+        <PageSkeleton padded />
       }
     >
       <DailySalesPage />

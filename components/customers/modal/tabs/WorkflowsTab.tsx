@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { ListSkeleton } from "@/components/Skeletons";
 import {
   Mail,
   MailOpen,
@@ -121,7 +122,7 @@ export default function WorkflowsTab({ customerId }: Props) {
 
   if (loading) {
     return (
-      <div className="py-12 text-center text-sm text-gray-400">Loading…</div>
+      <ListSkeleton rows={3} card label="Loading workflows…" />
     );
   }
 

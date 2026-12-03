@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Mail, Loader2 } from "lucide-react";
+import { Mail } from "lucide-react";
+import { ListSkeleton } from "@/components/Skeletons";
 import clsx from "clsx";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
@@ -86,10 +87,7 @@ export default function EmailsTab({
   function threadsBody() {
     if (loading || account.state === "loading") {
       return (
-        <div className="py-12 text-center text-sm text-gray-400 inline-flex items-center gap-2 justify-center w-full">
-          <Loader2 size={14} className="animate-spin" />
-          Loading email history…
-        </div>
+        <ListSkeleton rows={4} label="Loading email history…" />
       );
     }
 

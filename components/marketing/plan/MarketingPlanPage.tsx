@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { ListSkeleton } from "@/components/Skeletons";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { KeyDate, MarketingPlan, PlanItem, PlanKind } from "@/lib/marketingPlan";
@@ -224,9 +225,7 @@ export default function MarketingPlanPage() {
       {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
 
       {!data ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-400">
-          <Loader2 size={15} className="animate-spin" /> Loading the plan…
-        </div>
+        <ListSkeleton card rows={6} label="Loading the plan…" />
       ) : !data.ready ? (
         <div className="rounded-xl border border-dashed border-gray-200 px-6 py-12 text-center">
           <CalendarDays size={24} className="mx-auto text-gray-300" />

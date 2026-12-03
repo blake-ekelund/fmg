@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import { MessageSquare, CheckCircle2, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
@@ -76,7 +77,7 @@ export default function SlackCard() {
             Couldn’t load status: {error}
           </div>
         ) : !status ? (
-          <div className="mt-4 text-sm text-gray-400">Loading…</div>
+          <ListSkeleton rows={3} avatar={false} className="mt-4" />
         ) : (
           <>
             {/* Requirement checklist */}

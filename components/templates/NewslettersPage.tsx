@@ -19,6 +19,7 @@ import {
   Calendar,
 } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 
 import { useTemplates } from "./useTemplates";
 import type { EmailTemplate, Brand, Channel } from "./types";
@@ -248,7 +249,7 @@ export default function NewslettersPage() {
 
       {/* Newsletter list */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-sm text-gray-400">Loading newsletters...</div>
+        <ListSkeleton card rows={4} label="Loading newsletters…" />
       ) : templates.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Newspaper size={48} className="text-gray-200 mb-4" />

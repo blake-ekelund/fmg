@@ -1,12 +1,12 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Upload,
   FileSpreadsheet,
   ShoppingCart,
   ChevronDown,
-  Loader2,
 } from "lucide-react";
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -179,10 +179,7 @@ export default function IntegrationsPage() {
           Couldn’t load Fishbowl status: {statusError}
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-200 bg-white px-5 py-10 text-center text-sm text-gray-400 inline-flex items-center gap-2 justify-center w-full">
-          <Loader2 size={14} className="animate-spin" />
-          Loading integration…
-        </div>
+        <ListSkeleton card rows={3} avatar={false} />
       )}
 
       {/* Slack assistant */}

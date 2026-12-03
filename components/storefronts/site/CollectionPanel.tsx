@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Layers, Loader2 } from "lucide-react";
 import type { CollectionCopy } from "@/lib/site/pageBlocks";
 import type { SiteBrand } from "@/lib/site/registry";
+import { FormSkeleton } from "@/components/Skeletons";
 import { authHeader } from "./siteApi";
 import { Field, ImageInput, Select, TextArea, TextInput } from "./fields";
 import type { CatalogItem } from "./BlockInspector";
@@ -228,9 +229,7 @@ export default function CollectionPanel({
           ) : null}
         </div>
       ) : !error ? (
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <Loader2 size={13} className="animate-spin" /> Loading…
-        </div>
+        <FormSkeleton fields={4} label="Loading collection…" />
       ) : null}
     </div>
   );

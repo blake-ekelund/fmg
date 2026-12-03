@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarClock, Clapperboard, Grid3x3, Images, Loader2, SquareUser, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Clapperboard, Grid3x3, Images, SquareUser, X } from "lucide-react";
 import clsx from "clsx";
+import { Bone } from "@/components/Skeletons";
 import type { InstagramFeed, SocialBrand, SocialPost } from "@/lib/social/types";
 import { getInstagramFeed } from "./api";
 import SlidePreview from "./SlidePreview";
@@ -321,8 +322,11 @@ export default function FeedPreview({
             </div>
 
             {!feed ? (
-              <div className="flex items-center justify-center gap-2 py-24 text-sm text-gray-400">
-                <Loader2 size={16} className="animate-spin" /> Loading Instagram…
+              <div role="status" className="grid animate-pulse" style={{ gridTemplateColumns: `repeat(3, ${TILE_W}px)`, gap: GAP }}>
+                <span className="sr-only">Loading Instagram…</span>
+                {Array.from({ length: 9 }).map((_, i) => (
+                  <Bone key={i} className="rounded-none bg-gray-100" style={{ height: TILE_H }} />
+                ))}
               </div>
             ) : tiles.length === 0 ? (
               <p className="px-6 py-24 text-center text-sm text-gray-400">Nothing on the grid by this date.</p>

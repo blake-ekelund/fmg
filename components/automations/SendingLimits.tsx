@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Gauge, Loader2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { toolbarBtnCls } from "@/components/listPage";
 
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -90,7 +91,7 @@ export default function SendingLimits() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title="How often any one customer can be emailed, across every flow"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-[11px] font-medium text-ink-secondary transition hover:bg-surface-muted"
+        className={toolbarBtnCls}
       >
         <Gauge size={13} />
         {label}

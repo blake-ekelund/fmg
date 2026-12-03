@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartSkeleton } from "@/components/Skeletons";
 import {
   ResponsiveContainer,
   BarChart,
@@ -63,9 +64,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
     return (
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-gray-800">Customer Health</h2>
-        <div className="h-64 flex items-center justify-center text-sm text-gray-400 rounded-2xl border border-gray-200 bg-white">
-          Loading…
-        </div>
+        <ChartSkeleton height="h-56" className="rounded-2xl border border-gray-200 bg-white p-4" />
       </div>
     );
   }

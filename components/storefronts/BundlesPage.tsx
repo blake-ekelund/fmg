@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import { TableSkeleton } from "@/components/Skeletons";
 import { useBrand } from "@/components/BrandContext";
 import {
   BUNDLE_STATUS_LABEL,
@@ -231,10 +232,15 @@ export default function BundlesPage() {
       ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        {!data ? (
-          <p className="flex items-center gap-2 px-5 py-8 text-sm text-ink-muted">
-            {error ? "Couldn't load the bundles." : <><Loader2 size={14} className="animate-spin" /> Loading…</>}
-          </p>
+        {!data && error ? (
+          <p className="px-5 py-8 text-sm text-ink-muted">Couldn&apos;t load the bundles.</p>
+        ) : !data ? (
+          <div role="status">
+            <span className="sr-only">Loading bundles…</span>
+            <table className="w-full min-w-[62rem] table-fixed text-left text-sm">
+              <TableSkeleton cols={8} />
+            </table>
+          </div>
         ) : groups.length === 0 ? (
           <p className="px-5 py-8 text-sm text-ink-muted">
             {data.bundles.length

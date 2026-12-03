@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -186,9 +187,7 @@ export default function AmazonSettlementPage() {
 
       {!je ? (
         !error && (
-          <div className="py-16 text-center text-gray-400">
-            <Loader2 size={18} className="inline animate-spin" />
-          </div>
+          <ListSkeleton card rows={8} avatar={false} />
         )
       ) : (
         <>

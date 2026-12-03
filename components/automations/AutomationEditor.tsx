@@ -26,6 +26,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { toast, updateToast } from "@/lib/toast";
+import { EditorSkeleton } from "@/components/Skeletons";
 import { JourneyStrip, EmailInspector, type StepResult } from "./Journey";
 import { flowKind, flowPriority, PRIORITY_OPTIONS } from "@/lib/automations/overlap";
 
@@ -690,8 +691,8 @@ export default function AutomationEditor({
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center">
-        <Loader2 size={16} className="animate-spin text-gray-400" />
+      <div className="flex-1 px-6 py-5">
+        <EditorSkeleton label="Loading automation…" />
       </div>
     );
   }

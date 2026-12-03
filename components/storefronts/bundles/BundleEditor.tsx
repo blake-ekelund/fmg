@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ExternalLink, Loader2, Plus, Trash2, X } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import { EditorSkeleton } from "@/components/Skeletons";
 import RichTextField from "@/components/products/RichTextField";
 import {
   BUNDLE_STATUS_LABEL,
@@ -218,21 +219,23 @@ export default function BundleEditor({ id }: { id: string }) {
   }, []);
 
   if (!value || !bundle || !data) {
+    if (!error) {
+      return (
+        <div className="app-full-height flex flex-col p-4 md:px-6 lg:h-[calc(100vh-4rem)]">
+          <PageMeta title="Bundle" />
+          <EditorSkeleton fill className="min-h-0 flex-1" label="Loading bundle…" />
+        </div>
+      );
+    }
     return (
       <div className="p-6 md:px-8">
         <PageMeta title="Bundle" />
-        {error ? (
-          <div className="space-y-3">
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-            <Link href="/storefronts/bundles" className={btnLine}>
-              <ArrowLeft size={14} /> All bundles
-            </Link>
-          </div>
-        ) : (
-          <p className="flex items-center gap-2 text-sm text-ink-muted">
-            <Loader2 size={14} className="animate-spin" /> Loading…
-          </p>
-        )}
+        <div className="space-y-3">
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+          <Link href="/storefronts/bundles" className={btnLine}>
+            <ArrowLeft size={14} /> All bundles
+          </Link>
+        </div>
       </div>
     );
   }

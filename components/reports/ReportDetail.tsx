@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Copy, Download, Loader2, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, Square, Trash2, Check } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { PageSkeleton } from "@/components/Skeletons";
 import { SAGE_REPORT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
 import { downloadReport, reportsApi } from "@/lib/reports/client";
 import { describeSchedule } from "@/lib/reports/schedule";
@@ -126,8 +127,8 @@ export default function ReportDetail({ id }: { id: string }) {
   }
   if (!data) {
     return (
-      <div className="flex items-center justify-center gap-2 p-16 text-sm text-ink-muted">
-        <Loader2 className="h-4 w-4 animate-spin" /> Running the report…
+      <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+        <PageSkeleton label="Running the report…" />
       </div>
     );
   }

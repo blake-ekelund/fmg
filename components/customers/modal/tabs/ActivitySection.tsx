@@ -25,6 +25,7 @@ import type {
   NewActivity,
 } from "../hooks/useCustomerActivities";
 import ActivityModal from "./ActivityModal";
+import { ListSkeleton } from "@/components/Skeletons";
 
 /* ─── Activity quick-action config (exported for header buttons) ─── */
 
@@ -245,7 +246,7 @@ const ActivitySection = forwardRef<
           </div>
 
           {loading ? (
-            <div className="py-4 text-sm text-gray-400">Loading…</div>
+            <ListSkeleton rows={3} label="Loading activity…" />
           ) : timeline.length === 0 && openItems.length === 0 ? (
             <div className="py-6 text-center">
               <div className="text-sm text-gray-400">No activity logged yet</div>

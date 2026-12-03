@@ -1,7 +1,8 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, FlaskConical, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, FlaskConical, RefreshCw } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { PayoutLine, PayoutPage, PayoutSummary } from "@/lib/stripePayoutTypes";
@@ -162,62 +163,60 @@ export default function StripePayoutsPage() {
               ))}
             </tr>
           </thead>
-          <tbody>
-            {loading && !example ? (
-              <tr>
-                <td colSpan={SUMMARY_HEADERS.length} className="px-3 py-10 text-center text-gray-400">
-                  <Loader2 size={16} className="inline animate-spin" />
-                </td>
-              </tr>
-            ) : payouts.length === 0 ? (
-              <tr>
-                <td colSpan={SUMMARY_HEADERS.length} className="px-3 py-10 text-center text-sm text-gray-500">
-                  No Stripe payouts yet. Click <span className="font-medium">Show example</span> to see how this page works.
-                </td>
-              </tr>
-            ) : (
-              payouts.map((p, idx) => {
-                const expanded = open === p.id;
-                const paymentCount = p.lines.filter((l) => l.kind === "payment").length;
-                return (
-                  <Fragment key={p.id}>
-                    <tr
-                      className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
-                      onClick={() => setOpen(expanded ? null : p.id)}
-                    >
-                      <td className="px-3 py-2 whitespace-nowrap font-medium">
-                        <span className="inline-flex items-center gap-1">
-                          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                          {mdY(p.arrivalDate)}
-                          {p.status !== "paid" && <span className="ml-1 text-xs font-normal text-gray-500">({p.status.replace("_", " ")})</span>}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-right">$ {money(p.payments)}</td>
-                      <td className="px-3 py-2 text-right">$ {money(p.refunds)}</td>
-                      <td className="px-3 py-2 text-right">$ {money(p.fees)}</td>
-                      <td className="px-3 py-2 text-right">$ {money(p.other)}</td>
-                      <td className="px-3 py-2 text-right font-semibold">$ {money(p.net)}</td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        {paymentCount}
-                        {p.unmatched > 0 && (
-                          <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-amber-700" title="Payments not matched to an order">
-                            <AlertTriangle size={12} /> {p.unmatched}
+          {loading && !example ? (
+            <TableSkeleton cols={SUMMARY_HEADERS.length} />
+          ) : (
+            <tbody>
+              {payouts.length === 0 ? (
+                <tr>
+                  <td colSpan={SUMMARY_HEADERS.length} className="px-3 py-10 text-center text-sm text-gray-500">
+                    No Stripe payouts yet. Click <span className="font-medium">Show example</span> to see how this page works.
+                  </td>
+                </tr>
+              ) : (
+                payouts.map((p, idx) => {
+                  const expanded = open === p.id;
+                  const paymentCount = p.lines.filter((l) => l.kind === "payment").length;
+                  return (
+                    <Fragment key={p.id}>
+                      <tr
+                        className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
+                        onClick={() => setOpen(expanded ? null : p.id)}
+                      >
+                        <td className="px-3 py-2 whitespace-nowrap font-medium">
+                          <span className="inline-flex items-center gap-1">
+                            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                            {mdY(p.arrivalDate)}
+                            {p.status !== "paid" && <span className="ml-1 text-xs font-normal text-gray-500">({p.status.replace("_", " ")})</span>}
                           </span>
-                        )}
-                      </td>
-                    </tr>
-                    {expanded && (
-                      <tr className="bg-gray-50">
-                        <td colSpan={SUMMARY_HEADERS.length} className="px-4 py-4">
-                          <PayoutDetail p={p} copied={copied === p.id} onCopy={() => void copy(p.id, [LINE_HEADERS, ...p.lines.map(lineValues)])} />
+                        </td>
+                        <td className="px-3 py-2 text-right">$ {money(p.payments)}</td>
+                        <td className="px-3 py-2 text-right">$ {money(p.refunds)}</td>
+                        <td className="px-3 py-2 text-right">$ {money(p.fees)}</td>
+                        <td className="px-3 py-2 text-right">$ {money(p.other)}</td>
+                        <td className="px-3 py-2 text-right font-semibold">$ {money(p.net)}</td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          {paymentCount}
+                          {p.unmatched > 0 && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 text-xs text-amber-700" title="Payments not matched to an order">
+                              <AlertTriangle size={12} /> {p.unmatched}
+                            </span>
+                          )}
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                );
-              })
-            )}
-          </tbody>
+                      {expanded && (
+                        <tr className="bg-gray-50">
+                          <td colSpan={SUMMARY_HEADERS.length} className="px-4 py-4">
+                            <PayoutDetail p={p} copied={copied === p.id} onCopy={() => void copy(p.id, [LINE_HEADERS, ...p.lines.map(lineValues)])} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          )}
         </table>
       </div>
 

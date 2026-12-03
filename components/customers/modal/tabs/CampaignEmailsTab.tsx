@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
-  Loader2,
   Megaphone,
   MousePointerClick,
   Eye,
   ShoppingCart,
 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { ListSkeleton } from "@/components/Skeletons";
 
 /** One campaign email this customer received, plus what followed it. */
 type CampaignSend = {
@@ -146,9 +146,7 @@ export default function CampaignEmailsTab({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-        <Loader2 size={15} className="animate-spin" /> Loading campaign history…
-      </div>
+      <ListSkeleton rows={4} card label="Loading campaign history…" />
     );
   }
 

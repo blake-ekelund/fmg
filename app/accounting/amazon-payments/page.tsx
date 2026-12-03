@@ -1,5 +1,6 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -360,83 +361,81 @@ function AmazonPayments() {
               })}
             </tr>
           </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={LIST_COLUMNS.length} className="px-3 py-10 text-center text-gray-400">
-                  <Loader2 size={16} className="inline animate-spin" />
-                </td>
-              </tr>
-            ) : visible.length === 0 ? (
-              <tr>
-                <td colSpan={LIST_COLUMNS.length} className="px-3 py-10 text-center text-sm text-gray-500">
-                  No journal entries yet — click <span className="font-medium">Upload</span> or drop a settlement report here.
-                </td>
-              </tr>
-            ) : (
-              visible.map((je, idx) => (
-                <tr
-                  key={je.settlementId}
-                  className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
-                  onClick={() => router.push(entryHref(je))}
-                >
-                  <td className="px-3 py-2 whitespace-nowrap font-medium">
-                    <Link
-                      href={entryHref(je)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 text-[#0b2a4a] hover:underline"
-                    >
-                      {je.label}
-                      {!je.reconciles && <AlertTriangle size={13} className="text-red-600" />}
-                    </Link>
+          {loading ? (
+            <TableSkeleton cols={LIST_COLUMNS.length} />
+          ) : (
+            <tbody>
+              {visible.length === 0 ? (
+                <tr>
+                  <td colSpan={LIST_COLUMNS.length} className="px-3 py-10 text-center text-sm text-gray-500">
+                    No journal entries yet — click <span className="font-medium">Upload</span> or drop a settlement report here.
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-gray-600">{shortDate(je.depositDate)}</td>
-                  <td
-                    className="px-3 py-2 text-right whitespace-nowrap"
-                    title={entryUnits(je.groups) === null ? "Saved before units were kept — upload the file again" : undefined}
-                  >
-                    {entryUnits(je.groups)?.toLocaleString() ?? <span className="text-gray-400">—</span>}
-                  </td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">$ {money(je.columns.sales)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(je.total)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs">
-                    <FishbowlBadge
-                      check={fishbowlCheck(je)}
-                      onPush={() => void pushEstimate(je)}
-                      pushing={pushing === je.settlementId}
-                      pushed={pushed[je.settlementId] ?? null}
-                      failed={pushFailed[je.settlementId] ?? null}
-                      canPush={!!je.hasFile}
-                    />
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
-                    <label
-                      className={`inline-flex items-center gap-1.5 ${qboReady ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
-                      title={
-                        !qboReady
-                          ? "Switching on — the QuickBooks column needs a database update (migration 20261111000000)."
-                          : je.qboEnteredAt
-                            ? `In QuickBooks — ticked by ${je.qboEnteredBy ?? "someone"} ${shortDate(je.qboEnteredAt.slice(0, 10))}`
-                            : "Tick once this journal entry is in QuickBooks"
-                      }
-                    >
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#0b2a4a]"
-                        checked={!!je.qboEnteredAt}
-                        disabled={!qboReady}
-                        onChange={(e) => void toggleQbo(je, e.target.checked)}
-                      />
-                      <span className={je.qboEnteredAt ? "font-medium text-green-700" : "text-gray-500"}>
-                        {je.qboEnteredAt ? "In QBO" : "Not yet"}
-                      </span>
-                    </label>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">{uploadedLabel(je) || "—"}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
+              ) : (
+                visible.map((je, idx) => (
+                  <tr
+                    key={je.settlementId}
+                    className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${idx % 2 ? "bg-gray-50/60" : ""}`}
+                    onClick={() => router.push(entryHref(je))}
+                  >
+                    <td className="px-3 py-2 whitespace-nowrap font-medium">
+                      <Link
+                        href={entryHref(je)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-[#0b2a4a] hover:underline"
+                      >
+                        {je.label}
+                        {!je.reconciles && <AlertTriangle size={13} className="text-red-600" />}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-gray-600">{shortDate(je.depositDate)}</td>
+                    <td
+                      className="px-3 py-2 text-right whitespace-nowrap"
+                      title={entryUnits(je.groups) === null ? "Saved before units were kept — upload the file again" : undefined}
+                    >
+                      {entryUnits(je.groups)?.toLocaleString() ?? <span className="text-gray-400">—</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">$ {money(je.columns.sales)}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(je.total)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs">
+                      <FishbowlBadge
+                        check={fishbowlCheck(je)}
+                        onPush={() => void pushEstimate(je)}
+                        pushing={pushing === je.settlementId}
+                        pushed={pushed[je.settlementId] ?? null}
+                        failed={pushFailed[je.settlementId] ?? null}
+                        canPush={!!je.hasFile}
+                      />
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
+                      <label
+                        className={`inline-flex items-center gap-1.5 ${qboReady ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+                        title={
+                          !qboReady
+                            ? "Switching on — the QuickBooks column needs a database update (migration 20261111000000)."
+                            : je.qboEnteredAt
+                              ? `In QuickBooks — ticked by ${je.qboEnteredBy ?? "someone"} ${shortDate(je.qboEnteredAt.slice(0, 10))}`
+                              : "Tick once this journal entry is in QuickBooks"
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-[#0b2a4a]"
+                          checked={!!je.qboEnteredAt}
+                          disabled={!qboReady}
+                          onChange={(e) => void toggleQbo(je, e.target.checked)}
+                        />
+                        <span className={je.qboEnteredAt ? "font-medium text-green-700" : "text-gray-500"}>
+                          {je.qboEnteredAt ? "In QBO" : "Not yet"}
+                        </span>
+                      </label>
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">{uploadedLabel(je) || "—"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          )}
         </table>
       </div>
 

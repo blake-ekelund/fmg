@@ -1,5 +1,6 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -408,83 +409,80 @@ export default function PortalCustomers() {
               <Th label="2026" sortKey="sales_2026" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
-            {!rows && (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
-                  Loading…
-                </td>
-              </tr>
-            )}
-            {rows && filtered.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
-                  No customers match.
-                </td>
-              </tr>
-            )}
-            {paged.map((c) => {
-              const status = customerStatus(c.last_order_date, c.has_open_order);
-              return (
-                <tr
-                  key={c.customerid}
-                  onClick={() => router.push(portalHref(`/portal/customers/${encodeURIComponent(c.customerid)}`))}
-                  className="cursor-pointer transition hover:bg-gray-50"
-                >
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-gray-900">{properCase(c.name)}</div>
-                    <div className="text-xs text-gray-400">{c.customerid}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}>
-                      {STATUS_LABEL[status]}
-                    </span>
-                    {/* Why they read as active despite an old last order. */}
-                    {c.has_open_order && (
-                      <div className="mt-0.5 text-[11px] text-gray-400">
-                        Order in progress
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {c.channel ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <ChannelIcon channel={c.channel} size={15} className="text-gray-400" />
-                        <span className="truncate">{c.channel}</span>
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {c.bill_to_city ? (
-                      <>
-                        <div className="text-gray-700">{properCase(c.bill_to_city)}</div>
-                        {c.bill_to_state && (
-                          <div className="text-xs text-gray-400">{c.bill_to_state}</div>
-                        )}
-                      </>
-                    ) : (
-                      c.bill_to_state ?? "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right text-gray-600">
-                    <div>{shortDate(c.last_order_date)}</div>
-                    <div className="text-xs text-gray-400">{usd(c.last_order_amount)}</div>
-                  </td>
-                  <td className="px-4 py-3 text-right text-gray-500">
-                    {usd(salesFor(c, 2024, mode))}
-                  </td>
-                  <td className="px-4 py-3 text-right text-gray-500">
-                    {usd(salesFor(c, 2025, mode))}
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium text-gray-900">
-                    {usd(salesFor(c, 2026, mode))}
+          {!rows ? (
+            <TableSkeleton cols={8} />
+          ) : (
+            <tbody className="divide-y divide-gray-50">
+              {rows && filtered.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
+                    No customers match.
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
+              )}
+              {paged.map((c) => {
+                const status = customerStatus(c.last_order_date, c.has_open_order);
+                return (
+                  <tr
+                    key={c.customerid}
+                    onClick={() => router.push(portalHref(`/portal/customers/${encodeURIComponent(c.customerid)}`))}
+                    className="cursor-pointer transition hover:bg-gray-50"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">{properCase(c.name)}</div>
+                      <div className="text-xs text-gray-400">{c.customerid}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASS[status]}`}>
+                        {STATUS_LABEL[status]}
+                      </span>
+                      {/* Why they read as active despite an old last order. */}
+                      {c.has_open_order && (
+                        <div className="mt-0.5 text-[11px] text-gray-400">
+                          Order in progress
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      {c.channel ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <ChannelIcon channel={c.channel} size={15} className="text-gray-400" />
+                          <span className="truncate">{c.channel}</span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      {c.bill_to_city ? (
+                        <>
+                          <div className="text-gray-700">{properCase(c.bill_to_city)}</div>
+                          {c.bill_to_state && (
+                            <div className="text-xs text-gray-400">{c.bill_to_state}</div>
+                          )}
+                        </>
+                      ) : (
+                        c.bill_to_state ?? "—"
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right text-gray-600">
+                      <div>{shortDate(c.last_order_date)}</div>
+                      <div className="text-xs text-gray-400">{usd(c.last_order_amount)}</div>
+                    </td>
+                    <td className="px-4 py-3 text-right text-gray-500">
+                      {usd(salesFor(c, 2024, mode))}
+                    </td>
+                    <td className="px-4 py-3 text-right text-gray-500">
+                      {usd(salesFor(c, 2025, mode))}
+                    </td>
+                    <td className="px-4 py-3 text-right font-medium text-gray-900">
+                      {usd(salesFor(c, 2026, mode))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          )}
         </table>
       </div>
 

@@ -17,6 +17,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { stageOf, type OrderStage } from "@/lib/orderStage";
 import type { Order } from "../../types";
 import { formatDate, formatMoney } from "../utils/format";
+import { TableSkeleton } from "@/components/Skeletons";
 
 /* The order drawer: a rendered, printable invoice for one order plus its
    shipping status, read Point B (Synapse) first and Fishbowl as a fallback. */
@@ -383,8 +384,11 @@ export default function OrderDrawer({ order, onClose }: { order: Order | null; o
                 </div>
 
                 {loadingDoc ? (
-                  <div className="flex items-center gap-2 py-6 text-xs text-gray-400">
-                    <Loader2 size={13} className="animate-spin" /> Loading invoice…
+                  <div role="status" className="overflow-hidden rounded-lg border border-gray-200">
+                    <span className="sr-only">Loading invoice…</span>
+                    <table className="w-full text-xs">
+                      <TableSkeleton cols={4} rows={3} />
+                    </table>
                   </div>
                 ) : (
                   <div className="overflow-hidden rounded-lg border border-gray-200">

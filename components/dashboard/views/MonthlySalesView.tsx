@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartSkeleton } from "@/components/Skeletons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -12,7 +13,7 @@ import {
   CartesianGrid,
   Legend,
 } from "recharts";
-import { Loader2, AlertTriangle, Gauge, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
+import { AlertTriangle, Gauge, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
 import clsx from "clsx";
 import type { MonthRow, MonthlyPace, MonthlyEstimate } from "../hooks/useMonthlySales";
 import SalesDriversPanel from "./SalesDriversPanel";
@@ -66,9 +67,7 @@ export default function MonthlySalesView({ months, pace, estimate, loading, erro
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-        <Loader2 size={15} className="animate-spin" /> Loading sales…
-      </div>
+      <ChartSkeleton height="h-72" />
     );
   }
 

@@ -3,6 +3,7 @@ import { MediaKitTableRow } from "./MediaKitRow";
 import { ProductRow } from "./types";
 import { Section, AssetMeta } from "../modalSections/types";
 import { emptyAssetMeta } from "@/lib/mediaKit/emptyAssetMeta";
+import { ListSkeleton, TableSkeleton } from "@/components/Skeletons";
 
 type Props = {
   products: ProductRow[];
@@ -18,7 +19,16 @@ export function MediaKitTable({
   onEdit,
 }: Props) {
   if (loading) {
-    return <div className="p-6 text-sm text-gray-500">Loading…</div>;
+    return (
+      <>
+        <ListSkeleton card rows={5} className="md:hidden" label="Loading products…" />
+        <div role="status" aria-label="Loading products…" className="hidden md:block overflow-x-auto rounded-2xl border border-gray-200 bg-white">
+          <table className="w-full text-sm">
+            <TableSkeleton cols={5} />
+          </table>
+        </div>
+      </>
+    );
   }
 
   if (products.length === 0) {

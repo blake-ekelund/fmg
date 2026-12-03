@@ -1,9 +1,10 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Loader2, RefreshCw, Search, Download, Copy, Check, ChevronDown, ChevronRight, SlidersHorizontal, AlertTriangle, FileDown, Printer, X, MoreHorizontal } from "lucide-react";
+import { RefreshCw, Search, Download, Copy, Check, ChevronDown, ChevronRight, SlidersHorizontal, AlertTriangle, FileDown, Printer, X, MoreHorizontal } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { useForecastData } from "@/components/inventory/forecasting/hooks/useForecastData";
 import StatusFilterDropdown from "@/components/inventory/forecasting/StatusFilterDropdown";
@@ -252,9 +253,7 @@ export default function PurchasingPage({
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Couldn&rsquo;t load the recipes from Fishbowl: {error}</div>}
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">
-          <Loader2 size={15} className="animate-spin" /> Working out what to order…
-        </div>
+        <ListSkeleton card rows={6} avatar={false} label="Working out what to order…" />
       ) : (
         <>
           {/* ─── 1. Pick a family ─── */}

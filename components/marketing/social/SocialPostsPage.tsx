@@ -27,6 +27,7 @@ import {
 import clsx from "clsx";
 import { toast, updateToast } from "@/lib/toast";
 import PageMeta from "@/components/PageMeta";
+import { TableSkeleton } from "@/components/Skeletons";
 import { useBrand } from "@/components/BrandContext";
 import { BrandPill, formatDateTime, relativeTime } from "@/components/marketing/blog/bits";
 import {
@@ -456,8 +457,10 @@ export default function SocialPostsPage() {
           }}
         />
       ) : loading ? (
-        <div className="flex items-center gap-2 py-16 text-sm text-gray-400">
-          <Loader2 size={16} className="animate-spin" /> Loading posts…
+        <div role="status" aria-label="Loading posts…" className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <TableSkeleton cols={6} />
+          </table>
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-12 text-center">

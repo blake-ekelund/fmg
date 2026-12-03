@@ -1,8 +1,9 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, XCircle, ChevronDown } from "lucide-react";
+import { AlertTriangle, CheckCircle2, RefreshCw, XCircle, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -102,9 +103,7 @@ export default function QuickBooksConnectionPage() {
       )}
 
       {loading && !data ? (
-        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
-          <Loader2 size={15} className="animate-spin" /> Reading Fishbowl…
-        </div>
+        <ListSkeleton card rows={6} avatar={false} label="Reading Fishbowl…" />
       ) : data ? (
         <>
           {/* Status */}

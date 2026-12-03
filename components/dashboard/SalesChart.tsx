@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartSkeleton } from "@/components/Skeletons";
 import {
   ResponsiveContainer,
   BarChart,
@@ -57,9 +58,7 @@ export default function SalesChart({ title, data, bar2025Key, bar2026Key, loadin
     return (
       <div className="rounded-2xl border border-gray-200 bg-white p-6">
         <div className="text-sm font-semibold text-gray-700 mb-4">{title}</div>
-        <div className="h-64 flex items-center justify-center text-sm text-gray-400">
-          Loading…
-        </div>
+        <ChartSkeleton height="h-64" />
       </div>
     );
   }

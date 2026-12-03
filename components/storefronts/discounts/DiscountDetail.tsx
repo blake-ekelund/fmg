@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, List, Loader2, Pause, Pencil, Play, Trash2, X } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 import {
   BRAND_LABEL,
   STATUS_CHIP,
@@ -284,9 +285,12 @@ export default function DiscountDetail({
               ) : null}
             </SectionTitle>
             {orders === null ? (
-              <div className="mt-3 flex items-center gap-2 text-sm text-ink-muted">
-                <Loader2 size={14} className="animate-spin" /> Loading orders…
-              </div>
+              <ListSkeleton
+                rows={3}
+                avatar={false}
+                className="mt-2 rounded-lg border border-line"
+                label="Loading orders…"
+              />
             ) : ordersError ? (
               <p className="mt-2 text-xs text-critical">{ordersError}</p>
             ) : orders.length === 0 ? (

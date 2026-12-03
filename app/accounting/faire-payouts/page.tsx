@@ -1,5 +1,6 @@
 "use client";
 
+import { TableSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -251,82 +252,80 @@ export default function FairePayoutsPage() {
               ))}
             </tr>
           </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={10} className="px-3 py-10 text-center text-gray-400">
-                  <Loader2 size={16} className="inline animate-spin" />
-                </td>
-              </tr>
-            ) : visible.length === 0 ? (
-              <tr>
-                <td colSpan={10} className="px-3 py-10 text-center text-sm text-gray-500">
-                  {!ready
-                    ? "Waiting for the database update."
-                    : payouts.length === 0
-                      ? "No payouts yet — click Refresh from Faire."
-                      : "Every payout is entered in QBO."}
-                </td>
-              </tr>
-            ) : (
-              visible.map((p, idx) => (
-                <tr
-                  key={p.date}
-                  className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${selected.has(p.date) ? "bg-yellow-50" : idx % 2 ? "bg-gray-50/60" : ""}`}
-                  onClick={() => router.push(payoutHref(p.date))}
-                >
-                  <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${p.date}`}
-                      className="h-4 w-4 accent-[#0b2a4a]"
-                      checked={selected.has(p.date)}
-                      onChange={() => toggle(p.date)}
-                    />
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap font-medium">
-                    <Link href={payoutHref(p.date)} onClick={(e) => e.stopPropagation()} className="text-[#0b2a4a] hover:underline">
-                      {shortDate(p.date)}
-                    </Link>
-                    <div className="max-w-[260px] truncate text-xs font-normal text-gray-500">
-                      {[...new Set(p.orders.map((o) => o.retailer))].join(", ")}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right">{p.orders.length}</td>
-                  <td className="px-3 py-2 text-right">{p.units.toLocaleString()}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">$ {money(p.columns.grossSales)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap text-gray-700">$ {money(p.columns.shippingReimbursed)}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap font-medium">$ {money(faireReceived(p.columns))}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap text-gray-700">$ {money(faireCosts(p))}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(p.net)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
-                    {p.journalEntry && (
-                      <Link href={jeHref(p.journalEntry.id)} className="mr-2 font-mono text-[11px] text-[#0b2a4a] hover:underline">
-                        {p.journalEntry.number}
-                      </Link>
-                    )}
-                    {p.qboEnteredAt ? (
-                      <button
-                        onClick={() => void setInQbo([p.date], false)}
-                        title={`Entered by ${p.qboEnteredBy ?? "someone"} on ${shortDate(p.qboEnteredAt.slice(0, 10))} — click to undo`}
-                        className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
-                      >
-                        <CheckCircle2 size={12} /> Entered in QBO
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => void setInQbo([p.date], true)}
-                        disabled={!ready}
-                        className="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-200 disabled:opacity-50"
-                      >
-                        Mark entered
-                      </button>
-                    )}
+          {loading ? (
+            <TableSkeleton cols={10} />
+          ) : (
+            <tbody>
+              {visible.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-3 py-10 text-center text-sm text-gray-500">
+                    {!ready
+                      ? "Waiting for the database update."
+                      : payouts.length === 0
+                        ? "No payouts yet — click Refresh from Faire."
+                        : "Every payout is entered in QBO."}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
+              ) : (
+                visible.map((p, idx) => (
+                  <tr
+                    key={p.date}
+                    className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${selected.has(p.date) ? "bg-yellow-50" : idx % 2 ? "bg-gray-50/60" : ""}`}
+                    onClick={() => router.push(payoutHref(p.date))}
+                  >
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${p.date}`}
+                        className="h-4 w-4 accent-[#0b2a4a]"
+                        checked={selected.has(p.date)}
+                        onChange={() => toggle(p.date)}
+                      />
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap font-medium">
+                      <Link href={payoutHref(p.date)} onClick={(e) => e.stopPropagation()} className="text-[#0b2a4a] hover:underline">
+                        {shortDate(p.date)}
+                      </Link>
+                      <div className="max-w-[260px] truncate text-xs font-normal text-gray-500">
+                        {[...new Set(p.orders.map((o) => o.retailer))].join(", ")}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right">{p.orders.length}</td>
+                    <td className="px-3 py-2 text-right">{p.units.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">$ {money(p.columns.grossSales)}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap text-gray-700">$ {money(p.columns.shippingReimbursed)}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap font-medium">$ {money(faireReceived(p.columns))}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap text-gray-700">$ {money(faireCosts(p))}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(p.net)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-xs" onClick={(e) => e.stopPropagation()}>
+                      {p.journalEntry && (
+                        <Link href={jeHref(p.journalEntry.id)} className="mr-2 font-mono text-[11px] text-[#0b2a4a] hover:underline">
+                          {p.journalEntry.number}
+                        </Link>
+                      )}
+                      {p.qboEnteredAt ? (
+                        <button
+                          onClick={() => void setInQbo([p.date], false)}
+                          title={`Entered by ${p.qboEnteredBy ?? "someone"} on ${shortDate(p.qboEnteredAt.slice(0, 10))} — click to undo`}
+                          className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
+                        >
+                          <CheckCircle2 size={12} /> Entered in QBO
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => void setInQbo([p.date], true)}
+                          disabled={!ready}
+                          className="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-200 disabled:opacity-50"
+                        >
+                          Mark entered
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          )}
         </table>
       </div>
 

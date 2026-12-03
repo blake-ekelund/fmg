@@ -1,9 +1,10 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { Loader2, RefreshCw, ShoppingCart, AlertTriangle, ChevronDown } from "lucide-react";
+import { RefreshCw, ShoppingCart, AlertTriangle, ChevronDown } from "lucide-react";
 import { useBomData } from "@/components/inventory/purchasing/useBomData";
 import { buildable, materialCost, unitCost } from "@/lib/bomPlan";
 
@@ -38,9 +39,7 @@ export default function BomSection({ part }: { part: string }) {
 
   if (loading && !universe) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-500">
-        <Loader2 size={14} className="animate-spin" /> Loading the bill of materials from Fishbowl…
-      </div>
+      <ListSkeleton card rows={5} avatar={false} label="Loading the bill of materials from Fishbowl…" />
     );
   }
   if (error) {

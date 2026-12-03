@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import RichTextField from "@/components/products/RichTextField";
 import ProductPhotos, { type ProductPhoto } from "@/components/products/ProductPhotos";
 import type { SiteBrand } from "@/lib/site/registry";
+import { CardGridSkeleton, FormSkeleton } from "@/components/Skeletons";
 import { authHeader } from "./siteApi";
 
 /** The copy fields the storefronts show (keys of /api/products/copy). */
@@ -199,9 +200,7 @@ export default function ProductPanel({
           ))}
         </div>
       ) : !error ? (
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <Loader2 size={13} className="animate-spin" /> Loading…
-        </div>
+        <FormSkeleton fields={4} label="Loading product copy…" />
       ) : null}
 
       <div className="border-t border-gray-100 pt-4">
@@ -227,9 +226,7 @@ export default function ProductPanel({
             }}
           />
         ) : (
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <Loader2 size={13} className="animate-spin" /> Loading photos…
-          </div>
+          <CardGridSkeleton count={3} cols="grid-cols-3" aspect="aspect-square" label="Loading photos…" />
         )}
       </div>
     </div>

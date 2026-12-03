@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { ContentStatus, WORKFLOW_ORDER } from "../../types";
 import { Check } from "lucide-react";
+import { ListSkeleton } from "@/components/Skeletons";
 
 type Props = {
   contentId: string | null;
@@ -192,7 +193,7 @@ export function ActivitySection({ contentId }: Props) {
   }
 
   if (loading) {
-    return <div className="text-sm text-gray-500">Loading workflow…</div>;
+    return <ListSkeleton rows={4} label="Loading workflow…" />;
   }
 
   const currentIndex = WORKFLOW_ORDER.indexOf(currentStatus);

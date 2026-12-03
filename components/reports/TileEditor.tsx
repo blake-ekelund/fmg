@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Loader2, Plus, Search, Sparkles, X } from "lucide-react";
 import SlideOver from "@/components/ui/SlideOver";
+import { EditorSkeleton } from "@/components/Skeletons";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import type { CatalogDataset, QuerySpec } from "@/lib/assistant/dataCatalog";
 import { reportsApi } from "@/lib/reports/client";
@@ -213,9 +214,7 @@ export default function TileEditor({
       {catalogError ? (
         <div className="p-6 text-sm text-critical">{catalogError} Close this and try again.</div>
       ) : !catalog || !w || !tile ? (
-        <div className="flex flex-1 items-center justify-center gap-2 text-sm text-ink-muted">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading your data…
-        </div>
+        <EditorSkeleton className="min-h-0 flex-1 p-5" label="Loading your data…" />
       ) : (
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[1fr_400px] lg:overflow-hidden">
           {/* Preview */}

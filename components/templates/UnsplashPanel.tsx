@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, Image as ImageIcon } from "lucide-react";
+import { CardGridSkeleton } from "@/components/Skeletons";
 import { supabase } from "@/lib/supabaseClient";
 import type { UnsplashPhoto } from "@/lib/unsplash";
 import type { SizeFilter } from "@/components/image-library/ImageLibraryPage";
@@ -156,9 +157,7 @@ export default function UnsplashPanel({
       ))}
       {error && <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</div>}
       {loading && photos.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm text-gray-400">
-          <Loader2 size={16} className="animate-spin" /> Loading Unsplash…
-        </div>
+        <CardGridSkeleton count={8} cols="grid-cols-2 sm:grid-cols-3 md:grid-cols-4" aspect="aspect-square" label="Loading Unsplash…" />
       ) : filtered.length === 0 && !error ? (
         <div className="py-16 text-center">
           <ImageIcon size={32} className="mx-auto mb-3 text-gray-200" />

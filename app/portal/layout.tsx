@@ -1,5 +1,6 @@
 "use client";
 
+import { PageSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -79,8 +80,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   if (loading || !profile || (profile.access !== "rep" && !isPreviewer)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-muted">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-line-strong border-t-brand-700" />
+      <div className="min-h-screen bg-surface-muted">
+        <PageSkeleton padded />
       </div>
     );
   }

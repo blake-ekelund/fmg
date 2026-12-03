@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X, Tag, LayoutPanelTop, Link2 } from "lucide-react";
 import clsx from "clsx";
+import { ListSkeleton } from "@/components/Skeletons";
 import { supabase } from "@/lib/supabaseClient";
 import type { EmailBlock, PromotionBlock, TextBlock } from "./types";
 
@@ -218,7 +219,7 @@ export default function PromotionPickerModal({ open, onClose, onSelect }: Props)
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4">
           {loading ? (
-            <div className="text-center py-8 text-sm text-gray-400">Loading discounts...</div>
+            <ListSkeleton rows={4} label="Loading discounts…" />
           ) : error ? (
             <div className="text-center py-8">
               <Tag size={32} className="text-gray-200 mx-auto mb-3" />

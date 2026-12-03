@@ -1,6 +1,7 @@
 "use client";
 
 import type { CustomField } from "../hooks/useCustomerCustomFields";
+import { FormSkeleton } from "@/components/Skeletons";
 
 export default function CustomFieldsTab({
   fields,
@@ -11,7 +12,9 @@ export default function CustomFieldsTab({
 }) {
   if (loading) {
     return (
-      <div className="text-sm text-gray-400 py-8">Loading custom fields...</div>
+      <div className="rounded-xl border border-gray-200 bg-white p-5">
+        <FormSkeleton fields={5} label="Loading custom fields…" />
+      </div>
     );
   }
 

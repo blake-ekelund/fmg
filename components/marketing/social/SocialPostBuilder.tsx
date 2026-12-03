@@ -74,6 +74,7 @@ import { convertLayoutSlide } from "./canvas/convertLayout";
 import { useHistory } from "./canvas/useHistory";
 import { blankCanvas, type CanvasSlide } from "@/lib/social/canvas";
 import PageMeta from "@/components/PageMeta";
+import { EditorSkeleton, ListSkeleton } from "@/components/Skeletons";
 import ApprovalNote from "@/components/approvals/ApprovalNote";
 
 /**
@@ -388,8 +389,8 @@ export default function SocialPostBuilder({ id }: { id: string }) {
   }
   if (!post) {
     return (
-      <div className="flex items-center gap-2 p-8 text-sm text-gray-400">
-        <Loader2 size={16} className="animate-spin" /> Loading…
+      <div className="min-h-screen w-full bg-gray-50/50 px-4 py-6 md:px-8">
+        <EditorSkeleton label="Loading the post…" />
       </div>
     );
   }
@@ -953,9 +954,7 @@ function ProductPicker({
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {err && <p className="text-sm text-red-600">{err}</p>}
           {!products && !err && (
-            <div className="flex items-center gap-2 text-sm text-gray-400">
-              <Loader2 size={14} className="animate-spin" /> Loading products…
-            </div>
+            <ListSkeleton rows={6} label="Loading products…" />
           )}
           {shown.map((p) => (
             <div key={p.part}>

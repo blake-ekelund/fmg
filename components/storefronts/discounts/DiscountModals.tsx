@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Download, Loader2, Plus, Trash2, X } from "lucide-react";
 import clsx from "clsx";
+import { Bone } from "@/components/Skeletons";
 import { authHeader, discountLabel, type Batch, type Discount } from "./shared";
 
 export function DeleteDiscountModal({
@@ -285,8 +286,15 @@ export function CodesModal({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
           {loading ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-gray-400">
-              <Loader2 size={15} className="animate-spin" /> Loading codes…
+            <div role="status">
+              <span className="sr-only">Loading codes…</span>
+              <div aria-hidden className="grid animate-pulse grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="flex items-center rounded-lg border border-gray-100 px-2.5 py-2">
+                    <Bone className="h-3" width={i % 2 ? "55%" : "65%"} />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : codes.length === 0 ? (
             <p className="py-8 text-center text-sm text-gray-400">

@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useBrand } from "@/components/BrandContext";
+import { EditorSkeleton } from "@/components/Skeletons";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { call, fetchSiteList, when, type PageStatus, type SiteCollectionOption } from "./siteApi";
 import {
@@ -1117,8 +1118,8 @@ function PageEditor({
 
   if (!page && !error) {
     return (
-      <div className="app-full-height flex h-[calc(100dvh-64px)] items-center justify-center text-sm text-gray-500 md:h-[calc(100dvh-56px)]">
-        <Loader2 size={16} className="mr-2 animate-spin" /> Loading {def.label.toLowerCase()}…
+      <div className="app-full-height h-[calc(100dvh-64px)] p-4 md:h-[calc(100dvh-56px)]">
+        <EditorSkeleton fill label={`Loading ${def.label.toLowerCase()}…`} />
       </div>
     );
   }

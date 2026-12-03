@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton } from "@/components/Skeletons";
 import Link from "next/link";
 import clsx from "clsx";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -486,9 +487,7 @@ export default function QboTransitionPage() {
         {groupBy === "phase" && !loading && <WeekStrip tasks={tasks} />}
 
         {loading ? (
-          <div className="flex items-center gap-2 py-10 text-sm text-gray-500">
-            <Loader2 size={16} className="animate-spin" /> Loading the checklist…
-          </div>
+          <ListSkeleton card rows={8} avatar={false} />
         ) : (
           <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
             <div className="min-w-[1080px]">

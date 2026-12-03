@@ -846,7 +846,7 @@ export default function TemplateEditorPage() {
   /* ─── LIST VIEW ─── */
   if (!editingId && !isNew) {
     return (
-      <div className="px-4 md:px-8 py-6 md:py-8 space-y-6">
+      <div className="space-y-3 px-4 py-4 md:px-8 md:py-5">
         <PageMeta title="Templates" description="Every email template with a live preview. Search, filter, and open one to edit." />
 
         <TemplateLibrary
