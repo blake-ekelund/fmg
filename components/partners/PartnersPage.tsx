@@ -495,6 +495,13 @@ function PartnerRow({
           <div className="mt-0.5 text-[11px] text-emerald-700" title={p.customer_kind === "returning" ? "Returning customer" : "Created in Fishbowl"}>
             → {p.fishbowl_customer}
           </div>
+        ) : wholesale && p.claimed_fishbowl_customer ? (
+          <div
+            className="mt-0.5 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700"
+            title="They said this is their shop. Approve to check and link it."
+          >
+            Says they&apos;re {p.claimed_fishbowl_customer}
+          </div>
         ) : wholesale && p.customer_kind === "new" ? (
           <div className="mt-0.5 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
             New shop · not in Fishbowl yet

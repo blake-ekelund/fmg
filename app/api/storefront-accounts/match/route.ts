@@ -27,9 +27,11 @@ export async function POST(request: Request) {
     if (profile.customer_kind) {
       return NextResponse.json({
         kind: profile.customer_kind,
-        customer: profile.fishbowl_customer,
+        customer: profile.fishbowl_customer ?? profile.claimed_fishbowl_customer ?? null,
         minimum: profile.customer_kind === "returning" ? MINIMUM_RETURNING : MINIMUM_NEW,
         candidate: null,
+        // They said "that's us" and Julie hasn't confirmed it yet.
+        claimPending: profile.customer_kind === "new" && !!profile.claimed_fishbowl_customer,
       });
     }
     const candidate = await findMatch(admin, body.profile_id);

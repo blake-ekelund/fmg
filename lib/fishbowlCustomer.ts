@@ -87,7 +87,7 @@ const sameAddress = (a: CustomerAddressInput, b: CustomerAddressInput) =>
   a.postal_code.replace(/\s/g, "").slice(0, 5) === b.postal_code.replace(/\s/g, "").slice(0, 5);
 
 /** ###-###-#### — the house phone shape (see fishbowlEstimate formatPhone). */
-const phone = (p?: string | null): string => {
+export const fishbowlPhone = (p?: string | null): string => {
   const d = (p ?? "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : (p ?? "").trim();
 };
@@ -106,7 +106,7 @@ export function customerImportRows(
     AddressContact: input.contactName.trim() || name,
     IsDefault: "true",
     Residential: "false",
-    Main: phone(input.phone),
+    Main: fishbowlPhone(input.phone),
     Email: input.email.trim().toUpperCase(),
     Web: (input.website ?? "").trim(),
     Group: cls.group,

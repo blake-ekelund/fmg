@@ -41,6 +41,11 @@ export type ProfileRow = {
   fishbowl_customer: string | null;
   fishbowl_customer_id: string | null;
   customer_kind: "returning" | "new" | null;
+  /** "Yes, that's us" on a match Julie must check (migration 20261203020000). */
+  claimed_fishbowl_customer?: string | null;
+  claimed_fishbowl_customer_id?: string | null;
+  claim_via?: string | null;
+  claimed_at?: string | null;
 };
 
 export type AddressRow = {
@@ -240,14 +245,40 @@ export async function fishbowlShipTos(customerId: string): Promise<
 }
 
 /**
- * The buyer answered. "match" re-runs the match (the store only passes the
- * answer, never a customer id) and links to it; "new" marks the account new.
+ * Did the buyer prove they own the sign-up email — by clicking a confirmation
+ * link? The shared Supabase project auto-confirms sign-ups (checked
+ * 2026-12-03: email_confirmed_at lands milliseconds after created_at), so a
+ * confirmation stamped at sign-up proves nothing. Only one stamped later — a
+ * real click, if email confirmation is ever switched on — counts.
+ */
+export async function emailVerified(admin: SupabaseClient, profileId: string): Promise<boolean> {
+  const { data, error } = await admin.auth.admin.getUserById(profileId);
+  const u = data?.user;
+  if (error || !u?.email_confirmed_at) return false;
+  return Date.parse(u.email_confirmed_at) - Date.parse(u.created_at) > 60_000;
+}
+
+/**
+ * The buyer answered. "new" marks the account new. "match" re-runs the match
+ * (the store only passes the answer, never a customer id), then:
+ *  - a VERIFIED sign-up email that's on the Fishbowl customer → linked now:
+ *    approved, $150, past orders and ship-tos;
+ *  - anything weaker (street address, business name, unverified email) → a
+ *    claim. Anyone who knows a shop's address or name could say "that's us",
+ *    and linking shows that shop's whole order history, so Julie confirms it
+ *    on Storefronts → Accounts first. Until then it's a new, pending shop.
  */
 export async function confirmAccount(
   admin: SupabaseClient,
   profileId: string,
   answer: "match" | "new",
-): Promise<{ kind: "returning" | "new"; customer?: string; addressesAdded: number; minimum: number }> {
+): Promise<{
+  kind: "returning" | "new";
+  customer?: string;
+  addressesAdded: number;
+  minimum: number;
+  claimPending?: boolean;
+}> {
   const profile = await loadProfile(admin, profileId);
   if (!profile) throw new Error("Account not found.");
   if (profile.role !== "wholesale") throw new Error("Not a wholesale account.");
@@ -265,24 +296,67 @@ export async function confirmAccount(
   const match = await findMatch(admin, profileId);
   if (!match) throw new Error("We couldn't find your account on file anymore. Choose \"We're new\" and we'll set you up.");
 
+  if (match.via === "email" && (await emailVerified(admin, profileId))) {
+    const addressesAdded = await linkAccount(admin, profileId, { customerId: match.customerId, name: match.name });
+    return { kind: "returning", customer: match.name, addressesAdded, minimum: MINIMUM_RETURNING };
+  }
+
+  const { error } = await admin
+    .from("storefront_profiles")
+    .update({
+      customer_kind: "new",
+      customer_kind_at: now,
+      claimed_fishbowl_customer: match.name,
+      claimed_fishbowl_customer_id: match.customerId,
+      claim_via: match.via,
+      claimed_at: now,
+    })
+    .eq("id", profileId);
+  if (error) {
+    throw new Error(
+      /claimed_|schema cache|column/i.test(error.message)
+        ? "We couldn't save that just now. Please try again later, or contact us."
+        : error.message,
+    );
+  }
+  return { kind: "new", customer: match.name, addressesAdded: 0, minimum: MINIMUM_NEW, claimPending: true };
+}
+
+/**
+ * Link an account to its Fishbowl customer: returning, approved, any claim
+ * cleared, and the ship-tos Fishbowl knows copied into its address book.
+ * Returns how many addresses were added. Used for a verified-email match and
+ * by Julie confirming a claim (lib/wholesaleApproval.ts).
+ */
+export async function linkAccount(
+  admin: SupabaseClient,
+  profileId: string,
+  customer: { customerId: string | null; name: string },
+): Promise<number> {
+  const now = new Date().toISOString();
   const { error } = await admin
     .from("storefront_profiles")
     .update({
       customer_kind: "returning",
       customer_kind_at: now,
-      fishbowl_customer: match.name,
-      fishbowl_customer_id: match.customerId,
-      // A confirmed returning customer is already a Fishbowl customer on
-      // NET 30 terms — nothing for Julie to approve.
+      fishbowl_customer: customer.name,
+      fishbowl_customer_id: customer.customerId,
+      // Already a Fishbowl customer on terms — nothing more to approve.
       wholesale_status: "approved",
     })
     .eq("id", profileId);
   if (error) throw new Error(error.message);
+  // Separate, best-effort: the claim columns may not be migrated yet.
+  await admin
+    .from("storefront_profiles")
+    .update({ claimed_fishbowl_customer: null, claimed_fishbowl_customer_id: null, claim_via: null, claimed_at: null })
+    .eq("id", profileId);
 
+  if (!customer.customerId) return 0;
   // Load the ship-tos Fishbowl knows, skipping ones the account already has.
   const existing = await loadAddresses(admin, profileId);
   const have = new Set(existing.map((a) => `${norm(a.line1)}|${a.postal_code.slice(0, 5)}`));
-  const add = (await fishbowlShipTos(match.customerId))
+  const add = (await fishbowlShipTos(customer.customerId))
     .filter((a) => !have.has(`${norm(a.line1)}|${a.postal_code.slice(0, 5)}`))
     .slice(0, 20)
     .map((a) => ({
@@ -298,8 +372,7 @@ export async function confirmAccount(
       is_default_billing: false,
     }));
   if (add.length > 0) await admin.from("addresses").insert(add);
-
-  return { kind: "returning", customer: match.name, addressesAdded: add.length, minimum: MINIMUM_RETURNING };
+  return add.length;
 }
 
 export type HistoryOrder = {

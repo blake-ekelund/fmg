@@ -18,10 +18,21 @@ type Preview = {
   shipTo: { line1: string; line2?: string | null; city: string; state: string; postal_code: string } | null;
 };
 
+type Diff = { field: string; label: string; fishbowl: string; signup: string; updatable: boolean };
+
+const VIA_TEXT: Record<string, string> = {
+  address: "matched on their street address",
+  name: "matched on their business name",
+  email: "matched on an email they haven't verified",
+};
+
 type Outcome = {
   customer: string;
   number?: string;
   linked?: boolean;
+  addressesAdded?: number;
+  updated?: string[];
+  updateError?: string;
   pushed: Array<{ ref: string; soNum: string }>;
   held: Array<{ ref: string; why: string }>;
 };
@@ -53,7 +64,10 @@ export default function ApproveAccountDialog({
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [mode, setMode] = useState<"create" | "link">("create");
+  const claim = partner.claimed_fishbowl_customer
+    ? { id: partner.claimed_fishbowl_customer_id ?? null, name: partner.claimed_fishbowl_customer }
+    : null;
+  const [mode, setMode] = useState<"claim" | "create" | "link">(claim ? "claim" : "create");
   const [q, setQ] = useState(partner.business_name ?? "");
   const [results, setResults] = useState<Array<{ id: string; name: string }> | null>(null);
   const [searching, setSearching] = useState(false);
@@ -61,6 +75,38 @@ export default function ApproveAccountDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [diffs, setDiffs] = useState<Diff[] | null>(null);
+  const [diffError, setDiffError] = useState<string | null>(null);
+  const [send, setSend] = useState<Set<string>>(new Set());
+
+  // The Fishbowl customer this approval would link to, if any.
+  const target = mode === "claim" ? claim : mode === "link" ? picked : null;
+
+  useEffect(() => {
+    setDiffs(null);
+    setDiffError(null);
+    if (!target) return;
+    let live = true;
+    (async () => {
+      const res = await fetch(
+        `/api/partners/approve?id=${partner.id}&compare=${encodeURIComponent(target.name)}`,
+        { headers: await authHeader() },
+      );
+      const json = await res.json().catch(() => null);
+      if (!live) return;
+      if (!res.ok) {
+        setDiffError(json?.error ?? `Couldn't compare with Fishbowl (${res.status}). You can still link.`);
+        return;
+      }
+      const d = (json?.diffs ?? []) as Diff[];
+      setDiffs(d);
+      // The sign-up is the freshest we have: send every updatable change unless Julie unticks it.
+      setSend(new Set(d.filter((x) => x.updatable).map((x) => x.field)));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [partner.id, target?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     (async () => {
@@ -96,7 +142,9 @@ export default function ApproveAccountDialog({
       const res = await fetch("/api/partners/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify(mode === "link" ? { id: partner.id, link: picked } : { id: partner.id }),
+        body: JSON.stringify(
+          target ? { id: partner.id, link: target, updates: Array.from(send) } : { id: partner.id },
+        ),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.error ?? `That didn't work (${res.status}). Try again.`);
@@ -123,7 +171,14 @@ export default function ApproveAccountDialog({
             <p>
               {outcome.linked ? "Linked to" : "Created"} <b>{outcome.customer}</b> in Fishbowl
               {outcome.number ? ` (customer #${outcome.number})` : ""} and approved the account.
+              {outcome.addressesAdded ? ` Added ${outcome.addressesAdded} ship-to address${outcome.addressesAdded === 1 ? "" : "es"} from Fishbowl.` : ""}
             </p>
+            {outcome.updated?.length ? (
+              <p>Updated in Fishbowl: {outcome.updated.join(", ")}.</p>
+            ) : null}
+            {outcome.updateError ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{outcome.updateError}</p>
+            ) : null}
             {outcome.pushed.length ? (
               <p>
                 Sent to Fishbowl: {outcome.pushed.map((p) => `${p.ref} → SO ${p.soNum}`).join(", ")}.
@@ -152,14 +207,17 @@ export default function ApproveAccountDialog({
         ) : (
           <>
             <p className="mt-1.5 text-sm text-gray-500">
-              This is a new shop. Approving creates it in Fishbowl on NET 30 and sends any orders it placed while waiting.
+              {claim
+                ? `They say they're ${claim.name} (${VIA_TEXT[partner.claim_via ?? ""] ?? "matched in Fishbowl"}). Check it's really them before linking: linking shows them that customer's order history.`
+                : "This is a new shop. Approving creates it in Fishbowl on NET 30 and sends any orders it placed while waiting."}
             </p>
 
             <div className="mt-4 inline-flex rounded-lg border border-gray-200 p-0.5 text-xs font-medium">
               {(
                 [
-                  ["create", "Create in Fishbowl"],
-                  ["link", "Already in Fishbowl"],
+                  ...(claim ? ([["claim", `They're ${claim.name}`]] as const) : []),
+                  ["create", claim ? "Not them — new shop" : "Create in Fishbowl"],
+                  ["link", claim ? "Someone else in Fishbowl" : "Already in Fishbowl"],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -173,7 +231,7 @@ export default function ApproveAccountDialog({
               ))}
             </div>
 
-            {mode === "create" ? (
+            {mode === "claim" ? null : mode === "create" ? (
               <div className="mt-4 rounded-xl border border-gray-200 p-3.5 text-sm">
                 {previewError ? (
                   <p className="text-red-700">{previewError}</p>
@@ -251,6 +309,60 @@ export default function ApproveAccountDialog({
               </div>
             )}
 
+            {target ? (
+              <div className="mt-4 rounded-xl border border-gray-200 p-3.5 text-sm">
+                <p className="font-medium text-gray-900">Sign-up vs. Fishbowl</p>
+                {diffError ? (
+                  <p className="mt-2 text-amber-800">{diffError}</p>
+                ) : !diffs ? (
+                  <p className="mt-2 flex items-center gap-2 text-gray-400">
+                    <Loader2 size={14} className="animate-spin" /> Comparing with {target.name}…
+                  </p>
+                ) : diffs.length === 0 ? (
+                  <p className="mt-2 text-gray-500">Everything they gave us matches Fishbowl.</p>
+                ) : (
+                  <table className="mt-2 w-full text-left text-xs">
+                    <thead className="text-gray-500">
+                      <tr>
+                        <th className="py-1 pr-2 font-medium" />
+                        <th className="py-1 pr-2 font-medium">Fishbowl</th>
+                        <th className="py-1 pr-2 font-medium">Sign-up</th>
+                        <th className="py-1 font-medium">Update Fishbowl</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diffs.map((d) => (
+                        <tr key={d.field} className="border-t border-gray-100 align-top">
+                          <td className="py-1.5 pr-2 text-gray-500">{d.label}</td>
+                          <td className="py-1.5 pr-2 text-gray-700">{d.fishbowl || <span className="text-gray-400">—</span>}</td>
+                          <td className="py-1.5 pr-2 font-medium text-gray-900">{d.signup}</td>
+                          <td className="py-1.5">
+                            {d.updatable ? (
+                              <input
+                                type="checkbox"
+                                aria-label={`Update ${d.label} in Fishbowl`}
+                                checked={send.has(d.field)}
+                                onChange={(e) =>
+                                  setSend((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(d.field);
+                                    else next.delete(d.field);
+                                    return next;
+                                  })
+                                }
+                              />
+                            ) : (
+                              <span className="text-gray-400">Rename by hand</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ) : null}
+
             {error ? <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
 
             <div className="mt-5 flex justify-end gap-2">
@@ -260,11 +372,15 @@ export default function ApproveAccountDialog({
               <button
                 type="button"
                 onClick={() => void submit()}
-                disabled={busy || (mode === "create" ? !preview : !picked)}
+                disabled={busy || (mode === "create" ? !preview : !target)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-                {mode === "create" ? "Create & approve" : picked ? `Link to ${picked.name} & approve` : "Pick a customer"}
+                {mode === "create"
+                  ? "Create & approve"
+                  : target
+                    ? `Link to ${target.name}${send.size ? " & update" : ""}`
+                    : "Pick a customer"}
               </button>
             </div>
           </>

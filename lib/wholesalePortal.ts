@@ -51,6 +51,11 @@ export type PartnerProfile = {
   /** returning = buyer confirmed a Fishbowl match; new = Julie approves and
    *  creates the customer (lib/wholesaleOnboarding.ts). */
   customer_kind?: "returning" | "new" | null;
+  /** The buyer said "that's us" about this customer; Julie confirms it. */
+  claimed_fishbowl_customer?: string | null;
+  claimed_fishbowl_customer_id?: string | null;
+  /** How the claim was matched: address | name | email (unverified). */
+  claim_via?: string | null;
   created_at?: string;
 };
 

@@ -699,6 +699,68 @@ export type CreateCustomerResult = {
  *     one (the import rejects unknown users), else NI HOUSE.
  *  4. Imports, then verifies the customer exists (success is an empty 200).
  */
+/**
+ * One customer's rows as `GET /api/export/Customers` emits them: the header
+ * row, then one row per address (Main Address, ship-tos…). Re-importing these
+ * rows with a field changed is how a single field is updated without blanking
+ * the rest of the record — the import writes every column it's given.
+ */
+export async function exportFishbowlCustomerRows(name: string): Promise<{ header: string[]; rows: string[][] }> {
+  return withSession((call) => exportCustomerRowsWith(call, name));
+}
+
+async function exportCustomerRowsWith(call: Caller, name: string): Promise<{ header: string[]; rows: string[][] }> {
+  const res = await call(`/api/export/Customers`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Fishbowl customer export failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+  const data = (await res.json().catch(() => null)) as unknown;
+  if (!Array.isArray(data) || data.length === 0) throw new Error("Fishbowl's customer export came back empty.");
+  const table = (data as unknown[]).map((r) => (Array.isArray(r) ? r.map((v) => (v == null ? "" : String(v))) : []));
+  const header = table[0];
+  const at = header.indexOf("Name");
+  if (at < 0) throw new Error("Fishbowl's customer export has no Name column.");
+  return { header, rows: table.slice(1).filter((r) => r[at] === name) };
+}
+
+/**
+ * Change fields on an existing customer: export its rows, let `edit` change
+ * them, re-import ALL of its rows (so nothing it doesn't touch is blanked), then
+ * export again and hand both back so the caller can confirm Fishbowl took it.
+ * The import matches on Name — edit must never change it.
+ */
+export async function updateFishbowlCustomer(
+  name: string,
+  edit: (t: { header: string[]; rows: string[][] }) => string[][],
+): Promise<{ header: string[]; before: string[][]; after: string[][] }> {
+  return withSession(async (call) => {
+    const { header, rows } = await exportCustomerRowsWith(call, name);
+    if (rows.length === 0) throw new Error(`Fishbowl has no customer named "${name}".`);
+    const next = edit({ header, rows });
+    const at = header.indexOf("Name");
+    if (next.some((r) => r[at] !== name)) throw new Error("Refusing to rename a Fishbowl customer through an import.");
+    const res = await call(`/api/import/Customers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([header, ...next]),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      let message = body.slice(0, 500);
+      try {
+        const parsed = JSON.parse(body) as { message?: string };
+        if (parsed.message) message = parsed.message;
+      } catch {
+        /* keep raw body */
+      }
+      throw new Error(`Fishbowl customer update failed (${res.status}): ${message}`);
+    }
+    const after = await exportCustomerRowsWith(call, name);
+    return { header, before: rows, after: after.rows };
+  });
+}
+
 export async function createFishbowlCustomer(
   build: (opts: { number: string; salesman: string }) => string[][],
   name: string,

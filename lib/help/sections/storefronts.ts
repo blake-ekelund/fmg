@@ -393,8 +393,9 @@ Laid out like Products: one toolbar row, then a table.
 
 ## How to…
 ### How wholesale sign-up works now
-When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we look them up among existing Fishbowl customers and ask "Is this you?".
-- **Returning shop** (they confirm the match): approved straight away and linked to their Fishbowl customer — the Account column shows "→ FISHBOWL NAME". Their past orders and Fishbowl ship-tos appear in their store account. Minimum order **$150**.
+When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we look them up among existing Fishbowl customers — by email, then street address, then business name — and ask "Is this you?". When the name on file differs, the question says so ("in our system as X — a different name from Y").
+- **They say "Yes, that's us"**: the Account column shows "Says they're FISHBOWL NAME" and the account waits for you. Anyone who knows a shop's address or name could claim it, and linking shows that shop's whole order history, so you check first (below). Until then they're treated as a new shop.
+- **Returning shop** (once you confirm): linked to their Fishbowl customer — the Account column shows "→ FISHBOWL NAME". Their past orders and Fishbowl ship-tos appear in their store account. Minimum order **$150**.
 - **New shop** (no match, or they say it isn't them): the Account column shows "New shop · not in Fishbowl yet". They can order right away (minimum **$300**), but their orders wait until you approve them.
 - Wholesale is NET 30 and a card is required at checkout. When an order ships, Stripe emails an invoice for the Fishbowl SO amount (pay by card or bank transfer); if it's unpaid on the due date, the saved card is charged.
 
@@ -402,9 +403,10 @@ When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we lo
 1. Click **Wholesale**, then pick **Pending** in the status filter.
 2. Review the business details (website, business type, tax ID).
 3. Click **Approve** on the row. A window opens:
+   - **They're FISHBOWL NAME** (when the buyer said that's them): shows how their sign-up differs from Fishbowl — buyer, email, phone, bill-to address — each with an **Update Fishbowl** box (ticked; untick any you don't want sent). A different business name is shown but never sent: rename the customer in Fishbowl by hand if they've changed names. Click **Link to … & update**. If it isn't them, pick **Not them — new shop** or **Someone else in Fishbowl**.
    - **Create in Fishbowl** shows the customer name, the territory (agency and code, worked out from where nearby customers are), and the addresses. Click **Create & approve**.
-   - **Already in Fishbowl** — if they are a customer under another name, search, pick them, and click **Link to … & approve**.
-4. Either way the account is approved, the Account # is filled in, and any orders they placed while waiting go to Fishbowl. Orders from a new shop carry Order Agency NI HOUSE, Order Rep NOT REP ASSIGNED, Order Source WEB, Order Agency Code 100. The window lists what was sent and anything held (for example, Point B short on stock).
+   - **Already in Fishbowl** — if they are a customer under another name, search and pick them. The same sign-up vs. Fishbowl comparison appears; click **Link to …**.
+4. Either way the account is approved, the Account # is filled in, and any orders they placed while waiting go to Fishbowl. Orders from a new shop carry Order Agency NI HOUSE, Order Rep NOT REP ASSIGNED, Order Source WEB, Order Agency Code 100. The window lists what was sent, anything held (for example, Point B short on stock), and which fields were updated in Fishbowl — or, if Fishbowl didn't take an update, what to change by hand.
 
 ### Deny an application
 Click **Deny** on the pending row.
