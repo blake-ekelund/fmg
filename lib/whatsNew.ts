@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-dashboard-per-person",
+    date: "2026-12-02",
+    title: "A dashboard for each of us",
+    body:
+      "The dashboard now has a tab per person, and you land on yours. Julie: Today plus who's carrying what across the team. Brooke: her tasks, posts to approve, failed posts, the content calendar, the marketing plan and the image library. Blake: the full dashboard. Karen: support tickets, orders to enter in Fishbowl, wholesale shops and reviews to decide, and her tasks.",
+    href: "/dashboard",
+    linkLabel: "Open the dashboard",
+  },
+  {
     id: "2026-12-02-orders-archive-cancel",
     date: "2026-12-02",
     title: "Archive or cancel orders",

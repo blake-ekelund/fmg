@@ -81,7 +81,7 @@ export const navSections: readonly NavSection[] = [
         label: "Dashboard",
         href: "/dashboard",
         icon: LayoutDashboard,
-        roles: [...FULL_ACCESS, "marketing"],
+        roles: [...FULL_ACCESS, "marketing", "operations"],
       },
       {
         label: "Task List",
@@ -522,7 +522,7 @@ export function activeSectionLabel(
 export function getDefaultRoute(role: UserRole | null): string {
   if (role === "rep") return "/portal";
   if (role === "sales") return "/customers";
-  if (role === "operations") return "/task-list";
+  if (role === "operations") return "/dashboard"; // Karen's customer-care tab
   if (role === "marketing") return "/dashboard";
   return "/dashboard";
 }

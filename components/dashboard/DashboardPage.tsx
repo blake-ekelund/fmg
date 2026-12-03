@@ -24,6 +24,8 @@ import UpcomingCalendar from "./UpcomingCalendar";
 import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
+import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
+import { PEOPLE, pickPerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
 import PageMeta from "@/components/PageMeta";
 import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
@@ -33,11 +35,11 @@ import WholesaleCategory from "./categories/WholesaleCategory";
 import D2CCategory from "./categories/D2CCategory";
 import MonthlySalesCategory from "./categories/MonthlySalesCategory";
 
-function storedView(key: string): "today" | "all" {
+function storedTab(key: string): string | null {
   try {
-    return localStorage.getItem(key) === "all" ? "all" : "today";
+    return localStorage.getItem(key);
   } catch {
-    return "today";
+    return null;
   }
 }
 
@@ -86,13 +88,17 @@ export default function DashboardPage() {
   const { brand } = useBrand();
 
   const [showAll, setShowAll] = useState(false);
-  /* Today (six lines) or Everything (the full dashboard), remembered per person
-     in this browser. Today is where everyone starts. */
-  const viewKey = profile?.id ? `fmg.dashboard.view.${profile.id}` : null;
-  const [picked, setPicked] = useState<"today" | "all" | null>(null);
+  /* One tab per person: Julie (CEO), Brooke (creative), Blake (operations, the
+     full layout) and Karen (customer care). Everyone lands on their own; owners
+     and admins can open the others. The last tab picked is remembered per
+     person in this browser. */
+  const viewKey = profile?.id ? `fmg.dashboard.person.${profile.id}` : null;
+  const tabs = PEOPLE.filter((p) => visiblePeople(profile?.access).includes(p.key));
+  const [picked, setPicked] = useState<DashboardPerson | null>(null);
   // The page only draws once the profile is in, so the browser can be read here.
-  const view = picked ?? (viewKey ? storedView(viewKey) : "today");
-  const setView = (v: "today" | "all") => {
+  const view: DashboardPerson =
+    picked ?? pickPerson(viewKey ? storedTab(viewKey) : null, profile?.first_name, profile?.access);
+  const setView = (v: DashboardPerson) => {
     setPicked(v);
     try {
       if (viewKey) localStorage.setItem(viewKey, v);
@@ -167,34 +173,37 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* Today or Everything */}
-        <motion.div variants={itemVariants} className="flex justify-center">
-          <div role="tablist" aria-label="Dashboard view" className="inline-flex rounded-xl bg-gray-100 p-1">
-            {(
-              [
-                ["today", "Today"],
-                ["all", "Everything"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={view === v}
-                onClick={() => setView(v)}
-                className={clsx(
-                  "min-h-10 rounded-lg px-5 text-sm font-medium transition",
-                  view === v ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </motion.div>
+        {/* One tab per person */}
+        {tabs.length > 1 && (
+          <motion.div variants={itemVariants} className="flex flex-col items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Whose dashboard"
+              className="flex max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1"
+            >
+              {tabs.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === p.key}
+                  onClick={() => setView(p.key)}
+                  className={clsx(
+                    "min-h-10 shrink-0 rounded-lg px-4 text-sm font-medium transition sm:px-5",
+                    view === p.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
+                  )}
+                >
+                  {p.name}
+                  <span className="ml-1.5 hidden font-normal text-gray-400 sm:inline">{p.job}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-center text-xs text-gray-500">{PEOPLE.find((p) => p.key === view)?.owns}</p>
+          </motion.div>
+        )}
 
-        {view === "today" ? (
-          <motion.div variants={itemVariants}>
+        {view === "julie" ? (
+          <motion.div variants={itemVariants} className="space-y-4">
             <TodayView
               overview={overview}
               loading={overviewLoading || monthlyLoading || invLoading}
@@ -207,7 +216,27 @@ export default function DashboardPage() {
                 monthName: new Date().toLocaleDateString("en-US", { month: "long" }),
               }}
               runningLow={invKpis.at_risk}
-              onShowEverything={() => setView("all")}
+              onShowEverything={() => setView("blake")}
+            />
+            <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
+              <TeamWorkload />
+              <MyTasksCard name="Julie" />
+            </div>
+          </motion.div>
+        ) : view === "brooke" ? (
+          <motion.div variants={itemVariants}>
+            <CreativeView
+              overview={overview}
+              loading={overviewLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
+            />
+          </motion.div>
+        ) : view === "karen" ? (
+          <motion.div variants={itemVariants}>
+            <CustomerCareView
+              overview={overview}
+              loading={overviewLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
             />
           </motion.div>
         ) : (

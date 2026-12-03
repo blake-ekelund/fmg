@@ -11,18 +11,25 @@ export const coreGuide: GuideEntry[] = [
     title: "Dashboard",
     section: "",
     summary:
-      "Opens on Today: six lines (sales, marketing, approvals, accounting, inventory, customer service), each all set or saying what waits. Everything shows the full dashboard.",
+      "One tab per person, and you land on yours: Julie (CEO: Today and the team's load), Brooke (creative), Blake (operations: the full dashboard) and Karen (customer care).",
     body: `
-## Today (where the dashboard opens)
+## One tab per person
+The tabs at the top are **Julie · CEO**, **Brooke · Creative**, **Blake · Operations** and **Karen · Customer care**. You open on your own tab; the page remembers the last one you picked in this browser. Owners and admins can open every tab, which is how Julie sees what the others see. Marketing sees only Brooke's tab and operations only Karen's.
+- **Julie** — Today (below), then **Who's carrying what** (open, late and due-this-week tasks for each person, to see where to delegate) and her own tasks.
+- **Brooke** — her tasks this week, social posts that failed, the content calendar (emails, social, blog, promos, content and key dates), next month's marketing plan, posts waiting on approval, key dates, the Asset Library and shortcuts to the creative pages.
+- **Blake** — the full dashboard described under "What's on the page".
+- **Karen** — open support tickets, orders to enter in Fishbowl, wholesale shops, reviews and customer refunds to decide, her tasks, tasks and key dates on the calendar, and shortcuts to the inbox, orders, accounts and reviews.
+
+## Today (Julie's tab)
 Six lines, always in the same order: **Sales**, **Marketing**, **Approvals**, **Accounting** (owners and admins), **Inventory** and **Customer service**. Each says **All set** or what is waiting. The badge at the top counts the things that need you, and the line above it says where to start.
 - **Review** opens the work under the line: approve or send back posts and next month's marketing plan, approve or deny new wholesale shops, reviews and customer refunds, mark commissions paid, or see who is waiting in Customer service.
 - A line folds shut once it is cleared. When nothing is left, the page says **You're all caught up**.
 - **Sales** is never a to-do: it says how this month is pacing against the same month last year, in amber when it is more than 15% behind.
 - **Inventory** counts products with under 6 weeks of stock; Review opens Inventory filtered to them.
-- **Everything** (the switch at the top, or **Numbers and plans** at the bottom) shows the full dashboard below. The page remembers your choice in this browser.
+- **Numbers and plans** at the bottom opens Blake's tab, the full dashboard.
 
 ## What it's for
-The Dashboard answers "is the business okay right now, and what needs me today?" It is the home page for owner, admin, user and marketing roles. (Sales staff land on Wholesale customers and operations staff land on the Task List instead.)
+The Dashboard answers "is the business okay right now, and what needs me today?" It is the home page for owner, admin, user, marketing and operations roles. (Sales staff land on Wholesale customers instead.)
 
 Everything on the page follows the **brand toggle** in the top bar (**All**, **NI**, **Sassy**). Switch it to see one brand's numbers; the choice is remembered in your browser.
 
