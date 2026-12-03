@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
-  Loader2,
   Zap,
   AlertTriangle,
   CheckCircle2,
@@ -16,6 +15,7 @@ import SendingLimits from "./SendingLimits";
 import { flowKind, flowPriority } from "@/lib/automations/overlap";
 import PageMeta from "@/components/PageMeta";
 import { listPageCls, selectCls, primaryBtnCls, SearchBox } from "@/components/listPage";
+import { ListSkeleton } from "@/components/Skeletons";
 
 type Automation = {
   id: string;
@@ -166,10 +166,7 @@ export default function AutomationsPage() {
           detail split: every automation stays visible with its own stats, and
           there is no separate mobile master/detail mode to maintain. */}
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-[11px] text-ink-muted">
-          <Loader2 size={14} className="animate-spin" />
-          Loading…
-        </div>
+        <ListSkeleton card rows={5} label="Loading automations…" />
       ) : automations.length === 0 ? (
         <div className="rounded-xl border border-line bg-surface px-4 py-14 text-center shadow-card">
           <Zap size={24} className="mx-auto text-ink-subtle mb-2" />

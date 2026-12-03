@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { selectCls, toolbarBtnCls, primaryBtnCls, SearchBox } from "@/components/listPage";
+import { CardGridSkeleton, ListSkeleton } from "@/components/Skeletons";
 
 import type { EmailTemplate, TemplatePurpose } from "./types";
 import { TEMPLATE_PURPOSES, toPurposeArray } from "./types";
@@ -719,7 +720,16 @@ export default function TemplateLibrary({
 
       {/* Body */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-sm text-gray-400">Loading templates...</div>
+        view === "grid" ? (
+          <CardGridSkeleton
+            count={8}
+            cols="grid-cols-[repeat(auto-fill,minmax(260px,1fr))]"
+            aspect="aspect-[4/5]"
+            label="Loading templates…"
+          />
+        ) : (
+          <ListSkeleton card rows={8} label="Loading templates…" />
+        )
       ) : templates.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Mail size={48} className="mb-4 text-gray-200" />

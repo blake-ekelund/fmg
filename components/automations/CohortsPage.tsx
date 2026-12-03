@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Layers,
-  Loader2,
   AlertTriangle,
   MailOpen,
   MousePointerClick,
@@ -15,6 +14,7 @@ import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import PageMeta from "@/components/PageMeta";
 import { listPageCls, selectCls, toolbarBtnCls, SearchBox } from "@/components/listPage";
+import { ListSkeleton } from "@/components/Skeletons";
 
 /* ─── Server shapes ─── */
 
@@ -307,9 +307,7 @@ export default function CohortsPage() {
       )}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-12 text-[11px] text-ink-muted">
-          <Loader2 size={13} className="animate-spin" /> Loading results…
-        </div>
+        <ListSkeleton card rows={6} avatar={false} label="Loading results…" />
       ) : shown.length === 0 && rows.length > 0 ? (
         <div className="rounded-xl border border-line bg-surface px-4 py-10 text-center text-[11px] text-ink-muted shadow-card">
           No results match these filters.
