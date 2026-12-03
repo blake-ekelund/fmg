@@ -50,7 +50,7 @@ export function requiredFilters(dataset: string): NonNullable<QuerySpec["filters
 }
 
 const PREFERRED_CATEGORY = ["brand", "segment", "channel", "source", "store", "status", "display_name", "name", "rep_name", "sales_rep"];
-const PREFERRED_MEASURE = /^(revenue|total|totalprice|sales_2026|lifetime_revenue|subtotal|sales)$/;
+const PREFERRED_MEASURES = ["revenue", "total", "totalprice", "sales_2026", "lifetime_revenue", "subtotal", "sales"];
 
 export function defaultCategory(ds: CatalogDataset, not?: string): string | null {
   const cats = ds.columns.filter((c) => c.kind === "category" && c.name !== not);
@@ -60,7 +60,7 @@ export function defaultCategory(ds: CatalogDataset, not?: string): string | null
 
 export function defaultMetric(ds: CatalogDataset): NonNullable<QuerySpec["metrics"]>[number] {
   const nums = numeric(ds);
-  const col = nums.find((c) => PREFERRED_MEASURE.test(c.name)) ?? null;
+  const col = PREFERRED_MEASURES.map((p) => nums.find((c) => c.name === p)).find(Boolean) ?? null;
   return col ? { fn: "sum", column: col.name } : { fn: "count" };
 }
 

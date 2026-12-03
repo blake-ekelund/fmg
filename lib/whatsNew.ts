@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-report-tile-editor",
+    date: "2026-12-02",
+    title: "Edit report tiles yourself",
+    body:
+      "On any report you own, click the pencil on a tile (or Add tile) to change it by hand: show it as a number, chart, pivot or table, pick the data, measure, grouping and filters, and watch a live preview as you go. No need to ask Sage for every tweak.",
+    href: "/reports",
+    linkLabel: "Open Reports",
+  },
+  {
     id: "2026-12-02-reviews-and-feedback",
     date: "2026-12-02",
     title: "Reviews and feedback, one page",
