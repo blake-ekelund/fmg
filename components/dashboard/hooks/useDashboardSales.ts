@@ -75,7 +75,11 @@ export function useDashboardSales(brand: BrandFilter) {
       const now = new Date();
       const currentMonth = now.getMonth() + 1; // 1-based
       const dayOfMonth = now.getDate();
-      const daysInCurrentMonth2025 = new Date(2025, currentMonth, 0).getDate(); // total days in that month last year
+      // The *_2026 / *_2025 fields mean "this year" / "last year"; the names are
+      // historical. Years come from the clock so January doesn't go blank.
+      const thisYear = now.getFullYear();
+      const lastYear = thisYear - 1;
+      const daysInCurrentMonth2025 = new Date(lastYear, currentMonth, 0).getDate(); // total days in that month last year
       const partialFraction = Math.min(dayOfMonth / daysInCurrentMonth2025, 1);
 
       let w_ytd_26 = 0, w_ytd_25 = 0;
@@ -94,18 +98,18 @@ export function useDashboardSales(brand: BrandFilter) {
         const isCompletedMonth = monthNum < currentMonth;
         const isCurrentMonth = monthNum === currentMonth;
 
-        if (year === 2025 && row.segment === "Wholesale") {
+        if (year === lastYear && row.segment === "Wholesale") {
           grid[monthIdx].wholesale_2025 = revenue;
           if (isCompletedMonth) w_ytd_25 += revenue;
           else if (isCurrentMonth) w_ytd_25 += revenue * partialFraction;
-        } else if (year === 2026 && row.segment === "Wholesale") {
+        } else if (year === thisYear && row.segment === "Wholesale") {
           grid[monthIdx].wholesale_2026 = revenue;
           if (isCompletedMonth || isCurrentMonth) w_ytd_26 += revenue;
-        } else if (year === 2025 && row.segment === "D2C") {
+        } else if (year === lastYear && row.segment === "D2C") {
           grid[monthIdx].d2c_2025 = revenue;
           if (isCompletedMonth) d_ytd_25 += revenue;
           else if (isCurrentMonth) d_ytd_25 += revenue * partialFraction;
-        } else if (year === 2026 && row.segment === "D2C") {
+        } else if (year === thisYear && row.segment === "D2C") {
           grid[monthIdx].d2c_2026 = revenue;
           if (isCompletedMonth || isCurrentMonth) d_ytd_26 += revenue;
         }

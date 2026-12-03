@@ -208,7 +208,7 @@ function Row({
   onToggle: () => void;
   children: React.ReactNode;
 }) {
-  const link = LINK[line.area];
+  const link = line.link ?? LINK[line.area];
   const inline = line.state === "needs" && !link;
   return (
     <div>
@@ -217,7 +217,34 @@ function Row({
         {loading ? (
           <span className="h-4 min-w-0 flex-1 animate-pulse rounded-full bg-gray-100" />
         ) : (
-          <p className={clsx("min-w-0 flex-[1_1_18rem] text-[15px]", line.state === "watch" ? "text-amber-800" : "text-gray-600")}>{line.text}</p>
+          <div className="min-w-0 flex-[1_1_18rem] space-y-2">
+            <p className={clsx("text-[15px]", line.state === "watch" ? "text-amber-800" : "text-gray-600")}>{line.text}</p>
+            {line.split ? (
+              <div className="flex flex-wrap gap-2">
+                {line.split.map((s) => (
+                  <span
+                    key={s.label}
+                    className="inline-flex items-baseline gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm"
+                  >
+                    <span className="text-gray-500">{s.label}</span>
+                    <span className="font-semibold tabular-nums text-gray-900">{s.value}</span>
+                    {s.change != null ? (
+                      <span
+                        className={clsx(
+                          "text-xs font-semibold tabular-nums",
+                          s.change > 0 ? "text-emerald-700" : s.change < 0 ? "text-rose-700" : "text-gray-500",
+                        )}
+                      >
+                        {s.change > 0 ? "▲" : s.change < 0 ? "▼" : ""} {Math.abs(s.change)}%
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">new</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
         )}
         {loading ? null : inline ? (
           <button
@@ -236,7 +263,11 @@ function Row({
             href={link.href}
             className={clsx(
               "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition",
-              line.state === "needs" ? "bg-gray-900 text-white hover:bg-gray-800" : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
+              line.state === "needs"
+                ? "bg-gray-900 text-white hover:bg-gray-800"
+                : line.link
+                  ? "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
             )}
           >
             {line.area === "sales" ? <Eye size={15} /> : null}

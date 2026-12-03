@@ -24,7 +24,7 @@ The tabs at the top are **Julie · CEO**, **Brooke · Creative**, **Blake · Ope
 Six lines, always in the same order: **Sales**, **Marketing**, **Approvals**, **Accounting** (owners and admins), **Inventory** and **Customer service**. Each says **All set** or what is waiting. The badge at the top counts the things that need you, and the line above it says where to start.
 - **Review** opens the work under the line: approve or send back posts and next month's marketing plan, approve or deny new wholesale shops, reviews and customer refunds, mark commissions paid, or see who is waiting in Customer service.
 - A line folds shut once it is cleared. When nothing is left, the page says **You're all caught up**.
-- **Sales** is never a to-do: it says how this month is pacing against the same month last year, in amber when it is more than 15% behind.
+- **Sales** is never a to-do. It shows sales for the year so far against last year to the same day, then Wholesale and D2C each with their own change. It turns amber when the year is 5% or more behind, or either channel is 10% or more behind, and its button then opens that channel's sales page (**Why is wholesale down?** / **Why is D2C down?**). Otherwise the button is **See sales**.
 - **Inventory** counts products with under 6 weeks of stock; Review opens Inventory filtered to them.
 - **Numbers and plans** at the bottom opens Blake's tab, the full dashboard.
 

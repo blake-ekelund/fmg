@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-today-sales-ytd",
+    date: "2026-12-02",
+    title: "Sales on Today: the year so far, by channel",
+    body:
+      "The Sales line on Today now shows sales for the year so far against last year to the same day, with Wholesale and D2C side by side and each one's change. When a channel falls behind, the button takes you straight to that channel's sales. Pages also now show a grey outline of what's coming while they load, instead of a spinner.",
+    href: "/dashboard",
+    linkLabel: "Open the dashboard",
+  },
+  {
     id: "2026-12-02-storefront-pages-one-layout",
     date: "2026-12-02",
     title: "Prebookings moved into Orders; storefront pages tidied",

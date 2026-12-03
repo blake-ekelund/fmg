@@ -111,8 +111,7 @@ export default function DashboardPage() {
   /* Every source is fetched once here and handed down, so the pulse tiles and
      the action list are guaranteed to be reading the same rows. */
   const { kpis: salesKpis, loading: salesLoading } = useDashboardSales(brand);
-  const { months, pace, loading: monthlyLoading } = useMonthlySales(brand);
-  const thisMonth = months.find((m) => m.isCurrent);
+  const { pace, loading: monthlyLoading } = useMonthlySales(brand);
   const {
     customers: wsCustomers,
     kpis: custKpis,
@@ -206,14 +205,14 @@ export default function DashboardPage() {
           <motion.div variants={itemVariants} className="space-y-4">
             <TodayView
               overview={overview}
-              loading={overviewLoading || monthlyLoading || invLoading}
+              loading={overviewLoading || salesLoading || invLoading}
               actions={{ decide, moderateReview, decidePost, decideResolution, markCommissionPaid }}
               sales={{
-                mtdRevenue: pace.mtdRevenue,
-                paceRevenue: pace.paceRevenue,
-                elapsedDays: pace.elapsedDays,
-                priorMonthRevenue: thisMonth?.priorRevenue ?? null,
-                monthName: new Date().toLocaleDateString("en-US", { month: "long" }),
+                wholesale: salesKpis.wholesale_ytd_2026,
+                wholesalePrior: salesKpis.wholesale_ytd_2025,
+                d2c: salesKpis.d2c_ytd_2026,
+                d2cPrior: salesKpis.d2c_ytd_2025,
+                through: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
               }}
               runningLow={invKpis.at_risk}
               onShowEverything={() => setView("blake")}

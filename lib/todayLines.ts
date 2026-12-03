@@ -14,10 +14,26 @@ export type TodayLine = {
   text: string;
   /** How many things it counts toward "N things need you". */
   count: number;
+  /** Sales only: each channel's figure and its change on last year. */
+  split?: SalesSplit[];
+  /** Where the line's button goes, when it isn't the area's usual page. */
+  link?: { href: string; label: string };
+};
+
+export type SalesSplit = { label: string; value: string; change: number | null };
+
+/** Year to date per channel, with last year to the same day. */
+export type SalesYtd = {
+  wholesale: number;
+  wholesalePrior: number;
+  d2c: number;
+  d2cPrior: number;
+  /** "Dec 2": the day the year-to-date runs through. */
+  through: string;
 };
 
 export type TodayInput = {
-  sales: { mtdRevenue: number; paceRevenue: number; elapsedDays: number; priorMonthRevenue: number | null; monthName: string };
+  sales: SalesYtd;
   marketing: { postsToApprove: number; planToApprove: string | null };
   approvals: { shops: number; reviews: number; refunds: number };
   /** Null for people who don't see accounting. */
@@ -27,7 +43,21 @@ export type TodayInput = {
 };
 
 const money = (n: number) =>
-  n >= 10000 ? `$${(n / 1000).toFixed(1)}K` : `$${Math.round(n).toLocaleString("en-US")}`;
+  n >= 1_000_000
+    ? `$${(n / 1_000_000).toFixed(2)}M`
+    : n >= 10000
+      ? `$${(n / 1000).toFixed(1)}K`
+      : `$${Math.round(n).toLocaleString("en-US")}`;
+
+/** Whole-percent change on last year, or null when there's nothing to compare. */
+export function yoy(now: number, prior: number): number | null {
+  return prior > 0 ? Math.round(((now - prior) / prior) * 100) : null;
+}
+const changeText = (c: number | null) => (c == null ? "" : c === 0 ? "level with last year" : `${c > 0 ? "up" : "down"} ${Math.abs(c)}% on last year`);
+
+/** Behind enough to be worth a look: the year down 5%, or a channel down 10%. */
+const BEHIND_TOTAL = -5;
+const BEHIND_CHANNEL = -10;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const list = (parts: string[]) =>
   parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -43,18 +73,28 @@ export function dayText(iso: string): string {
 export function todayLines(i: TodayInput): TodayLine[] {
   const lines: TodayLine[] = [];
 
-  // Sales: never a to-do, only a read.
+  // Sales: never a to-do, only a read. The year so far, then each channel,
+  // each against last year to the same day. The button goes to whichever
+  // channel is furthest behind, since that's where the question is.
   const s = i.sales;
-  const share = s.priorMonthRevenue && s.elapsedDays > 0 ? Math.round((s.paceRevenue / s.priorMonthRevenue) * 100) : null;
+  const total = s.wholesale + s.d2c;
+  const totalChange = yoy(total, s.wholesalePrior + s.d2cPrior);
+  const channels = [
+    { label: "Wholesale", value: s.wholesale, change: yoy(s.wholesale, s.wholesalePrior), href: "/sales/wholesale" },
+    { label: "D2C", value: s.d2c, change: yoy(s.d2c, s.d2cPrior), href: "/sales/d2c" },
+  ];
+  const worst = channels
+    .filter((c) => c.change != null && c.change <= BEHIND_CHANNEL)
+    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))[0];
+  const behind = (totalChange != null && totalChange <= BEHIND_TOTAL) || !!worst;
   lines.push({
     area: "sales",
     label: "Sales",
-    state: share != null && share < 85 ? "watch" : "ok",
+    state: behind ? "watch" : "ok",
     count: 0,
-    text:
-      s.elapsedDays === 0
-        ? `A new month: last ${s.monthName} brought in ${s.priorMonthRevenue ? money(s.priorMonthRevenue) : "nothing yet"}`
-        : `${money(s.mtdRevenue)} so far this month${share != null ? `, ${share}% of last ${s.monthName}'s pace` : ""}`,
+    text: `${money(total)} this year through ${s.through}${totalChange != null ? `, ${changeText(totalChange)}` : ""}`,
+    split: channels.map((c) => ({ label: c.label, value: money(c.value), change: c.change })),
+    link: worst ? { href: worst.href, label: `Why is ${worst.label === "D2C" ? "D2C" : "wholesale"} down?` } : undefined,
   });
 
   const m = i.marketing;
@@ -130,10 +170,12 @@ export function todaySummary(lines: TodayLine[]): string {
   const rest = lines.filter((l) => l.state === "needs");
   const lead =
     sales?.state === "watch"
-      ? "Sales are behind last year's pace this month."
-      : sales && /\d+%/.test(sales.text)
-        ? "Sales are on pace."
-        : "";
+      ? "Sales are behind last year."
+      : sales && / up \d+%/.test(sales.text)
+        ? "Sales are ahead of last year."
+        : sales && /level with/.test(sales.text)
+          ? "Sales are level with last year."
+          : "";
   if (!rest.length) return `${lead} Nothing else needs you today.`.trim();
   return `${lead} Start with ${rest[0].label.toLowerCase()}.`.trim();
 }
