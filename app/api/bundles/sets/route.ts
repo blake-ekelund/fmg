@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { SETS_MIGRATION_HINT, slugify, type BundleBrand } from "@/lib/bundles";
 import { isComplete, scentChoices, scentDraft, scentLabels, setTypes, withDraft } from "@/lib/bundleSets";
@@ -19,8 +19,8 @@ export const runtime = "nodejs";
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return bad("Nothing to save.");
   const scents = (Array.isArray(body.scents) ? body.scents : []).filter((s): s is string => typeof s === "string").slice(0, 30);
@@ -107,8 +107,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const name = text(body?.name, 120);
   if (!isId(body?.id) || !name) return bad("Give the set a name.");
@@ -121,8 +121,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!isId(id)) return bad("Unknown set.");
   const { count } = await supabaseServer.from("storefront_bundles").select("id", { count: "exact", head: true }).eq("set_id", id);

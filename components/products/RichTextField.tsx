@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ReadOnlyFieldsContext } from "@/components/ViewOnlyBadge";
 import clsx from "clsx";
 import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
 import { plainTextToRichText, richTextToPlain, sanitizeRichText } from "@/lib/richText";
@@ -46,6 +47,8 @@ export default function RichTextField({
   softMax?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Inside <ReadOnlyFields on>: shown, not editable (view-only roles).
+  const readOnly = useContext(ReadOnlyFieldsContext);
   const lastEmitted = useRef<string | null>(null);
   // The address being typed for the selected words; null when it isn't open.
   const [href, setHref] = useState<string | null>(null);
@@ -224,9 +227,10 @@ export default function RichTextField({
             role="textbox"
             aria-multiline="true"
             aria-label={label}
-            contentEditable
+            contentEditable={!readOnly}
+            aria-readonly={readOnly || undefined}
             suppressContentEditableWarning
-            onInput={emit}
+            onInput={readOnly ? undefined : emit}
             onPaste={(e) => {
               e.preventDefault();
               document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));

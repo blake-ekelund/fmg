@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { isStaffProfile } from "@/lib/staff";
+import { canEditCatalog, CATALOG_READ_ONLY_MESSAGE } from "@/lib/catalogAccess";
 
 /**
  * Validate the Supabase access token from a request's Authorization header and
@@ -91,6 +92,25 @@ export async function requireInternalUser(request: Request): Promise<AuthProfile
   const profile = await getAuthProfile(request);
   if (!profile || profile.access === "rep" || profile.access === null) return null;
   return profile;
+}
+
+/**
+ * Guard for routes that CHANGE the catalog (products, bundles, inventory,
+ * discounts, image-library edits). Staff only, and not the view-only roles in
+ * lib/catalogAccess.ts. Returns a ready 401/403 response to send back, or the
+ * profile when the caller may write.
+ */
+export async function requireCatalogEditor(
+  request: Request,
+): Promise<{ profile: AuthProfile; denied: null } | { profile: null; denied: Response }> {
+  const profile = await requireInternalUser(request);
+  if (!profile) {
+    return { profile: null, denied: Response.json({ error: "Not authenticated" }, { status: 401 }) };
+  }
+  if (!canEditCatalog(profile.access)) {
+    return { profile: null, denied: Response.json({ error: CATALOG_READ_ONLY_MESSAGE }, { status: 403 }) };
+  }
+  return { profile, denied: null };
 }
 
 /**

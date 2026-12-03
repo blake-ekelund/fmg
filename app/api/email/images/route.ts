@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
+import { canEditCatalog, CATALOG_READ_ONLY_MESSAGE } from "@/lib/catalogAccess";
 import { BRAND_PRODUCT_NAMES, productName as productFolderName } from "@/lib/productImageNames";
 import { listPhotos, unsplashConfigured, unsplashSources } from "@/lib/unsplash";
 import { collectionOf } from "@/lib/images/fragrance";
@@ -189,6 +190,8 @@ type Img = FileEntry & {
   shareScope: ShareScope;
   folder: string;
   source: "library" | "product" | "unsplash";
+  /** Library uploads: who added it (view-only roles may change only their own). */
+  uploadedBy?: string | null;
   productPart?: string;
   /** Product photos also show in these folders (their collection + category). */
   alsoIn?: string[];
@@ -215,6 +218,7 @@ type MetaRow = {
   description: string | null;
   share_scope: ShareScope;
   folder?: string | null;
+  uploaded_by?: string | null;
 };
 
 async function walk(
@@ -257,8 +261,12 @@ async function walk(
   }
 }
 
-/** Metadata rows; tolerates the `folder` column not being migrated yet. */
+/** Metadata rows; tolerates the `folder` / `uploaded_by` columns not being migrated yet. */
 async function loadMeta(): Promise<MetaRow[]> {
+  const withUploader = await supabaseServer
+    .from("email_asset_meta")
+    .select("path, title, alt_text, description, share_scope, folder, uploaded_by");
+  if (!withUploader.error) return (withUploader.data ?? []) as MetaRow[];
   const withFolder = await supabaseServer
     .from("email_asset_meta")
     .select("path, title, alt_text, description, share_scope, folder");
@@ -291,6 +299,7 @@ async function librarySnapshot(): Promise<{ images: Img[]; folders: Set<string>;
       shareScope: (m?.share_scope as ShareScope) ?? "internal",
       folder,
       source: "library",
+      uploadedBy: m?.uploaded_by ?? null,
     };
   });
 
@@ -579,8 +588,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as { name?: string; parent?: string | null } | null;
   const slug = slugFolder(body?.name ?? "");
@@ -608,6 +617,27 @@ export async function POST(request: Request) {
   return NextResponse.json({ folder });
 }
 
+/**
+ * View-only roles (lib/catalogAccess.ts) may change only library images they
+ * uploaded themselves (email_asset_meta.uploaded_by). Returns a 403 response
+ * when any of the paths is not theirs, or null when every one is.
+ */
+async function refuseUnlessOwnUploads(userId: string, paths: string[]): Promise<Response | null> {
+  const refuse = () =>
+    NextResponse.json(
+      { error: "You can only change or delete images you added yourself. " + CATALOG_READ_ONLY_MESSAGE },
+      { status: 403 },
+    );
+  const clean = paths.map((p) => p.trim()).filter(Boolean);
+  if (clean.length === 0 || clean.some((p) => p.includes(":"))) return refuse(); // product / Unsplash keys
+  const { data, error } = await supabaseServer.from("email_asset_meta").select("path, uploaded_by").in("path", clean);
+  if (error) return refuse();
+  const mine = new Set(
+    ((data ?? []) as { path: string; uploaded_by: string | null }[]).filter((r) => r.uploaded_by === userId).map((r) => r.path),
+  );
+  return clean.every((p) => mine.has(p)) ? null : refuse();
+}
+
 export async function PATCH(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
@@ -627,6 +657,11 @@ export async function PATCH(request: Request) {
   if (body?.folder != null && !validFolder(body.folder)) {
     return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
   }
+  if (!canEditCatalog(user.access)) {
+    const refused = await refuseUnlessOwnUploads(user.id, Array.isArray(body?.paths) ? body.paths.map(String) : [body?.path ?? ""]);
+    if (refused) return refused;
+  }
+
   // Product photos are keyed "media-kit:<path>" and are read-only here.
   const isProduct = (p: string) => p.startsWith(`${PRODUCT_BUCKET}:`);
 
@@ -679,6 +714,18 @@ export async function DELETE(request: Request) {
   const body = (await request.json().catch(() => null)) as
     | { path?: string; paths?: unknown; folder?: string; force?: boolean }
     | null;
+
+  // View-only roles: no folder deletes, and only images they added.
+  if (!canEditCatalog(user.access)) {
+    if (body?.folder !== undefined) {
+      return NextResponse.json({ error: CATALOG_READ_ONLY_MESSAGE }, { status: 403 });
+    }
+    const asked = Array.isArray(body?.paths)
+      ? body.paths.filter((p): p is string => typeof p === "string")
+      : [body?.path ?? ""];
+    const refused = await refuseUnlessOwnUploads(user.id, asked);
+    if (refused) return refused;
+  }
 
   // Bulk delete — several library images at once (the selection bar). Product
   // photos and anything that isn't a plain object path are refused outright,

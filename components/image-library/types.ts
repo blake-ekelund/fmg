@@ -18,6 +18,8 @@ export type LibraryImage = {
   /** Folder id it's filed in — its label if re-filed, else where it was uploaded. */
   folder: string;
   source: "library" | "product" | "unsplash";
+  /** Library uploads: who added it. View-only roles may change only their own. */
+  uploadedBy?: string | null;
   /** Product photos: the inventory part, for linking to the product page. */
   productPart?: string;
   /** Product photos also show in these folders (their collection + category). */

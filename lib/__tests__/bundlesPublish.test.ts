@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /* A tiny in-memory stand-in for the Supabase calls the bundle API makes. */
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({ t: {} as Record<string, Record<string, unknown>[]>, failOn: null as string | null, n: 0 }));
-vi.mock("@/lib/email/server-auth", () => ({ requireInternalUser: async () => ({ id: "me" }) }));
+vi.mock("@/lib/email/server-auth", () => ({
+  requireInternalUser: async () => ({ id: "me", access: "owner" }),
+  requireCatalogEditor: async () => ({ profile: { id: "me", access: "owner" }, denied: null }),
+}));
 vi.mock("@/lib/supabaseServer", () => ({
   supabaseServer: {
     storage: { from: () => ({ getPublicUrl: (p: string) => ({ data: { publicUrl: p } }) }) },

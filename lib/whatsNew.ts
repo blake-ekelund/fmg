@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-catalog-view-only",
+    date: "2026-12-03",
+    title: "Customer care can look up products, stock, bundles and codes",
+    body:
+      "For customer care, Products, Bundles, Inventory and Discounts are now view-only, marked View only. In the Image Library you can still add images, and change or delete the ones you added.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-03-dashboard-own-view",
     date: "2026-12-03",
     title: "Your dashboard is just yours",

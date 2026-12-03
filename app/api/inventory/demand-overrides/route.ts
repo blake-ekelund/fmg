@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { addMonths, monthKey } from "@/lib/seasonalDemand";
 
 export const runtime = "nodejs";
@@ -31,8 +31,8 @@ const NOT_READY =
   "Demand overrides need migration 20261114070000_inventory_demand_overrides.sql to be applied first.";
 
 export async function PUT(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => ({}))) as {
     part?: string;
@@ -71,8 +71,8 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => ({}))) as { part?: string; month?: string };
   const part = String(body.part ?? "").trim();

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import {
   synapseConfigured,
@@ -131,8 +131,8 @@ async function readOverrides(): Promise<{
  * the decision is keyed by part precisely so it outlives each snapshot.
  */
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   let body: { part?: unknown; archived?: unknown; uom?: unknown; note?: unknown };
   try {

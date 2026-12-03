@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 
@@ -321,8 +321,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as Record<
     string,
@@ -404,8 +404,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as Record<
     string,
@@ -505,8 +505,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as { id?: string } | null;
   const id = body?.id;

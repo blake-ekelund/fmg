@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useContext } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { ForecastRow as Row, getInventoryStatus, Period } from "./types";
 import { project, colorFor } from "./utils/forecast";
 import { describeDemand } from "@/lib/seasonalDemand";
 import { brandBadgeStyle, BrandSettings } from "@/lib/brand-settings";
+import { ReadOnlyFieldsContext } from "@/components/ViewOnlyBadge";
 
 type Props = {
   row: Row;
@@ -150,6 +151,7 @@ export default function ForecastRow({
   onUpdateOnOrder,
   onResetOnOrder,
 }: Props) {
+  const readOnly = useContext(ReadOnlyFieldsContext); // view-only roles (lib/catalogAccess.ts)
   const [onOrderText, setOnOrderText] = useState(formatNumber(row.on_order));
   const [avgText, setAvgText] = useState(formatNumber(row.avg_monthly_demand));
   // Where the hovered PB Available cell sits; null = variance card hidden.
@@ -259,6 +261,7 @@ export default function ForecastRow({
       >
         <div className="group/oo relative inline-block">
         <input
+          disabled={readOnly}
           type="text"
           inputMode="numeric"
           value={onOrderText}
@@ -276,7 +279,7 @@ export default function ForecastRow({
             row.on_order_override && "border-amber-200 bg-amber-50 font-semibold text-amber-800",
           )}
         />
-        {row.on_order_override && (
+        {row.on_order_override && !readOnly && (
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -304,6 +307,7 @@ export default function ForecastRow({
           </span>
         ) : (
           <input
+            disabled={readOnly}
             type="text"
             inputMode="numeric"
             value={avgText}

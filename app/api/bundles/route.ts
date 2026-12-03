@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { SETS_MIGRATION_HINT, type Bundle } from "@/lib/bundles";
 import { planBulk } from "@/lib/bundleSets";
@@ -53,8 +53,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return bad("Nothing to save.");
   const cleaned = clean(body, false);
@@ -78,8 +78,8 @@ async function readBundle(id: string): Promise<Bundle | NextResponse> {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return bad("This page is out of date. Refresh it and try again.");
   if (Array.isArray(body.ids)) return bulk(body);
@@ -167,8 +167,8 @@ async function bulk(body: Record<string, unknown>) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return bad("Not authenticated", 401);
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!isId(id)) return bad("Unknown bundle.");
   const { error } = await supabaseServer.from("storefront_bundles").delete().eq("id", id);

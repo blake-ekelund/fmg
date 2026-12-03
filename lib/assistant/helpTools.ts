@@ -24,6 +24,7 @@ import { exportFilename, probeExport, readExportSpec, type ExportSpec } from "./
 import { JE_COLUMNS, JE_COLUMN_LABELS, type SavedSettlement } from "@/lib/amazonSettlement";
 import { normalizeWidgets, runReport } from "@/lib/reports/run";
 import { describeSchedule } from "@/lib/reports/schedule";
+import { canEditCatalog } from "@/lib/catalogAccess";
 import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
 import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
@@ -89,6 +90,8 @@ type HelpTool = {
   page: string;
   /** Shown in the chat while it runs, e.g. "Writing the email…". */
   status: string;
+  /** Changes the catalog (discounts, ordering rules): hidden from view-only roles, see lib/catalogAccess.ts. */
+  changesCatalog?: true;
   run: (input: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
 };
 
@@ -662,6 +665,7 @@ const DISCOUNT_TYPES = ["percent", "fixed", "free_item", "none"] as const;
 const createDiscountCode: HelpTool = {
   page: "/storefronts/discounts",
   status: "Creating the discount code…",
+  changesCatalog: true,
   def: {
     name: "create_discount_code",
     description:
@@ -1685,6 +1689,7 @@ const recipeLookup: HelpTool = {
 const setOrderingRule: HelpTool = {
   page: "/inventory/purchasing",
   status: "Saving the ordering rule…",
+  changesCatalog: true,
   def: {
     name: "set_ordering_rule",
     description:
@@ -1978,7 +1983,8 @@ const STATIC_TOOLS: HelpTool[] = [
 /** The tools this role may use — each needs access to its page ("*" = any signed-in staff). */
 export function toolsForRole(role: UserRole): HelpTool[] {
   // Same rule as the page guard: the most specific page decides.
-  const ok = (t: HelpTool) => t.page === "*" || canOpenPath(role, t.page);
+  const ok = (t: HelpTool) =>
+    (t.page === "*" || canOpenPath(role, t.page)) && (!t.changesCatalog || canEditCatalog(role));
   return [...reportTools(role).filter(ok), ...STATIC_TOOLS.filter(ok)];
 }
 

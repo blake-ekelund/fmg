@@ -29,6 +29,7 @@ export default function ProductPhotoModal({
   onClose,
   onSave,
   onDelete,
+  readOnly = false,
 }: {
   url: string | null;
   fileName: string;
@@ -38,6 +39,8 @@ export default function ProductPhotoModal({
   onClose: () => void;
   onSave: (patch: { assetType?: string } & Partial<PhotoDetails>) => Promise<void>;
   onDelete: () => void;
+  /** View-only roles: see the details and copy the link, change nothing. */
+  readOnly?: boolean;
 }) {
   const [title, setTitle] = useState(details.title ?? "");
   const [altText, setAltText] = useState(details.altText ?? "");
@@ -148,7 +151,7 @@ export default function ProductPhotoModal({
             </div>
           </div>
 
-          <div className="space-y-5">
+          <fieldset disabled={readOnly} className="space-y-5">
             <div>
               <label className={labelClass}>Title</label>
               <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={fallbackTitle} className={fieldClass} />
@@ -223,12 +226,12 @@ export default function ProductPhotoModal({
                 className={`${fieldClass} resize-none`}
               />
             </div>
-          </div>
+          </fieldset>
         </div>
 
         {error && <div className="mx-6 mb-3 rounded-xl bg-rose-50 px-4 py-3 text-[15px] text-rose-700">{error}</div>}
 
-        <div className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
+        <div className={`flex flex-shrink-0 items-center justify-between gap-3 border-t border-gray-100 px-6 py-4${readOnly ? " hidden" : ""}`}>
           <button
             type="button"
             onClick={onDelete}

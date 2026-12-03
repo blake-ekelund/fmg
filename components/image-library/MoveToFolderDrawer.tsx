@@ -31,6 +31,7 @@ export default function MoveToFolderDrawer({
   busy,
   onMove,
   onCreateFolder,
+  canCreate = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -43,6 +44,8 @@ export default function MoveToFolderDrawer({
   onMove: (folderId: string) => void;
   /** Creates a top-level folder and returns its id. */
   onCreateFolder: (name: string) => Promise<string | null>;
+  /** View-only roles file into existing folders but don't make new ones. */
+  canCreate?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
@@ -100,7 +103,7 @@ export default function MoveToFolderDrawer({
             className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-[15px] focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
         </div>
-        {adding ? (
+        {!canCreate ? null : adding ? (
           <div className="flex items-center gap-2">
             <input
               autoFocus

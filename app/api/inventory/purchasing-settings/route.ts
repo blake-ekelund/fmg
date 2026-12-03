@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
 
 export const runtime = "nodejs";
@@ -45,8 +45,8 @@ function clean(field: string, v: unknown): number | string | null {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   let body: Record<string, unknown>;
   try {

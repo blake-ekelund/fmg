@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useContext } from "react";
 import clsx from "clsx";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import ForecastRow from "./ForecastRow";
@@ -13,6 +13,7 @@ import {
 import { project, colorFor } from "./utils/forecast";
 import { describeDemand } from "@/lib/seasonalDemand";
 import { brandBadgeStyle, BrandSettings } from "@/lib/brand-settings";
+import { ReadOnlyFieldsContext } from "@/components/ViewOnlyBadge";
 
 type Props = {
   rows: Row[];
@@ -293,6 +294,7 @@ function MobileCard({
   onUpdateOnOrder: (part: string, value: number) => void;
   onResetOnOrder: (part: string) => void;
 }) {
+  const readOnly = useContext(ReadOnlyFieldsContext); // view-only roles (lib/catalogAccess.ts)
   const [onOrderLocal, setOnOrderLocal] = useState(r.on_order === 0 ? "" : r.on_order.toString());
   const [avgLocal, setAvgLocal] = useState(r.avg_monthly_demand === 0 ? "" : r.avg_monthly_demand.toString());
 
@@ -370,6 +372,7 @@ function MobileCard({
         <div>
           <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">On Order</div>
           <input
+            disabled={readOnly}
             inputMode="numeric"
             value={onOrderLocal}
             onChange={(e) => { setOnOrderLocal(e.target.value); if (e.target.value) onUpdateOnOrder(r.part, Number(e.target.value)); }}
@@ -381,6 +384,7 @@ function MobileCard({
           {r.on_order_override && (
             <button
               type="button"
+              hidden={readOnly}
               onClick={() => onResetOnOrder(r.part)}
               className="mt-1 text-[11px] text-amber-700 underline"
             >
@@ -402,6 +406,7 @@ function MobileCard({
             </div>
           ) : (
             <input
+              disabled={readOnly}
               inputMode="numeric"
               value={avgLocal}
               onChange={(e) => { setAvgLocal(e.target.value); if (e.target.value) onUpdateAvg(r.part, Number(e.target.value)); }}

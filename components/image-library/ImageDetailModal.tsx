@@ -164,6 +164,7 @@ export default function ImageDetailModal({
   onClose,
   onSaved,
   onDeleted,
+  readOnly = false,
 }: {
   image: LibraryImage;
   /** Folders the image can be filed into, with their full-path labels. */
@@ -173,6 +174,8 @@ export default function ImageDetailModal({
   onClose: () => void;
   onSaved: (updated: LibraryImage) => void;
   onDeleted: (path: string) => void;
+  /** View-only roles looking at an image they didn't add: details only. */
+  readOnly?: boolean;
 }) {
   const [title, setTitle] = useState(image.title ?? "");
   const [altText, setAltText] = useState(image.altText ?? "");
@@ -406,7 +409,7 @@ export default function ImageDetailModal({
               )}
             </div>
           ) : (
-            <div className="space-y-5">
+            <fieldset disabled={readOnly} className="space-y-5">
               <div>
                 <label className={labelClass}>Name</label>
                 <input
@@ -496,7 +499,7 @@ export default function ImageDetailModal({
                   </div>
                 )}
               </div>
-            </div>
+            </fieldset>
           )}
         </div>
 
@@ -505,7 +508,7 @@ export default function ImageDetailModal({
         )}
 
         {/* Footer */}
-        {!isUnsplash && (
+        {!isUnsplash && !readOnly && (
           <div className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
             {confirmDelete ? (
               <div className="flex flex-wrap items-center gap-2">

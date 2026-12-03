@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
+import { canEditCatalog } from "@/lib/catalogAccess";
 import { BRAND_NAMES } from "@/lib/productImageNames";
 import { collectionOf } from "@/lib/images/fragrance";
 import {
@@ -107,12 +108,27 @@ export async function POST(request: Request) {
     }
   }
 
+  // View-only roles (customer care) may add images to the library, but a
+  // product or fragrance photo changes the catalog: see lib/catalogAccess.ts.
+  if (target.kind !== "folder" && !canEditCatalog(user.access)) {
+    return NextResponse.json(
+      { error: "You can add images to library folders, but product and fragrance photos are changed by Blake or Brooke." },
+      { status: 403 },
+    );
+  }
+
   try {
     if (target.kind === "folder") {
       const base = fileName.replace(/\.[a-z0-9]+$/i, "");
       const stored = await storeImage({ bytes, contentType: file.type, bucket: LIBRARY_BUCKET, dir: target.folder, baseName: base });
       const folder = target.folder;
       if (!stored.deduped) {
+        // Who added it: a view-only uploader may still edit or delete their own.
+        // Best effort, so uploads keep working before migration 20261203000000.
+        await supabaseServer
+          .from("email_asset_meta")
+          .upsert({ path: stored.path, uploaded_by: user.id }, { onConflict: "path" })
+          .then(() => undefined, () => undefined);
         after(() => describeAndSave(LIBRARY_BUCKET, stored.path, stored.data, { folder, fileName }).then(() => undefined));
       }
       return NextResponse.json({ url: stored.url, path: stored.path, bucket: stored.bucket, deduped: stored.deduped });

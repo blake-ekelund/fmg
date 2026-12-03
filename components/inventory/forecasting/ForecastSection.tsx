@@ -34,6 +34,7 @@ import { useBrand } from "@/components/BrandContext";
 import { useBrandSettings } from "@/lib/brand-settings";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import ViewOnlyBadge, { ReadOnlyFieldsContext, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 
 /* Status filtering is a *set* of statuses, with the empty set meaning "all".
    Collapsing cleared and everything into one value keeps them from disagreeing.
@@ -69,6 +70,8 @@ export default function ForecastSection({
   initialFilter?: string;
 }) {
   const router = useRouter();
+  // Customer care reads stock and forecasts but never changes them (lib/catalogAccess.ts).
+  const canEdit = useCanEditCatalog();
   const { rows, setRows, reload } = useForecastData();
   const [refreshState, setRefreshState] = useState<"idle" | "running" | "done" | "error">("idle");
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
@@ -221,6 +224,7 @@ export default function ForecastSection({
   /* ─── Updates ─── */
 
   function updateAvg(part: string, value: number) {
+    if (!canEdit) return;
     // Seasonal rows are forecast from their own sales history — a typed number
     // wouldn't be used, so the cell is read-only there (ForecastRow/Table).
     if (rows.find((r) => r.part === part)?.demand?.method === "seasonal") return;
@@ -303,6 +307,7 @@ export default function ForecastSection({
 
   /** Set one SKU-month by hand. Optimistic; reverted if the save fails. */
   async function setDemand(part: string, i: number, units: number) {
+    if (!canEdit) return;
     const before = rows.find((r) => r.part === part)?.demand;
     if (!before) {
       setDemandError("The forecast for this SKU hasn't loaded yet, so it can't be overridden. Try again in a moment.");
@@ -323,6 +328,7 @@ export default function ForecastSection({
 
   /** Back to the forecast: one month, or (no index) every month for the SKU. */
   async function resetDemand(part: string, i?: number) {
+    if (!canEdit) return;
     const before = rows.find((r) => r.part === part)?.demand;
     if (!before) return;
     setDemandError(null);
@@ -368,6 +374,7 @@ export default function ForecastSection({
   }
 
   function updateOnOrder(part: string, value: number) {
+    if (!canEdit) return;
     const before = rows.find((r) => r.part === part);
     setRows((prev) =>
       prev.map((r) =>
@@ -393,6 +400,7 @@ export default function ForecastSection({
   }
 
   async function resetOnOrder(part: string) {
+    if (!canEdit) return;
     const before = rows.find((r) => r.part === part);
     if (!before) return;
     setOnOrderError(null);
@@ -628,6 +636,7 @@ export default function ForecastSection({
             <RefreshCw size={13} className={clsx(refreshState === "running" && "animate-spin")} />
             {refreshState === "running" ? "Refreshing…" : "Refresh inventory"}
           </button>
+          <ViewOnlyBadge />
         </div>
 
         {/* Slow-mover overstock is a synthetic filter with no matching status,
@@ -679,6 +688,7 @@ export default function ForecastSection({
       </div>
 
       {/* Table */}
+      <ReadOnlyFieldsContext.Provider value={!canEdit}>
       {effectiveView === "demand" ? (
         <DemandTable
           rows={visibleRows}
@@ -707,6 +717,7 @@ export default function ForecastSection({
         onResetOnOrder={(part) => void resetOnOrder(part)}
       />
       )}
+      </ReadOnlyFieldsContext.Provider>
 
       {visibleRows.length === 0 && rows.length > 0 && (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-400">

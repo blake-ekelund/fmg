@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useContext } from "react";
 import clsx from "clsx";
 import { ChevronDown, ChevronUp, ChevronsUpDown, Loader2, RotateCcw } from "lucide-react";
 import { addMonths, describeDemand, type DemandProfile } from "@/lib/seasonalDemand";
 import { brandBadgeStyle, type BrandSettings } from "@/lib/brand-settings";
 import { getInventoryStatus, STATUS_RANK, type ForecastRow, type InventoryStatus } from "./types";
+import { ReadOnlyFieldsContext } from "@/components/ViewOnlyBadge";
 
 /**
  * Inventory → Demand view: expected units per SKU for each of the next 12
@@ -83,6 +84,7 @@ export default function DemandTable({
   onReset: (part: string, monthIndex?: number) => void;
   onRowClick: (part: string) => void;
 }) {
+  const readOnly = useContext(ReadOnlyFieldsContext); // view-only roles (lib/catalogAccess.ts)
   const months = useMemo(
     () => Array.from({ length: 12 }, (_, i) => addMonths(startMonth, i)),
     [startMonth],
@@ -232,6 +234,7 @@ export default function DemandTable({
                   {overriddenMonths > 0 ? (
                     <button
                       type="button"
+                      hidden={readOnly}
                       onClick={() => onReset(r.part)}
                       className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 transition hover:border-amber-300 hover:bg-amber-100"
                       title={`${overriddenMonths} month${overriddenMonths === 1 ? "" : "s"} set by hand. Click to put them all back on the forecast.`}
@@ -340,6 +343,7 @@ function DemandCell({
   onReset: () => void;
   onMove: (step: 1 | -1) => void;
 }) {
+  const readOnly = useContext(ReadOnlyFieldsContext); // view-only roles (lib/catalogAccess.ts)
   const shown = Math.round(value);
   const [draft, setDraft] = useState(fmt(shown));
   const [editing, setEditing] = useState(false);
@@ -390,6 +394,7 @@ function DemandCell({
         }
       >
         <input
+          disabled={readOnly}
           data-cell={cellId}
           inputMode="numeric"
           value={draft}
@@ -422,7 +427,7 @@ function DemandCell({
         />
         {saving ? (
           <Loader2 size={10} className="absolute -right-0.5 -top-1 animate-spin text-gray-400" />
-        ) : overridden ? (
+        ) : overridden && !readOnly ? (
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}

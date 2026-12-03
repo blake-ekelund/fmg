@@ -42,6 +42,7 @@ import ProductPhotos from "./ProductPhotos";
 import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
 import SitePreviewSection from "./SitePreviewSection";
+import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { fetchDemandProfiles } from "@/lib/demandClient";
 import { describeDemand, monthsOfCover, type DemandProfile } from "@/lib/seasonalDemand";
 
@@ -95,6 +96,8 @@ export default function ProductDetailPage({
 }: {
   partEncoded: string;
 }) {
+  // Customer care looks products up but never changes them (lib/catalogAccess.ts).
+  const canEdit = useCanEditCatalog();
   const router = useRouter();
   const part = decodeURIComponent(partEncoded);
 
@@ -438,7 +441,7 @@ export default function ProductDetailPage({
   }
 
   async function handleSave() {
-    if (!form || !hasChanges) return;
+    if (!form || !hasChanges || !canEdit) return;
     // One save at a time; a field finished mid-save is picked up right after.
     if (savingRef.current) {
       saveAgainRef.current = true;
@@ -542,6 +545,7 @@ export default function ProductDetailPage({
   };
 
   async function handleDelete() {
+    if (!canEdit) return;
     setDeleting(true);
     await supabase.from("inventory_products").delete().eq("part", part);
     router.push("/products");
@@ -778,6 +782,7 @@ export default function ProductDetailPage({
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-gray-400">{form.part}</span>
+              <ViewOnlyBadge />
               {form.brand && (
                 <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
                   {form.brand === "NI" ? "Natural Inspirations" : form.brand}
@@ -867,6 +872,7 @@ export default function ProductDetailPage({
         <div className="w-full space-y-5">
           {/* ─── DETAILS (core product + publish + pricing + marketing copy + shipping) ─── */}
           {section === "details" && (
+            <ReadOnlyFields on={!canEdit}>
             <DetailsSection
               form={form}
               update={update}
@@ -889,6 +895,7 @@ export default function ProductDetailPage({
                 else if (k === "retailer_notes") setMkNotes(v);
               }}
             />
+            </ReadOnlyFields>
           )}
 
           {/* ─── INVENTORY & FORECAST ─── */}
@@ -1053,6 +1060,7 @@ export default function ProductDetailPage({
                 sortOrder: a.sort_order ?? null,
               }))}
               onChanged={loadMedia}
+              readOnly={!canEdit}
             />
           )}
 
@@ -1159,7 +1167,7 @@ export default function ProductDetailPage({
           )}
 
           {/* Danger Zone */}
-          <div className="rounded-xl border border-red-200 bg-white">
+          <div className={clsx("rounded-xl border border-red-200 bg-white", !canEdit && "hidden")}>
             <div className="px-5 py-4 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-900">Delete this product</p>
@@ -1186,7 +1194,7 @@ export default function ProductDetailPage({
       </div>
 
       {/* Sticky Save Bar — new products only; everything else autosaves */}
-      {isNewProduct && hasChanges && (
+      {canEdit && isNewProduct && hasChanges && (
         <div className="sticky bottom-0 -mx-4 md:-mx-8 px-4 md:px-8 py-3 bg-white/90 backdrop-blur border-t border-gray-200 flex items-center justify-between z-10">
           <p className="text-sm text-gray-500">You have unsaved changes</p>
           <div className="flex items-center gap-3">

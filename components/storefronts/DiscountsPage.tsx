@@ -28,6 +28,7 @@ import {
 } from "@/components/listPage";
 import { useBrand } from "@/components/BrandContext";
 import { SAGE_DISCOUNT_EVENT } from "@/components/HelpAssistant";
+import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import DiscountWizard from "./discounts/DiscountWizard";
 import DiscountDetail from "./discounts/DiscountDetail";
 import { CodesModal, DeleteDiscountModal } from "./discounts/DiscountModals";
@@ -60,6 +61,7 @@ const PAGE_SIZE = 25;
 
 export default function DiscountsPage() {
   const { brand: storeFilter } = useBrand(); // global toggle in the top bar: "all" | "Sassy" | "NI"
+  const canEdit = useCanEditCatalog(); // customer care sees codes but never changes them
   const storeKey: keyof CodeMetrics = storeFilter === "Sassy" ? "sassy" : storeFilter === "NI" ? "ni" : "all";
 
   const [discounts, setDiscounts] = useState<Discount[]>([]);
@@ -384,9 +386,13 @@ export default function DiscountsPage() {
           ))}
         </select>
         <div className="ml-auto shrink-0">
-          <button type="button" onClick={() => setWizard({ editingId: null })} className={primaryBtnCls}>
-            <Plus size={14} /> New code
-          </button>
+          {canEdit ? (
+            <button type="button" onClick={() => setWizard({ editingId: null })} className={primaryBtnCls}>
+              <Plus size={14} /> New code
+            </button>
+          ) : (
+            <ViewOnlyBadge />
+          )}
         </div>
       </div>
 
@@ -406,7 +412,7 @@ export default function DiscountsPage() {
           <p className="mx-auto mt-1 max-w-sm text-xs text-ink-muted">
             The Sassy newsletter promises 15% off the first order, so that&apos;s a natural first one.
           </p>
-          <div className="mt-4 flex justify-center gap-2">
+          <div className={clsx("mt-4 flex justify-center gap-2", !canEdit && "hidden")}>
             <button
               type="button"
               onClick={() => setWizard({ editingId: null })}
@@ -565,7 +571,8 @@ export default function DiscountsPage() {
                                   aria-checked={d.active}
                                   aria-label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
                                   onClick={stop(() => toggleActive(d))}
-                                  title={d.active ? "On — click to pause" : "Paused — click to turn on"}
+                                  disabled={!canEdit}
+                                  title={!canEdit ? (d.active ? "On" : "Paused") : d.active ? "On — click to pause" : "Paused — click to turn on"}
                                   className={clsx(
                                     "mr-1 flex h-5 w-5 items-center justify-center rounded-md border transition",
                                     d.active
@@ -581,12 +588,16 @@ export default function DiscountsPage() {
                                   <List size={14} />
                                 </RowIcon>
                               ) : null}
-                              <RowIcon label={`Edit ${d.code}`} title="Edit" onClick={stop(() => setWizard({ editingId: d.id }))}>
-                                <Pencil size={14} />
-                              </RowIcon>
-                              <RowIcon label={`Delete ${d.code}`} title="Delete" danger onClick={stop(() => askDelete(d))}>
-                                <Trash2 size={14} />
-                              </RowIcon>
+                              {canEdit ? (
+                                <>
+                                  <RowIcon label={`Edit ${d.code}`} title="Edit" onClick={stop(() => setWizard({ editingId: d.id }))}>
+                                    <Pencil size={14} />
+                                  </RowIcon>
+                                  <RowIcon label={`Delete ${d.code}`} title="Delete" danger onClick={stop(() => askDelete(d))}>
+                                    <Trash2 size={14} />
+                                  </RowIcon>
+                                </>
+                              ) : null}
                             </div>
                           </td>
                         </tr>
@@ -673,6 +684,7 @@ export default function DiscountsPage() {
                             aria-checked={d.active}
                             aria-label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
                             onClick={() => toggleActive(d)}
+                            disabled={!canEdit}
                             className={clsx(
                               "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition",
                               d.active
@@ -711,6 +723,7 @@ export default function DiscountsPage() {
           batch={batches[detail.id]}
           busy={busyId === detail.id}
           covered={!!wizard || !!codesFor || !!deleteTarget}
+          readOnly={!canEdit}
           onClose={closeDetail}
           onEdit={() => setWizard({ editingId: detail.id })}
           onToggle={() => toggleActive(detail)}
@@ -719,7 +732,7 @@ export default function DiscountsPage() {
         />
       ) : null}
 
-      {wizard && (wizard.editingId === null || editing) ? (
+      {canEdit && wizard && (wizard.editingId === null || editing) ? (
         <DiscountWizard
           key={wizard.editingId ?? "new"}
           editing={editing}
@@ -735,9 +748,9 @@ export default function DiscountsPage() {
         />
       ) : null}
 
-      {codesFor ? <CodesModal discount={codesFor} onClose={() => setCodesFor(null)} onChanged={reload} /> : null}
+      {codesFor ? <CodesModal discount={codesFor} readOnly={!canEdit} onClose={() => setCodesFor(null)} onChanged={reload} /> : null}
 
-      {deleteTarget ? (
+      {canEdit && deleteTarget ? (
         <DeleteDiscountModal
           discount={deleteTarget}
           batch={batches[deleteTarget.id]}

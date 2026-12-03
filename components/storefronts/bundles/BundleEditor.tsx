@@ -27,6 +27,7 @@ import BundleMoments from "./BundleMoments";
 import BundlePhotos from "./BundlePhotos";
 import BundlePieces, { photosOfPieces } from "./BundlePieces";
 import BundlePreview from "./BundlePreview";
+import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import {
   MigrationNote,
   STATUS_CHIP,
@@ -72,6 +73,7 @@ const FIELD_TAB: Record<string, Tab> = {
  */
 export default function BundleEditor({ id }: { id: string }) {
   const router = useRouter();
+  const canEdit = useCanEditCatalog(); // customer care sees bundles but never changes them
   const [data, setData] = useState<BundleData | null>(null);
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +154,7 @@ export default function BundleEditor({ id }: { id: string }) {
 
   const edit = useCallback(
     (patch: Patch) => {
+      if (!canEdit) return;
       pendingRef.current = { ...pendingRef.current, ...patch };
       localRef.current = { ...localRef.current, ...patch };
       setLocal(localRef.current);
@@ -160,7 +163,7 @@ export default function BundleEditor({ id }: { id: string }) {
       if (timer.current) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void flush(), IDLE_MS);
     },
-    [flush],
+    [flush, canEdit],
   );
 
   // Leaving with something not kept yet: keep it, or warn.
@@ -186,6 +189,7 @@ export default function BundleEditor({ id }: { id: string }) {
   );
 
   async function send(body: Record<string, unknown>, after?: () => void) {
+    if (!canEdit) return;
     setPublishing(true);
     setError(null);
     try {
@@ -348,7 +352,7 @@ export default function BundleEditor({ id }: { id: string }) {
         )}
         <select
           value={bundle.status}
-          disabled={publishing}
+          disabled={publishing || !canEdit}
           aria-label="Status"
           onChange={(e) => {
             const status = e.target.value as BundleStatus;
@@ -377,6 +381,8 @@ export default function BundleEditor({ id }: { id: string }) {
           </a>
         ) : null}
         <span className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          {canEdit ? (
+          <>
           <span className="text-xs text-ink-muted" aria-live="polite">
             {saving || dirty ? (
               "Saving…"
@@ -409,6 +415,10 @@ export default function BundleEditor({ id }: { id: string }) {
             {publishing || uploading ? <Loader2 size={14} className="animate-spin" /> : null}
             {uploading ? "Uploading…" : bundle.status === "draft" ? "Save to draft" : "Publish"}
           </button>
+          </>
+          ) : (
+            <ViewOnlyBadge />
+          )}
         </span>
       </div>
       {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</div> : null}
@@ -437,6 +447,7 @@ export default function BundleEditor({ id }: { id: string }) {
             ))}
           </div>
           <div className="min-h-0 flex-1 space-y-4 lg:overflow-y-auto lg:pr-1">
+            <ReadOnlyFields on={!canEdit}>
             {tab === "details" ? (
               <>
                 {value.slots.length ? <StockLine bundle={value} products={data.products} detailed /> : null}
@@ -634,6 +645,7 @@ export default function BundleEditor({ id }: { id: string }) {
                 ) : null}
               </section>
             )}
+            </ReadOnlyFields>
           </div>
         </div>
 

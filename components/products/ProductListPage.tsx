@@ -23,6 +23,7 @@ import { type Trend, TREND_CONFIG, computeTrend } from "@/lib/trends";
 import { useBrandSettings, brandBadgeStyle } from "@/lib/brand-settings";
 import CreateProductModal from "./CreateProductModal";
 import { REQUIRED_PHOTO_TAGS } from "./photoTags";
+import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import type { Brand } from "@/types/brand";
 
 /* ─── Sales lookup type ─── */
@@ -102,6 +103,7 @@ function parseList<T extends string>(raw: string | null, allowed: readonly T[]):
 export default function ProductListPage() {
   const router = useRouter();
   const { brand } = useBrand();
+  const canEdit = useCanEditCatalog(); // customer care looks products up, never changes them
   const { byBrand } = useBrandSettings();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -269,6 +271,7 @@ export default function ProductListPage() {
   /* ─── Toggle forecast ─── */
 
   async function toggleForecast(part: string, value: boolean) {
+    if (!canEdit) return;
     // Archiving also drops the product to Draft so it leaves the storefronts.
     // (A DB trigger enforces the same rule for every other write path.)
     const patch: Partial<Product> = value
@@ -515,7 +518,9 @@ export default function ProductListPage() {
 
         {/* Add product (pushed right) */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {canEdit ? null : <ViewOnlyBadge />}
           <button
+            hidden={!canEdit}
             onClick={() => setCreateOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-3 py-1.5 text-sm font-medium hover:bg-gray-800 transition"
           >
@@ -626,6 +631,7 @@ export default function ProductListPage() {
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
+                      disabled={!canEdit}
                       onClick={() =>
                         toggleForecast(p.part, !p.is_forecasted)
                       }

@@ -80,11 +80,14 @@ export default function ProductPhotos({
   productName,
   photos,
   onChanged,
+  readOnly = false,
 }: {
   part: string;
   productName: string;
   photos: ProductPhoto[];
   onChanged: () => void;
+  /** View-only roles: browse and open photos, no upload / reorder / remove. */
+  readOnly?: boolean;
 }) {
   const [filter, setFilter] = useState<PhotoTag | "all">("all");
   /** Type changes shown immediately while the save runs. */
@@ -157,7 +160,7 @@ export default function ProductPhotos({
     return order(a.tag) - order(b.tag);
   });
   const shown = sorted.filter((p) => filter === "all" || p.tag === filter);
-  const canReorder = filter === "all" && sorted.length > 1;
+  const canReorder = !readOnly && filter === "all" && sorted.length > 1;
 
   async function dropPhoto(targetId: string, after: boolean) {
     const moving = draggingId;
@@ -314,7 +317,7 @@ export default function ProductPhotos({
               );
             })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className={clsx("flex items-center gap-2", readOnly && "hidden")}>
             <label className="flex items-center gap-1.5 text-xs text-gray-500">
               Tag as
               <select
@@ -368,7 +371,7 @@ export default function ProductPhotos({
       {/* One grid for every photo; drop files anywhere on it to upload */}
       <div
         onDragOver={(e) => {
-          if (Array.from(e.dataTransfer.types).includes("Files")) {
+          if (!readOnly && Array.from(e.dataTransfer.types).includes("Files")) {
             e.preventDefault();
             setDragOver(true);
           }
@@ -377,7 +380,7 @@ export default function ProductPhotos({
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
         }}
         onDrop={(e) => {
-          if (!e.dataTransfer.files.length) return;
+          if (readOnly || !e.dataTransfer.files.length) return;
           e.preventDefault();
           setDragOver(false);
           void upload(e.dataTransfer.files);
@@ -465,7 +468,7 @@ export default function ProductPhotos({
                         />
                       ) : null}
                     </button>
-                    {shared[p.id] ? (
+                    {readOnly ? null : shared[p.id] ? (
                       <button
                         type="button"
                         onClick={() => void hideShared(p)}
@@ -531,6 +534,7 @@ export default function ProductPhotos({
           type={open.tag}
           details={details[open.id] ?? NO_DETAILS}
           onClose={() => setOpenId(null)}
+          readOnly={readOnly}
           onSave={(patch) => saveDetails(open, patch)}
           onDelete={() => {
             if (shared[open.id]) {

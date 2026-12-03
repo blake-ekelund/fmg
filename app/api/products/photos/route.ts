@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { removeFragranceImage, removeProductPhoto, syncFragranceImages } from "@/lib/images/registry";
 
 export const runtime = "nodejs";
@@ -92,8 +92,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as { sync?: string } | null;
   const part = body?.sync?.trim();
   if (!part) return NextResponse.json({ error: "Missing part" }, { status: 400 });
@@ -105,8 +105,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => null)) as { id?: string; fragranceImageId?: string } | null;
   try {
     if (body?.fragranceImageId) {
@@ -121,8 +121,8 @@ export async function DELETE(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
 
   const body = (await request.json().catch(() => null)) as {
     id?: string;

@@ -23,6 +23,8 @@ import { uploadToFolder } from "@/lib/images/client";
 import { listImages, createFolder, deleteFolder, deleteImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
 import MoveToFolderDrawer, { type MoveTarget } from "./MoveToFolderDrawer";
+import { useUser } from "@/components/UserContext";
+import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import PageMeta from "@/components/PageMeta";
 import { displayName, fileName } from "./format";
 import type { LibraryFolder, LibraryImage, ShareScope } from "./types";
@@ -111,6 +113,12 @@ export type PickOptions = {
 };
 
 export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) {
+  // View-only roles (customer care, lib/catalogAccess.ts) add images, and edit
+  // or delete only the ones they added; folders and product photos are off limits.
+  const canEdit = useCanEditCatalog();
+  const { profile } = useUser();
+  const canChange = (i: LibraryImage) =>
+    i.source === "library" && (canEdit || (!!profile?.id && i.uploadedBy === profile.id));
   const [images, setImages] = useState<LibraryImage[]>([]);
   // Pick mode with a size filter: each image's real size, read as its thumbnail loads.
   const [dims, setDims] = useState<Record<string, [number, number]>>({});
@@ -227,11 +235,11 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   }, [images, folderList]);
 
   const current = folder ? folderMap.get(folder) : undefined;
-  const canWriteHere = writable(current);
+  const canWriteHere = canEdit && writable(current);
   // Product and Collections (fragrance) folders are read-only but take uploads:
   // the photo is linked to that product, or shared with every product of the scent.
   const acceptsHere = !!current?.accepts;
-  const canUploadHere = canWriteHere || acceptsHere;
+  const canUploadHere = writable(current) || (canEdit && acceptsHere);
   // Inboxes are a to-be-filed pile, not somewhere to build a tree.
   const canNestHere =
     canWriteHere && !!folder && current?.kind !== "inbox" && depthOf(folder) < MAX_FOLDER_DEPTH;
@@ -551,7 +559,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   // Start each folder / search / filter back at the first batch.
   useEffect(() => setVisible(BATCH), [folder, query, scope]);
 
-  const pickable = filtered.filter((i) => i.source === "library");
+  const pickable = filtered.filter(canChange);
   const tooSmall = (i: LibraryImage) => {
     const d = dims[i.url];
     return !!(sizeFilter && d && !sizeFilter.fits(d[0], d[1]));
@@ -707,7 +715,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         ) : null}
 
         <div className="ml-auto flex items-center gap-2">
-          {(!folder || canNestHere) && (
+          {!pick && !canEdit ? <ViewOnlyBadge note="Add only: you can change your own uploads" /> : null}
+          {canEdit && (!folder || canNestHere) && (
             <button
               onClick={() => setNewFolderOpen((o) => !o)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
@@ -984,8 +993,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
               return (
                 <div key={img.path} className={`group overflow-hidden rounded-xl border bg-white shadow-sm transition hover:shadow ${isPicked ? "border-violet-500" : "border-gray-200 hover:border-gray-300"} ${isDragging ? "opacity-30" : ""}`}>
                   <button
-                    draggable={isLibrary && !pick}
-                    onDragStart={isLibrary && !pick ? (e) => onImageDragStart(e, img) : undefined}
+                    draggable={isLibrary && !pick && canChange(img)}
+                    onDragStart={isLibrary && !pick && canChange(img) ? (e) => onImageDragStart(e, img) : undefined}
                     onClick={() =>
                       pick
                         ? pick.onPick(img.url)
@@ -1128,12 +1137,14 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           busy={moving}
           onMove={(id) => void moveImages(Array.from(picked), id)}
           onCreateFolder={createFolderForMove}
+          canCreate={canEdit}
         />
       )}
 
       {selected && (
         <ImageDetailModal
           image={selected}
+          readOnly={!canEdit && !canChange(selected)}
           folders={fileableFolders.map((id) => ({ id, label: pathName(id) }))}
           currentFolderLabel={pathName(selected.folder)}
           onClose={() => setSelected(null)}

@@ -20,6 +20,7 @@ import {
 import { bundleNeeds, withDraft, type BundleSet } from "@/lib/bundleSets";
 import { FIELD_CLS, fmtMoney } from "./discounts/shared";
 import { AddScentDialog, NewSetDialog } from "./bundles/NewSetDialog";
+import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import {
   BundleApiError,
   Dialog,
@@ -150,7 +151,8 @@ export default function BundlesPage() {
     }
   }
 
-  const ready = !!data?.setsReady;
+  const canEdit = useCanEditCatalog(); // customer care sees bundles but never changes them
+  const ready = !!data?.setsReady && canEdit;
   const missing = data ? data.bundles.filter((b) => bundleNeeds(b).length).length : 0;
 
   return (
@@ -179,7 +181,7 @@ export default function BundlesPage() {
           ))}
           <option value="needs">Needs something{missing ? ` (${missing})` : ""}</option>
         </select>
-        <div className="ml-auto flex gap-2">
+        <div className={clsx("ml-auto flex gap-2", !canEdit && "hidden")}>
           <button type="button" disabled={!ready} onClick={() => setDialog("single")} className={clsx(btnLine, "py-2")}>
             <Plus size={15} /> Single bundle
           </button>
@@ -187,9 +189,10 @@ export default function BundlesPage() {
             <Plus size={15} /> New set
           </button>
         </div>
+        {canEdit ? null : <span className="ml-auto"><ViewOnlyBadge /></span>}
       </div>
 
-      {chosen.length ? (
+      {canEdit && chosen.length ? (
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-ink shadow-sm">
           <span className="font-medium">{chosen.length} chosen</span>
           <select
@@ -303,7 +306,7 @@ export default function BundlesPage() {
                           <span className="truncate">{g.name}</span>
                         </button>
                         <span className="shrink-0 text-xs text-ink-muted">{groupLine(g)}</span>
-                        {g.set ? (
+                        {g.set && canEdit ? (
                           <span className="ml-auto flex shrink-0 gap-1">
                             <button type="button" onClick={() => setDialog({ rename: g.set! })} className="rounded-lg px-2 py-1 text-xs text-ink-muted hover:bg-surface hover:text-ink">
                               Rename

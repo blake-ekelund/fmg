@@ -125,10 +125,13 @@ export function CodesModal({
   discount,
   onClose,
   onChanged,
+  readOnly = false,
 }: {
   discount: Discount;
   onClose: () => void;
   onChanged: () => void;
+  /** View-only roles can look codes up and copy them, not generate more. */
+  readOnly?: boolean;
 }) {
   const [codes, setCodes] = useState<CodeRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -260,7 +263,7 @@ export function CodesModal({
           >
             <Download size={13} /> Download CSV
           </button>
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className={clsx("ml-auto flex items-center gap-1.5", readOnly && "hidden")}>
             <input
               value={genCount}
               onChange={(e) => setGenCount(e.target.value.replace(/[^\d]/g, ""))}

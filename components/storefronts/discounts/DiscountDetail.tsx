@@ -39,6 +39,7 @@ export default function DiscountDetail({
   onToggle,
   onCodes,
   onDelete,
+  readOnly = false,
 }: {
   /** Another dialog is open on top of the drawer. */
   covered: boolean;
@@ -52,6 +53,8 @@ export default function DiscountDetail({
   onToggle: () => void;
   onCodes: () => void;
   onDelete: () => void;
+  /** View-only roles: the drawer shows everything but offers no changes. */
+  readOnly?: boolean;
 }) {
   const [orders, setOrders] = useState<DiscountOrder[] | null>(null);
   const [ordersConnected, setOrdersConnected] = useState(true);
@@ -161,6 +164,8 @@ export default function DiscountDetail({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {readOnly ? null : (
+            <>
             <DrawerButton onClick={onEdit}>
               <Pencil size={12} /> Edit
             </DrawerButton>
@@ -174,6 +179,8 @@ export default function DiscountDetail({
               )}
               {d.active ? "Pause" : "Activate"}
             </DrawerButton>
+            </>
+            )}
             {d.unique_codes ? (
               <DrawerButton onClick={onCodes}>
                 <List size={12} /> Codes
@@ -181,6 +188,7 @@ export default function DiscountDetail({
             ) : null}
             <button
               type="button"
+              hidden={readOnly}
               onClick={onDelete}
               aria-label={`delete ${d.code}`}
               className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-critical-soft hover:text-critical"

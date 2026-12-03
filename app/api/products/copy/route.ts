@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { requireInternalUser } from "@/lib/email/server-auth";
+import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { sanitizeRichText } from "@/lib/richText";
 
 export const runtime = "nodejs";
@@ -68,8 +68,8 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const user = await requireInternalUser(request);
-  if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  const { profile: user, denied } = await requireCatalogEditor(request);
+  if (denied) return denied;
   const body = (await request.json().catch(() => ({}))) as { part?: unknown; field?: unknown; value?: unknown };
   const part = typeof body.part === "string" ? body.part.trim() : "";
   const field = body.field as CopyField;
