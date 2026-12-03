@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { loadCustomerIndex, matchCustomer, normalizeState, type CustomerMatch } from "@/lib/customerMatch";
+import { sameStreet, streetKey, zip5 } from "@/lib/addressMatch";
 
 /**
  * Wholesale onboarding for the Sassy + NI stores (Blake, 2026-12-03).
@@ -62,7 +63,9 @@ export type MatchCandidate = {
   /** City + state on file, so the buyer can tell it's their shop. */
   city: string | null;
   state: string | null;
-  via: CustomerMatch["via"];
+  via: CustomerMatch["via"] | "address";
+  /** The buyer's own street line the address match was made on. */
+  street?: string | null;
 };
 
 export async function loadProfile(admin: SupabaseClient, id: string): Promise<ProfileRow | null> {
@@ -92,10 +95,20 @@ export async function findMatch(admin: SupabaseClient, profileId: string): Promi
   const ship = shipToOf(addresses);
   const bill = billToOf(addresses);
   const index = await loadCustomerIndex();
-  const match =
+
+  // 1. The buyer's email is already on a Fishbowl customer.
+  const byEmail = profile.email
+    ? matchCustomer(index, { business_name: null, email: profile.email, ship_city: null, ship_state: null })
+    : null;
+  // 2. A Fishbowl customer is already at their street address — the shop may
+  //    sign up under a new name or a new buyer's email, but it's the same door.
+  // 3. Same business name (city/state settles a name shared by several).
+  const match: { customerId: string; name: string; via: MatchCandidate["via"]; street?: string } | null =
+    byEmail ??
+    (await matchByAddress([ship, bill])) ??
     matchCustomer(index, {
       business_name: profile.business_name,
-      email: profile.email,
+      email: null,
       ship_city: ship?.city ?? null,
       ship_state: ship?.state ?? null,
     }) ??
@@ -120,7 +133,72 @@ export async function findMatch(admin: SupabaseClient, profileId: string): Promi
     city: (data?.shipto_city || data?.billto_city || null) as string | null,
     state: normalizeState(data?.shipto_state || data?.billto_state) || null,
     via: match.via,
+    street: match.street ?? null,
   };
+}
+
+/**
+ * The Fishbowl customer at one of these addresses: same house number, same
+ * ZIP, same street (lib/addressMatch.ts). Looks at each customer's bill-to and
+ * ship-to on file and at every ship-to their orders went to. When several
+ * customers share the door (a shop that changed hands), the one that ordered
+ * most recently wins — the buyer still confirms before anything links.
+ */
+async function matchByAddress(
+  addrs: Array<AddressRow | null>,
+): Promise<{ customerId: string; name: string; via: "address"; street: string } | null> {
+  for (const a of addrs) {
+    const key = streetKey(a?.line1);
+    const zip = zip5(a?.postal_code);
+    if (!a || !key || zip.length !== 5) continue;
+    const num = key.number.replace(/[^0-9A-Z]/gi, "");
+
+    const hits = new Map<string, { name: string; last: string }>();
+    const { data: summary } = await supabaseServer
+      .from("customer_contact_summary")
+      .select("customerid, customer_name, billto_address, billto_zip, shipto_address, shipto_zip, last_order_date")
+      .or(`billto_address.ilike.${num} %,shipto_address.ilike.${num} %`)
+      .limit(200);
+    for (const r of (summary ?? []) as Array<Record<string, string | null>>) {
+      const atBill = zip5(r.billto_zip) === zip && sameStreet(r.billto_address, a.line1);
+      const atShip = zip5(r.shipto_zip) === zip && sameStreet(r.shipto_address, a.line1);
+      if ((atBill || atShip) && r.customerid && r.customer_name) {
+        hits.set(String(r.customerid), { name: String(r.customer_name), last: String(r.last_order_date ?? "") });
+      }
+    }
+    if (hits.size === 0) {
+      // A ship-to only their orders know about (a second location).
+      const { data: orders } = await supabaseServer
+        .from("sales_orders_current")
+        .select("customerid, shiptoaddress, shiptozip, datecompleted")
+        .ilike("shiptoaddress", `${num} %`)
+        .limit(500);
+      const ids = new Map<string, string>();
+      for (const r of (orders ?? []) as Array<Record<string, string | null>>) {
+        if (zip5(r.shiptozip) === zip && sameStreet(r.shiptoaddress, a.line1) && r.customerid) {
+          const id = String(r.customerid);
+          const when = String(r.datecompleted ?? "");
+          if (!ids.has(id) || when > (ids.get(id) ?? "")) ids.set(id, when);
+        }
+      }
+      if (ids.size > 0) {
+        const { data: names } = await supabaseServer
+          .from("customer_contact_summary")
+          .select("customerid, customer_name")
+          .in("customerid", Array.from(ids.keys()));
+        for (const r of (names ?? []) as Array<Record<string, string | null>>) {
+          if (r.customerid && r.customer_name) {
+            hits.set(String(r.customerid), { name: String(r.customer_name), last: ids.get(String(r.customerid)) ?? "" });
+          }
+        }
+      }
+    }
+    if (hits.size > 0) {
+      const [id, best] = Array.from(hits.entries()).sort((x, y) => y[1].last.localeCompare(x[1].last))[0];
+      return { customerId: id, name: best.name, via: "address", street: a.line1 };
+    }
+  }
+  return null;
 }
 
 const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");

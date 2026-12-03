@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isStorefrontRequest } from "@/lib/storefrontSecret";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { findMatch, loadProfile, MINIMUM_NEW, MINIMUM_RETURNING } from "@/lib/wholesaleOnboarding";
+import { normalizeBusinessName } from "@/lib/customerMatch";
 
 export const runtime = "nodejs";
 
@@ -32,10 +33,27 @@ export async function POST(request: Request) {
       });
     }
     const candidate = await findMatch(admin, body.profile_id);
+    // A match on the street address often carries another name (the shop was
+    // set up under its owner, an old name, a parent company). The store says
+    // so — "we found X at your address, a different name from yours" — so the
+    // buyer isn't left wondering why we're asking.
+    const nameDiffers =
+      !!candidate &&
+      normalizeBusinessName(candidate.name) !== normalizeBusinessName(profile.business_name ?? "");
     return NextResponse.json({
       kind: null,
       candidate: candidate
-        ? { name: candidate.name, city: candidate.city, state: candidate.state }
+        ? {
+            name: candidate.name,
+            city: candidate.city,
+            state: candidate.state,
+            via: candidate.via,
+            nameDiffers,
+            yourName: profile.business_name,
+            // Only for an address match: it's the street the buyer typed, so
+            // showing it reveals nothing they didn't give us.
+            street: candidate.via === "address" ? candidate.street ?? null : null,
+          }
         : null,
       minimum: MINIMUM_NEW,
     });
