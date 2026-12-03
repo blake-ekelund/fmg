@@ -12,7 +12,6 @@ import {
   ImageIcon,
   Zap,
   Mail,
-  MessageSquare,
   UserCheck,
   Globe,
   TicketPercent,
@@ -213,17 +212,11 @@ export const navSections: readonly NavSection[] = [
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
       {
-        // Pre-purchase reviews of the storefront itself, traded for a reward
-        // code in the cart. Not product reviews.
-        label: "Feedback & Testimonials",
-        href: "/storefronts/feedback",
-        icon: MessageSquare,
-        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
-      },
-      {
-        // Product reviews from customers (storefront /review pages — insert
-        // QR, email + invoice links). Moderated here before anything shows.
-        label: "Product Reviews",
+        // One page, two views: product reviews from the storefront /review
+        // pages (moderated before anything shows) and store feedback from the
+        // in-cart survey (?view=store — testimonials live there). The old
+        // /storefronts/feedback path redirects here.
+        label: "Reviews & Feedback",
         href: "/storefronts/reviews",
         icon: Star,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
@@ -537,6 +530,7 @@ const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   // Customer Service: the storefront chat inbox (support_conversations).
   // Reached from the top-bar headphones icon, not the sidebar.
   { href: "/customer-service", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] },
+  { href: "/storefronts/feedback", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /storefronts/reviews?view=store
   { href: "/storefronts/conversations", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /customer-service
   { href: "/help" }, // user guide (user menu + Help assistant), filtered per role
   { href: "/integrations", roles: ["owner", "admin"] }, // admin-only integrations + upload history

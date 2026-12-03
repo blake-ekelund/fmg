@@ -2,7 +2,7 @@ import type { GuideEntry } from "../types";
 
 /**
  * User guide — Storefronts section (Orders, Prebookings, Customer Service,
- * Discounts, Feedback & Testimonials, Product Reviews, Accounts, Analytics).
+ * Discounts, Reviews & Feedback, Accounts, Analytics).
  * Written from the actual UI code; keep in sync when those pages change.
  */
 export const storefrontsGuide: GuideEntry[] = [
@@ -343,100 +343,67 @@ Click the trash icon, read the warning, then click **Delete code** (or **Delete 
 - **Deleting can't be undone.** Shoppers can no longer use the code; deleting a batch removes every generated code, including redeemed ones. Past orders keep their discount. Pausing is the safe alternative.
 - Dates follow your local day: a start applies from midnight, an end lasts through the whole day. Leave dates blank for an always-on code.
 - Uses, Spent and Discount given come from storefront orders that used the code. For unique batches, Uses is the number of codes redeemed.
-- The reward codes handed out by **Feedback & Testimonials** come from a batch on this page; if that batch is missing, the feedback offer stays hidden on the storefront.
+- The reward codes handed out by **Reviews & Feedback** (Store feedback) come from a batch on this page; if that batch is missing, the feedback offer stays hidden on the storefront.
 `,
   },
 
-  // ───────────────────────────────────────────── Feedback & Testimonials
-  {
-    path: "/storefronts/feedback",
-    title: "Feedback & Testimonials",
-    section: "Storefronts",
-    summary:
-      "Feedback shoppers leave about the storefront itself (in the cart, in exchange for a reward code) — what broke, what they'd change, and which entries may be quoted.",
-    body: `
-## What it's for
-In the cart, before checkout, shoppers can answer a short survey about the website and get a single-use reward code. This page collects those answers. These are reviews of the **store/website**, not of products (nobody had received an order yet). Product reviews live on **Product Reviews**.
-
-Visible to owner, admin, user, sales, marketing and operations roles.
-
-## What's on the page
-- Tiles: **To read** (responses nobody has read yet), **Problems to fix** (shoppers who said something broke and it isn't marked done), **Ease of use** (average out of 5), and **Rewards used** (how many reward codes turned into an order, and the %). Click **To read** or **Problems to fix** to open that list.
-- **How shoppers describe the store** — how many picked each describing word; complaints are in red.
-- A search box ("Search answers, name, email, code"), a store picker (**Both stores**, Sassy, NI — it changes the tiles too) and a sort picker (newest, oldest, lowest or highest rating).
-- Lists: **To read**, **Reported a problem**, **Testimonials** (feedback the shopper agreed to let you share), **Read**, **Done**, **Archived**, **All**. The page opens on **To read** when there's anything unread.
-- Each entry shows who it's from, the store and when, its status, the star rating, **Reported a problem** if they hit one, **OK to share** or **Internal only**, the words they picked, their answers (**What went wrong**, **What they'd change**, **How the store feels**), and the reward code with **Used — open the order** or "not used yet".
-- Buttons on each entry: **Mark as read**, **Mark done**, **Copy quote** (only on entries that are OK to share), **Add note**, **Archive** and **Delete**.
-
-## How to…
-### Work through new feedback
-1. Open **To read**.
-2. Read each entry. Click **Mark as read** once read, or **Mark done** once you've fixed or acted on it.
-3. Click **Archive** for anything that needs no follow-up. **Move back to To read** undoes Done or Archived.
-
-### Find problems shoppers hit
-Click the **Problems to fix** tile (or the **Reported a problem** list) and read the **What went wrong** answers. Pass real bugs to whoever maintains the storefront, then **Mark done**.
-
-### Find quotes for marketing
-Open **Testimonials**. Click **Copy quote** on an entry to copy the shopper's words with their name, ready to paste. Only entries tagged **OK to share** may be quoted publicly.
-
-### Leave a note for the team
-Click **Add note**, type it, click **Save note**. Click an existing note to change it. Shoppers never see notes.
-
-### Delete feedback or a testimonial
-1. Click **Delete** on the entry.
-2. Read the confirmation — it shows whose feedback it is and what happens to their reward code — then click **Delete**.
-
-### See whether the reward offer is paying off
-Check the **Rewards used** tile — it shows how many people who left feedback then bought with their code.
-
-## Good to know
-- **Deleting can't be undone.** The shopper's reward code keeps working, and because the entry is gone they could leave feedback (and earn a code) again. **Archive** is the safe way to clear an entry out of the way.
-- Status changes and notes save instantly; if a save fails the error shows at the top.
-- Nothing on this page emails the shopper.
-- The reward codes come from a single-use batch on the **Discounts** page. If that batch doesn't exist, the storefront hides the feedback offer.
-- The page shows the latest 200 responses.
-`,
-  },
-
-  // ───────────────────────────────────────────── Product Reviews
+  // ───────────────────────────────────────────── Reviews & Feedback
   {
     path: "/storefronts/reviews",
-    title: "Product Reviews",
+    title: "Reviews & Feedback",
     section: "Storefronts",
     summary:
-      "Moderate product reviews customers leave on each storefront's /review page — approve, reject, or send back to pending.",
+      "Everything shoppers tell us in one place: product reviews to approve before they go public, and store feedback (what broke, what they'd change, testimonials you may quote).",
     body: `
 ## What it's for
-Customers review products on **sassyandco.com/review** and **naturalinspirations.com/review** — reached from the QR code on order inserts, email links and invoice links. Every review arrives **pending** and is moderated here. Only approved reviews whose author allowed featuring may ever be shown publicly.
+Two kinds of customer voice, switched with **Product reviews | Store feedback** at the start of the toolbar (the number beside each is what's waiting):
+- **Product reviews** — left on **sassyandco.com/review** from the order-insert QR code, email links and invoice links. Every review arrives **pending**; only approved reviews whose author allowed featuring may ever be shown publicly.
+- **Store feedback** — the short survey in the cart, before checkout, answered for a single-use reward code. It's about the **website**, not products (nobody had received an order yet). **Testimonials** are the entries the shopper agreed to let you share.
 
-Visible to owner, admin, user, sales, marketing and operations roles.
+The old Feedback & Testimonials page now opens here on Store feedback. Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- Tiles: **Reviews**, **Avg. rating**, **Awaiting moderation**, **Verified purchases**.
-- Search box ("Search review, name, email, product"), status tabs (**Pending** — the default, **Approved**, **Rejected**, **All**) and a store dropdown (**Both stores**, Sassy, NI).
-- Each review shows its status, stars, title and text, the product (or "Product not specified"), the reviewer, where it came from ("via insert QR", "via email link" or "via invoice link"), and tags: **verified purchase** (left from a real order link) and **may feature** (author agreed to be featured).
-- Buttons: **Approve**, **Reject**, and **Back to pending** (once it's been decided).
+Laid out like Products: one toolbar row, then a table.
+- **Product reviews** toolbar: search ("Search review, name, email, product"), status (**Pending**, **Approved**, **Rejected**, **All**, with counts — it opens on Pending when anything is waiting), store (**Both stores**, Sassy, NI), sort (newest, oldest, lowest or highest rating) and **Review links**.
+- Table columns: Review, Rating, Product, Reviewer (blue tick = verified purchase), Store, Received, Status. Pending rows have **Approve** and **Reject** right on the row.
+- Click a row to open it: the full review, the reviewer's email, where it came from (Order insert QR, Email link, Invoice link), whether it's a verified purchase, whether they allowed featuring, and **Approve**, **Reject** or **Back to pending**.
+- **Store feedback** toolbar: search ("Search answers, name, email, code"), list (**To read**, **Reported a problem**, **Testimonials**, **Read**, **Done**, **Archived**, **All**), store, sort, and **Shopper words** (how many picked each describing word; complaints in red).
+- Table columns: What they said (a bug icon marks a problem, a quote icon marks OK to share, a note icon means the team left a note), Ease of use, Shopper, Store, Reward (Used / Not used), Received, Status. Unread rows have **Mark read** on the row.
+- Click a row to open it: their answers (**What went wrong**, **What they'd change**, **How the store feels**), the reward code with **Used — open the order**, any team note, and **Mark done**, **Copy quote**, **Add note**, **Archive**, **Delete**.
+- Under each table: how many are showing, plus a one-line roll-up (average rating and verified %, or ease of use, rewards used and open problems).
 
 ## How to…
-### Moderate new reviews
-1. Open the **Pending** tab (the page opens there).
-2. Read each review.
-3. Click **Approve** for genuine, appropriate reviews, or **Reject** for spam, abuse or off-topic ones.
+### Moderate new product reviews
+1. Open **Product reviews** (the page opens there, on Pending).
+2. Click a row to read it in full if the preview isn't enough.
+3. Click **Approve** for genuine, appropriate reviews, or **Reject** for spam, abuse or off-topic ones. **Back to pending** undoes a decision.
 
-### Undo a decision
-Click **Back to pending** on the review, then decide again.
+### Get review links for inserts and emails
+Click **Review links** and click a link to copy it. Add \`&o=\` and the order id to a link to mark the review a verified purchase. NI's links appear once the new NI store is live — naturalinspirations.com is still the old Shopify site, which has no review page.
 
-### Find reviews you can use in marketing
-Open **Approved** and look for the **may feature** tag. Without it, don't quote the review publicly.
+### Work through store feedback
+1. Switch to **Store feedback** (it opens on **To read** when anything is unread).
+2. Click **Mark read** on a row once read; open it and click **Mark done** once you've fixed or acted on it.
+3. **Archive** anything that needs no follow-up. **Move back to To read** undoes Done or Archived.
 
-### Start collecting more reviews
-Share the review links, e.g. **sassyandco.com/review?src=insert** or **naturalinspirations.com/review?src=insert**, on order inserts.
+### Find problems shoppers hit
+Pick **Reported a problem** in the list menu and read **What went wrong**. Pass real bugs to whoever maintains the storefront, then **Mark done**.
+
+### Find quotes for marketing
+Store feedback → **Testimonials**, open an entry, click **Copy quote** (the shopper's words with their name). For product reviews, use approved reviews whose detail says **May we feature it? Yes**.
+
+### Leave a note for the team
+Open a store-feedback row, click **Add note**, type it, click **Save note**. Click an existing note to change it. Shoppers never see notes.
+
+### Delete feedback or a testimonial
+Open the row, click **Delete**, read the confirmation (it says what happens to their reward code), then click **Delete**.
 
 ## Good to know
-- Changes save instantly; nothing is emailed to the reviewer.
-- Approving is the gate — a review that isn't approved is never shown. Approval alone isn't enough to feature it; the author must also have allowed featuring.
-- There's no incentive or discount attached to product reviews (unlike Feedback & Testimonials).
+- Changes save instantly; if a save fails the error shows at the top. Nothing on this page emails anyone.
+- Approving is the gate for product reviews — an unapproved review is never shown, and approval alone isn't enough to feature it.
+- **Deleting store feedback can't be undone.** The shopper's reward code keeps working, and they could leave feedback (and earn a code) again. **Archive** is the safe way to clear one out.
+- Reward codes come from a single-use batch on **Discounts**; without that batch the storefront hides the feedback offer. Product reviews have no reward.
+- Store feedback shows the latest 200 responses.
 `,
   },
 
