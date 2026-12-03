@@ -11,7 +11,7 @@ import {
   Legend,
   CartesianGrid,
 } from "recharts";
-import { MailX, MailMinus, AlertOctagon, Search, ShieldOff, Link2Off } from "lucide-react";
+import { MailX, MailMinus, AlertOctagon, Search, ShieldOff, Link2Off, ChevronLeft, ChevronRight } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import PageMeta from "@/components/PageMeta";
@@ -72,12 +72,15 @@ function KPI({ icon, label, value, color }: {
 
 type Filter = "all" | "bounce" | "link" | "complaint";
 
+const PAGE_SIZE = 25;
+
 export default function DeliverabilityPage() {
   const [rows, setRows] = useState<Suppression[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,22 +170,45 @@ export default function DeliverabilityPage() {
     });
   }, [rows, filter, query]);
 
-  if (loading) {
-    return (
-      <div className="p-6">
-        <div className="h-64 flex items-center justify-center text-sm text-gray-400 rounded-2xl border border-gray-200 bg-white">
-          Loading suppression list…
-        </div>
-      </div>
-    );
-  }
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageRows = visible.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const from = visible.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
+  const to = Math.min(visible.length, (safePage + 1) * PAGE_SIZE);
 
   return (
-    <div className="p-6 space-y-5 max-w-6xl">
+    <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
       <PageMeta
         title="Deliverability"
         description="Everyone we no longer email: unsubscribes, bounces, and spam complaints."
       />
+
+      {/* Single-row toolbar — same header as the Catalog pages */}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-[240px] max-w-[460px] flex-1">
+          <Search
+            size={13}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+          />
+          <input
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
+            placeholder="Search name, email, reason…"
+            className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          />
+        </div>
+        <select
+          value={filter}
+          onChange={(e) => { setFilter(e.target.value as Filter); setPage(0); }}
+          className="shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          title="Filter by status"
+        >
+          <option value="all">All statuses ({counts.total})</option>
+          <option value="bounce">Bounced ({counts.bounce})</option>
+          <option value="link">Unsubscribed ({counts.link})</option>
+          <option value="complaint">Complained ({counts.complaint})</option>
+        </select>
+      </div>
 
       {loadError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>
@@ -198,7 +224,7 @@ export default function DeliverabilityPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* ─── Suppressions over time ─── */}
-        <div className="lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="lg:col-span-3 rounded-xl border border-gray-200 bg-white p-5">
           <div className="text-sm font-semibold text-gray-700 mb-3">Last 30 Days</div>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={chartData} barGap={2} barCategoryGap="20%">
@@ -215,7 +241,7 @@ export default function DeliverabilityPage() {
         </div>
 
         {/* ─── Why people unsubscribe ─── */}
-        <div className="lg:col-span-2 rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-white p-5">
           <div className="text-sm font-semibold text-gray-700 mb-1">Why People Unsubscribe</div>
           <div className="text-[11px] text-gray-400 mb-3">
             {reasons.withReason} of {counts.link} gave a reason
@@ -249,60 +275,42 @@ export default function DeliverabilityPage() {
       </div>
 
       {/* ─── Suppressed customers table ─── */}
-      <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
-          <div className="flex items-center gap-1.5">
-            {([
-              ["all", `All (${counts.total})`],
-              ["bounce", `Bounced (${counts.bounce})`],
-              ["link", `Unsubscribed (${counts.link})`],
-              ["complaint", `Complained (${counts.complaint})`],
-            ] as [Filter, string][]).map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => setFilter(key)}
-                className={clsx(
-                  "rounded-lg px-2.5 py-1 text-xs font-medium transition",
-                  filter === key ? "bg-gray-900 text-white" : "text-gray-500 hover:bg-gray-100",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="relative">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, email, reason…"
-              className="w-64 rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-xs placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
-            />
-          </div>
-        </div>
+      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-gray-50/70 text-[11px] uppercase tracking-wider text-gray-500">
-                <th className="text-left px-4 py-2.5 font-medium">Customer</th>
-                <th className="text-left px-4 py-2.5 font-medium">Email</th>
-                <th className="text-left px-4 py-2.5 font-medium">Status</th>
-                <th className="text-left px-4 py-2.5 font-medium">Reason / Detail</th>
-                <th className="text-right px-4 py-2.5 font-medium whitespace-nowrap">When</th>
+              <tr className="border-b border-gray-100 text-[10px] uppercase tracking-wider text-gray-400">
+                <th className="text-left px-4 py-2 font-medium">Customer</th>
+                <th className="text-left px-4 py-2 font-medium">Email</th>
+                <th className="text-left px-4 py-2 font-medium">Status</th>
+                <th className="text-left px-4 py-2 font-medium">Reason / Detail</th>
+                <th className="text-right px-4 py-2 font-medium whitespace-nowrap">When</th>
               </tr>
             </thead>
             <tbody>
-              {visible.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-12">
+                    <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-gray-300 border-t-gray-600" />
+                  </td>
+                </tr>
+              ) : pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
                     {rows.length === 0 ? "Nobody is suppressed yet." : "No matches for this filter."}
                   </td>
                 </tr>
               ) : (
-                visible.map((r, i) => {
+                pageRows.map((r, i) => {
                   const meta = SOURCE_META[r.source] ?? SOURCE_META.manual;
                   return (
-                    <tr key={`${r.email}-${i}`} className={i % 2 === 0 ? "bg-white" : "bg-gray-50/40"}>
+                    <tr
+                      key={`${r.email}-${r.created_at}-${i}`}
+                      className={clsx(
+                        "transition-colors hover:bg-gray-50",
+                        i !== pageRows.length - 1 && "border-b border-gray-50",
+                      )}
+                    >
                       <td className="px-4 py-2.5">
                         {r.customer_name ? (
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -354,6 +362,38 @@ export default function DeliverabilityPage() {
           </div>
         )}
       </div>
+
+      {/* Pagination */}
+      {!loading && (
+        <div className="flex items-center justify-between text-xs text-gray-500">
+          <span>
+            {visible.length === 0
+              ? "No suppressed addresses"
+              : `Showing ${from.toLocaleString()}–${to.toLocaleString()} of ${visible.length.toLocaleString()}`}
+          </span>
+          {pageCount > 1 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+                disabled={safePage === 0}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+              >
+                <ChevronLeft size={14} /> Prev
+              </button>
+              <span className="px-1">Page {safePage + 1} of {pageCount}</span>
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
+                disabled={safePage >= pageCount - 1}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
