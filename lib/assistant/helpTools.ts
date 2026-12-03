@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { UserRole } from "@/components/UserContext";
-import { getAllowedPaths } from "@/components/navConfig";
+import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
@@ -40,7 +40,7 @@ import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/
  * internal-only, and deletable on the page.)
  *
  * Each tool is gated on a page: it's only offered when the user's role can open
- * that page (getAllowedPaths), so Sage can't do anything the user couldn't do
+ * that page (canOpenPath), so Sage can't do anything the user couldn't do
  * by hand. Creates that have an API route call it server-to-server with the
  * user's own token, so they run through exactly the same validation and
  * permission checks as the UI; the rest mirror what the page writes.
@@ -1389,7 +1389,7 @@ const proposePublishing: HelpTool = {
     const kind = input.kind === "blog" ? "blog" : "social";
     const mode = input.mode === "publish_now" ? "publish_now" : "schedule";
     const page = kind === "blog" ? "/marketing/blog" : "/marketing/social";
-    if (!getAllowedPaths(ctx.role).some((p) => page === p || page.startsWith(p + "/"))) {
+    if (!canOpenPath(ctx.role, page)) {
       return { result: { error: `This account can't manage ${kind === "blog" ? "blog posts" : "social posts"}.` } };
     }
     const id = str(input.id, 60);
@@ -1977,8 +1977,8 @@ const STATIC_TOOLS: HelpTool[] = [
 
 /** The tools this role may use — each needs access to its page ("*" = any signed-in staff). */
 export function toolsForRole(role: UserRole): HelpTool[] {
-  const allowed = getAllowedPaths(role);
-  const ok = (t: HelpTool) => t.page === "*" || allowed.some((p) => t.page === p || t.page.startsWith(p + "/"));
+  // Same rule as the page guard: the most specific page decides.
+  const ok = (t: HelpTool) => t.page === "*" || canOpenPath(role, t.page);
   return [...reportTools(role).filter(ok), ...STATIC_TOOLS.filter(ok)];
 }
 

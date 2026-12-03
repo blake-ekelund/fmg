@@ -10,7 +10,7 @@ import Toaster from "@/components/ui/Toaster";
 import HelpAssistant from "@/components/HelpAssistant";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
-import { getAllowedPaths, getDefaultRoute, isKnownPath } from "@/components/navConfig";
+import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
 import { PEOPLE, type DashboardPerson } from "@/lib/dashboardPeople";
 import { setViewAs } from "@/lib/viewAs";
@@ -63,11 +63,7 @@ export default function LayoutShell({
   useEffect(() => {
     if (isAuthRoute || isPublicRoute || loading || !profile) return;
 
-    const allowed = getAllowedPaths(profile.access);
-    // Check if current path starts with any allowed path
-    const isAllowed = allowed.some(
-      (p) => pathname === p || pathname.startsWith(p + "/")
-    );
+    const isAllowed = canOpenPath(profile.access, pathname);
 
     // A page that doesn't exist shows the 404; only a real page this role
     // can't open sends them home. Reps are kept inside /portal regardless.

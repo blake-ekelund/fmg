@@ -192,7 +192,7 @@ export function CustomerCareView({
   loading: boolean;
   actions: Actions;
 }) {
-  const events = overview.events.filter((e) => e.kind === "task" || e.kind === "key");
+  const events = overview.events.filter((e) => e.kind === "task");
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
       <div className="space-y-4 xl:col-span-2">

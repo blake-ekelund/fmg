@@ -93,7 +93,7 @@ export const navSections: readonly NavSection[] = [
         label: "Key Dates",
         href: "/key-dates",
         icon: CalendarClock,
-        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
+        roles: [...FULL_ACCESS, "sales", "marketing"],
       },
       {
         // Custom dashboards (KPIs, charts, pivots, tables) built with Sage and
@@ -102,7 +102,7 @@ export const navSections: readonly NavSection[] = [
         label: "Reports",
         href: "/reports",
         icon: BarChart3,
-        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
+        roles: [...FULL_ACCESS, "sales", "marketing"],
       },
     ],
   },
@@ -153,7 +153,7 @@ export const navSections: readonly NavSection[] = [
         label: "Purchasing",
         href: "/inventory/purchasing",
         icon: ShoppingCart,
-        roles: [...FULL_ACCESS, "operations"],
+        roles: [...FULL_ACCESS],
       },
     ],
   },
@@ -296,13 +296,13 @@ export const navSections: readonly NavSection[] = [
         label: "Social Media",
         href: "/marketing/social",
         icon: Share2,
-        roles: [...FULL_ACCESS, "marketing", "operations"],
+        roles: [...FULL_ACCESS, "marketing"],
       },
       {
         label: "Blog Posts",
         href: "/marketing/blog",
         icon: Newspaper,
-        roles: [...FULL_ACCESS, "marketing", "operations"],
+        roles: [...FULL_ACCESS, "marketing"],
       },
       {
         // Block editor for storefront page content (all Sassy + NI pages).
@@ -312,7 +312,7 @@ export const navSections: readonly NavSection[] = [
         label: "Website",
         href: "/storefronts/website",
         icon: PanelsTopLeft,
-        roles: [...FULL_ACCESS, "marketing", "operations"],
+        roles: [...FULL_ACCESS, "marketing"],
       },
       {
         /* Browse the public `email-assets` bucket — the brand photos, logos, and
@@ -542,7 +542,7 @@ const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/portal", roles: ["owner", "admin"] },
   // Reached from inside another page rather than the sidebar:
   // (/templates moved into the Email section as "Designed Templates")
-  { href: "/marketing", roles: [...FULL_ACCESS, "marketing", "operations"] }, // legacy tabbed marketing page
+  { href: "/marketing", roles: [...FULL_ACCESS, "marketing"] }, // legacy tabbed marketing page
   // Off the sidebar (Marketing is Social / Blog / Website / Image Library), but
   // kept reachable for existing links; the same Unsplash photos are in every
   // image picker's "Unsplash" tab.
@@ -573,6 +573,22 @@ export function isKnownPath(pathname: string): boolean {
   return [...navSections.flatMap((s) => s.items), ...EXTRA_ALLOWED].some(
     (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
   );
+}
+
+/** Whether a role may open a path. The most specific page entry that matches
+ *  decides, so a page under one the role can open (/inventory/purchasing
+ *  under /inventory) still follows its own rule. Reps never leave /portal. */
+export function canOpenPath(role: UserRole | null, pathname: string): boolean {
+  if (!role) return false;
+  if (role === "rep") return pathname === "/portal" || pathname.startsWith("/portal/");
+  const matches = [...navSections.flatMap((s) => s.items), ...EXTRA_ALLOWED].filter(
+    (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
+  );
+  if (!matches.length) return false;
+  const longest = Math.max(...matches.map((m) => m.href.length));
+  return matches
+    .filter((m) => m.href.length === longest)
+    .some((m) => !m.roles || m.roles.includes(role));
 }
 
 /* Flat list for MobileNav */

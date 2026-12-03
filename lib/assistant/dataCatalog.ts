@@ -1,5 +1,5 @@
 import type { UserRole } from "@/components/UserContext";
-import { getAllowedPaths } from "@/components/navConfig";
+import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { bucketDate, parseGroupKey, resolveRelativeDate } from "@/lib/reports/dates";
 
@@ -560,9 +560,8 @@ const DATASETS: Record<string, Dataset> = {
 /* ------------------------------------------------------------------ */
 
 export function datasetsForRole(role: UserRole): string[] {
-  const allowed = getAllowedPaths(role);
   return Object.entries(DATASETS)
-    .filter(([, d]) => allowed.some((p) => d.page === p || d.page.startsWith(p + "/")))
+    .filter(([, d]) => canOpenPath(role, d.page))
     .map(([name]) => name);
 }
 
