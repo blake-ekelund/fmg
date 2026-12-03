@@ -15,11 +15,10 @@ const signup = {
 };
 
 describe("compareCustomer", () => {
-  it("lists what differs, name shown but not updatable; same address isn't a difference", () => {
+  it("lists what differs — never the business name; same address isn't a difference", () => {
     expect(mainRowIndex(table)).toBe(1);
     const d = compareCustomer(table, signup);
     expect(d.map((x) => [x.field, x.fishbowl, x.signup, x.updatable])).toEqual([
-      ["name", "BLUSH HANGER THE", "Blake's Store", false],
       ["buyer", "MONICA VAUGHN", "Blake", true],
       ["email", "BLUSHHANGER@YAHOO.COM", "blake@shop.com", true],
       ["phone", "928-978-0616", "612-670-3050", true],
@@ -48,7 +47,7 @@ describe("compareCustomer", () => {
 
 describe("applyCustomerUpdates", () => {
   it("changes only the picked fields on the Main Address row", () => {
-    const rows = applyCustomerUpdates(table, signup, ["email", "buyer", "name"]);
+    const rows = applyCustomerUpdates(table, signup, ["email", "buyer"]);
     expect(rows[0]).toEqual(shipTo);
     const col = (c: string) => rows[1][header.indexOf(c)];
     expect(col("Email")).toBe("BLAKE@SHOP.COM");

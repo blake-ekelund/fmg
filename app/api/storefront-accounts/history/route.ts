@@ -23,7 +23,10 @@ export async function GET(request: Request) {
     if (!profile?.fishbowl_customer_id || profile.customer_kind !== "returning") {
       return NextResponse.json({ orders: [] });
     }
-    return NextResponse.json({ orders: await orderHistory(profile.fishbowl_customer_id) });
+    return NextResponse.json({ orders: await orderHistory(profile.fishbowl_customer_id, {
+        customer: profile.fishbowl_customer,
+        shop: profile.business_name,
+      }) });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

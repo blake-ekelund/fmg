@@ -356,12 +356,13 @@ export async function linkAccount(
   // Load the ship-tos Fishbowl knows, skipping ones the account already has.
   const existing = await loadAddresses(admin, profileId);
   const have = new Set(existing.map((a) => `${norm(a.line1)}|${a.postal_code.slice(0, 5)}`));
+  const shop = (await loadProfile(admin, profileId))?.business_name ?? null;
   const add = (await fishbowlShipTos(customer.customerId))
     .filter((a) => !have.has(`${norm(a.line1)}|${a.postal_code.slice(0, 5)}`))
     .slice(0, 20)
     .map((a) => ({
       profile_id: profileId,
-      label: a.name ?? "Ship to",
+      label: shopFacingName(a.name, { customer: customer.name, shop }) ?? "Ship to",
       line1: a.line1,
       line2: null,
       city: a.city,
@@ -375,6 +376,24 @@ export async function linkAccount(
   return add.length;
 }
 
+/**
+ * The shop sees its OWN name, never Fishbowl's. Blake (2026-12-03): the name
+ * on the storefront never changes the Fishbowl customer, and a returning shop
+ * linked to "BLUSH HANGER THE" that signed up as "Blake's Store" must see
+ * "Blake's Store" on everything it's shown. So a Fishbowl ship-to name that is
+ * just the customer name is swapped for the shop's; a real location name
+ * ("BLUSH HANGER - MESA") is kept.
+ */
+export function shopFacingName(
+  fishbowlName: string | null | undefined,
+  link: { customer: string | null | undefined; shop: string | null | undefined },
+): string | null {
+  const n = (fishbowlName ?? "").trim();
+  const key = (s: string) => s.toUpperCase().replace(/^THE\s+|\s+THE$/g, "").replace(/[^A-Z0-9]/g, "");
+  if (link.shop?.trim() && (!n || (link.customer && key(n) === key(link.customer)))) return link.shop.trim();
+  return n || null;
+}
+
 export type HistoryOrder = {
   soNum: string;
   po: string | null;
@@ -386,7 +405,11 @@ export type HistoryOrder = {
 };
 
 /** A linked account's Fishbowl orders (synced copy, refreshed 3×/day). */
-export async function orderHistory(customerId: string, limit = 50): Promise<HistoryOrder[]> {
+export async function orderHistory(
+  customerId: string,
+  names: { customer: string | null; shop: string | null } = { customer: null, shop: null },
+  limit = 50,
+): Promise<HistoryOrder[]> {
   const { data: sos } = await supabaseServer
     .from("sales_orders_raw")
     .select("*")
@@ -417,7 +440,9 @@ export async function orderHistory(customerId: string, limit = 50): Promise<Hist
     date: ((o.dateissued ?? o.datecreated ?? o.datecompleted) as string | null) ?? null,
     status: String(o.status ?? ""),
     total: Number(o.totalprice ?? 0),
-    shipTo: [o.shiptoname, o.shiptocity, o.shiptostate].filter(Boolean).join(", ") || null,
+    shipTo:
+      [shopFacingName(o.shiptoname as string | null, names), o.shiptocity, o.shiptostate].filter(Boolean).join(", ") ||
+      null,
     items: bySo.get(o.id as number) ?? [],
   }));
 }

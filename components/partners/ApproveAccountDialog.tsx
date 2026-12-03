@@ -351,9 +351,7 @@ export default function ApproveAccountDialog({
                                   })
                                 }
                               />
-                            ) : (
-                              <span className="text-gray-400">Rename by hand</span>
-                            )}
+                            ) : null}
                           </td>
                         </tr>
                       ))}

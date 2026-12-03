@@ -81,7 +81,7 @@ export async function GET(request: Request) {
   const profileIds = Array.from(new Set(orders.map((o) => o.profile_id).filter(Boolean))) as string[];
   const { data: profiles } = await admin
     .from("storefront_profiles")
-    .select("id, stripe_customer_id, stripe_payment_method_id")
+    .select("id, business_name, stripe_customer_id, stripe_payment_method_id")
     .in("id", profileIds);
   const cardOf = new Map((profiles ?? []).map((p) => [p.id as string, p]));
 
@@ -133,6 +133,12 @@ export async function GET(request: Request) {
       continue;
     }
     try {
+      // The invoice shows the shop's OWN name as they saved it on the store —
+      // never the Fishbowl customer name it's linked to (Blake, 2026-12-03).
+      // Stripe copies the customer's name onto the invoice when it's finalized,
+      // so bring it up to date first (they may have edited it since).
+      const shopName = String(card.business_name ?? "").trim();
+      if (shopName) await stripe.customers.update(card.stripe_customer_id as string, { name: shopName });
       const inv = await stripe.invoices.create(
         {
           customer: card.stripe_customer_id as string,

@@ -13,14 +13,16 @@
  * Email and the buyer — in Other, with AddressContact repeating the shop name,
  * or in AddressContact itself.
  *
- * The business NAME is shown but never sent: it's the customer's key in
- * Fishbowl and its name in QuickBooks, so a rename is done by hand.
+ * The business NAME is never compared or sent (Blake, 2026-12-03): the shop's
+ * name on the store never changes the Fishbowl customer. The shop sees its own
+ * name on everything it's shown (shopFacingName in lib/wholesaleOnboarding.ts,
+ * the Stripe invoice), and Fishbowl/QuickBooks keep theirs.
  */
 
 import { sameStreet, zip5 } from "@/lib/addressMatch";
 import { fishbowlPhone } from "@/lib/fishbowlCustomer";
 
-export type CompareField = "name" | "buyer" | "email" | "phone" | "address";
+export type CompareField = "buyer" | "email" | "phone" | "address";
 
 export const UPDATABLE_FIELDS: CompareField[] = ["buyer", "email", "phone", "address"];
 
@@ -37,7 +39,6 @@ export type CustomerDiff = {
   label: string;
   fishbowl: string;
   signup: string;
-  /** False for the name: shown, changed by hand. */
   updatable: boolean;
 };
 
@@ -80,9 +81,6 @@ export function compareCustomer(t: Table, s: SignupDetails): CustomerDiff[] {
   const out: CustomerDiff[] = [];
 
   const name = get(t, row, "Name");
-  if (s.businessName?.trim() && nameKey(s.businessName) !== nameKey(name)) {
-    out.push({ field: "name", label: "Business name", fishbowl: name, signup: s.businessName.trim(), updatable: false });
-  }
 
   const buyer = get(t, row, buyerColumn(t, row));
   const signupBuyer = s.contactName?.trim() ?? "";
