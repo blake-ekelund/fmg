@@ -3,19 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  BadgeCheck,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
-  DollarSign,
-  Hash,
   List,
   Loader2,
   Pencil,
   Plus,
-  Scissors,
   Search,
   TicketPercent,
   Trash2,
@@ -23,6 +17,15 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import {
+  Pager,
+  SearchBox,
+  SkeletonRows,
+  TableHead,
+  listPageCls,
+  primaryBtnCls,
+  selectCls,
+} from "@/components/listPage";
 import { useBrand } from "@/components/BrandContext";
 import { SAGE_DISCOUNT_EVENT } from "@/components/HelpAssistant";
 import DiscountWizard from "./discounts/DiscountWizard";
@@ -52,7 +55,7 @@ type SortDir = "asc" | "desc";
 const NUMERIC_KEYS = new Set<SortKey>(["value", "uses", "spent", "discount"]);
 const STATUS_RANK: Record<Status, number> = { active: 0, scheduled: 1, expired: 2, paused: 3 };
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 
 export default function DiscountsPage() {
@@ -177,7 +180,7 @@ export default function DiscountsPage() {
     [inStore, metricFor],
   );
 
-  // Search and status narrow the list only; the tiles stay on the whole store.
+  // Search and status narrow the list only; `totals` stays on the whole store.
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = inStore.filter((d) => {
@@ -309,32 +312,23 @@ export default function DiscountsPage() {
       <th
         scope="col"
         aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
-        className={clsx("px-4 py-2.5 text-xs font-medium text-ink-muted", numeric ? "text-right" : "text-left")}
+        className={clsx("px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-gray-400", numeric ? "text-right" : "text-left")}
       >
         <button
           type="button"
           onClick={() => onSort(key)}
           className={clsx(
-            "inline-flex items-center gap-1 transition hover:text-ink",
+            "inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-gray-600",
             numeric && "flex-row-reverse",
-            active && "text-ink",
+            active && "text-gray-700",
           )}
         >
           {label}
-          {active ? sortDir === "asc" ? <ChevronUp size={12} /> : <ChevronDown size={12} /> : null}
+          {active ? sortDir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} /> : null}
         </button>
       </th>
     );
   }
-
-  /* One tint, not four: these are four readings of the same thing. Only
-     "Discount given" is tinted, as the one figure that is money leaving. */
-  const SUMMARY = [
-    { label: "Active codes", value: String(statusCounts.active), icon: BadgeCheck, warn: false },
-    { label: "Uses", value: totals.uses.toLocaleString(), icon: Hash, warn: false },
-    { label: "Spent", value: fmtMoney(totals.spent), icon: DollarSign, warn: false },
-    { label: "Discount given", value: fmtMoney(totals.discount), icon: Scissors, warn: true },
-  ];
 
   const STATUS_TABS: { key: Status | "all"; label: string; count: number }[] = [
     { key: "all", label: "All", count: inStore.length },
@@ -348,7 +342,7 @@ export default function DiscountsPage() {
   };
 
   return (
-    <div className="w-full space-y-5 p-6 md:px-8">
+    <div className={listPageCls}>
       <PageMeta
         title="Discounts"
         description="Sassy and NI discount codes — checkout honors active codes within their dates."
@@ -373,90 +367,37 @@ export default function DiscountsPage() {
         </div>
       ) : null}
 
-      {/* Summary — the whole store, whatever the list below is filtered to. */}
-      {discounts.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {SUMMARY.map((s) => (
-            <div key={s.label} className="rounded-xl border border-line bg-surface px-4 py-3.5 shadow-card">
-              <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-                <s.icon size={13} className={s.warn ? "text-warning" : "text-brand-700"} />
-                {s.label}
-              </div>
-              <div className={clsx("mt-1 text-2xl font-semibold tabular-nums", s.warn && totals.discount > 0 ? "text-warning" : "text-ink")}>
-                {s.value}
-              </div>
-            </div>
+      {/* One toolbar row, like Products. Status counts follow the store
+          toggle in the top bar; usage totals live in the table footer. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search codes…" />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as Status | "all")}
+          className={selectCls}
+          aria-label="Status"
+        >
+          {STATUS_TABS.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.key === "all" ? "All statuses" : t.label} ({t.count})
+            </option>
           ))}
-        </div>
-      ) : null}
-
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        {discounts.length > 0 ? (
-          <div className="relative min-w-[200px] flex-1 md:max-w-xs">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search codes"
-              aria-label="Search codes"
-              className="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-8 text-sm text-ink outline-none transition placeholder:text-ink-subtle focus:border-brand-400"
-            />
-            {query ? (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-subtle hover:text-ink"
-              >
-                <X size={13} />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setWizard({ editingId: null })}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-700"
-          >
+        </select>
+        <div className="ml-auto shrink-0">
+          <button type="button" onClick={() => setWizard({ editingId: null })} className={primaryBtnCls}>
             <Plus size={14} /> New code
           </button>
         </div>
       </div>
 
-      {/* Status filter — counts follow the store toggle. */}
-      {discounts.length > 0 ? (
-        <div className="-mt-1 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by status">
-          {STATUS_TABS.map((t) => {
-            const on = statusFilter === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => setStatusFilter(t.key)}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition",
-                  on
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-line bg-surface text-ink-secondary hover:border-line-strong",
-                  !on && t.count === 0 && "text-ink-subtle",
-                )}
-              >
-                {t.label}
-                <span className={clsx("tabular-nums", on ? "text-white/80" : "text-ink-subtle")}>{t.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
       {loading ? (
-        <div className="flex items-center gap-2 py-10 text-sm text-ink-muted">
-          <Loader2 size={15} className="animate-spin" /> Loading discounts…
+        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <table className="w-full text-xs">
+            <TableHead
+              cols={["Code", "Discount", "Status", "Dates", "Uses", "Spent", "Discount given", ""].map((label) => ({ label }))}
+            />
+            <SkeletonRows cols={8} />
+          </table>
         </div>
       ) : discounts.length === 0 && !needsMigration ? (
         <div className="rounded-xl border border-dashed border-line px-5 py-12 text-center">
@@ -499,9 +440,9 @@ export default function DiscountsPage() {
           ) : (
             <>
               {/* Table — desktop. Click a row for the code's detail. */}
-              <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-card md:block">
-                <table className="w-full min-w-[820px] text-sm">
-                  <thead className="border-b border-line bg-surface-muted">
+              <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white md:block">
+                <table className="w-full min-w-[820px] text-xs">
+                  <thead className="border-b border-gray-100">
                     <tr>
                       <SortHeader label="Code" sortKey="code" />
                       <SortHeader label="Discount" sortKey="value" />
@@ -513,7 +454,7 @@ export default function DiscountsPage() {
                       <th className="px-4 py-2.5" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-line">
+                  <tbody className="divide-y divide-gray-50">
                     {paged.map((d) => {
                       const status = statusOf(d);
                       const m = metricFor(d);
@@ -652,7 +593,7 @@ export default function DiscountsPage() {
                       );
                     })}
                   </tbody>
-                  <tfoot className="border-t border-line bg-surface-muted">
+                  <tfoot className="border-t border-gray-100 bg-gray-50/60">
                     <tr className="text-xs font-medium text-ink-secondary">
                       <td className="px-4 py-2.5" colSpan={4}>
                         {isFiltering ? "Shown" : "Totals"} · {filtered.length} {filtered.length === 1 ? "code" : "codes"}
@@ -748,36 +689,7 @@ export default function DiscountsPage() {
                 })}
               </ul>
 
-              {/* Pagination */}
-              {filtered.length > PAGE_SIZE ? (
-                <div className="flex items-center justify-between text-xs text-ink-muted">
-                  <span>
-                    Showing {clampedPage * PAGE_SIZE + 1}–{Math.min((clampedPage + 1) * PAGE_SIZE, filtered.length)} of{" "}
-                    {filtered.length}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPage(clampedPage - 1)}
-                      disabled={clampedPage === 0}
-                      className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 font-medium text-ink-secondary transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <ChevronLeft size={14} /> Prev
-                    </button>
-                    <span className="tabular-nums">
-                      Page {clampedPage + 1} of {pageCount}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPage(clampedPage + 1)}
-                      disabled={clampedPage >= pageCount - 1}
-                      className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 font-medium text-ink-secondary transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Next <ChevronRight size={14} />
-                    </button>
-                  </div>
-                </div>
-              ) : null}
+              <Pager page={clampedPage} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPage={setPage} />
             </>
           )}
 

@@ -1,13 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowUpDown,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Loader2,
   Receipt,
@@ -16,6 +13,18 @@ import {
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import CancelOrdersDialog from "./CancelOrdersDialog";
+import PrebookingsView, { usePrebookings } from "./PrebookingsView";
+import {
+  ErrorBar,
+  Pager,
+  SearchBox,
+  Segmented,
+  SkeletonRows,
+  TableMessage,
+  listPageCls,
+  selectCls,
+  toolbarBtnCls,
+} from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
   fulfillmentState,
@@ -35,6 +44,12 @@ async function authHeader(): Promise<Record<string, string>> {
 }
 
 const PAGE_SIZE = 25;
+
+type ViewKey = "orders" | "prebookings" | "abandoned" | "archived";
+const VIEWS: ViewKey[] = ["orders", "prebookings", "abandoned", "archived"];
+
+const money0 = (n: number) =>
+  n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 /** Fulfillment buckets shown as filter tabs (doubles as a colour legend). */
 const STATE_TABS: { key: "all" | FulfillmentKey; label: string }[] = [
@@ -129,6 +144,9 @@ function sortValue(o: StorefrontOrder, key: SortKey): string | number {
  */
 export default function PurchasesPage() {
   const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const prebook = usePrebookings();
   const [orders, setOrders] = useState<StorefrontOrder[]>([]);
   const [notReady, setNotReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -163,10 +181,25 @@ export default function PurchasesPage() {
   /** "orders" = completed business; "abandoned" = unpaid D2C checkout-starts
    *  (the abandoned-cart material — win-back targets, not real orders);
    *  "archived" = taken off the page, kept on file. A marketplace order comes
-   *  back out of the archive on the next Sync if it's still open. */
-  const [view, setView] = useState<"orders" | "abandoned" | "archived">("orders");
+   *  back out of the archive on the next Sync if it's still open.
+   *  "prebookings" = holiday prebook requests (their own table; the old
+   *  /storefronts/prebookings page redirects here). Kept in ?view= so links
+   *  and the back button land on the right one. */
+  const paramView = params.get("view") as ViewKey | null;
+  const view: ViewKey = paramView && VIEWS.includes(paramView) ? paramView : "orders";
+
+  function changeView(next: ViewKey) {
+    const q = new URLSearchParams(params.toString());
+    if (next === "orders") q.delete("view");
+    else q.set("view", next);
+    const qs = q.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setPage(0);
+    setPicked([]);
+  }
 
   const reload = useCallback(async () => {
+    if (view === "prebookings") return; // PrebookingsView has its own data
     try {
       const res = await fetch(
         view === "orders"
@@ -343,224 +376,189 @@ export default function PurchasesPage() {
     safePage * PAGE_SIZE,
     safePage * PAGE_SIZE + PAGE_SIZE
   );
-  const from = sorted.length === 0 ? 0 : safePage * PAGE_SIZE + 1;
-  const to = Math.min(sorted.length, (safePage + 1) * PAGE_SIZE);
+  // Sum of the orders the filters leave — the one roll-up worth a glance.
+  const sortedTotal = sorted.reduce((s, o) => s + Number(o.total ?? 0), 0);
 
-  const selectCls =
-    "rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 focus:border-gray-400 focus:outline-none";
+  const lead = (
+    <Segmented
+      label="Which orders"
+      value={view}
+      onChange={changeView}
+      options={[
+        { key: "orders", label: "Orders" },
+        {
+          key: "prebookings",
+          label: "Prebookings",
+          count: prebook.rows.filter((r) => r.status === "new").length,
+        },
+        { key: "abandoned", label: "Abandoned carts" },
+        { key: "archived", label: "Archived" },
+      ]}
+    />
+  );
+
+  const pageError = view === "prebookings" ? prebook.error : error;
 
   return (
-    <div className="w-full space-y-6 p-6 md:px-8">
+    <div className={listPageCls}>
       <PageMeta
         title="Orders"
         description={
-          view === "abandoned"
-            ? "Checkouts started but never paid — abandoned carts, not real orders."
-            : view === "archived"
-              ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
-              : "Orders from Sassy, NI, Faire, and MarketTime — D2C and wholesale."
+          view === "prebookings"
+            ? "Holiday prebook requests from Sassy and NI — mostly wholesale — and what each buyer reserved."
+            : view === "abandoned"
+              ? "Checkouts started but never paid — abandoned carts, not real orders."
+              : view === "archived"
+                ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
+                : "Orders from Sassy, NI, Faire, and MarketTime — D2C and wholesale."
         }
       />
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { key: "markettime", label: "Sync MarketTime" },
-              { key: "faire", label: "Sync Faire" },
-            ] as const
-          ).map((b) => (
-            <button
-              key={b.key}
-              type="button"
-              onClick={() => void runSync(b.key)}
-              disabled={syncing !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw
-                size={13}
-                className={syncing === b.key ? "animate-spin" : undefined}
-              />
-              {b.label}
-            </button>
-          ))}
 
-          <div className="flex items-center gap-1 rounded-lg border border-gray-200 p-0.5">
-            {(
-              [
-                { key: "orders", label: "Orders" },
-                { key: "abandoned", label: "Abandoned carts" },
-                { key: "archived", label: "Archived" },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => {
-                  setView(t.key);
-                  setPage(0);
-                  setPicked([]);
-                }}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                  view === t.key
-                    ? "bg-gray-900 text-white"
-                    : "text-gray-600 hover:bg-gray-50"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {syncNote ? <p className="text-xs text-gray-500">{syncNote}</p> : null}
-      {actNote ? <p className="text-xs text-gray-600">{actNote}</p> : null}
-      {actError && !cancelling ? (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          {actError}
-        </div>
-      ) : null}
-
-      {picked.length ? (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm shadow-sm">
-          <span className="font-medium text-gray-900">{picked.length} selected</span>
-          {view === "archived" ? (
-            <button type="button" disabled={acting} onClick={() => void act("unarchive")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-              Restore
-            </button>
-          ) : (
-            <button type="button" disabled={acting} onClick={() => void act("archive")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-              Archive
-            </button>
-          )}
-          {orders.some((o) => picked.includes(o.id) && o.status === "cancelled") ? (
-            <button type="button" disabled={acting} onClick={() => void act("uncancel")} className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-              Undo cancel
-            </button>
-          ) : null}
-          {orders.some((o) => picked.includes(o.id) && o.status !== "cancelled") ? (
-            <button type="button" disabled={acting} onClick={() => { setActError(null); setCancelling(true); }} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
-              Cancel…
-            </button>
-          ) : null}
-          {acting ? <Loader2 size={14} className="animate-spin text-gray-400" /> : null}
-          <button type="button" onClick={() => setPicked([])} className="ml-auto text-xs text-gray-500 hover:text-gray-900">
-            Clear
-          </button>
-        </div>
-      ) : null}
-      {cancelling ? (
-        <CancelOrdersDialog
-          orders={orders.filter((o) => picked.includes(o.id) && o.status !== "cancelled")}
-          busy={acting}
-          error={actError}
-          onConfirm={(reason) => void act("cancel", reason)}
-          onClose={() => setCancelling(false)}
+      {pageError ? (
+        <ErrorBar
+          message={pageError}
+          onDismiss={() => (view === "prebookings" ? prebook.setError(null) : setError(null))}
         />
       ) : null}
 
-      {error ? (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          {error}
-        </div>
-      ) : null}
-
-      {loading ? (
-        <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-          <Loader2 size={15} className="animate-spin" /> Loading orders…
-        </div>
-      ) : notReady ? (
-        <div className="rounded-xl border border-dashed border-gray-200 px-6 py-12 text-center">
-          <Receipt size={24} className="mx-auto text-gray-300" />
-          <h2 className="mt-3 text-sm font-medium text-gray-900">
-            Orders table isn&apos;t set up yet
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-gray-400">
-            Run the wholesale-project SQL snippet to create the orders table.
-            Once it exists, purchases from both storefronts appear here
-            automatically — order number, buyer, items, totals, and status.
-          </p>
-        </div>
-      ) : orders.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 px-6 py-12 text-center text-sm text-gray-400">
-          No orders yet. They&apos;ll show up here the moment the first one
-          lands.
-        </div>
+      {view === "prebookings" ? (
+        <PrebookingsView state={prebook} lead={lead} />
       ) : (
         <>
-          {/* Filters */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
-              <Search
-                size={14}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(0);
-                }}
-                placeholder="Search order #, buyer, email"
-                className="w-72 rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none"
-              />
-            </div>
-
-            <div className="ml-auto flex items-center gap-2">
-              <select
-                value={sourceFilter}
-                onChange={(e) => {
-                  setSourceFilter(e.target.value as typeof sourceFilter);
-                  setPage(0);
-                }}
-                className={selectCls}
-              >
-                <option value="all">All sources</option>
-                <option value="markettime">{ORDER_SOURCE_LABELS.markettime}</option>
-                <option value="faire">{ORDER_SOURCE_LABELS.faire}</option>
-                <option value="sassy">{ORDER_SOURCE_LABELS.sassy}</option>
-                <option value="ni">{ORDER_SOURCE_LABELS.ni}</option>
-              </select>
-              <select
-                value={channelFilter}
-                onChange={(e) => {
-                  setChannelFilter(e.target.value as typeof channelFilter);
-                  setPage(0);
-                }}
-                className={selectCls}
-              >
-                <option value="all">All channels</option>
-                <option value="d2c">D2C</option>
-                <option value="wholesale">Wholesale</option>
-              </select>
-              <select
-                value={stateFilter}
-                onChange={(e) => {
-                  setStateFilter(e.target.value as typeof stateFilter);
-                  setPage(0);
-                }}
-                className={selectCls}
-              >
-                {STATE_TABS.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label} ({counts[t.key] ?? 0})
-                  </option>
-                ))}
-              </select>
+          <div className="flex flex-wrap items-center gap-2">
+            {lead}
+            <SearchBox
+              value={query}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(0);
+              }}
+              placeholder="Search order #, buyer, email…"
+            />
+            <select
+              value={stateFilter}
+              onChange={(e) => {
+                setStateFilter(e.target.value as typeof stateFilter);
+                setPage(0);
+              }}
+              className={selectCls}
+              aria-label="Status"
+            >
+              {STATE_TABS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.key === "all" ? "All statuses" : t.label} ({counts[t.key] ?? 0})
+                </option>
+              ))}
+            </select>
+            <select
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value as typeof sourceFilter);
+                setPage(0);
+              }}
+              className={selectCls}
+              aria-label="Source"
+            >
+              <option value="all">All sources</option>
+              <option value="markettime">{ORDER_SOURCE_LABELS.markettime}</option>
+              <option value="faire">{ORDER_SOURCE_LABELS.faire}</option>
+              <option value="sassy">{ORDER_SOURCE_LABELS.sassy}</option>
+              <option value="ni">{ORDER_SOURCE_LABELS.ni}</option>
+            </select>
+            <select
+              value={channelFilter}
+              onChange={(e) => {
+                setChannelFilter(e.target.value as typeof channelFilter);
+                setPage(0);
+              }}
+              className={selectCls}
+              aria-label="Channel"
+            >
+              <option value="all">All channels</option>
+              <option value="d2c">D2C</option>
+              <option value="wholesale">Wholesale</option>
+            </select>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {(
+                [
+                  { key: "markettime", label: "Sync MarketTime" },
+                  { key: "faire", label: "Sync Faire" },
+                ] as const
+              ).map((b) => (
+                <button
+                  key={b.key}
+                  type="button"
+                  onClick={() => void runSync(b.key)}
+                  disabled={syncing !== null}
+                  className={toolbarBtnCls}
+                >
+                  <RefreshCw size={13} className={syncing === b.key ? "animate-spin" : undefined} />
+                  {b.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Table */}
+          {syncNote || actNote ? (
+            <p className="text-xs text-gray-500">{[syncNote, actNote].filter(Boolean).join(" · ")}</p>
+          ) : null}
+          {actError && !cancelling ? <ErrorBar message={actError} onDismiss={() => setActError(null)} /> : null}
+
+          {picked.length ? (
+            <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm shadow-sm">
+              <span className="font-medium text-gray-900">{picked.length} selected</span>
+              {view === "archived" ? (
+                <button type="button" disabled={acting} onClick={() => void act("unarchive")} className={toolbarBtnCls}>
+                  Restore
+                </button>
+              ) : (
+                <button type="button" disabled={acting} onClick={() => void act("archive")} className={toolbarBtnCls}>
+                  Archive
+                </button>
+              )}
+              {orders.some((o) => picked.includes(o.id) && o.status === "cancelled") ? (
+                <button type="button" disabled={acting} onClick={() => void act("uncancel")} className={toolbarBtnCls}>
+                  Undo cancel
+                </button>
+              ) : null}
+              {orders.some((o) => picked.includes(o.id) && o.status !== "cancelled") ? (
+                <button
+                  type="button"
+                  disabled={acting}
+                  onClick={() => {
+                    setActError(null);
+                    setCancelling(true);
+                  }}
+                  className="inline-flex items-center rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Cancel…
+                </button>
+              ) : null}
+              {acting ? <Loader2 size={14} className="animate-spin text-gray-400" /> : null}
+              <button type="button" onClick={() => setPicked([])} className="ml-auto text-xs text-gray-500 hover:text-gray-900">
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {cancelling ? (
+            <CancelOrdersDialog
+              orders={orders.filter((o) => picked.includes(o.id) && o.status !== "cancelled")}
+              busy={acting}
+              error={actError}
+              onConfirm={(reason) => void act("cancel", reason)}
+              onClose={() => setCancelling(false)}
+            />
+          ) : null}
+
           <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-gray-100 text-left text-[10px] uppercase tracking-wider text-gray-400">
-                  <th className="w-9 px-3 py-2.5">
+                  <th className="w-9 px-3 py-2">
                     <input
                       type="checkbox"
                       aria-label="Select every order on this page"
+                      disabled={loading || pageItems.length === 0}
                       checked={pageItems.length > 0 && pageItems.every((o) => picked.includes(o.id))}
                       onChange={(e) =>
                         setPicked((p) =>
@@ -574,10 +572,7 @@ export default function PurchasesPage() {
                   {COLUMNS.map((col) => {
                     const active = sortKey === col.key;
                     return (
-                      <th
-                        key={col.key}
-                        className={`px-3 py-2.5 font-medium ${col.align === "right" ? "text-right" : ""}`}
-                      >
+                      <th key={col.key} className={`px-3 py-2 font-medium ${col.align === "right" ? "text-right" : ""}`}>
                         <button
                           type="button"
                           onClick={() => toggleSort(col.key)}
@@ -602,31 +597,50 @@ export default function PurchasesPage() {
                   })}
                 </tr>
               </thead>
-              <tbody>
-                {pageItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={COLUMNS.length + 1}
-                      className="px-3 py-10 text-center text-sm text-gray-400"
-                    >
-                      No orders match these filters.
-                    </td>
-                  </tr>
-                ) : (
-                  pageItems.map((o) => {
-                    const units = (o.items ?? []).reduce(
-                      (s, l) => s + (l?.quantity ?? 0),
-                      0
-                    );
+              {loading ? (
+                <SkeletonRows cols={COLUMNS.length + 1} />
+              ) : notReady ? (
+                <TableMessage cols={COLUMNS.length + 1} icon={<Receipt size={18} />} title="The orders table isn't set up yet">
+                  Once it exists, purchases from both storefronts appear here automatically — order number, buyer, items,
+                  totals and status.
+                </TableMessage>
+              ) : orders.length === 0 ? (
+                <TableMessage
+                  cols={COLUMNS.length + 1}
+                  icon={<Receipt size={18} />}
+                  title={
+                    view === "abandoned" ? "No abandoned carts" : view === "archived" ? "Nothing archived" : "No orders yet"
+                  }
+                >
+                  {view === "orders" ? "They show up here the moment the first one lands." : null}
+                </TableMessage>
+              ) : pageItems.length === 0 ? (
+                <TableMessage cols={COLUMNS.length + 1} icon={<Search size={18} />} title="No orders match">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setStateFilter("all");
+                      setSourceFilter("all");
+                      setChannelFilter("all");
+                      setPage(0);
+                    }}
+                    className="text-sm font-medium text-gray-900 underline-offset-2 hover:underline"
+                  >
+                    Clear filters
+                  </button>
+                </TableMessage>
+              ) : (
+                <tbody>
+                  {pageItems.map((o) => {
+                    const units = (o.items ?? []).reduce((s, l) => s + (l?.quantity ?? 0), 0);
                     const wholesale = o.channel === "wholesale";
                     const f = fulfillmentState(o);
                     return (
                       <tr
                         key={o.id}
-                        onClick={() =>
-                          router.push(`/storefronts/purchases/${o.id}`)
-                        }
-                        className={`cursor-pointer border-b border-gray-50 last:border-0 hover:bg-gray-50 ${picked.includes(o.id) ? "bg-gray-50" : ""}`}
+                        onClick={() => router.push(`/storefronts/purchases/${o.id}`)}
+                        className={`cursor-pointer border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50 ${picked.includes(o.id) ? "bg-gray-50" : ""}`}
                       >
                         <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                           <input
@@ -638,43 +652,31 @@ export default function PurchasesPage() {
                             }
                           />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-gray-900">
-                          {orderRef(o)}
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-gray-900">{orderRef(o)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500" title={new Date(o.created_at).toLocaleString()}>
+                          {new Date(o.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" })}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">
-                          {new Date(o.created_at).toLocaleString()}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">
-                          {fmtShipDate(o.scheduled_ship_date)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">
-                          {fmtShipDate(o.shipped_at)}
-                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">{fmtShipDate(o.scheduled_ship_date)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">{fmtShipDate(o.shipped_at)}</td>
                         <td className="px-3 py-2.5">
                           <span
                             className={
                               wholesale
-                                ? "inline-flex rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
-                                : "inline-flex rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700"
+                                ? "inline-flex rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
+                                : "inline-flex rounded-md bg-pink-50 px-2 py-0.5 text-[11px] font-medium text-pink-700"
                             }
                           >
-                            {o.channel ?? "—"}
+                            {o.channel === "d2c" ? "D2C" : wholesale ? "Wholesale" : (o.channel ?? "—")}
                           </span>
                         </td>
                         <td className="px-3 py-2.5">
-                          <div className="font-medium text-gray-900">
-                            {o.business_name || o.contact_name || "Guest"}
-                          </div>
-                          {o.email ? (
-                            <div className="text-gray-400">{o.email}</div>
-                          ) : null}
+                          <div className="font-medium text-gray-900">{o.business_name || o.contact_name || "Guest"}</div>
+                          {o.email ? <div className="text-gray-400">{o.email}</div> : null}
                           {/* Marketplace orders: which Fishbowl customer the
                               estimate will book under — or the no-match flag. */}
                           {o.source === "faire" || o.source === "markettime" ? (
                             o.fishbowl_customer ? (
-                              <div className="text-[11px] text-emerald-700">
-                                → {String(o.fishbowl_customer)}
-                              </div>
+                              <div className="text-[11px] text-emerald-700">→ {String(o.fishbowl_customer)}</div>
                             ) : (
                               <span className="mt-0.5 inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
                                 No customer match
@@ -686,56 +688,29 @@ export default function PurchasesPage() {
                           {units || (o.items?.length ?? 0) || "—"}
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-gray-900">
-                          {o.total != null
-                            ? `$${Number(o.total).toFixed(2)}`
-                            : "—"}
+                          {o.total != null ? `$${Number(o.total).toFixed(2)}` : "—"}
                         </td>
                         <td className="px-3 py-2.5">
-                          <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${f.badge}`}
-                          >
-                            {f.label}
-                          </span>
+                          <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${f.badge}`}>{f.label}</span>
                         </td>
                       </tr>
                     );
-                  })
-                )}
-              </tbody>
+                  })}
+                </tbody>
+              )}
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="flex items-center justify-between text-xs text-gray-500">
-            <span>
-              {filtered.length === 0
-                ? "No orders"
-                : `Showing ${from}–${to} of ${filtered.length}`}
-            </span>
-            {pageCount > 1 ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={safePage === 0}
-                  className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
-                >
-                  <ChevronLeft size={14} /> Prev
-                </button>
-                <span className="px-1">
-                  Page {safePage + 1} of {pageCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-                  disabled={safePage >= pageCount - 1}
-                  className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
-                >
-                  Next <ChevronRight size={14} />
-                </button>
-              </div>
-            ) : null}
-          </div>
+          {!loading ? (
+            <Pager
+              page={safePage}
+              pageCount={pageCount}
+              total={sorted.length}
+              pageSize={PAGE_SIZE}
+              onPage={setPage}
+              summary={sorted.length ? `${money0(sortedTotal)} total` : null}
+            />
+          ) : null}
         </>
       )}
     </div>

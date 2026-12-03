@@ -23,6 +23,7 @@ import {
   Tooltip,
 } from "recharts";
 import PageMeta from "@/components/PageMeta";
+import { Segmented } from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useBrand } from "@/components/BrandContext";
 
@@ -173,27 +174,20 @@ export default function AnalyticsPage() {
   );
 
   return (
-    <div className="w-full space-y-6 p-6 md:px-8">
+    <div className="space-y-4 px-4 py-4 md:px-8 md:py-5">
       <PageMeta
         title="Analytics"
         description="First-party traffic and engagement for the storefronts."
       />
-      <div className="flex flex-wrap items-start justify-end gap-3">
-        <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white p-0.5">
-          {WINDOWS.map((w) => (
-            <button
-              key={w.days}
-              onClick={() => setDays(w.days)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                days === w.days
-                  ? "bg-gray-900 text-white"
-                  : "text-gray-500 hover:text-gray-900"
-              }`}
-            >
-              {w.label}
-            </button>
-          ))}
-        </div>
+      {/* Toolbar row, like the other storefront pages. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          label="Date range"
+          value={String(days)}
+          onChange={(v) => setDays(Number(v))}
+          options={WINDOWS.map((w) => ({ key: String(w.days), label: w.label }))}
+        />
+        {loading ? <Loader2 size={14} className="animate-spin text-gray-400" aria-label="Loading" /> : null}
       </div>
 
       {error ? (
@@ -211,12 +205,6 @@ export default function AnalyticsPage() {
           </code>{" "}
           in that Supabase project&apos;s SQL editor and the storefront will
           start filling this in within seconds.
-        </div>
-      ) : null}
-
-      {loading && !data ? (
-        <div className="flex items-center justify-center py-20 text-gray-400">
-          <Loader2 className="animate-spin" size={20} />
         </div>
       ) : null}
 

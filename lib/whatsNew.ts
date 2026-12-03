@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-02-storefront-pages-one-layout",
+    date: "2026-12-02",
+    title: "Prebookings moved into Orders; storefront pages tidied",
+    body:
+      "Holiday prebookings are now a view on Orders, next to Abandoned carts and Archived — the number beside it is how many are new. Orders, Discounts and Accounts now look like Products: one toolbar, the table, totals underneath.",
+    href: "/storefronts/purchases?view=prebookings",
+    linkLabel: "Open Prebookings",
+  },
+  {
     id: "2026-12-02-report-tile-editor",
     date: "2026-12-02",
     title: "Edit report tiles yourself",

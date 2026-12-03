@@ -310,9 +310,9 @@ const DATASETS: Record<string, Dataset> = {
   },
   prebookings: {
     title: "Holiday prebookings",
-    description: "Holiday prebook reservations from wholesale buyers (the Prebookings page), with quantities per item.",
+    description: "Holiday prebook reservations from wholesale buyers (Orders page, Prebookings view), with quantities per item.",
     source: "holiday_prebook_requests",
-    page: "/storefronts/prebookings",
+    page: "/storefronts/purchases",
     columns: {
       created_at: "",
       store: "",

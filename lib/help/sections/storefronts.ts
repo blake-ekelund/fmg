@@ -1,7 +1,7 @@
 import type { GuideEntry } from "../types";
 
 /**
- * User guide — Storefronts section (Orders, Prebookings, Customer Service,
+ * User guide — Storefronts section (Orders incl. Prebookings, Customer Service,
  * Discounts, Reviews & Feedback, Accounts, Analytics).
  * Written from the actual UI code; keep in sync when those pages change.
  */
@@ -12,21 +12,22 @@ export const storefrontsGuide: GuideEntry[] = [
     title: "Orders",
     section: "Storefronts",
     summary:
-      "Every order from sassyandco.com, naturalinspirations.com, Faire and MarketTime in one list, with where each one stands (needs Fishbowl, needs tracking, shipped).",
+      "Every order from Sassy, NI, Faire and MarketTime in one list, with where each one stands (needs Fishbowl, needs tracking, shipped) — plus holiday prebookings, abandoned carts and archived orders.",
     body: `
 ## What it's for
 One list of incoming orders — D2C and wholesale — from both storefronts plus the Faire and MarketTime marketplaces. The main job here is to see which orders still need to go into Fishbowl or still need tracking, and to open an order to act on it.
 
-Visible to owner, admin, user, sales and operations roles.
+Visible to owner, admin, user, sales and operations roles. The old Prebookings page now opens here on the **Prebookings** view.
 
 ## What's on the page
-- **Sync MarketTime** and **Sync Faire** buttons (top right) — pull open marketplace orders right now instead of waiting for the automatic sync.
-- A view switcher: **Orders** (real, completed business), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
+Laid out like Products: one toolbar row, then a table.
+- A view switch first: **Orders** (real, completed business), **Prebookings** (holiday reservations — the number beside it is how many are New), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
 - A search box ("Search order #, buyer, email").
-- Three filters: source (**All sources**, MarketTime, Faire, Sassy, Natural Inspirations), channel (**All channels**, D2C, Wholesale), and status (**All**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, each with a count).
+- Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
+- **Sync MarketTime** and **Sync Faire** buttons (right end of the toolbar) — pull open marketplace orders right now instead of waiting for the automatic sync.
 - The table: Order, Placed, Ship by, Shipped, Channel, Buyer, Items, Total, Status. Click any column heading to sort; click again to flip the direction.
 - For Faire/MarketTime orders the Buyer cell also shows which Fishbowl customer the order will book under (green "→ name"), or an amber **No customer match** flag.
-- 25 orders per page with **Prev** / **Next**.
+- Under the table: how many are showing and the dollar total of those orders; 25 per page with **Previous** / **Next**.
 
 ### What the Status badge means
 - **Needs Fishbowl** — not entered into Fishbowl yet.
@@ -42,7 +43,7 @@ Visible to owner, admin, user, sales and operations roles.
 
 ### Pull in new Faire or MarketTime orders right now
 1. Click **Sync Faire** or **Sync MarketTime**.
-2. Wait for the spinning icon to stop. A line appears under the header, e.g. "Faire: 2 new orders · 14 open on Faire", or "nothing new".
+2. Wait for the spinning icon to stop. A line appears under the toolbar, e.g. "Faire: 2 new orders · 14 open on Faire", or "nothing new".
 3. If it says some "failed to import", tell whoever looks after the integration — those orders did not come in.
 
 Clicking Sync twice is harmless; orders already on the page are not duplicated.
@@ -50,6 +51,17 @@ Clicking Sync twice is harmless; orders already on the page are not duplicated.
 ### Fix a marketplace order flagged "No customer match"
 1. Click the order to open it.
 2. In the **Fishbowl customer** box, click **Assign customer**, search, and pick the right Fishbowl customer.
+
+### Work through holiday prebookings
+Prebook requests come from the Sassy and NI storefronts — mostly wholesale buyers, sometimes D2C — reserving holiday product before the season. No payment is taken.
+1. Click **Prebookings** in the view switch, then pick **New** in the status filter.
+2. Click a row to see what they reserved (Product #, Item, Qty, Unit, Amount), the estimated total and any notes.
+3. Contact the buyer (their email is under the contact name), then change the row's coloured **Status** dropdown to **Contacted**, and later **Converted** or **Archived**. It saves at once.
+4. Under the table, the line totals what's showing: HC case packs, GS case packs (with individual sets — gift sets come 4 to a case), lip packs, displays and the estimated total. Filter by store or status to total just those.
+
+To enter one taken by phone or at a show, click **Add prebooking** (right end of the toolbar), choose the store and status, fill in business, contact and email, set quantities with the + / − counters, and click **Add prebooking**.
+
+Prebookings aren't sent to Fishbowl from here yet, and there's no delete — use **Archived**.
 
 ### Look at abandoned carts
 1. Click **Abandoned carts** in the view switcher.
@@ -148,56 +160,6 @@ Click **Print** — only the invoice prints, buttons are hidden.
 `,
   },
 
-  // ───────────────────────────────────────────── Prebookings
-  {
-    path: "/storefronts/prebookings",
-    title: "Prebookings",
-    section: "Storefronts",
-    summary:
-      "Holiday prebook requests from the Sassy and NI storefronts — what each buyer reserved, totals across them, and a simple status to track follow-up.",
-    body: `
-## What it's for
-Buyers reserve holiday product on the storefronts before the season. This page lists every request, who to contact, what they asked for, and an estimated value, so the team can follow up and convert them. No payment is taken on a prebook.
-
-Visible to owner, admin, user, sales, marketing and operations roles.
-
-## What's on the page
-- **Add prebooking** button (top right) to enter one by hand (e.g. from a phone call or trade show).
-- Total tiles for whatever is currently filtered: **Requests**, **HC case packs**, **GS case packs** (with the number of individual sets), **Lip packs**, **HC displays**, **Lip displays**, **Est. total**.
-- Search box ("Search buyer, email, phone").
-- Status buttons with counts: **All**, **New**, **Contacted**, **Converted**, **Archived**.
-- Store dropdown: **Both stores**, **Sassy**, **NI**.
-- Table: Business, Contact, Email (click to email), Phone, Requested date, Store, Total, Status.
-- Click a row to expand it and see the line items (Product #, Item, Qty, Unit, Amount), the estimated total, and any buyer notes.
-
-## How to…
-### Work through new requests
-1. Click the **New** status button.
-2. Click a row to see what they reserved.
-3. Contact the buyer (click their email), then change the row's Status dropdown to **Contacted**.
-
-### Mark a prebook as converted or archive it
-1. Use the colored **Status** dropdown on the row and choose **Converted** or **Archived**.
-2. It saves immediately (a small spinner shows while saving). If it fails, the old status comes back and an error shows at the top.
-
-### Add a prebooking by hand
-1. Click **Add prebooking**.
-2. Choose **Store** (Sassy or Natural Inspirations) and **Status**.
-3. Fill in **Business name**, **Contact name** and **Email** (required) and **Phone** (optional).
-4. Use the + / − counters to set quantities by personality (Mini Hand Crème, Gift Sets, Lip Butters) and the displays.
-5. Add **Notes** if useful, check the **Est. total**, and click **Add prebooking**.
-
-### See totals for one store or status
-Pick the store and/or status filter — the total tiles at the top recalculate for just those rows.
-
-## Good to know
-- Totals are **estimates only**; nothing is charged and nothing is sent to Fishbowl from this page.
-- Changing a status does not email the buyer.
-- Gift sets sell in case packs of 4, which is why the GS tile shows both packs and individual sets.
-- There is no delete — use **Archived** to get a request out of the way.
-`,
-  },
-
   // ───────────────────────────────────────────── Customer Service
   {
     path: "/customer-service",
@@ -281,13 +243,12 @@ Discount codes shoppers type at checkout on the two storefronts. Checkout only a
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- Summary tiles: **Active codes**, **Uses**, **Spent**, **Discount given** — for the whole store, whatever the list is filtered to.
-- A **Search codes** box, and status buttons with counts: **All**, **Active**, **Scheduled**, **Expired**, **Paused**.
-- A **New code** button (top right).
+Laid out like Products: one toolbar row, then a table.
+- A **Search codes** box, a status filter with counts (**All statuses**, **Active**, **Scheduled**, **Expired**, **Paused**) and a **New code** button at the right end of the toolbar.
 - The codes table: **Code**, **Discount**, **Status**, **Dates**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Single-use** tag and "redeemed / generated".
 - Click a row to open the code's detail panel.
 - Row buttons: a checkbox that pauses/activates the code, **Codes** (for single-use batches), **Edit** (pencil), and a trash icon to delete.
-- 10 codes per page.
+- The table footer totals **Uses**, **Spent** and **Discount given** for the codes shown. Under the table: how many are showing; 25 codes per page.
 - The brand switch in the top bar filters the page: picking Sassy or NI shows that store's codes plus codes for both stores, and the usage numbers switch to that store.
 
 ### Status
@@ -421,16 +382,18 @@ Everyone who has signed up on either storefront — D2C shoppers and wholesale b
 Visible to owner, admin, user, sales and operations roles.
 
 ## What's on the page
+Laid out like Products: one toolbar row, then a table.
+- A type switch first: **All**, **Wholesale**, **D2C**. The number on Wholesale is how many applications are waiting for approval.
 - Search box ("Search business, contact, email, account #…").
-- Type buttons: **All**, **Wholesale**, **D2C** (with counts).
-- Wholesale status buttons: **All**, **Pending**, **Approved**, **Denied** (hidden when D2C is selected; choosing a status shows wholesale accounts only).
-- Store dropdown (**All stores**, **Sassy (sassyandco.com)**, **NI (naturalinspirations)**) and rep dropdown (**All reps**, **Unassigned**, then each rep name). A counter shows "X of Y".
+- Wholesale status filter: **All statuses**, **Pending**, **Approved**, **Denied**, with counts (hidden when D2C is selected; choosing a status shows wholesale accounts only).
+- Store filter (**All stores**, **Sassy**, **NI**) and rep filter (**All reps**, **Unassigned**, then each rep name).
+- Under the table: "Showing X of Y accounts" and how many wholesale approvals are waiting.
 - Table: **Account** (business, website, and for wholesale the business type, expected volume and tax ID), **Type**, **Store**, **Contact**, **Rep & group**, **Account #**, **Joined**, **Status**, **Actions**.
 - Pending wholesale applications are always listed first.
 
 ## How to…
 ### Approve a wholesale account
-1. Click **Wholesale**, then **Pending**.
+1. Click **Wholesale**, then pick **Pending** in the status filter.
 2. Review the business details (website, business type, tax ID).
 3. Click **Approve** on the row. The status chip turns green **Approved**.
 4. Type their Fishbowl customer number in the **Account #** box ("Fishbowl #") and press Enter.
@@ -472,7 +435,7 @@ A quick read on how the storefront websites are doing: visitors, pageviews, time
 Visible to owner, admin, user, sales, marketing and operations roles.
 
 ## What's on the page
-- Time window buttons: **7 days** (default) and **30 days**.
+- A date-range switch at the left of the toolbar: **7 days** (default) and **30 days**.
 - Traffic tiles: **Unique visitors**, **Pageviews**, **Avg. time on page**, **Button clicks**.
 - **Conversions**: **Completed checkouts**, **Revenue**, **Conversion rate**, **Abandoned carts** (with "$X recoverable" when there's value in them).
 - **Traffic over time** chart.

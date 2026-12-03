@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   BadgeCheck,
   Check,
   Clock,
@@ -14,6 +13,16 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import {
+  ErrorBar,
+  Segmented,
+  SearchBox,
+  SkeletonRows,
+  TableHead,
+  TableMessage,
+  listPageCls,
+  selectCls,
+} from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { PartnerProfile, PartnerStatus } from "@/lib/wholesalePortal";
 
@@ -54,6 +63,18 @@ type PartnerPatch = {
 
 type TypeFilter = "all" | "wholesale" | "retail";
 type StatusFilter = "all" | PartnerStatus;
+
+const COLS = [
+  { label: "Account" },
+  { label: "Type" },
+  { label: "Store" },
+  { label: "Contact" },
+  { label: "Rep & group" },
+  { label: "Account #" },
+  { label: "Joined" },
+  { label: "Status" },
+  { label: "Actions", className: "text-right" },
+];
 type RepFilter = "all" | "unassigned" | string;
 
 const isWholesale = (p: PartnerProfile) => p.role === "wholesale";
@@ -241,88 +262,59 @@ export default function PartnersPage() {
   const showStatusPills = typeFilter !== "retail";
 
   return (
-    <div className="w-full space-y-6 p-6 md:px-8">
+    <div className={listPageCls}>
       <PageMeta
         title="Accounts"
         description="Every Sassy and NI storefront account — assign reps, approve wholesale."
       />
 
-      {error ? (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          {error}
-        </div>
-      ) : null}
+      {error ? <ErrorBar message={error} onDismiss={() => setError(null)} /> : null}
 
-      {/* Toolbar */}
+      {/* One toolbar row, like Products. Type leads as the view switch; the
+          Wholesale badge counts approvals waiting. */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] max-w-[300px] flex-1">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search business, contact, email, account #…"
-            className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
-          />
-        </div>
-
-        <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
-          {typePills.map((t) => (
-            <button
-              key={t.value}
-              onClick={() => setTypeFilter(t.value)}
-              className={clsx(
-                "rounded-md px-2.5 py-1.5 font-medium transition",
-                typeFilter === t.value
-                  ? "bg-gray-900 text-white"
-                  : "text-gray-500 hover:text-gray-900"
-              )}
-            >
-              {t.label} ({t.count})
-            </button>
-          ))}
-        </div>
-
+        <Segmented
+          label="Account type"
+          value={typeFilter}
+          onChange={setTypeFilter}
+          options={typePills.map((t) => ({
+            key: t.value,
+            label: t.label,
+            count: t.value === "wholesale" ? statusCounts.pending : undefined,
+          }))}
+        />
+        <SearchBox value={query} onChange={setQuery} placeholder="Search business, contact, email, account #…" />
         {showStatusPills ? (
-          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
-            {statusPills.map((s) => (
-              <button
-                key={s.value}
-                onClick={() => setStatusFilter(s.value)}
-                className={clsx(
-                  "rounded-md px-2.5 py-1.5 font-medium transition",
-                  statusFilter === s.value
-                    ? "bg-gray-900 text-white"
-                    : "text-gray-500 hover:text-gray-900"
-                )}
-                title="Wholesale approval status"
-              >
-                {s.label} ({s.count})
-              </button>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+            className={selectCls}
+            aria-label="Wholesale approval status"
+            title="Wholesale approval status"
+          >
+            {statusPills.map((st) => (
+              <option key={st.value} value={st.value}>
+                {st.value === "all" ? "All statuses" : st.label} ({st.count})
+              </option>
             ))}
-          </div>
+          </select>
         ) : null}
-
         <select
           value={storeFilter}
-          onChange={(e) =>
-            setStoreFilter(e.target.value as "all" | "sassy" | "ni")
-          }
-          className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          onChange={(e) => setStoreFilter(e.target.value as "all" | "sassy" | "ni")}
+          className={selectCls}
+          aria-label="Signup store"
           title="Filter by signup store"
         >
           <option value="all">All stores</option>
-          <option value="sassy">Sassy (sassyandco.com)</option>
-          <option value="ni">NI (naturalinspirations)</option>
+          <option value="sassy">Sassy</option>
+          <option value="ni">NI</option>
         </select>
-
         <select
           value={repFilter}
           onChange={(e) => setRepFilter(e.target.value)}
-          className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          className={selectCls}
+          aria-label="Sales rep"
           title="Filter by sales rep"
         >
           <option value="all">All reps</option>
@@ -333,10 +325,6 @@ export default function PartnersPage() {
             </option>
           ))}
         </select>
-
-        <span className="ml-auto text-xs text-gray-400 tabular-nums">
-          {filtered.length} of {partners.length}
-        </span>
       </div>
 
       {/* Datalists shared by every row's rep / rep-group inputs. */}
@@ -351,54 +339,53 @@ export default function PartnersPage() {
         ))}
       </datalist>
 
-      {/* Table */}
-      {loading ? (
-        <div className="flex items-center gap-2 py-10 text-sm text-gray-400">
-          <Loader2 size={15} className="animate-spin" /> Loading accounts…
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b border-gray-100 text-[10px] uppercase tracking-wider text-gray-400">
-                <th className="px-3 py-2 text-left font-medium">Account</th>
-                <th className="px-3 py-2 text-left font-medium">Type</th>
-                <th className="px-3 py-2 text-left font-medium">Store</th>
-                <th className="px-3 py-2 text-left font-medium">Contact</th>
-                <th className="px-3 py-2 text-left font-medium">Rep &amp; group</th>
-                <th className="px-3 py-2 text-left font-medium">Account #</th>
-                <th className="px-3 py-2 text-left font-medium">Joined</th>
-                <th className="px-3 py-2 text-left font-medium">Status</th>
-                <th className="px-3 py-2 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <table className="w-full text-xs">
+          <TableHead cols={COLS} />
+          {loading ? (
+            <SkeletonRows cols={COLS.length} />
+          ) : partners.length === 0 ? (
+            <TableMessage cols={COLS.length} icon={<ShoppingBag size={18} />} title="No storefront accounts yet">
+              New signups on either store show up here automatically.
+            </TableMessage>
+          ) : filtered.length === 0 ? (
+            <TableMessage cols={COLS.length} icon={<Search size={18} />} title="No accounts match">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setTypeFilter("all");
+                  setStatusFilter("all");
+                  setStoreFilter("all");
+                  setRepFilter("all");
+                }}
+                className="text-sm font-medium text-gray-900 underline-offset-2 hover:underline"
+              >
+                Clear filters
+              </button>
+            </TableMessage>
+          ) : (
             <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-4 py-10 text-center text-sm text-gray-400"
-                  >
-                    {partners.length === 0
-                      ? "No storefront accounts yet — new signups show up here automatically."
-                      : "Nothing matches the current filters."}
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((p, idx) => (
-                  <PartnerRow
-                    key={p.id}
-                    partner={p}
-                    last={idx === filtered.length - 1}
-                    busy={busyId === p.id}
-                    onPatch={patchPartner}
-                  />
-                ))
-              )}
+              {filtered.map((p, idx) => (
+                <PartnerRow
+                  key={p.id}
+                  partner={p}
+                  last={idx === filtered.length - 1}
+                  busy={busyId === p.id}
+                  onPatch={patchPartner}
+                />
+              ))}
             </tbody>
-          </table>
+          )}
+        </table>
+      </div>
+
+      {!loading && partners.length > 0 ? (
+        <div className="text-xs text-gray-400">
+          Showing {filtered.length} of {partners.length} accounts
+          {statusCounts.pending ? ` · ${statusCounts.pending} wholesale approval${statusCounts.pending === 1 ? "" : "s"} waiting` : ""}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
