@@ -23,6 +23,24 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-reports-publish-pins",
+    date: "2026-12-03",
+    title: "Publish reports to the people you pick, and pin tiles to your dashboard",
+    body:
+      "Publishing a report now asks who can see it: everyone, only some roles, or just you. Changes to a published report stay with you until you click Publish changes, so nobody sees a half-finished version. Use a tile's menu to pin it to your own dashboard, where it stays live.",
+    href: "/reports",
+    linkLabel: "Open Reports",
+  },
+  {
+    id: "2026-12-02-reports-sage-tray",
+    date: "2026-12-02",
+    title: "Ask Sage for report tiles and pick from live options",
+    body:
+      "On a report, type a question and Sage offers a few tiles that answer it, each already showing your real numbers. Add the one you like, or open it in the editor to adjust it first. Starting a new report works the same way: describe what you want and pick from the options.",
+    href: "/reports",
+    linkLabel: "Open Reports",
+  },
+  {
     id: "2026-12-02-prebooks-as-orders",
     date: "2026-12-02",
     title: "Holiday prebooks are orders now, and go to Fishbowl",
