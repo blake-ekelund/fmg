@@ -14,7 +14,8 @@ export const coreGuide: GuideEntry[] = [
       "One tab per person, and you land on yours: Julie (CEO: Today and the team's load), Brooke (creative), Blake (operations: the full dashboard) and Karen (customer care).",
     body: `
 ## One tab per person
-The tabs at the top are **Julie · CEO**, **Brooke · Creative**, **Blake · Operations** and **Karen · Customer care**. You open on your own tab; the page remembers the last one you picked in this browser. Owners and admins can open every tab, which is how Julie sees what the others see. Marketing sees only Brooke's tab and operations only Karen's.
+There are four views: **Julie · CEO**, **Brooke · Creative**, **Blake · Operations** and **Karen · Customer care**. Everyone sees only their own. Staff without a view of their own get the one for their role (marketing gets Brooke's layout, operations and sales Karen's, owners Julie's, admins the full dashboard).
+Blake alone has a switcher across all four. Opening someone else's shows it with **their** permissions, so he sees exactly what they see (an amber note says whose view it is). Anything he approves or changes there is still done as him. His own pinned report tiles are hidden while he looks at someone else's.
 - **Julie** — Today (below), then **Who's carrying what** (open, late and due-this-week tasks for each person, to see where to delegate) and her own tasks.
 - **Brooke** — her tasks this week, social posts that failed, the content calendar (emails, social, blog, promos, content and key dates), next month's marketing plan, posts waiting on approval, key dates, the Asset Library and shortcuts to the creative pages.
 - **Blake** — the full dashboard described under "What's on the page".
@@ -26,7 +27,7 @@ Six lines, always in the same order: **Sales**, **Marketing**, **Approvals**, **
 - A line folds shut once it is cleared. When nothing is left, the page says **You're all caught up**.
 - **Sales** is never a to-do. It shows sales for the year so far against last year to the same day, then Wholesale and D2C each with their own change. It turns amber when the year is 5% or more behind, or either channel is 10% or more behind, and its button then opens that channel's sales page (**Why is wholesale down?** / **Why is D2C down?**). Otherwise the button is **See sales**.
 - **Inventory** counts products with under 6 weeks of stock; Review opens Inventory filtered to them.
-- **Numbers and plans** at the bottom opens Blake's tab, the full dashboard.
+- **Numbers and plans** at the bottom opens the full dashboard underneath Today.
 
 ## What it's for
 The Dashboard answers "is the business okay right now, and what needs me today?" It is the home page for owner, admin, user, marketing and operations roles. (Sales staff land on Wholesale customers instead.)

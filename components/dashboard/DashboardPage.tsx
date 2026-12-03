@@ -25,10 +25,10 @@ import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
-import { PEOPLE, pickPerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
+import { PEOPLE, pickPerson, viewingAs, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Eye } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
 import AssetLibraryCategory from "./categories/AssetLibraryCategory";
 import WorkflowCategory from "./categories/WorkflowCategory";
@@ -89,16 +89,20 @@ export default function DashboardPage() {
   const { brand } = useBrand();
 
   const [showAll, setShowAll] = useState(false);
-  /* One tab per person: Julie (CEO), Brooke (creative), Blake (operations, the
-     full layout) and Karen (customer care). Everyone lands on their own; owners
-     and admins can open the others. The last tab picked is remembered per
-     person in this browser. */
+  /* One view per person: Julie (CEO), Brooke (creative), Blake (operations, the
+     full layout) and Karen (customer care). Everyone sees only their own.
+     Blake gets a switcher, and someone else's view is loaded with THEIR
+     permissions (see lib/dashboardPeople.ts). His pick is remembered in this
+     browser. */
   const viewKey = profile?.id ? `fmg.dashboard.person.${profile.id}` : null;
-  const tabs = PEOPLE.filter((p) => visiblePeople(profile?.access).includes(p.key));
+  const tabs = PEOPLE.filter((p) => visiblePeople(profile).includes(p.key));
   const [picked, setPicked] = useState<DashboardPerson | null>(null);
   // The page only draws once the profile is in, so the browser can be read here.
-  const view: DashboardPerson =
-    picked ?? pickPerson(viewKey ? storedTab(viewKey) : null, profile?.first_name, profile?.access);
+  const view: DashboardPerson = picked ?? pickPerson(viewKey ? storedTab(viewKey) : null, profile);
+  const asPerson = viewingAs(view, profile);
+  const shownName = PEOPLE.find((p) => p.key === view)?.name;
+  // Julie's Today can open the full numbers underneath it.
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const setView = (v: DashboardPerson) => {
     setPicked(v);
     try {
@@ -106,6 +110,7 @@ export default function DashboardPage() {
     } catch {
       /* private mode */
     }
+    setNumbersOpen(false);
     window.scrollTo({ top: 0 });
   };
 
@@ -124,7 +129,7 @@ export default function DashboardPage() {
     loading: d2cLoading,
   } = useDashboardCustomers(brand, "d2c");
   const { kpis: invKpis, loading: invLoading } = useDashboardInventory(brand);
-  const { overdue } = useDashboardTasks(profile?.first_name);
+  const { overdue } = useDashboardTasks(asPerson ? shownName : profile?.first_name);
 
   const pulseLoading =
     salesLoading || monthlyLoading || custLoading || invLoading;
@@ -139,107 +144,14 @@ export default function DashboardPage() {
     decidePost,
     decideResolution,
     markCommissionPaid,
-  } = useDashboardOverview(brand);
+  } = useDashboardOverview(brand, asPerson);
 
   const greeting = getGreeting();
   const todayStr = formatToday();
 
-  return (
-    <>
-      <motion.div
-        className="px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth"
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-      >
-        {/* ═══ Zone A: Header (title + date live in the top bar) ═══ */}
-        <PageMeta
-          title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
-          description={todayStr}
-        />
-
-        {overviewError && (
-          <motion.div variants={itemVariants}>
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              Orders, support tickets and approvals couldn&apos;t load: {overviewError}
-            </div>
-          </motion.div>
-        )}
-        {!overviewError && overview.errors.length > 0 && (
-          <motion.div variants={itemVariants}>
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Some of this page couldn&apos;t load ({overview.errors.join(", ")}) — the rest is current.
-            </div>
-          </motion.div>
-        )}
-
-        {/* One tab per person */}
-        {tabs.length > 1 && (
-          <motion.div variants={itemVariants} className="flex flex-col items-center gap-2">
-            <div
-              role="tablist"
-              aria-label="Whose dashboard"
-              className="flex max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1"
-            >
-              {tabs.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === p.key}
-                  onClick={() => setView(p.key)}
-                  className={clsx(
-                    "min-h-10 shrink-0 rounded-lg px-4 text-sm font-medium transition sm:px-5",
-                    view === p.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
-                  )}
-                >
-                  {p.name}
-                  <span className="ml-1.5 hidden font-normal text-gray-400 sm:inline">{p.job}</span>
-                </button>
-              ))}
-            </div>
-            <p className="text-center text-xs text-gray-500">{PEOPLE.find((p) => p.key === view)?.owns}</p>
-          </motion.div>
-        )}
-
-        {view === "julie" ? (
-          <motion.div variants={itemVariants} className="space-y-4">
-            <TodayView
-              overview={overview}
-              loading={overviewLoading || salesLoading || invLoading}
-              actions={{ decide, moderateReview, decidePost, decideResolution, markCommissionPaid }}
-              sales={{
-                wholesale: salesKpis.wholesale_ytd_2026,
-                wholesalePrior: salesKpis.wholesale_ytd_2025,
-                d2c: salesKpis.d2c_ytd_2026,
-                d2cPrior: salesKpis.d2c_ytd_2025,
-                through: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-              }}
-              runningLow={invKpis.at_risk}
-              onShowEverything={() => setView("blake")}
-            />
-            <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
-              <TeamWorkload />
-              <MyTasksCard name="Julie" />
-            </div>
-          </motion.div>
-        ) : view === "brooke" ? (
-          <motion.div variants={itemVariants}>
-            <CreativeView
-              overview={overview}
-              loading={overviewLoading}
-              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
-            />
-          </motion.div>
-        ) : view === "karen" ? (
-          <motion.div variants={itemVariants}>
-            <CustomerCareView
-              overview={overview}
-              loading={overviewLoading}
-              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
-            />
-          </motion.div>
-        ) : (
+  /* The full dashboard: Blake's view, and what "Numbers and plans" opens
+     under Julie's Today. */
+  const fullLayout = (
         <>
         {/* ═══ Two columns ═══
              Left: the numbers and the order queue. Right, from the top of the
@@ -354,12 +266,121 @@ export default function DashboardPage() {
           )}
         </motion.div>
         </>
+  );
+
+  return (
+    <>
+      <motion.div
+        className="px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth"
+        variants={containerVariants}
+        initial="hidden"
+        animate="show"
+      >
+        {/* ═══ Zone A: Header (title + date live in the top bar) ═══ */}
+        <PageMeta
+          title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
+          description={todayStr}
+        />
+
+        {overviewError && (
+          <motion.div variants={itemVariants}>
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              Orders, support tickets and approvals couldn&apos;t load: {overviewError}
+            </div>
+          </motion.div>
+        )}
+        {!overviewError && overview.errors.length > 0 && (
+          <motion.div variants={itemVariants}>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Some of this page couldn&apos;t load ({overview.errors.join(", ")}) — the rest is current.
+            </div>
+          </motion.div>
+        )}
+
+        {/* One tab per person */}
+        {tabs.length > 1 && (
+          <motion.div variants={itemVariants} className="flex flex-col items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="Whose dashboard"
+              className="flex max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1"
+            >
+              {tabs.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === p.key}
+                  onClick={() => setView(p.key)}
+                  className={clsx(
+                    "min-h-10 shrink-0 rounded-lg px-4 text-sm font-medium transition sm:px-5",
+                    view === p.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
+                  )}
+                >
+                  {p.name}
+                  <span className="ml-1.5 hidden font-normal text-gray-400 sm:inline">{p.job}</span>
+                </button>
+              ))}
+            </div>
+            {asPerson ? (
+              <p className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-xs text-amber-900">
+                <Eye size={13} className="shrink-0" />
+                You&apos;re seeing {shownName}&apos;s dashboard with {shownName}&apos;s permissions. Anything you approve or change here is still done as you.
+              </p>
+            ) : (
+              <p className="text-center text-xs text-gray-500">{PEOPLE.find((p) => p.key === view)?.owns}</p>
+            )}
+          </motion.div>
+        )}
+
+        {view === "julie" ? (
+          <motion.div variants={itemVariants} className="space-y-4">
+            <TodayView
+              overview={overview}
+              loading={overviewLoading || salesLoading || invLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, markCommissionPaid }}
+              sales={{
+                wholesale: salesKpis.wholesale_ytd_2026,
+                wholesalePrior: salesKpis.wholesale_ytd_2025,
+                d2c: salesKpis.d2c_ytd_2026,
+                d2cPrior: salesKpis.d2c_ytd_2025,
+                through: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+              }}
+              runningLow={invKpis.at_risk}
+              onShowEverything={() => setNumbersOpen((v) => !v)}
+            />
+            <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
+              <TeamWorkload />
+              <MyTasksCard name="Julie" />
+            </div>
+            {numbersOpen ? <div className="space-y-6 pt-4">{fullLayout}</div> : null}
+          </motion.div>
+        ) : view === "brooke" ? (
+          <motion.div variants={itemVariants}>
+            <CreativeView
+              overview={overview}
+              loading={overviewLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
+            />
+          </motion.div>
+        ) : view === "karen" ? (
+          <motion.div variants={itemVariants}>
+            <CustomerCareView
+              overview={overview}
+              loading={overviewLoading}
+              actions={{ decide, moderateReview, decidePost, decideResolution, retryPost }}
+            />
+          </motion.div>
+        ) : (
+          fullLayout
         )}
 
         {/* Report tiles this person pinned — only shows once something is pinned. */}
-        <motion.div variants={itemVariants}>
-          <PinnedTiles />
-        </motion.div>
+        {asPerson ? null : (
+          <motion.div variants={itemVariants}>
+            <PinnedTiles />
+          </motion.div>
+        )}
       </motion.div>
 
     </>

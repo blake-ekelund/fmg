@@ -56,7 +56,9 @@ const EMPTY: DashboardOverview = {
 /** Refresh often enough that a waiting customer shows up without a reload. */
 const POLL_MS = 60_000;
 
-export function useDashboardOverview(brand: BrandFilter) {
+/** `as`: whose dashboard to answer for (Blake's switcher only; the server
+ *  ignores it for anyone else). */
+export function useDashboardOverview(brand: BrandFilter, as: string | null = null) {
   const [data, setData] = useState<DashboardOverview>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,7 @@ export function useDashboardOverview(brand: BrandFilter) {
     try {
       const { from, to } = calendarWindow();
       const qs = new URLSearchParams({ brand, from, to });
+      if (as) qs.set("as", as);
       const res = await fetch(`/api/dashboard/overview?${qs}`, {
         headers: await authHeader(),
         cache: "no-store",
@@ -81,7 +84,7 @@ export function useDashboardOverview(brand: BrandFilter) {
     } finally {
       setLoading(false);
     }
-  }, [brand]);
+  }, [brand, as]);
 
   useEffect(() => {
     setLoading(true);

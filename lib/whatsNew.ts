@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-dashboard-own-view",
+    date: "2026-12-03",
+    title: "Your dashboard is just yours",
+    body:
+      "The dashboard now shows only your own view, with no tabs for the others. Numbers and plans on Julie's Today opens the full dashboard right underneath.",
+    href: "/dashboard",
+    linkLabel: "Open the dashboard",
+  },
+  {
     id: "2026-12-03-reports-publish-pins",
     date: "2026-12-03",
     title: "Publish reports to the people you pick, and pin tiles to your dashboard",

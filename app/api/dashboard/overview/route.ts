@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { getDashboardOverview } from "@/lib/dashboardOverview";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { PEOPLE, canSwitchDashboards, isDashboardPerson } from "@/lib/dashboardPeople";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,22 @@ export async function GET(request: Request) {
     .select("access")
     .eq("id", user.id)
     .maybeSingle();
-  const access = (profile as { access: string | null } | null)?.access ?? "";
+  let access = (profile as { access: string | null } | null)?.access ?? "";
+
+  // ?as=<person>: Blake viewing someone else's dashboard sees it with their
+  // role, so it shows only what they'd see. Ignored for everyone else.
+  const as = params.get("as");
+  if (as && isDashboardPerson(as) && canSwitchDashboards(user.id)) {
+    const person = PEOPLE.find((p) => p.key === as)!;
+    const { data: theirs } = await supabaseServer
+      .from("profiles")
+      .select("access")
+      .ilike("first_name", person.name)
+      .neq("access", "rep")
+      .limit(1)
+      .maybeSingle();
+    access = (theirs as { access: string | null } | null)?.access ?? person.access;
+  }
   const includeAccounting = access === "owner" || access === "admin";
 
   try {
