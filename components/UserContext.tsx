@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { isStaffProfile } from "@/lib/staff";
+import { PEOPLE, canSwitchDashboards, type DashboardPerson } from "@/lib/dashboardPeople";
+import { useViewAs } from "@/lib/viewAs";
 
 export type UserRole =
   | "owner"
@@ -33,8 +35,14 @@ type UserProfile = {
 };
 
 type UserContextValue = {
-  /** Staff and reps only. A store account signed in here gets none. */
+  /** Staff and reps only. A store account signed in here gets none. While
+   *  Blake views the app as someone, `access` is THEIR role, so every menu,
+   *  page guard and card shows what they'd see; id and name stay his. */
   profile: UserProfile | null;
+  /** The signed-in profile with its own role, whatever is being viewed. */
+  realProfile: UserProfile | null;
+  /** Who Blake is viewing the app as, or null. */
+  viewingAs: DashboardPerson | null;
   /** Signed in with a store (shopper) account, which can't use FMG. */
   storeAccount: boolean;
   loading: boolean;
@@ -43,6 +51,8 @@ type UserContextValue = {
 
 const UserCtx = createContext<UserContextValue>({
   profile: null,
+  realProfile: null,
+  viewingAs: null,
   storeAccount: false,
   loading: true,
   reload: () => {},
@@ -121,8 +131,38 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     supabaseBrowser().auth.getUser().then(({ data }) => loadProfile(data.user?.id));
   }, [loadProfile]);
 
+  // View as: only Blake, and only someone other than himself.
+  const picked = useViewAs();
+  const viewingAs = profile && canSwitchDashboards(profile.id) && picked && picked !== "blake" ? picked : null;
+  const [theirRole, setTheirRole] = useState<{ who: DashboardPerson; access: UserRole } | null>(null);
+  useEffect(() => {
+    if (!viewingAs) return;
+    let live = true;
+    const name = PEOPLE.find((p) => p.key === viewingAs)!.name;
+    (supabaseBrowser() as unknown as SupabaseClient)
+      .from("profiles")
+      .select("access")
+      .ilike("first_name", name)
+      .neq("access", "rep")
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        const access = (data as { access: UserRole } | null)?.access;
+        if (live && access) setTheirRole({ who: viewingAs, access });
+      });
+    return () => {
+      live = false;
+    };
+  }, [viewingAs]);
+  const viewedAccess: UserRole | null = viewingAs
+    ? theirRole?.who === viewingAs
+      ? theirRole.access
+      : (PEOPLE.find((p) => p.key === viewingAs)!.access as UserRole)
+    : null;
+  const shown = profile && viewedAccess ? { ...profile, access: viewedAccess } : profile;
+
   return (
-    <UserCtx.Provider value={{ profile, storeAccount, loading, reload }}>
+    <UserCtx.Provider value={{ profile: shown, realProfile: profile, viewingAs, storeAccount, loading, reload }}>
       {children}
     </UserCtx.Provider>
   );

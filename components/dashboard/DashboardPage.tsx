@@ -25,7 +25,8 @@ import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
-import { PEOPLE, pickPerson, viewingAs, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
+import { PEOPLE, homePerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
+import { setViewAs } from "@/lib/viewAs";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
 import { ChevronDown, Eye } from "lucide-react";
@@ -36,13 +37,6 @@ import WholesaleCategory from "./categories/WholesaleCategory";
 import D2CCategory from "./categories/D2CCategory";
 import MonthlySalesCategory from "./categories/MonthlySalesCategory";
 
-function storedTab(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -94,22 +88,17 @@ export default function DashboardPage() {
      Blake gets a switcher, and someone else's view is loaded with THEIR
      permissions (see lib/dashboardPeople.ts). His pick is remembered in this
      browser. */
-  const viewKey = profile?.id ? `fmg.dashboard.person.${profile.id}` : null;
+  // Switching sets "view as" for the whole app (lib/viewAs.ts), so the
+  // sidebar and pages follow; `profile` already carries their role then.
+  const { viewingAs: appViewingAs } = useUser();
   const tabs = PEOPLE.filter((p) => visiblePeople(profile).includes(p.key));
-  const [picked, setPicked] = useState<DashboardPerson | null>(null);
-  // The page only draws once the profile is in, so the browser can be read here.
-  const view: DashboardPerson = picked ?? pickPerson(viewKey ? storedTab(viewKey) : null, profile);
-  const asPerson = viewingAs(view, profile);
+  const view: DashboardPerson = appViewingAs ?? homePerson(profile);
+  const asPerson = appViewingAs;
   const shownName = PEOPLE.find((p) => p.key === view)?.name;
   // Julie's Today can open the full numbers underneath it.
   const [numbersOpen, setNumbersOpen] = useState(false);
   const setView = (v: DashboardPerson) => {
-    setPicked(v);
-    try {
-      if (viewKey) localStorage.setItem(viewKey, v);
-    } catch {
-      /* private mode */
-    }
+    setViewAs(v === homePerson(profile) ? null : v);
     setNumbersOpen(false);
     window.scrollTo({ top: 0 });
   };
@@ -325,7 +314,7 @@ export default function DashboardPage() {
             {asPerson ? (
               <p className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-xs text-amber-900">
                 <Eye size={13} className="shrink-0" />
-                You&apos;re seeing {shownName}&apos;s dashboard with {shownName}&apos;s permissions. Anything you approve or change here is still done as you.
+                You&apos;re viewing the app as {shownName}: this page, the sidebar and the menus show what {shownName} can see. Anything you approve or change is still done as you.
               </p>
             ) : (
               <p className="text-center text-xs text-gray-500">{PEOPLE.find((p) => p.key === view)?.owns}</p>
