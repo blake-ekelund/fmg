@@ -4,6 +4,7 @@ import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { pushOrderEstimate, recordStockHold, StockHoldError } from "@/lib/fishbowlEstimatePush";
 import { isImportedOrder, isRealPart, orderRef, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { bookingsForOrders, orderFieldsFor } from "@/lib/wholesaleApproval";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -126,8 +127,25 @@ export async function GET(request: Request) {
       o.channel === "wholesale" ||
       o.payment_status === "paid",
   );
-  // Storefront orders wait for the pilot customer; marketplace orders don't.
-  const eligible = ready.filter((o) => isMarketplace(o) || !!pilotCustomer);
+  // Storefront WHOLESALE orders book under their account's own Fishbowl
+  // customer (lib/wholesaleApproval.ts, 2026-12-03). An account that isn't
+  // linked yet — a new shop Julie hasn't approved — waits; approving it pushes
+  // its orders. D2C storefront orders still ride the pilot customer.
+  const bookings = await bookingsForOrders(admin, ready);
+  const isStoreWholesale = (o: StorefrontOrder) =>
+    !isMarketplace(o) && o.channel === "wholesale";
+  const accountBooking = (o: StorefrontOrder) =>
+    o.profile_id ? bookings.get(o.profile_id as string) : undefined;
+  const awaitingApproval = ready
+    .filter((o) => isStoreWholesale(o) && !accountBooking(o))
+    .map((o) => orderRef(o));
+  const eligible = ready.filter((o) =>
+    isMarketplace(o)
+      ? true
+      : isStoreWholesale(o)
+        ? !!accountBooking(o)
+        : !!pilotCustomer,
+  );
   const storefrontGated = ready.length - eligible.length;
   // `it.part` alone was the test, and a MarketTime Direct Order Entry line
   // passes it with the literal string "None" — see isRealPart. Such an order
@@ -142,6 +160,7 @@ export async function GET(request: Request) {
       dry,
       pilotCustomer,
       pending: pushable.map((o) => orderRef(o)),
+      awaitingApproval,
       skippedWithoutParts: skipped,
       storefrontGated,
       pushed: [],
@@ -162,9 +181,12 @@ export async function GET(request: Request) {
     // Customer selection: storefront orders ride the pilot env customer;
     // marketplace orders (Faire/MarketTime) book under their MATCHED real
     // customer — no match on file means no push, just the Purchases flag.
+    const booking = isStoreWholesale(order) ? accountBooking(order) : undefined;
     const bookUnder = isMarketplace(order)
       ? (order.fishbowl_customer as string | null | undefined)?.trim()
-      : pilotCustomer;
+      : booking
+        ? booking.customer
+        : pilotCustomer;
     if (!bookUnder) {
       noCustomerMatch.push(ref);
       continue;
@@ -175,6 +197,7 @@ export async function GET(request: Request) {
         order,
         bookUnder,
         targetNumber ? "checkout" : "auto-push",
+        { orderFields: orderFieldsFor(booking) },
       );
       pushed.push({ ref, customer: bookUnder, ...result });
     } catch (e) {
@@ -195,5 +218,6 @@ export async function GET(request: Request) {
     noCustomerMatch,
     skippedWithoutParts: skipped,
     storefrontGated,
+    awaitingApproval,
   });
 }

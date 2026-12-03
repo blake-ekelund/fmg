@@ -72,7 +72,7 @@ const STATE_CODES: Record<string, string> = {
   WYOMING: "WY", "DISTRICT OF COLUMBIA": "DC", "PUERTO RICO": "PR",
 };
 
-const normalizeState = (state: unknown): string => {
+export const normalizeState = (state: unknown): string => {
   const s = String(state ?? "").toUpperCase().trim();
   if (!s) return "";
   if (s.length === 2) return s;

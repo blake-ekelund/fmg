@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-wholesale-onboarding",
+    date: "2026-12-03",
+    title: "Wholesale sign-up finds returning shops; Approve creates new ones in Fishbowl",
+    body:
+      "Shops signing up on Sassy or NI are matched to their Fishbowl customer ($150 minimum) or marked new ($300). Approving a new shop on Accounts creates it in Fishbowl with its territory and sends the orders it placed while waiting. Wholesale is NET 30, invoiced by Stripe when it ships.",
+    href: "/storefronts/accounts",
+    linkLabel: "Open Accounts",
+  },
+  {
     id: "2026-12-03-catalog-view-only",
     date: "2026-12-03",
     title: "Customer care can look up products, stock, bundles and codes",

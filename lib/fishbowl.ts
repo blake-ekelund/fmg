@@ -25,6 +25,7 @@
  */
 
 import { SALES_ORDERS_SQL, LINE_ITEMS_SQL, INVENTORY_SQL, SHIPMENTS_SQL } from "./fishbowlQueries";
+import { nextCustomerNumber } from "./fishbowlCustomer";
 import {
   applyQuickBooksClass,
   applyTerritory,
@@ -393,6 +394,13 @@ export async function createEstimate(
      * components do.
      */
     preflight?: (lines: EstimateLine[]) => Promise<void> | void;
+    /**
+     * Order-level custom fields that win over the customer's territory, e.g.
+     * a NEW web customer's orders: Order Agency NI HOUSE / Order Rep NOT REP
+     * ASSIGNED / Order Agency Code 100 (lib/territoryInference.ts
+     * WEB_ORDER_CUSTOM_FIELDS). Keys are field names without the "CF-" prefix.
+     */
+    orderFields?: Record<string, string>;
   },
 ): Promise<CreateEstimateResult> {
   return withSession(async (call) => {
@@ -438,6 +446,15 @@ export async function createEstimate(
     // The customer's own QuickBooks class, over the fallback the rows carry.
     const qbClass = String(customers[0].qbClass ?? "").trim() || null;
     if (qbClass) rows = applyQuickBooksClass(rows, qbClass);
+
+    if (opts?.orderFields) {
+      const header = rows[0] ?? [];
+      for (const [name, value] of Object.entries(opts.orderFields)) {
+        const col = header.indexOf(`CF-${name}`);
+        if (col < 0 || !value) continue;
+        for (const row of rows.slice(1)) row[col] = value;
+      }
+    }
 
     // Multi-level kits break the importer AFTER it has committed the lines it
     // liked, so they have to be dealt with before anything is posted — and
@@ -662,4 +679,86 @@ async function backfillAddresses(
       row[g.country] = String(d.country ?? "UNITED STATES");
     }
   }
+}
+
+export type CreateCustomerResult = {
+  customerId: number;
+  name: string;
+  number: string;
+  salesman: string;
+};
+
+/**
+ * Create a NEW Fishbowl customer through the `Customers` CSV import
+ * (lib/fishbowlCustomer.ts builds the rows). One session:
+ *  1. Refuses if an active customer with that name already exists — that is
+ *     almost always the same shop, and the right move is to link the account
+ *     to it, not to make a twin.
+ *  2. Picks the next customer Number in ops' running sequence.
+ *  3. Sets Salesman to the territory agency's own Fishbowl user when there is
+ *     one (the import rejects unknown users), else NI HOUSE.
+ *  4. Imports, then verifies the customer exists (success is an empty 200).
+ */
+export async function createFishbowlCustomer(
+  build: (opts: { number: string; salesman: string }) => string[][],
+  name: string,
+  agency: string,
+): Promise<CreateCustomerResult> {
+  return withSession(async (call) => {
+    const existing = await dataQueryWith(
+      call,
+      `SELECT id FROM customer WHERE name = ${sqlQuote(name)}`,
+    );
+    if (existing.length > 0) {
+      throw new Error(
+        `Fishbowl already has a customer named "${name}". Link this account to it instead of creating a second one.`,
+      );
+    }
+
+    const recent = await dataQueryWith(
+      call,
+      `SELECT number FROM customer ORDER BY id DESC LIMIT 25`,
+    );
+    const takenRows = await dataQueryWith(
+      call,
+      `SELECT number FROM customer WHERE number REGEXP '^[0-9]+$'`,
+    );
+    const number = nextCustomerNumber(
+      recent.map((r) => String(r.number ?? "")),
+      new Set(takenRows.map((r) => String(r.number ?? ""))),
+    );
+
+    const users = await dataQueryWith(call, `SELECT userName FROM sysuser WHERE activeFlag = 1`);
+    const userSet = new Set(users.map((u) => String(u.userName ?? "").trim().toUpperCase()));
+    const salesman = userSet.has(agency.toUpperCase()) ? agency.toUpperCase() : "NI HOUSE";
+
+    const rows = build({ number, salesman });
+    const res = await call(`/api/import/Customers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      let message = body.slice(0, 500);
+      try {
+        const parsed = JSON.parse(body) as { message?: string };
+        if (parsed.message) message = parsed.message;
+      } catch {
+        /* keep raw body */
+      }
+      throw new Error(`Fishbowl customer import failed (${res.status}): ${message}`);
+    }
+
+    const check = await dataQueryWith(
+      call,
+      `SELECT id FROM customer WHERE name = ${sqlQuote(name)} AND activeFlag = 1`,
+    );
+    if (check.length === 0) {
+      throw new Error(
+        `Fishbowl accepted the customer import but "${name}" isn't there. Check Fishbowl before trying again.`,
+      );
+    }
+    return { customerId: Number(check[0].id), name, number, salesman };
+  });
 }

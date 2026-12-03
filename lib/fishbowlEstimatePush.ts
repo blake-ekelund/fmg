@@ -89,6 +89,9 @@ export async function pushOrderEstimate(
      * check still runs and is still recorded, it just stops being a veto.
      */
     ignoreStock?: boolean;
+    /** Order-level custom fields over the customer's territory — a new web
+     *  wholesale customer's orders (WEB_ORDER_CUSTOM_FIELDS). */
+    orderFields?: Record<string, string>;
   } = {},
 ): Promise<PushEstimateResult> {
   if (order.status === "cancelled") {
@@ -153,6 +156,7 @@ export async function pushOrderEstimate(
       // fishbowlCustomerPo(). The recordID above stays the unique key.
       dedupeExactScopedToCustomer: order.source === "markettime",
       preflight,
+      orderFields: opts.orderFields,
     },
   );
 

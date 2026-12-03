@@ -268,6 +268,33 @@ const country = (c?: string | null): string => {
 
 const money = (n: number): string => n.toFixed(2);
 
+/**
+ * A storefront wholesale line is sold by the CASE — form "case · 12 units",
+ * quantity in cases, price per case — but Fishbowl products are stocked and
+ * picked in eaches (UOM "ea"). Sent as-is, 2 cases of 12 would become an SO for
+ * 2 units at the case price: the right dollars, the wrong pick. So case lines
+ * go to Fishbowl as eaches at the unit price. Anything else passes through.
+ */
+export function fishbowlLineQty(it: { form?: string | null; quantity?: number | null; price?: number | null }): {
+  quantity: number;
+  price: string;
+} {
+  const qty = Number(it.quantity ?? 0);
+  const price = Number(it.price ?? 0);
+  // Exactly the storefronts' own label (store caseForm()), so a marketplace
+  // variant name that happens to mention a case is never re-counted.
+  const pack = Number(/^case · (\d+) units?$/i.exec(String(it.form ?? "").trim())?.[1] ?? 0);
+  if (!(pack > 1)) return { quantity: qty, price: money(price) };
+  const unit = price / pack;
+  // Keep cents when they're exact; otherwise up to 4 places so the line total
+  // still equals what the buyer was charged for the case.
+  const cents = Math.round(unit * 100) / 100;
+  return {
+    quantity: qty * pack,
+    price: Math.abs(cents * pack - price) < 0.005 ? cents.toFixed(2) : String(Math.round(unit * 10000) / 10000),
+  };
+}
+
 /** ###-###-#### is the house convention: of the 1,992 phones on 2026 orders,
  *  826 are dashed against 299 parenthesized. Flip to "parens" for the
  *  "(###) ###-####" shape. */
@@ -553,13 +580,14 @@ export function estimateRowsForOrder(
   const itemRows: RowValues[] = items.map((it) => {
     const base = it.form ? `${it.name ?? ""} · ${it.form}` : (it.name ?? "");
     const upc = upcByPart[it.part as string];
+    const line = fishbowlLineQty(it);
     return {
       ...itemDefaults,
       SOItemTypeID: "10",
       ProductNumber: it.part as string,
       ProductDescription: upc ? `${base} · UPC ${upc}` : base,
-      ProductQuantity: String(it.quantity ?? 0),
-      ProductPrice: money(it.price ?? 0),
+      ProductQuantity: String(line.quantity),
+      ProductPrice: line.price,
     };
   });
 

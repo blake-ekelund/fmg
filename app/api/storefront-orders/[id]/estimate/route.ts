@@ -4,6 +4,7 @@ import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { pushOrderEstimate, recordStockHold, StockHoldError } from "@/lib/fishbowlEstimatePush";
 import { isImportedOrder, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { bookingsForOrders, orderFieldsFor } from "@/lib/wholesaleApproval";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -71,8 +72,15 @@ export async function POST(
   //    endpoint is the deliberate human "push it" action (no auto-push).
   //  - Storefront: still the pilot allowlist until real mapping lands.
   const isMarketplace = isImportedOrder(order); // incl. holiday prebooks
+  // A storefront wholesale order whose account is linked books under the
+  // account's own Fishbowl customer (lib/wholesaleApproval.ts).
+  const booking = !isMarketplace && order.channel === "wholesale" && order.profile_id
+    ? (await bookingsForOrders(admin, [order])).get(order.profile_id as string)
+    : undefined;
   let customerName: string;
-  if (isMarketplace) {
+  if (booking) {
+    customerName = booking.customer;
+  } else if (isMarketplace) {
     const assigned = order.fishbowl_customer?.trim();
     if (!assigned) {
       return NextResponse.json(
@@ -101,7 +109,7 @@ export async function POST(
       order,
       customerName,
       user.email ?? user.id,
-      { ignoreStock: body.ignoreStock === true },
+      { ignoreStock: body.ignoreStock === true, orderFields: orderFieldsFor(booking) },
     );
   } catch (e) {
     // A stock hold is not a failure — it's an answer. 409 with the detail, so

@@ -1,0 +1,272 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseServer } from "@/lib/supabaseServer";
+import { loadCustomerIndex, matchCustomer, normalizeState, type CustomerMatch } from "@/lib/customerMatch";
+
+/**
+ * Wholesale onboarding for the Sassy + NI stores (Blake, 2026-12-03).
+ *
+ * A new wholesale account gives its bill-to and ship-to at signup. FMG looks
+ * for it among existing Fishbowl customers; the BUYER confirms "that's us"
+ * (never a silent link — a wrong link would show one shop another's order
+ * history). Then:
+ *  - returning → linked to that Fishbowl customer, approved, $150 minimum,
+ *    their known ship-to addresses loaded, orders push straight to Fishbowl;
+ *  - new → stays pending, $300 minimum, may order; Julie approves on
+ *    Storefronts → Accounts, which creates the Fishbowl customer and then
+ *    pushes the orders that were waiting.
+ *
+ * The stores call this through /api/storefront-accounts/* with the shared
+ * STOREFRONT_NOTIFY_SECRET; the profile and addresses are read here, never
+ * taken from the request, so a store can't link an account to an arbitrary
+ * customer.
+ */
+
+export const MINIMUM_RETURNING = 150;
+export const MINIMUM_NEW = 300;
+
+export type ProfileRow = {
+  id: string;
+  business_name: string | null;
+  contact_name: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+  tax_id: string | null;
+  business_type: string | null;
+  role: string | null;
+  wholesale_status: string | null;
+  account_number: string | null;
+  signup_store: string | null;
+  fishbowl_customer: string | null;
+  fishbowl_customer_id: string | null;
+  customer_kind: "returning" | "new" | null;
+};
+
+export type AddressRow = {
+  id: string;
+  profile_id: string;
+  label: string | null;
+  line1: string;
+  line2: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string | null;
+  is_default_shipping: boolean;
+  is_default_billing: boolean;
+};
+
+export type MatchCandidate = {
+  customerId: string;
+  name: string;
+  /** City + state on file, so the buyer can tell it's their shop. */
+  city: string | null;
+  state: string | null;
+  via: CustomerMatch["via"];
+};
+
+export async function loadProfile(admin: SupabaseClient, id: string): Promise<ProfileRow | null> {
+  const { data, error } = await admin.from("storefront_profiles").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as ProfileRow | null) ?? null;
+}
+
+export async function loadAddresses(admin: SupabaseClient, profileId: string): Promise<AddressRow[]> {
+  const { data, error } = await admin
+    .from("addresses")
+    .select("*")
+    .eq("profile_id", profileId)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AddressRow[];
+}
+
+export const billToOf = (a: AddressRow[]) => a.find((x) => x.is_default_billing) ?? a[0] ?? null;
+export const shipToOf = (a: AddressRow[]) => a.find((x) => x.is_default_shipping) ?? billToOf(a);
+
+/** The one Fishbowl customer this account most likely is, or null. */
+export async function findMatch(admin: SupabaseClient, profileId: string): Promise<MatchCandidate | null> {
+  const profile = await loadProfile(admin, profileId);
+  if (!profile) return null;
+  const addresses = await loadAddresses(admin, profileId);
+  const ship = shipToOf(addresses);
+  const bill = billToOf(addresses);
+  const index = await loadCustomerIndex();
+  const match =
+    matchCustomer(index, {
+      business_name: profile.business_name,
+      email: profile.email,
+      ship_city: ship?.city ?? null,
+      ship_state: ship?.state ?? null,
+    }) ??
+    (bill && bill !== ship
+      ? matchCustomer(index, {
+          business_name: profile.business_name,
+          email: null,
+          ship_city: bill.city,
+          ship_state: bill.state,
+        })
+      : null);
+  if (!match) return null;
+
+  const { data } = await supabaseServer
+    .from("customer_contact_summary")
+    .select("billto_city, billto_state, shipto_city, shipto_state")
+    .eq("customerid", match.customerId)
+    .maybeSingle();
+  return {
+    customerId: match.customerId,
+    name: match.name,
+    city: (data?.shipto_city || data?.billto_city || null) as string | null,
+    state: normalizeState(data?.shipto_state || data?.billto_state) || null,
+    via: match.via,
+  };
+}
+
+const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Ship-to addresses Fishbowl already has for a customer (from its orders),
+ * newest first, deduped by street + ZIP.
+ */
+export async function fishbowlShipTos(customerId: string): Promise<
+  Array<{ name: string | null; line1: string; city: string; state: string; postal_code: string; country: string | null }>
+> {
+  const { data } = await supabaseServer
+    .from("sales_orders_current")
+    .select("shiptoname, shiptoaddress, shiptocity, shiptostate, shiptozip, shiptocountry, datecompleted")
+    .eq("customerid", customerId)
+    .order("datecompleted", { ascending: false, nullsFirst: false })
+    .limit(200);
+  const seen = new Set<string>();
+  const out: Array<{ name: string | null; line1: string; city: string; state: string; postal_code: string; country: string | null }> = [];
+  for (const r of (data ?? []) as Array<Record<string, string | null>>) {
+    const line1 = (r.shiptoaddress ?? "").trim();
+    const city = (r.shiptocity ?? "").trim();
+    const zip = (r.shiptozip ?? "").trim();
+    if (!line1 || !city || !zip) continue;
+    const key = `${norm(line1)}|${zip.slice(0, 5)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      name: r.shiptoname?.trim() || null,
+      line1,
+      city,
+      // Fishbowl stores "Nevada"; the store address book uses "NV".
+      state: normalizeState(r.shiptostate),
+      postal_code: zip,
+      country: r.shiptocountry ?? null,
+    });
+  }
+  return out;
+}
+
+/**
+ * The buyer answered. "match" re-runs the match (the store only passes the
+ * answer, never a customer id) and links to it; "new" marks the account new.
+ */
+export async function confirmAccount(
+  admin: SupabaseClient,
+  profileId: string,
+  answer: "match" | "new",
+): Promise<{ kind: "returning" | "new"; customer?: string; addressesAdded: number; minimum: number }> {
+  const profile = await loadProfile(admin, profileId);
+  if (!profile) throw new Error("Account not found.");
+  if (profile.role !== "wholesale") throw new Error("Not a wholesale account.");
+  const now = new Date().toISOString();
+
+  if (answer === "new") {
+    const { error } = await admin
+      .from("storefront_profiles")
+      .update({ customer_kind: "new", customer_kind_at: now })
+      .eq("id", profileId);
+    if (error) throw new Error(error.message);
+    return { kind: "new", addressesAdded: 0, minimum: MINIMUM_NEW };
+  }
+
+  const match = await findMatch(admin, profileId);
+  if (!match) throw new Error("We couldn't find your account on file anymore. Choose \"We're new\" and we'll set you up.");
+
+  const { error } = await admin
+    .from("storefront_profiles")
+    .update({
+      customer_kind: "returning",
+      customer_kind_at: now,
+      fishbowl_customer: match.name,
+      fishbowl_customer_id: match.customerId,
+      // A confirmed returning customer is already a Fishbowl customer on
+      // NET 30 terms — nothing for Julie to approve.
+      wholesale_status: "approved",
+    })
+    .eq("id", profileId);
+  if (error) throw new Error(error.message);
+
+  // Load the ship-tos Fishbowl knows, skipping ones the account already has.
+  const existing = await loadAddresses(admin, profileId);
+  const have = new Set(existing.map((a) => `${norm(a.line1)}|${a.postal_code.slice(0, 5)}`));
+  const add = (await fishbowlShipTos(match.customerId))
+    .filter((a) => !have.has(`${norm(a.line1)}|${a.postal_code.slice(0, 5)}`))
+    .slice(0, 20)
+    .map((a) => ({
+      profile_id: profileId,
+      label: a.name ?? "Ship to",
+      line1: a.line1,
+      line2: null,
+      city: a.city,
+      state: a.state,
+      postal_code: a.postal_code,
+      country: a.country && /united states|^us$|^usa$/i.test(a.country) ? "US" : (a.country ?? "US"),
+      is_default_shipping: false,
+      is_default_billing: false,
+    }));
+  if (add.length > 0) await admin.from("addresses").insert(add);
+
+  return { kind: "returning", customer: match.name, addressesAdded: add.length, minimum: MINIMUM_RETURNING };
+}
+
+export type HistoryOrder = {
+  soNum: string;
+  po: string | null;
+  date: string | null;
+  status: string;
+  total: number;
+  shipTo: string | null;
+  items: Array<{ part: string; description: string; quantity: number; total: number }>;
+};
+
+/** A linked account's Fishbowl orders (synced copy, refreshed 3×/day). */
+export async function orderHistory(customerId: string, limit = 50): Promise<HistoryOrder[]> {
+  const { data: sos } = await supabaseServer
+    .from("sales_orders_raw")
+    .select("*")
+    .eq("customerid", customerId)
+    .order("id", { ascending: false })
+    .limit(limit);
+  const orders = (sos ?? []) as Array<Record<string, unknown>>;
+  if (orders.length === 0) return [];
+  const { data: lines } = await supabaseServer
+    .from("so_items_raw")
+    .select("soid, productnum, description, qtyordered, totalprice, typename")
+    .in("soid", orders.map((o) => o.id as number));
+  const bySo = new Map<number, HistoryOrder["items"]>();
+  for (const l of (lines ?? []) as Array<Record<string, unknown>>) {
+    if (l.typename !== "Sale" || !l.productnum) continue;
+    const arr = bySo.get(l.soid as number) ?? [];
+    arr.push({
+      part: String(l.productnum),
+      description: String(l.description ?? "").replace(/\s*UPC\s*\d{11,14}\s*$/i, ""),
+      quantity: Number(l.qtyordered ?? 0),
+      total: Number(l.totalprice ?? 0),
+    });
+    bySo.set(l.soid as number, arr);
+  }
+  return orders.map((o) => ({
+    soNum: String(o.num ?? ""),
+    po: (o.customerpo as string | null) || null,
+    date: ((o.dateissued ?? o.datecreated ?? o.datecompleted) as string | null) ?? null,
+    status: String(o.status ?? ""),
+    total: Number(o.totalprice ?? 0),
+    shipTo: [o.shiptoname, o.shiptocity, o.shiptostate].filter(Boolean).join(", ") || null,
+    items: bySo.get(o.id as number) ?? [],
+  }));
+}

@@ -45,6 +45,12 @@ export type PartnerProfile = {
   account_number?: string | null;
   /** Storefront the account signed up on: 'sassy' | 'ni'. Null = predates tracking. */
   signup_store?: string | null;
+  /** Fishbowl customer this account books under (null = not linked yet). */
+  fishbowl_customer?: string | null;
+  fishbowl_customer_id?: string | null;
+  /** returning = buyer confirmed a Fishbowl match; new = Julie approves and
+   *  creates the customer (lib/wholesaleOnboarding.ts). */
+  customer_kind?: "returning" | "new" | null;
   created_at?: string;
 };
 

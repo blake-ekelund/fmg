@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
+import ApproveAccountDialog from "@/components/partners/ApproveAccountDialog";
 import {
   ErrorBar,
   Segmented,
@@ -100,6 +101,8 @@ export default function PartnersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** The new wholesale shop being approved (creates its Fishbowl customer). */
+  const [approving, setApproving] = useState<PartnerProfile | null>(null);
 
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -373,6 +376,7 @@ export default function PartnersPage() {
                   last={idx === filtered.length - 1}
                   busy={busyId === p.id}
                   onPatch={patchPartner}
+                  onApprove={setApproving}
                 />
               ))}
             </tbody>
@@ -385,6 +389,14 @@ export default function PartnersPage() {
           Showing {filtered.length} of {partners.length} accounts
           {statusCounts.pending ? ` · ${statusCounts.pending} wholesale approval${statusCounts.pending === 1 ? "" : "s"} waiting` : ""}
         </div>
+      ) : null}
+
+      {approving ? (
+        <ApproveAccountDialog
+          partner={approving}
+          onClose={() => setApproving(null)}
+          onDone={() => void reload()}
+        />
       ) : null}
     </div>
   );
@@ -443,13 +455,19 @@ function PartnerRow({
   last,
   busy,
   onPatch,
+  onApprove,
 }: {
   partner: PartnerProfile;
   last: boolean;
   busy: boolean;
   onPatch: (id: string, patch: PartnerPatch) => void;
+  onApprove: (p: PartnerProfile) => void;
 }) {
   const wholesale = isWholesale(p);
+  /** Approving a wholesale shop that isn't linked to Fishbowl creates (or
+   *  links) its customer first — the dialog, not a bare status flip. */
+  const approve = () =>
+    wholesale && !p.fishbowl_customer ? onApprove(p) : onPatch(p.id, { status: "approved" });
   const meta = STATUS_META[p.wholesale_status];
   const joined = p.created_at
     ? new Date(p.created_at).toLocaleDateString("en-US", {
@@ -473,6 +491,15 @@ function PartnerRow({
       {/* Account: business + (for wholesale) vetting details */}
       <td className="px-3 py-2.5">
         <div className="font-semibold text-gray-900">{p.business_name}</div>
+        {wholesale && p.fishbowl_customer ? (
+          <div className="mt-0.5 text-[11px] text-emerald-700" title={p.customer_kind === "returning" ? "Returning customer" : "Created in Fishbowl"}>
+            → {p.fishbowl_customer}
+          </div>
+        ) : wholesale && p.customer_kind === "new" ? (
+          <div className="mt-0.5 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+            New shop · not in Fishbowl yet
+          </div>
+        ) : null}
         {p.website ? (
           <div className="mt-0.5 max-w-[180px] truncate text-gray-400">
             {p.website}
@@ -592,7 +619,7 @@ function PartnerRow({
             <>
               <button
                 type="button"
-                onClick={() => onPatch(p.id, { status: "approved" })}
+                onClick={approve}
                 className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700"
               >
                 <Check size={12} /> Approve
@@ -616,7 +643,7 @@ function PartnerRow({
           ) : (
             <button
               type="button"
-              onClick={() => onPatch(p.id, { status: "approved" })}
+              onClick={approve}
               className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[11px] font-semibold text-gray-600 transition hover:border-green-300 hover:text-green-700"
             >
               <RotateCcw size={12} /> Approve

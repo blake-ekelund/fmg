@@ -392,11 +392,19 @@ Laid out like Products: one toolbar row, then a table.
 - Pending wholesale applications are always listed first.
 
 ## How to…
-### Approve a wholesale account
+### How wholesale sign-up works now
+When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we look them up among existing Fishbowl customers and ask "Is this you?".
+- **Returning shop** (they confirm the match): approved straight away and linked to their Fishbowl customer — the Account column shows "→ FISHBOWL NAME". Their past orders and Fishbowl ship-tos appear in their store account. Minimum order **$150**.
+- **New shop** (no match, or they say it isn't them): the Account column shows "New shop · not in Fishbowl yet". They can order right away (minimum **$300**), but their orders wait until you approve them.
+- Wholesale is NET 30 and a card is required at checkout. When an order ships, Stripe emails an invoice for the Fishbowl SO amount (pay by card or bank transfer); if it's unpaid on the due date, the saved card is charged.
+
+### Approve a new wholesale shop
 1. Click **Wholesale**, then pick **Pending** in the status filter.
 2. Review the business details (website, business type, tax ID).
-3. Click **Approve** on the row. The status chip turns green **Approved**.
-4. Type their Fishbowl customer number in the **Account #** box ("Fishbowl #") and press Enter.
+3. Click **Approve** on the row. A window opens:
+   - **Create in Fishbowl** shows the customer name, the territory (agency and code, worked out from where nearby customers are), and the addresses. Click **Create & approve**.
+   - **Already in Fishbowl** — if they are a customer under another name, search, pick them, and click **Link to … & approve**.
+4. Either way the account is approved, the Account # is filled in, and any orders they placed while waiting go to Fishbowl. Orders from a new shop carry Order Agency NI HOUSE, Order Rep NOT REP ASSIGNED, Order Source WEB, Order Agency Code 100. The window lists what was sent and anything held (for example, Point B short on stock).
 
 ### Deny an application
 Click **Deny** on the pending row.
