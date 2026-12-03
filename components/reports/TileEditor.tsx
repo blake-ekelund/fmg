@@ -111,7 +111,7 @@ export default function TileEditor({
   useEffect(() => {
     if (!open) return;
     setW(initial);
-    setTitleTouched(!!initial?.title && !isNew);
+    setTitleTouched(!!initial?.title);
     setSaveError(null);
   }, [open, initial, isNew]);
 
@@ -506,6 +506,7 @@ function GroupShelf({ w, ds, onChange }: { w: Widget; ds: CatalogDataset; onChan
       ? [
           { label: "Group rows by", required: true },
           { label: "Then by", required: false },
+          { label: "And then by", required: false },
         ]
       : pie
         ? [{ label: "Slices", required: true }]

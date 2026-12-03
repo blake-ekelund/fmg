@@ -16,6 +16,7 @@ import DeleteReportDialog from "./DeleteReportDialog";
 import PeriodBar from "./PeriodBar";
 import { CHART_KINDS, type ChartKind, type Report, type Schedule, type Widget, type WidgetResult } from "@/lib/reports/types";
 import ScheduleEditor from "./ScheduleEditor";
+import SuggestionTray from "./SuggestionTray";
 import TileEditor from "./TileEditor";
 import { KpiTile, WidgetBody } from "./WidgetView";
 
@@ -37,8 +38,6 @@ type Loaded = {
   ranAt: string;
 };
 
-type Suggestion = { why: string; widget: Widget };
-
 const CHART_LABEL: Record<ChartKind, string> = { bar: "Bar", stacked_bar: "Stacked bar", line: "Line", area: "Area", pie: "Pie" };
 
 function timeAgo(iso: string | null): string {
@@ -48,7 +47,10 @@ function timeAgo(iso: string | null): string {
 
 export default function ReportDetail({ id }: { id: string }) {
   const router = useRouter();
-  const v = useSearchParams().get("v");
+  const params = useSearchParams();
+  const v = params.get("v");
+  // "Describe the report you want" opens a blank report with its question: the tray asks it on arrival.
+  const askOnArrival = params.get("ask");
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,15 +58,14 @@ export default function ReportDetail({ id }: { id: string }) {
   const [scheduling, setScheduling] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
-  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [removing, setRemoving] = useState<Widget | null>(null);
   // The tile editor: a tile being changed, or a new one (widget null).
   const [tileEdit, setTileEdit] = useState<{ widget: Widget | null; isNew: boolean } | null>(null);
   const [tileEditOpen, setTileEditOpen] = useState(false);
-  const openTileEditor = (widget: Widget | null) => {
+  const openTileEditor = (widget: Widget | null, isNew = !widget) => {
     setMenu(null);
-    setTileEdit({ widget, isNew: !widget });
+    setTileEdit({ widget, isNew });
     setTileEditOpen(true);
   };
   // The viewer's own period; null = the report's saved default.
@@ -220,19 +221,23 @@ export default function ReportDetail({ id }: { id: string }) {
       </div>
     );
 
-  async function getSuggestions() {
-    setSuggestions(null);
-    await run("suggest", async () => {
-      const out = await reportsApi<{ suggestions: Suggestion[] }>(`/api/reports/${id}/suggest`, { method: "POST" });
-      setSuggestions(out.suggestions);
-      if (!out.suggestions.length) setNotice("Sage didn't find anything worth adding right now.");
-    });
-  }
-
-  async function addSuggestion(s: Suggestion) {
-    setSuggestions((list) => list?.filter((x) => x !== s) ?? null);
-    await run("save", () => patch({ widgets: [...widgets, s.widget] }, true));
-  }
+  // Sage's tray: on an empty report it's the way to start; otherwise it sits under the tiles.
+  const tray = (
+    <SuggestionTray
+      reportId={report.id}
+      period={picked ?? savedPeriod}
+      empty={!widgets.length}
+      autoQuestion={askOnArrival}
+      // Throws on failure, so the card shows the reason.
+      onAdd={(w) => patch({ widgets: [...widgets, w] }, true)}
+      onEditFirst={(w) => openTileEditor(w, true)}
+      onTitle={(title) => {
+        if (!/^untitled/i.test(report.title)) return;
+        setData((d) => (d ? { ...d, report: { ...d.report, title } } : d));
+        void run("save", () => patch({ title }));
+      }}
+    />
+  );
 
   const btn =
     "flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink-secondary hover:border-line-strong hover:text-ink disabled:opacity-50";
@@ -397,21 +402,21 @@ export default function ReportDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {!widgets.length && (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
-          <div className="text-sm text-ink-secondary">This report is empty.</div>
-          {canEdit && (
-            <div className="mt-3 flex items-center justify-center gap-4">
-              <button onClick={() => openTileEditor(null)} className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
-                <Plus className="h-4 w-4" /> Add a tile
+      {!widgets.length &&
+        (canEdit ? (
+          <>
+            {tray}
+            <div className="text-center text-xs text-ink-muted">
+              Or{" "}
+              <button onClick={() => openTileEditor(null)} className="font-medium text-brand-700 hover:underline">
+                build a tile yourself
               </button>
-              <button onClick={() => openHelpAssistant(`Add to my report "${report.title}" (id ${report.id}): `)} className="text-sm font-medium text-brand-700 hover:underline">
-                Ask Sage what to put in it
-              </button>
+              .
             </div>
-          )}
-        </div>
-      )}
+          </>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center text-sm text-ink-secondary">This report is empty.</div>
+        ))}
 
       {kpis.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -447,47 +452,7 @@ export default function ReportDetail({ id }: { id: string }) {
         </div>
       )}
 
-      {canEdit && (
-        <section className="rounded-2xl border border-accent-200 bg-accent-50/40 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-                <Sparkles className="h-4 w-4 text-accent-600" /> Sage recommends
-              </h2>
-              <p className="mt-0.5 text-xs text-ink-muted">What would make this report more useful — each one is tested on live data before it&apos;s shown.</p>
-            </div>
-            <button onClick={getSuggestions} disabled={!!busy} className={btn}>
-              {busy === "suggest" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {suggestions ? "Suggest again" : "Get recommendations"}
-            </button>
-          </div>
-          {busy === "suggest" && <div className="mt-3 text-xs text-ink-muted">Sage is looking at the report and testing ideas… (about 20 seconds)</div>}
-          {suggestions && suggestions.length > 0 && (
-            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-              {suggestions.map((s) => (
-                <div key={s.widget.id} className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-md bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                        {s.widget.type === "chart" ? CHART_LABEL[s.widget.chart ?? "bar"] : s.widget.type === "kpi" ? "KPI" : s.widget.type}
-                      </span>
-                      <span className="truncate text-sm font-medium text-ink">{s.widget.title}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-ink-secondary">{s.why}</p>
-                  </div>
-                  <button
-                    onClick={() => addSuggestion(s)}
-                    disabled={!!busy}
-                    className="flex shrink-0 items-center gap-1 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-50"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {canEdit && widgets.length > 0 && tray}
 
       <DeleteReportDialog
         report={deleting ? report : null}

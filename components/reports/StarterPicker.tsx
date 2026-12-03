@@ -34,6 +34,25 @@ export default function StarterPicker({ onAskSage }: { onAskSage: () => void }) 
   const router = useRouter();
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [question, setQuestion] = useState("");
+
+  async function describe() {
+    const q = question.trim();
+    if (!q || opening) return;
+    setOpening("describe");
+    setError(null);
+    try {
+      // A blank preview; Sage names it from the question once it answers.
+      const { report } = await reportsApi<{ report: Report }>("/api/reports", {
+        method: "POST",
+        body: { title: "Untitled report", widgets: [], draft: true },
+      });
+      router.push(`/reports/${report.id}?ask=${encodeURIComponent(q)}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't start the report.");
+      setOpening(null);
+    }
+  }
 
   async function open(s: Starter) {
     if (opening) return;
@@ -53,22 +72,43 @@ export default function StarterPicker({ onAskSage }: { onAskSage: () => void }) 
 
   return (
     <div className="space-y-4">
-      {/* Describe it */}
-      <button
-        onClick={onAskSage}
-        className="group flex w-full items-center gap-4 rounded-2xl border border-accent-300 bg-accent-50 px-5 py-4 text-left transition hover:border-accent-500"
+      {/* Describe it: a blank preview report opens and Sage's tray offers tiles for the question. */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void describe();
+        }}
+        className="rounded-2xl border border-accent-300 bg-accent-50 px-5 py-4"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-accent-600 shadow-card">
-          <Sparkles className="h-5 w-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-ink">Describe the report you want</span>
-          <span className="block text-sm text-ink-secondary">
-            Tell Sage in a sentence, for example &ldquo;wholesale revenue by rep this quarter against last year&rdquo;. You see it before anything is saved.
+        <div className="flex items-start gap-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-accent-600 shadow-card">
+            <Sparkles className="h-5 w-5" />
           </span>
-        </span>
-        <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
-      </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-ink">Describe the report you want</div>
+            <div className="text-sm text-ink-secondary">Sage offers a few tiles that answer it, running on your live numbers. Pick the ones you like; nothing is saved until you say so.</div>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="e.g. wholesale revenue by rep this quarter against last year"
+                maxLength={500}
+                className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!question.trim() || !!opening}
+                className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
+              >
+                {opening === "describe" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Show me options
+              </button>
+            </div>
+            <button type="button" onClick={onAskSage} className="mt-2 text-xs text-ink-muted hover:text-ink hover:underline">
+              Rather talk it through? Chat with Sage instead.
+            </button>
+          </div>
+        </div>
+      </form>
 
       <div>
         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">Or start from a ready-made report</div>

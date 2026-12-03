@@ -5,7 +5,12 @@ import { suggestWidgets } from "@/lib/reports/suggest";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-/** POST /api/reports/<id>/suggest — Sage's recommended additions (tested widgets + why). */
+/**
+ * POST /api/reports/<id>/suggest — Sage's tile options for the tray.
+ * Body (optional): { question?, period? }. With a question: different ways to
+ * answer it; without: what the report is missing. Each comes back tested, with
+ * its live result for the period: { title, suggestions: [{ why, widget, effective, result }] }.
+ */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireReportsUser(request);
   if ("res" in auth) return auth.res;
@@ -14,10 +19,17 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (!isUuid(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   const report = await getReport(id);
   if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  if (report.is_draft && report.owner_id !== auth.user.id) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  const body = (await request.json().catch(() => ({}))) as { question?: unknown; period?: unknown };
   try {
-    return NextResponse.json({ suggestions: await suggestWidgets(report, auth.user.role) });
+    return NextResponse.json(
+      await suggestWidgets(report, auth.user.role, {
+        question: typeof body.question === "string" ? body.question : undefined,
+        period: body.period,
+      }),
+    );
   } catch (e) {
     console.error("[reports/suggest]", e);
-    return NextResponse.json({ error: "Sage couldn't come up with suggestions just now — try again." }, { status: 500 });
+    return NextResponse.json({ error: "Sage couldn't come up with tiles just now. Try again in a moment." }, { status: 500 });
   }
 }
