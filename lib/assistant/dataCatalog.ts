@@ -356,9 +356,9 @@ const DATASETS: Record<string, Dataset> = {
   },
   feedback: {
     title: "Storefront feedback & testimonials",
-    description: "Shopper feedback on the storefront itself (the Feedback & Testimonials page).",
+    description: "Shopper feedback on the storefront itself (Reviews & Feedback page, Store feedback view).",
     source: "storefront_feedback",
-    page: "/storefronts/feedback",
+    page: "/storefronts/reviews",
     columns: {
       store: "",
       rating: "",

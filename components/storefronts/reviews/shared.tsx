@@ -178,14 +178,14 @@ export function SkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }
         <tr key={r} className="border-b border-gray-50 last:border-0">
           {Array.from({ length: cols }).map((__, c) => (
             <td key={c} className="px-3 py-3 align-top">
-              {c === 1 ? (
+              {c === 0 ? null : c === 1 ? (
                 <div className="space-y-1.5">
                   <div className="h-3 w-40 animate-pulse rounded bg-gray-100" style={{ animationDelay: `${r * 80}ms` }} />
                   <div className="h-2.5 w-64 max-w-full animate-pulse rounded bg-gray-50" style={{ animationDelay: `${r * 80}ms` }} />
                 </div>
               ) : (
                 <div
-                  className={clsx("h-3 animate-pulse rounded bg-gray-100", c === 0 ? "w-16" : c === cols - 1 ? "ml-auto w-14" : "w-20")}
+                  className={clsx("h-3 animate-pulse rounded bg-gray-100", c === cols - 1 ? "ml-auto w-14" : "w-20")}
                   style={{ animationDelay: `${r * 80}ms` }}
                 />
               )}
@@ -290,12 +290,12 @@ export function ErrorBar({ message, onDismiss }: { message: string; onDismiss: (
 /* ─── Review links ────────────────────────────────────────────────────────
    Where reviews come from. The insert QR and generic email link are the same
    page with a different ?src so the moderation list can say which worked.
-   NI's storefront isn't live yet — naturalinspirations.com is still the old
-   Shopify site, which has no /review page — so only Sassy's links are real. */
+   NI's new store lives at redek.io (naturalinspirations.com is still the
+   old Shopify site, which has no /review page). */
 
 const REVIEW_LINKS: { store: StoreKey; base: string | null }[] = [
   { store: "sassy", base: "https://sassyandco.com" },
-  { store: "ni", base: null },
+  { store: "ni", base: "https://www.redek.io" },
 ];
 
 const LINK_KINDS: { src: string; label: string; hint: string }[] = [

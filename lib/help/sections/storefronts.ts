@@ -357,7 +357,7 @@ Click the trash icon, read the warning, then click **Delete code** (or **Delete 
     body: `
 ## What it's for
 Two kinds of customer voice, switched with **Product reviews | Store feedback** at the start of the toolbar (the number beside each is what's waiting):
-- **Product reviews** — left on **sassyandco.com/review** from the order-insert QR code, email links and invoice links. Every review arrives **pending**; only approved reviews whose author allowed featuring may ever be shown publicly.
+- **Product reviews** — left on **sassyandco.com/review** and **redek.io/review** (NI) from the order-insert QR code, email links and invoice links. Every review arrives **pending**; only approved reviews whose author allowed featuring may ever be shown publicly.
 - **Store feedback** — the short survey in the cart, before checkout, answered for a single-use reward code. It's about the **website**, not products (nobody had received an order yet). **Testimonials** are the entries the shopper agreed to let you share.
 
 The old Feedback & Testimonials page now opens here on Store feedback. Visible to owner, admin, user, sales, marketing and operations roles.
@@ -379,7 +379,7 @@ Laid out like Products: one toolbar row, then a table.
 3. Click **Approve** for genuine, appropriate reviews, or **Reject** for spam, abuse or off-topic ones. **Back to pending** undoes a decision.
 
 ### Get review links for inserts and emails
-Click **Review links** and click a link to copy it. Add \`&o=\` and the order id to a link to mark the review a verified purchase. NI's links appear once the new NI store is live — naturalinspirations.com is still the old Shopify site, which has no review page.
+Click **Review links** and click a link to copy it. Add \`&o=\` and the order id to a link to mark the review a verified purchase. NI's links point at **redek.io**, the new NI store — naturalinspirations.com is still the old Shopify site, which has no review page.
 
 ### Work through store feedback
 1. Switch to **Store feedback** (it opens on **To read** when anything is unread).
