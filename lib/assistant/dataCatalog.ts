@@ -587,6 +587,49 @@ export function datasetDateColumn(name: string): string | null {
   return DATE_COLUMNS[name] ?? ("created_at" in d.columns ? "created_at" : null);
 }
 
+/* ------------------------------------------------------------------ */
+/* Column kinds — what the report tile editor offers for each column  */
+/* ------------------------------------------------------------------ */
+
+/** date → can be bucketed by day/week/month; number → can be summed/averaged;
+    category → can be grouped and filtered by value; text/json → list-only. */
+export type ColumnKind = "date" | "number" | "boolean" | "category" | "text" | "json";
+
+const DATE_COL = /^(month|day)$|_date$|_at$|^date/;
+const BOOL_COL = /^(is_|has_|had_)|^(storefront_in_stock|active|free_shipping|unique_codes|consent_publish|agent_unread|completed|enabled|reconciles)$/;
+const NUMBER_COL =
+  /^(subtotal|shipping|tax|discount|total|totalprice|totalcost|revenue|sales|other|advertising|value|msrp|wholesale_price|cogs|case_pack|moq|rating|ux_rating|on_hand|allocated|available|on_order|committed|short|not_available|qtyordered|qtyfulfilled|min_subtotal|per_customer_limit|lead_time_months|avg_monthly_demand|weight_oz)$|^(lifetime_|sales_\d{4}|units_|last_order_amount)|(_qty|_count|_total|_fees|_rebates|_sales)$|^(min|max)_qty$/;
+/* Long free text, ids and json: listable, but grouping by them makes no sense. */
+const TEXT_COL = /^(id|soid|number|num|description|body|caption|notes?|recommendations|issues|headline|subject|subject_template|preview_text|error_summary|last_error|external_ref|tracking_code|email|phone|barcode|file_name|settlement_id|slug|shipto_address|customerpo)$/;
+const JSON_COL = /^(items|platforms|tags|seo_meta)$/;
+
+export function columnKind(dataset: string, column: string): ColumnKind {
+  if (JSON_COL.test(column)) return "json";
+  if (DATE_COL.test(column)) return "date";
+  if (BOOL_COL.test(column)) return "boolean";
+  if (NUMBER_COL.test(column)) return "number";
+  if (TEXT_COL.test(column)) return "text";
+  // A dataset's date column is always a date, whatever it's called.
+  return datasetDateColumn(dataset) === column ? "date" : "category";
+}
+
+export type CatalogColumn = { name: string; note: string; kind: ColumnKind };
+export type CatalogDataset = { name: string; title: string; description: string; dateColumn: string | null; columns: CatalogColumn[] };
+
+/** The datasets a role can build report tiles on, with every column's kind. */
+export function catalogForRole(role: UserRole): CatalogDataset[] {
+  return datasetsForRole(role).map((name) => {
+    const d = DATASETS[name];
+    return {
+      name,
+      title: d.title,
+      description: d.description,
+      dateColumn: datasetDateColumn(name),
+      columns: Object.entries(d.columns).map(([c, note]) => ({ name: c, note, kind: columnKind(name, c) })),
+    };
+  });
+}
+
 export function describeDatasets(names: string[]): string {
   return names
     .map((n) => {

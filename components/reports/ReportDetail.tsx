@@ -4,7 +4,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Download, Loader2, Mail, MoreHorizontal, Plus, RefreshCw, Sparkles, Square, Trash2, Check } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Copy, Download, Loader2, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, Square, Trash2, Check } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { SAGE_REPORT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
 import { downloadReport, reportsApi } from "@/lib/reports/client";
@@ -16,6 +16,7 @@ import DeleteReportDialog from "./DeleteReportDialog";
 import PeriodBar from "./PeriodBar";
 import { CHART_KINDS, type ChartKind, type Report, type Schedule, type Widget, type WidgetResult } from "@/lib/reports/types";
 import ScheduleEditor from "./ScheduleEditor";
+import TileEditor from "./TileEditor";
 import { KpiTile, WidgetBody } from "./WidgetView";
 
 /* One custom report: live KPI tiles, charts, pivots and tables (re-run on every
@@ -58,6 +59,14 @@ export default function ReportDetail({ id }: { id: string }) {
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [removing, setRemoving] = useState<Widget | null>(null);
+  // The tile editor: a tile being changed, or a new one (widget null).
+  const [tileEdit, setTileEdit] = useState<{ widget: Widget | null; isNew: boolean } | null>(null);
+  const [tileEditOpen, setTileEditOpen] = useState(false);
+  const openTileEditor = (widget: Widget | null) => {
+    setMenu(null);
+    setTileEdit({ widget, isNew: !widget });
+    setTileEditOpen(true);
+  };
   // The viewer's own period; null = the report's saved default.
   const [picked, setPicked] = useState<ReportPeriod | null>(null);
   const periodQs = picked ? `?period=${encodeURIComponent(JSON.stringify(picked))}` : "";
@@ -149,9 +158,24 @@ export default function ReportDetail({ id }: { id: string }) {
     setRemoving(w);
   };
 
+  const duplicate = (w: Widget) => {
+    setMenu(null);
+    const copy: Widget = { ...w, id: Math.random().toString(36).slice(2, 10), title: `${w.title} (copy)` };
+    const at = widgets.indexOf(w) + 1;
+    void setWidgets([...widgets.slice(0, at), copy, ...widgets.slice(at)], true);
+  };
+
   const widgetMenu = (w: Widget) =>
     canEdit && (
-      <div className="relative">
+      <div className="relative flex items-center">
+        <button
+          onClick={() => openTileEditor(w)}
+          className="rounded-lg p-1 text-ink-subtle hover:bg-surface-muted hover:text-ink"
+          aria-label={`Edit ${w.title}`}
+          title="Edit tile"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
         <button
           onClick={() => setMenu(menu === w.id ? null : w.id)}
           className="rounded-lg p-1 text-ink-subtle hover:bg-surface-muted hover:text-ink"
@@ -160,7 +184,10 @@ export default function ReportDetail({ id }: { id: string }) {
           <MoreHorizontal className="h-4 w-4" />
         </button>
         {menu === w.id && (
-          <div className="absolute right-0 z-20 mt-1 w-48 rounded-xl border border-line bg-surface py-1 text-sm shadow-raised" onMouseLeave={() => setMenu(null)}>
+          <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-line bg-surface py-1 text-sm shadow-raised" onMouseLeave={() => setMenu(null)}>
+            <MenuItem icon={Pencil} label="Edit tile" onClick={() => openTileEditor(w)} />
+            <MenuItem icon={Copy} label="Duplicate" onClick={() => duplicate(w)} />
+            <div className="border-t border-line" />
             <MenuItem icon={ArrowUp} label="Move up" onClick={() => move(w, -1)} />
             <MenuItem icon={ArrowDown} label="Move down" onClick={() => move(w, 1)} />
             {w.type !== "kpi" && (
@@ -280,6 +307,11 @@ export default function ReportDetail({ id }: { id: string }) {
               {busy === "email" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />} Email me a copy
             </button>
             {canEdit && (
+              <button className={btn} onClick={() => openTileEditor(null)} disabled={!!busy}>
+                <Plus className="h-4 w-4" /> Add tile
+              </button>
+            )}
+            {canEdit && (
               <button className={btn} onClick={() => setScheduling(true)} disabled={!!busy}>
                 <CalendarClock className="h-4 w-4" /> {report.schedule ? "Schedule" : "Schedule email"}
               </button>
@@ -368,9 +400,16 @@ export default function ReportDetail({ id }: { id: string }) {
       {!widgets.length && (
         <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-10 text-center">
           <div className="text-sm text-ink-secondary">This report is empty.</div>
-          <button onClick={() => openHelpAssistant(`Add to my report "${report.title}" (id ${report.id}): `)} className="mt-3 text-sm font-medium text-brand-700 hover:underline">
-            Ask Sage what to put in it
-          </button>
+          {canEdit && (
+            <div className="mt-3 flex items-center justify-center gap-4">
+              <button onClick={() => openTileEditor(null)} className="flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
+                <Plus className="h-4 w-4" /> Add a tile
+              </button>
+              <button onClick={() => openHelpAssistant(`Add to my report "${report.title}" (id ${report.id}): `)} className="text-sm font-medium text-brand-700 hover:underline">
+                Ask Sage what to put in it
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -475,6 +514,24 @@ export default function ReportDetail({ id }: { id: string }) {
       >
         <span className="font-semibold text-gray-900">“{removing?.title}”</span> comes off this report for everyone. You can ask Sage to add it back.
       </ConfirmDialog>
+
+      {canEdit && tileEdit && (
+        <TileEditor
+          open={tileEditOpen}
+          initial={tileEdit.widget}
+          isNew={tileEdit.isNew}
+          period={picked ?? savedPeriod}
+          reportTitle={report.title}
+          reportId={report.id}
+          onClose={() => setTileEditOpen(false)}
+          onSave={async (tile) => {
+            const next = tileEdit.isNew ? [...widgets, tile] : widgets.map((x) => (x.id === tile.id ? tile : x));
+            // Throw on failure so the editor stays open with the reason.
+            await patch({ widgets: next }, true);
+            setNotice(tileEdit.isNew ? `Added “${tile.title}”.` : `Saved “${tile.title}”.`);
+          }}
+        />
+      )}
 
       {scheduling && (
         <ScheduleEditor
