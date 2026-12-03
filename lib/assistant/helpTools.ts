@@ -24,7 +24,7 @@ import { exportFilename, probeExport, readExportSpec, type ExportSpec } from "./
 import { JE_COLUMNS, JE_COLUMN_LABELS, type SavedSettlement } from "@/lib/amazonSettlement";
 import { normalizeWidgets, runReport } from "@/lib/reports/run";
 import { describeSchedule } from "@/lib/reports/schedule";
-import { canEdit, createReport, getReport, listReports, resolveRecipients, updateReport, type ReportInput } from "@/lib/reports/store";
+import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
 import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/lib/reports/types";
@@ -1212,7 +1212,8 @@ ${houseRulesText()}`,
           warnings = checked.warnings;
           patch.widgets = widgets;
         }
-        const report = await updateReport(existing, patch);
+        const viewer = { id: ctx.userId, access: ctx.role };
+        const report = withPending(await updateReport(existing, patch), viewer);
         return {
           result: {
             updated: true,
@@ -1224,6 +1225,9 @@ ${houseRulesText()}`,
               : "none",
             next_send: report.next_run_at,
             ...(warnings.length ? { rule_warnings: warnings, hint: WARNING_HINT } : {}),
+            ...(report.has_pending
+              ? { unpublished: true, note: "This report is published, so these changes are held as unpublished: the team and its email still see the published version until the person clicks Publish changes on the report." }
+              : {}),
           },
           action: reportAction(report.id, report.title, report.is_draft === true),
         };
@@ -1244,8 +1248,10 @@ ${houseRulesText()}`,
       async run(input, ctx) {
         const id = str(input.id, 60);
         if (id) {
-          const r = await getReport(id);
-          if (!r) return { result: { error: "No report with that id." } };
+          const viewer = { id: ctx.userId, access: ctx.role };
+          const stored = await getReport(id);
+          if (!stored || !canView(stored, viewer)) return { result: { error: "No report with that id." } };
+          const r = withPending(stored, viewer);
           return {
             result: {
               ...r,
@@ -1253,7 +1259,7 @@ ${houseRulesText()}`,
             },
           };
         }
-        const { ready, items } = await listReports(ctx.userId);
+        const { ready, items } = await listReports({ id: ctx.userId, access: ctx.role });
         if (!ready) return { result: { error: "Reports aren't switched on yet (database migration pending) — ask Blake." } };
         const words = str(input.search, 80).toLowerCase().split(/\s+/).filter(Boolean);
         return {

@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const auth = await requireReportsUser(request);
   if ("res" in auth) return auth.res;
-  const [{ ready, items }, team] = await Promise.all([listReports(auth.user.id), teamMembers()]);
+  const [{ ready, items }, team] = await Promise.all([listReports(auth.user), teamMembers()]);
   return NextResponse.json({
     ready,
     items: items.map((r) => ({ ...r, canEdit: canEdit(r, auth.user) })),

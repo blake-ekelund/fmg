@@ -4,7 +4,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Copy, Download, Loader2, Mail, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, Square, Trash2, Check } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarClock, Columns2, Copy, Download, Loader2, Lock, Mail, MoreHorizontal, Pencil, Pin, PinOff, Plus, RefreshCw, Send, Sparkles, Square, Trash2, Users } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { PageSkeleton } from "@/components/Skeletons";
 import { SAGE_REPORT_EVENT, openHelpAssistant } from "@/components/HelpAssistant";
@@ -17,6 +17,7 @@ import DeleteReportDialog from "./DeleteReportDialog";
 import PeriodBar from "./PeriodBar";
 import { CHART_KINDS, type ChartKind, type Report, type Schedule, type Widget, type WidgetResult } from "@/lib/reports/types";
 import ScheduleEditor from "./ScheduleEditor";
+import PublishDialog, { audienceLabel } from "./PublishDialog";
 import SuggestionTray from "./SuggestionTray";
 import TileEditor from "./TileEditor";
 import { KpiTile, WidgetBody } from "./WidgetView";
@@ -37,6 +38,8 @@ type Loaded = {
   team: { name: string; email: string }[];
   myEmail: string | null;
   ranAt: string;
+  /** Tiles this viewer pinned to their dashboard. */
+  pinned?: string[];
 };
 
 const CHART_LABEL: Record<ChartKind, string> = { bar: "Bar", stacked_bar: "Stacked bar", line: "Line", area: "Area", pie: "Pie" };
@@ -60,6 +63,8 @@ export default function ReportDetail({ id }: { id: string }) {
   const [menu, setMenu] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [publishing, setPublishing] = useState<"publish" | "share" | null>(null);
+  const [discarding, setDiscarding] = useState(false);
   const [removing, setRemoving] = useState<Widget | null>(null);
   // The tile editor: a tile being changed, or a new one (widget null).
   const [tileEdit, setTileEdit] = useState<{ widget: Widget | null; isNew: boolean } | null>(null);
@@ -109,7 +114,8 @@ export default function ReportDetail({ id }: { id: string }) {
   async function patch(body: Record<string, unknown>, rerun = false) {
     const out = await reportsApi<{ report: Report }>(`/api/reports/${id}`, { method: "PATCH", body });
     if (rerun) await load();
-    else setData((d) => (d ? { ...d, report: { ...d.report, ...out.report } } : d));
+    // has_pending is only sent when true, so clear it when it is missing.
+    else setData((d) => (d ? { ...d, report: { ...d.report, ...out.report, has_pending: out.report.has_pending ?? false } } : d));
   }
 
   const setWidgets = (widgets: Widget[], rerun = false) => {
@@ -134,6 +140,16 @@ export default function ReportDetail({ id }: { id: string }) {
   }
 
   const { report, results, canEdit } = data;
+  const pinned = new Set(data.pinned ?? []);
+  const togglePin = (w: Widget) => {
+    setMenu(null);
+    const on = pinned.has(w.id);
+    void run("pin", async () => {
+      await reportsApi("/api/reports/pins", { method: on ? "DELETE" : "POST", body: { report_id: report.id, widget_id: w.id } });
+      setData((d) => (d ? { ...d, pinned: on ? (d.pinned ?? []).filter((x) => x !== w.id) : [...(d.pinned ?? []), w.id] } : d));
+      setNotice(on ? `Took “${w.title}” off your dashboard.` : `Pinned “${w.title}” to your dashboard.`);
+    });
+  };
   const byId = new Map(results.map((r) => [r.id, r]));
   // Show each widget as it ran for the period; edits still save the stored definition.
   const ran = new Map((data.effective ?? []).map((w) => [w.id, w]));
@@ -189,6 +205,9 @@ export default function ReportDetail({ id }: { id: string }) {
           <div className="absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-line bg-surface py-1 text-sm shadow-raised" onMouseLeave={() => setMenu(null)}>
             <MenuItem icon={Pencil} label="Edit tile" onClick={() => openTileEditor(w)} />
             <MenuItem icon={Copy} label="Duplicate" onClick={() => duplicate(w)} />
+            {!report.is_draft && (
+              <MenuItem icon={pinned.has(w.id) ? PinOff : Pin} label={pinned.has(w.id) ? "Unpin from my dashboard" : "Pin to my dashboard"} onClick={() => togglePin(w)} />
+            )}
             <div className="border-t border-line" />
             <MenuItem icon={ArrowUp} label="Move up" onClick={() => move(w, -1)} />
             <MenuItem icon={ArrowDown} label="Move down" onClick={() => move(w, 1)} />
@@ -284,6 +303,17 @@ export default function ReportDetail({ id }: { id: string }) {
                 {report.schedule_enabled ? "" : " — paused"}
               </span>
             )}
+            {!report.is_draft && (
+              <button
+                onClick={() => canEdit && setPublishing("share")}
+                disabled={!canEdit}
+                className={clsx("flex items-center gap-1", canEdit && "hover:text-ink hover:underline")}
+                title={canEdit ? "Change who can see this report" : undefined}
+              >
+                {report.audience === "private" ? <Lock className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />}
+                {audienceLabel(report)}
+              </button>
+            )}
             {report.last_run_at && (
               <span className={report.last_run_status === "failed" ? "text-critical" : undefined} title={report.last_run_error ?? undefined}>
                 Last email {report.last_run_status === "failed" ? "failed" : "sent"} {timeAgo(report.last_run_at)}
@@ -349,10 +379,10 @@ export default function ReportDetail({ id }: { id: string }) {
       {report.is_draft && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent-300 bg-accent-50 px-5 py-3.5">
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-ink">This is a preview. It isn&rsquo;t saved yet.</div>
+            <div className="text-sm font-semibold text-ink">This is a draft. Only you can see it.</div>
             <div className="text-sm text-ink-secondary">
-              Only you can see it. Change the dates, click into a chart, rename it, or ask Sage to change it. Saving adds it to the team&rsquo;s reports
-              {report.schedule ? " and starts its email schedule" : ""}.
+              Add and change tiles, try other dates, or ask Sage. Publish it to put it on the Reports list for the people you pick
+              {report.schedule ? " and start its email" : ""}.
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -361,15 +391,39 @@ export default function ReportDetail({ id }: { id: string }) {
             </button>
             <button
               disabled={!!busy}
+              onClick={() => setPublishing("publish")}
+              className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
+            >
+              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish…
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Edits to a published report wait here until an editor publishes them. */}
+      {canEdit && report.has_pending && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/30 bg-warning-soft px-5 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-ink">You have unpublished changes.</div>
+            <div className="text-sm text-ink-secondary">
+              You&rsquo;re seeing them here; everyone else, the scheduled email and pinned tiles still get the published version until you publish.
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button className={btn} disabled={!!busy} onClick={() => setDiscarding(true)}>
+              Discard changes
+            </button>
+            <button
+              disabled={!!busy}
               onClick={() =>
                 void run("save", async () => {
-                  await patch({ is_draft: false });
-                  setNotice("Saved. It's now in the team's reports.");
+                  await patch({ publish: true }, true);
+                  setNotice("Published. Everyone who can see this report now gets the new version.");
                 })
               }
               className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-50"
             >
-              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save report
+              {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish changes
             </button>
           </div>
         </div>
@@ -498,6 +552,40 @@ export default function ReportDetail({ id }: { id: string }) {
           }}
         />
       )}
+
+      {publishing && (
+        <PublishDialog
+          report={report}
+          mode={publishing}
+          onClose={() => setPublishing(null)}
+          onSubmit={async (choice) => {
+            if (publishing === "publish") {
+              // Before the publish migration a draft is simply saved (shared with the team).
+              await patch(choice ? { publish: true, ...choice } : { is_draft: false }, true);
+              setNotice(`Published for ${choice ? audienceLabel(choice).toLowerCase() : "everyone on the team"}.`);
+            } else if (choice) {
+              await patch(choice);
+              setNotice(`Now visible to ${audienceLabel(choice).toLowerCase()}.`);
+            }
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={discarding}
+        title="Discard your unpublished changes?"
+        confirmLabel="Discard changes"
+        tone="danger"
+        onCancel={() => setDiscarding(false)}
+        onConfirm={() => {
+          setDiscarding(false);
+          void run("save", async () => {
+            await patch({ discard_pending: true }, true);
+            setNotice("Changes discarded. You're back to the published report.");
+          });
+        }}
+      >
+        The report goes back to what&rsquo;s published. Tiles you added or changed since then are lost.
+      </ConfirmDialog>
 
       {scheduling && (
         <ScheduleEditor

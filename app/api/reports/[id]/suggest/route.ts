@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getReport, isUuid, requireReportsUser } from "@/lib/reports/store";
+import { canView, getReport, isUuid, requireReportsUser, withPending } from "@/lib/reports/store";
 import { suggestWidgets } from "@/lib/reports/suggest";
 
 export const runtime = "nodejs";
@@ -17,9 +17,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return NextResponse.json({ error: "Sage isn't switched on (no AI key)." }, { status: 503 });
   const { id } = await ctx.params;
   if (!isUuid(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-  const report = await getReport(id);
-  if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
-  if (report.is_draft && report.owner_id !== auth.user.id) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  const stored = await getReport(id);
+  // Its audience decides who can open it; editors see their unpublished changes.
+  if (!stored || !canView(stored, auth.user)) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  const report = withPending(stored, auth.user);
   const body = (await request.json().catch(() => ({}))) as { question?: unknown; period?: unknown };
   try {
     return NextResponse.json(

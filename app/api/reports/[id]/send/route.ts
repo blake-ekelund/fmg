@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { deliverReport } from "@/lib/reports/deliver";
-import { getReport, isUuid, requireReportsUser } from "@/lib/reports/store";
+import { canView, getReport, isUuid, requireReportsUser, withPending } from "@/lib/reports/store";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -15,8 +15,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   if ("res" in auth) return auth.res;
   const { id } = await ctx.params;
   if (!isUuid(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-  const report = await getReport(id);
-  if (!report) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  const stored = await getReport(id);
+  // Its audience decides who can open it; editors see their unpublished changes.
+  if (!stored || !canView(stored, auth.user)) return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  const report = withPending(stored, auth.user);
   if (!auth.user.email) return NextResponse.json({ error: "Your account has no email address." }, { status: 400 });
   try {
     const body = (await request.json().catch(() => ({}))) as { period?: unknown };

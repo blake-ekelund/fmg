@@ -27,6 +27,7 @@ import TodayView from "./TodayView";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
 import { PEOPLE, pickPerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
 import PageMeta from "@/components/PageMeta";
+import PinnedTiles from "./PinnedTiles";
 import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
 import AssetLibraryCategory from "./categories/AssetLibraryCategory";
@@ -354,6 +355,11 @@ export default function DashboardPage() {
         </motion.div>
         </>
         )}
+
+        {/* Report tiles this person pinned — only shows once something is pinned. */}
+        <motion.div variants={itemVariants}>
+          <PinnedTiles />
+        </motion.div>
       </motion.div>
 
     </>

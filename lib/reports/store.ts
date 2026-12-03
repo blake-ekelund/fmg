@@ -6,7 +6,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { normalizeWidgets } from "./run";
 import { normalizePeriod } from "./reportPeriod";
 import { nextRunAt, normalizeSchedule } from "./schedule";
-import type { Report, Schedule } from "./types";
+import { AUDIENCES, type Report, type Schedule } from "./types";
 
 /* custom_reports reads/writes (service role). Reports are shared with all
    internal staff — it's a small team — but every view re-runs the queries
@@ -55,31 +55,76 @@ async function ownerNames(ids: string[]): Promise<Map<string, string>> {
   );
 }
 
-/** Every saved report, plus the viewer's own unsaved previews. */
-export async function listReports(viewerId?: string): Promise<{ ready: boolean; items: Report[] }> {
-  const list = (cols: string) => supabaseServer.from("custom_reports").select(cols).order("updated_at", { ascending: false }).limit(200);
-  let { data, error } = await list(DRAFT_COLS);
-  if (noDraftColumn(error)) ({ data, error } = await list(COLS));
-  else if (!error) {
-    // Previews nobody saved: clear them out once they're a week old.
-    const cutoff = new Date(Date.now() - DRAFT_DAYS * 86_400_000).toISOString();
-    void supabaseServer.from("custom_reports").delete().eq("is_draft", true).lt("updated_at", cutoff).then(() => undefined);
+export type Viewer = { id: string; access: string | null };
+
+/**
+ * Whether someone can open a report: a draft is its creator's alone; once
+ * published, its audience decides (editors can always open what they edit,
+ * except someone else's "just me" report).
+ */
+export function canView(report: Report, viewer: Viewer): boolean {
+  if (report.owner_id === viewer.id) return true;
+  if (report.is_draft) return false;
+  const audience = report.audience ?? "team";
+  if (audience === "private") return false;
+  if (canEdit(report, viewer)) return true;
+  if (audience === "roles") return !!viewer.access && (report.audience_roles ?? []).includes(viewer.access);
+  return true;
+}
+
+/** What an editor sees: the published report with their unpublished changes laid over it. */
+export function withPending(report: Report, viewer: Viewer): Report {
+  if (!report.pending || !canEdit(report, viewer)) return report;
+  const p = report.pending;
+  return {
+    ...report,
+    ...(p.title !== undefined ? { title: p.title } : {}),
+    ...(p.description !== undefined ? { description: p.description } : {}),
+    ...(p.widgets !== undefined ? { widgets: p.widgets } : {}),
+    ...(p.period !== undefined ? { period: p.period } : {}),
+    has_pending: true,
+  };
+}
+
+/* Columns arrive by migration; read the newest set that exists. */
+const PUBLISH_COLS = `${DRAFT_COLS}, audience, audience_roles, pending, published_at`;
+const COL_SETS = [PUBLISH_COLS, DRAFT_COLS, COLS, BASE_COLS];
+const missingColumn = (e: { message?: string; code?: string } | null) =>
+  !!e && (e.code === "42703" || noDraftColumn(e) || /column .* does not exist|audience|pending|published_at/.test(e.message ?? "")) && reportsReady(e);
+
+async function selectWithFallback<T>(run: (cols: string) => PromiseLike<{ data: T; error: { message?: string; code?: string } | null }>) {
+  let last: { data: T; error: { message?: string; code?: string } | null } | null = null;
+  for (const cols of COL_SETS) {
+    last = await run(cols);
+    if (!missingColumn(last.error) && !(last.error && noPeriodColumn(last.error))) return { ...last, cols };
   }
-  if (noPeriodColumn(error)) ({ data, error } = await list(BASE_COLS));
+  return { ...last!, cols: BASE_COLS };
+}
+
+/** Every report the viewer can open, plus their own unsaved previews. */
+export async function listReports(viewer?: Viewer): Promise<{ ready: boolean; items: Report[] }> {
+  const { data, error, cols } = await selectWithFallback((c) =>
+    supabaseServer.from("custom_reports").select(c).order("updated_at", { ascending: false }).limit(200),
+  );
   if (error) {
     if (!reportsReady(error)) return { ready: false, items: [] };
     throw new Error(error.message);
   }
-  const rows = ((data ?? []) as unknown as Report[]).filter((r) => !r.is_draft || r.owner_id === viewerId);
+  if (cols.includes("is_draft")) {
+    // Previews nobody saved: clear them out once they're a week old.
+    const cutoff = new Date(Date.now() - DRAFT_DAYS * 86_400_000).toISOString();
+    void supabaseServer.from("custom_reports").delete().eq("is_draft", true).lt("updated_at", cutoff).then(() => undefined);
+  }
+  const rows = ((data ?? []) as unknown as Report[])
+    .filter((r) => (viewer ? canView(r, viewer) : !r.is_draft))
+    .map((r) => (viewer ? withPending(r, viewer) : r));
   const names = await ownerNames([...new Set(rows.map((r) => r.owner_id))]);
   return { ready: true, items: rows.map((r) => ({ ...r, owner_name: names.get(r.owner_id) ?? null })) };
 }
 
+/** A report as stored (the published version). Check canView before showing it. */
 export async function getReport(id: string): Promise<Report | null> {
-  const one = (cols: string) => supabaseServer.from("custom_reports").select(cols).eq("id", id).maybeSingle();
-  let { data, error } = await one(DRAFT_COLS);
-  if (noDraftColumn(error)) ({ data, error } = await one(COLS));
-  if (noPeriodColumn(error)) ({ data, error } = await one(BASE_COLS));
+  const { data, error } = await selectWithFallback((c) => supabaseServer.from("custom_reports").select(c).eq("id", id).maybeSingle());
   if (error) throw new Error(reportsReady(error) ? error.message : "Reports aren't set up yet (database migration pending).");
   if (!data) return null;
   const r = data as unknown as Report;
@@ -163,7 +208,24 @@ export type ReportInput = {
   /** Create: true opens it as an unsaved preview. Update: is_draft false = Save. */
   draft?: unknown;
   is_draft?: unknown;
+  /** Update: publish a draft, or publish a published report's pending changes. */
+  publish?: unknown;
+  /** Update: throw away a published report's pending changes. */
+  discard_pending?: unknown;
+  audience?: unknown;
+  audience_roles?: unknown;
 };
+
+const PUBLISH_MIGRATION = "Publishing needs a database update (migration 20261202030000). Ask Blake to push it.";
+
+/** Validate an audience; "roles" needs at least one role. */
+function readAudience(audience: unknown, roles: unknown): { audience: string; audience_roles: string[] } {
+  const a = typeof audience === "string" && (AUDIENCES as readonly string[]).includes(audience) ? audience : null;
+  if (!a) throw new Error("Pick who can see the report: everyone, some roles, or just you.");
+  const list = Array.isArray(roles) ? [...new Set(roles.map(String).filter((r) => r && r !== "rep"))].slice(0, 10) : [];
+  if (a === "roles" && !list.length) throw new Error("Pick at least one role that can see the report.");
+  return { audience: a, audience_roles: a === "roles" ? list : [] };
+}
 
 const PERIOD_MIGRATION = "Saving a default period needs a database update (migration 20261102000000).";
 
@@ -197,14 +259,37 @@ export async function createReport(ownerId: string, input: ReportInput): Promise
 
 export async function updateReport(existing: Report, input: ReportInput): Promise<Report> {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (input.title !== undefined) patch.title = text(input.title, 120) || existing.title;
-  if (input.description !== undefined) patch.description = text(input.description, 500) || null;
-  if (input.widgets !== undefined) patch.widgets = normalizeWidgets(input.widgets);
-  if (input.period !== undefined) patch.period = input.period === null ? null : normalizePeriod(input.period);
-  // Save a preview: it joins the team's list, and a schedule it was built with starts.
-  const saving = input.is_draft === false && existing.is_draft === true;
+  const content: Record<string, unknown> = {};
+  if (input.title !== undefined) content.title = text(input.title, 120) || existing.pending?.title || existing.title;
+  if (input.description !== undefined) content.description = text(input.description, 500) || null;
+  if (input.widgets !== undefined) content.widgets = normalizeWidgets(input.widgets);
+  if (input.period !== undefined) content.period = input.period === null ? null : normalizePeriod(input.period);
+
+  // A published report keeps its edits aside until they're published (when the publish columns exist).
+  const publishable = existing.audience !== undefined;
+  const published = !existing.is_draft;
+  if (publishable && published) {
+    if (input.discard_pending === true) patch.pending = null;
+    const merged = Object.keys(content).length ? { ...(existing.pending ?? {}), ...content } : input.discard_pending === true ? null : existing.pending;
+    if (input.publish === true && merged) {
+      // Publish changes: they become the report everyone sees, and the email uses.
+      Object.assign(patch, merged, { pending: null, published_at: new Date().toISOString() });
+    } else if (Object.keys(content).length) {
+      patch.pending = merged;
+    }
+  } else {
+    Object.assign(patch, content);
+  }
+  if (input.audience !== undefined) {
+    if (!publishable) throw new Error(PUBLISH_MIGRATION);
+    Object.assign(patch, readAudience(input.audience, input.audience_roles));
+  }
+
+  // Save / publish a preview: it joins the list, and a schedule it was built with starts.
+  const saving = (input.is_draft === false || input.publish === true) && existing.is_draft === true;
   if (saving) {
     patch.is_draft = false;
+    if (publishable) patch.published_at = new Date().toISOString();
     if (existing.schedule && input.schedule === undefined && input.schedule_enabled === undefined) {
       patch.schedule_enabled = true;
       patch.next_run_at = nextRunAt(existing.schedule).toISOString();
@@ -220,8 +305,9 @@ export async function updateReport(existing: Report, input: ReportInput): Promis
     patch.schedule_enabled = on;
     patch.next_run_at = on ? nextRunAt(existing.schedule).toISOString() : null;
   }
-  const { data, error } = await supabaseServer.from("custom_reports").update(patch).eq("id", existing.id).select(patch.period === undefined ? BASE_COLS : COLS).single();
-  if (error) throw new Error(noPeriodColumn(error) ? PERIOD_MIGRATION : error.message);
+  const cols = publishable ? PUBLISH_COLS : patch.period === undefined ? BASE_COLS : COLS;
+  const { data, error } = await supabaseServer.from("custom_reports").update(patch).eq("id", existing.id).select(cols).single();
+  if (error) throw new Error(noPeriodColumn(error) ? PERIOD_MIGRATION : missingColumn(error) ? PUBLISH_MIGRATION : error.message);
   return { ...existing, ...(data as unknown as Report), ...(saving ? { is_draft: false } : {}), owner_name: existing.owner_name };
 }
 

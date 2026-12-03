@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { parseGroupKey } from "@/lib/reports/dates";
 import { runReportForPeriod } from "@/lib/reports/run";
 import { formatOf, metricKeys } from "@/lib/reports/shape";
-import { getReport, isUuid, requireReportsUser } from "@/lib/reports/store";
+import { canView, getReport, isUuid, requireReportsUser, withPending } from "@/lib/reports/store";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -22,8 +22,9 @@ export async function GET(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   if (!isUuid(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   try {
-    const report = await getReport(id);
-    if (!report || (report.is_draft && report.owner_id !== auth.user.id)) {
+    const stored = await getReport(id);
+    const report = stored && canView(stored, auth.user) ? withPending(stored, auth.user) : null;
+    if (!report) {
       return NextResponse.json({ error: "Report not found" }, { status: 404 });
     }
     const kpi = report.widgets.find((w) => w.type === "kpi") ?? null;

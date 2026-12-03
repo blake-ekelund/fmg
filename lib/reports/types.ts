@@ -56,6 +56,17 @@ export type Schedule = {
   attach_excel?: boolean;
 };
 
+export const AUDIENCES = ["team", "roles", "private"] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+/** Edits held back from a published report until someone clicks Publish changes. */
+export type PendingChanges = {
+  title?: string;
+  description?: string | null;
+  widgets?: Widget[];
+  period?: ReportPeriod | null;
+};
+
 export type Report = {
   id: string;
   owner_id: string;
@@ -69,6 +80,15 @@ export type Report = {
   schedule_enabled: boolean;
   /** An unsaved preview: only its creator sees it, and nothing is emailed, until they Save. */
   is_draft?: boolean;
+  /** Who can open it once published (migration 20261202030000; absent before it). */
+  audience?: Audience;
+  /** audience "roles": the roles that can open it. */
+  audience_roles?: string[];
+  /** Edits to a published report not yet published: only its editors see them. */
+  pending?: PendingChanges | null;
+  published_at?: string | null;
+  /** Set for an editor when they're looking at unpublished changes. */
+  has_pending?: boolean;
   next_run_at: string | null;
   last_run_at: string | null;
   last_run_status: string | null;
