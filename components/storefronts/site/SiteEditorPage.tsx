@@ -1117,7 +1117,7 @@ function PageEditor({
 
   if (!page && !error) {
     return (
-      <div className="flex h-[calc(100dvh-64px)] items-center justify-center text-sm text-gray-500 md:h-[calc(100dvh-56px)]">
+      <div className="app-full-height flex h-[calc(100dvh-64px)] items-center justify-center text-sm text-gray-500 md:h-[calc(100dvh-56px)]">
         <Loader2 size={16} className="mr-2 animate-spin" /> Loading {def.label.toLowerCase()}…
       </div>
     );
@@ -1131,7 +1131,7 @@ function PageEditor({
   };
 
   return (
-    <div className="flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-56px)]">
+    <div className="app-full-height flex h-[calc(100dvh-64px)] flex-col md:h-[calc(100dvh-56px)]">
       <PageMeta title="Website" description={`Editing ${def.label} — changes save as a draft and go live when you publish.`} />
       {/* ── top bar ─────────────────────────────────────────────────────── */}
       <header className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2">

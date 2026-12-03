@@ -311,7 +311,7 @@ export default function BundleEditor({ id }: { id: string }) {
     : false;
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:px-6 lg:h-[calc(100vh-4rem)]">
+    <div className="app-full-height flex flex-col gap-4 p-4 md:px-6 lg:h-[calc(100vh-4rem)]">
       <PageMeta title={value.name || "Bundle"} description={set ? `One scent of ${set.name}.` : "A bundle of its own."} />
 
       {/* Top bar */}

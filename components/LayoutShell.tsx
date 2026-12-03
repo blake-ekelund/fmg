@@ -10,7 +10,8 @@ import Toaster from "@/components/ui/Toaster";
 import HelpAssistant from "@/components/HelpAssistant";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
-import { getAllowedPaths, getDefaultRoute } from "@/components/navConfig";
+import { getAllowedPaths, getDefaultRoute, isKnownPath } from "@/components/navConfig";
+import AppShellSkeleton from "@/components/AppShellSkeleton";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 const COLLAPSED_WIDTH = 64;
@@ -43,7 +44,9 @@ export default function LayoutShell({
       (p) => pathname === p || pathname.startsWith(p + "/")
     );
 
-    if (!isAllowed) {
+    // A page that doesn't exist shows the 404; only a real page this role
+    // can't open sends them home. Reps are kept inside /portal regardless.
+    if (!isAllowed && (isKnownPath(pathname) || profile.access === "rep")) {
       router.replace(getDefaultRoute(profile.access));
     }
   }, [pathname, profile, loading, isAuthRoute, router]);
@@ -52,17 +55,9 @@ export default function LayoutShell({
     return <>{children}</>;
   }
 
-  /* Block render until profile is loaded — prevents nav flash */
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-surface-muted">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-line-strong border-t-brand-700 rounded-full animate-spin" />
-          <span className="text-sm text-ink-muted">Loading…</span>
-        </div>
-      </div>
-    );
-  }
+  /* Block render until profile is loaded — prevents nav flash. The skeleton
+     has the app's shape, so the wait reads as the page arriving. */
+  if (loading) return <AppShellSkeleton />;
 
   /* Signed in but no profile row (deleted user's stale session, or a profile
      that was removed) — an infinite spinner here once locked Blake out of the
@@ -126,7 +121,11 @@ export default function LayoutShell({
         <MobileNav />
         <TopBar />
 
-        <main className="flex-1">{children}</main>
+        {/* pb-20 keeps the floating "Ask Sage" launcher (fixed bottom-right) off
+            every page's last row — pagination, totals, Save bars. Pages that
+            fill the viewport exactly mark their root .app-full-height and
+            opt out. */}
+        <main className="flex-1 pb-20 has-[.app-full-height]:pb-0">{children}</main>
       </div>
       <HelpAssistant />
       <Toaster />

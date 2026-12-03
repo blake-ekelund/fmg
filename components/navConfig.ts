@@ -570,6 +570,15 @@ export function getAllowedPaths(role: UserRole | null): string[] {
   return [...navAllowed, ...extraAllowed];
 }
 
+/** A page FMG knows about for some role. A path that isn't one is a typo or a
+ *  dead link: the route guard leaves it alone so it shows the 404 page instead
+ *  of bouncing to the dashboard. Reps still never leave /portal. */
+export function isKnownPath(pathname: string): boolean {
+  return [...navSections.flatMap((s) => s.items), ...EXTRA_ALLOWED].some(
+    (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
+  );
+}
+
 /* Flat list for MobileNav */
 export const navItems: readonly NavItem[] = navSections.flatMap(
   (s) => s.items

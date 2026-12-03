@@ -967,7 +967,7 @@ export default function TemplateEditorPage() {
   const isEmailType = templateType === "email" || templateType === "newsletter";
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col">
+    <div className="app-full-height h-[calc(100vh-64px)] flex flex-col">
       <PageMeta
         title={name.trim() || "New template"}
         description="Edit the template's content, settings, and preview."

@@ -744,7 +744,7 @@ export default function ConversationsPage() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] bg-white md:h-[calc(100dvh-3.5rem)]">
+    <div className="app-full-height flex h-[calc(100dvh-4rem)] bg-white md:h-[calc(100dvh-3.5rem)]">
       <PageMeta
         title="Customer Service"
         description="Chats from the Sassy and Natural Inspirations stores. Replying takes the chat from the AI."
