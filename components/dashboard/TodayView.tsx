@@ -154,7 +154,7 @@ export default function TodayView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="w-full space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm leading-relaxed text-gray-700 sm:max-w-[70%]">{loading ? "Getting your day ready…" : todaySummary(lines)}</p>
         {loading ? null : left ? (

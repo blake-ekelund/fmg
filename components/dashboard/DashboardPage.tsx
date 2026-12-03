@@ -338,7 +338,7 @@ export default function DashboardPage() {
               runningLow={invKpis.at_risk}
               onShowEverything={() => setNumbersOpen((v) => !v)}
             />
-            <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
               <TeamWorkload />
               <MyTasksCard name="Julie" />
             </div>
