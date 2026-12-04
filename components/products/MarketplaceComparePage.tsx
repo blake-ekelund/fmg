@@ -6,13 +6,15 @@ import { Download, RefreshCw, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import SlideOver from "@/components/ui/SlideOver";
 import MarketplaceWriteTest from "@/components/products/MarketplaceWriteTest";
+import MarketplacePushPanel from "@/components/products/MarketplacePushPanel";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { CheckState, CompareRow, FieldCheck, SiteListing } from "@/lib/marketplaceCompare";
 
 /**
  * Marketplace Listings: every product with what FMG holds set beside its live
- * MarketTime and Faire listings, differences marked. Read-only (it changes
- * nothing on either site); reads /api/marketplace/compare.
+ * MarketTime and Faire listings, differences marked; reads /api/marketplace/compare.
+ * The list changes nothing. A product's panel can push its description and
+ * prices to a site (MarketplacePushPanel), and the top panel runs the write test.
  */
 
 type SiteKey = "markettime" | "faire";
@@ -81,7 +83,19 @@ function SiteCell({ listing, inFmg }: { listing: SiteListing | null; inFmg: bool
 
 const STATE_WORDS: Record<CheckState, string> = { same: "Matches", different: "Different", missing: "Missing on the site", info: "For reference" };
 
-function SiteSection({ site, listing, inFmg }: { site: SiteKey; listing: SiteListing | null; inFmg: boolean }) {
+function SiteSection({
+  site,
+  listing,
+  inFmg,
+  sku,
+  onPushed,
+}: {
+  site: SiteKey;
+  listing: SiteListing | null;
+  inFmg: boolean;
+  sku: string;
+  onPushed: () => void;
+}) {
   return (
     <section>
       <div className="flex flex-wrap items-center gap-2">
@@ -130,6 +144,7 @@ function SiteSection({ site, listing, inFmg }: { site: SiteKey; listing: SiteLis
               </tbody>
             </table>
           </div>
+          {inFmg && <MarketplacePushPanel sku={sku} site={site} onPushed={onPushed} />}
         </>
       )}
     </section>
@@ -141,15 +156,18 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
   const [full, setFull] = useState<CompareRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Bumped after a push or an undo, so the comparison is read from the sites again.
+  const [pushes, setPushes] = useState(0);
+
   useEffect(() => {
     let live = true;
-    getJson<{ row: CompareRow | null }>(`/api/marketplace/compare?sku=${encodeURIComponent(row.sku)}`)
+    getJson<{ row: CompareRow | null }>(`/api/marketplace/compare?sku=${encodeURIComponent(row.sku)}${pushes > 0 ? "&fresh=1" : ""}`)
       .then((j) => live && setFull(j.row))
       .catch((e) => live && setError(e instanceof Error ? e.message : "This product couldn't load."));
     return () => {
       live = false;
     };
-  }, [row.sku]);
+  }, [row.sku, pushes]);
 
   // The list's copy (text cut short) shows until the full one arrives.
   const r = full ?? row;
@@ -181,7 +199,7 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
           </p>
         )}
         {SITE_KEYS.map((s) => (
-          <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} />
+          <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
         ))}
       </div>
     </div>

@@ -7,9 +7,9 @@ export const marketplacesGuide: GuideEntry[] = [
     title: "Marketplace Listings",
     section: "Catalog",
     summary:
-      "Every product with what FMG holds set beside its live MarketTime and Faire listings, so you can see where a price, description or minimum is out of step.",
+      "Every product with what FMG holds set beside its live MarketTime and Faire listings, so you can see where a price, description or minimum is out of step, and push FMG's description and prices to a listing.",
     body: `## What it's for
-MarketTime and Faire each keep their own copy of every product: its name, description, prices, minimums and photos. This page reads both sites live and sets them beside what FMG holds, so you can find listings that have drifted. It only reads. Nothing here changes a listing; fixes are still made on MarketTime or Faire for now.
+MarketTime and Faire each keep their own copy of every product: its name, description, prices, minimums and photos. This page reads both sites live and sets them beside what FMG holds, so you can find listings that have drifted. The list only reads. From a product's own panel, an owner or admin can push FMG's description and prices to that one listing, after a preview.
 
 ## The page
 - A search box, then two menus: the site (**Both sites**, **MarketTime**, **Faire**) and which products to show.
@@ -39,7 +39,31 @@ Click a row to open it. Each site gets a table of fields with FMG's value beside
 - Faire's short description holds 75 characters. When FMG's is longer it is shown for reference with its length.
 - Where one SKU sits on several Faire listings (a product and its refill), the published main listing is the one compared, and the others are named.
 
+## Pushing FMG to a listing
+Open a product and click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
+- The preview reads the listing that second and shows three fields: **Description**, **Wholesale price** and **Retail price**. Each says **Will change**, **Already matches**, **Can't be pushed** or **Nothing to push**, with the site's value beside what FMG will send.
+- Tick the fields to send. Changes are ticked for you unless they carry a warning; those you tick yourself.
+- **Push** sends only the ticked fields, reads the listing back, and confirms it holds FMG's values and that nothing else on the listing moved. If the read-back isn't what was expected, the push is marked **Needs a look** and says why.
+- Only owners and admins can push. Everyone else who can open the page can preview.
+- It only updates listings that already exist. It never creates one, and it never touches the name, the short description, minimums or photos.
+- If the listing changed on the site between your preview and your push, the push stops and asks you to preview again.
+
+## Undoing a push
+Every push is logged with the values it replaced. **Earlier pushes to this listing** sits under the preview; **Undo** writes the old values back. Undo is refused if someone has changed the field on the site since, so it never overwrites newer work.
+
+## Each site's limits
+The preview checks these before anything is sent, and shows where a value sits against the limit.
+- **MarketTime description:** at most 1,000 characters, sent as one line (line breaks become spaces).
+- **Faire description:** at most 3,000 characters, plain text. Paragraph breaks are kept.
+- **Faire listings that hold several products** (one listing with a scent or size choice) share one description, so a single product's description can't be pushed to them. Prices still can, because Faire prices each choice separately.
+- **Prices, both sites:** above $0 and no more than $10,000, and wholesale has to end up below retail. A price moving by 40% or more is allowed but flagged, because it usually means FMG's price is for a different unit (an each against a case or display).
+- **Faire prices:** only listings priced once, in US dollars. A listing with prices for several regions can't be pushed yet.
+- **Nothing to push** means FMG holds no value for that field, so the site's is left alone.
+- These are the limits each site publishes plus our own price checks. If a site refuses a push for a reason it doesn't publish, its own message is shown, nothing changes, and the refusal is logged.
+
 ## How to
+- **Fix one listing's description or price:** open the product, **Preview a push**, tick the fields, **Push**.
+- **Take a push back:** open the product, **Preview a push**, then **Undo** beside it under **Earlier pushes to this listing**.
 - **Find wrong prices:** choose **Price differences**, then **Download**.
 - **Check one product before a sales call:** search its SKU and click the row.
 - **See what a site is missing:** choose the site, then **Missing from a site**.`,

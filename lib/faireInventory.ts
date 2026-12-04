@@ -611,3 +611,29 @@ export async function patchFaireProduct(productId: string, changes: Record<strin
     return {};
   }
 }
+
+/**
+ * PATCH /product-prices/by-product-variant-ids: replace one variant's prices.
+ * `prices` is the variant's whole price list as Faire returns it (one entry
+ * per region), with the amounts changed.
+ */
+export async function patchFaireVariantPrices(variantId: string, prices: unknown[]): Promise<void> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const res = await fetch(`${BASE}/product-prices/by-product-variant-ids`, {
+    method: "PATCH",
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ prices: [{ product_variant_id: variantId, prices }], accept_partial_success: true }),
+    cache: "no-store",
+  });
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Error(`Faire PATCH /product-prices failed (${res.status}): ${text.slice(0, 300)}`);
+  let json: { bulk_validation_errors?: Record<string, { error_code?: string; message?: string }> } = {};
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* no body */
+  }
+  const bad = json.bulk_validation_errors?.[variantId];
+  if (bad) throw new Error(`Faire wouldn't take the price: ${bad.error_code ?? ""} ${bad.message ?? ""}`.trim());
+}

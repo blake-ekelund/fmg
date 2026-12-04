@@ -145,7 +145,7 @@ const finish = (title: string, status: string, checks: FieldCheck[], alsoOn?: st
 
 /* ── FMG ──────────────────────────────────────────────────────────────── */
 
-type Fmg = {
+export type Fmg = {
   part: string;
   name: string;
   brand: string | null;
@@ -171,7 +171,8 @@ async function page<T>(table: string, columns: string, order: string, finishedGo
   return out;
 }
 
-async function loadFmg(): Promise<Map<string, Fmg>> {
+/** FMG's finished goods with their copy, keyed by upper-cased part number. */
+export async function loadFmg(): Promise<Map<string, Fmg>> {
   const [products, copy, assets] = await Promise.all([
     page<{
       part: string;
@@ -239,7 +240,28 @@ function markettimeListing(item: Record<string, unknown>, f: Fmg | undefined): S
 const FAIRE_STATE: Record<string, string> = { PUBLISHED: "Published", UNPUBLISHED: "Unpublished", DRAFT: "Draft" };
 const isRefill = (name: string) => /\brefill\b/i.test(name);
 
-type FaireHit = { product: Record<string, unknown>; variant: Record<string, unknown> };
+export type FaireHit = { product: Record<string, unknown>; variant: Record<string, unknown> };
+
+/**
+ * Faire listings by upper-cased SKU, the one we judge (and push to) first. One
+ * SKU can sit on several listings: the published, non-refill one leads.
+ */
+export function faireHitsBySku(products: Record<string, unknown>[]): Map<string, FaireHit[]> {
+  const bySku = new Map<string, FaireHit[]>();
+  for (const p of products) {
+    if (p.lifecycle_state === "DELETED") continue;
+    for (const v of (Array.isArray(p.variants) ? p.variants : []) as Record<string, unknown>[]) {
+      const sku = typeof v.sku === "string" ? v.sku.trim() : "";
+      if (!sku) continue;
+      const list = bySku.get(sku.toUpperCase()) ?? [];
+      list.push({ product: p, variant: v });
+      bySku.set(sku.toUpperCase(), list);
+    }
+  }
+  const rank = (h: FaireHit) => (h.product.lifecycle_state === "PUBLISHED" ? 0 : 2) + (isRefill(String(h.product.name ?? "")) ? 1 : 0);
+  for (const [key, hits] of bySku) bySku.set(key, [...hits].sort((a, b) => rank(a) - rank(b)));
+  return bySku;
+}
 
 function faireListing(hit: FaireHit, f: Fmg | undefined, alsoOn: string[]): SiteListing {
   const { product: p, variant: v } = hit;
@@ -287,21 +309,7 @@ export async function loadMarketplaceCompare(): Promise<CompareResult> {
 
   const faire = async () => {
     if (!faireInventoryConfigured()) throw new Error("Faire isn't connected.");
-    const bySku = new Map<string, FaireHit[]>();
-    for (const p of await listFaireProductsRaw()) {
-      if (p.lifecycle_state === "DELETED") continue;
-      for (const v of (Array.isArray(p.variants) ? p.variants : []) as Record<string, unknown>[]) {
-        const sku = typeof v.sku === "string" ? v.sku.trim() : "";
-        if (!sku) continue;
-        const list = bySku.get(sku.toUpperCase()) ?? [];
-        list.push({ product: p, variant: v });
-        bySku.set(sku.toUpperCase(), list);
-      }
-    }
-    for (const [key, hits] of bySku) {
-      // One SKU can sit on several listings: judge the published, non-refill one.
-      const rank = (h: FaireHit) => (h.product.lifecycle_state === "PUBLISHED" ? 0 : 2) + (isRefill(String(h.product.name ?? "")) ? 1 : 0);
-      const sorted = [...hits].sort((a, b) => rank(a) - rank(b));
+    for (const [key, sorted] of faireHitsBySku(await listFaireProductsRaw())) {
       const main = sorted[0];
       const sku = String(main.variant.sku).trim();
       const r = row(sku, String(main.product.name ?? ""));
@@ -332,6 +340,11 @@ export async function loadMarketplaceCompare(): Promise<CompareResult> {
 /* A few minutes of memory: the page loads the list, then one row in full, and
    each load reads three systems. Per server instance; ?fresh=1 skips it. */
 let cached: { at: number; result: CompareResult } | null = null;
+
+/** Drop the remembered copy (after a push changed a listing). */
+export function forgetMarketplaceCompare(): void {
+  cached = null;
+}
 const CACHE_MS = 5 * 60_000;
 
 export async function marketplaceCompare(fresh = false): Promise<CompareResult> {

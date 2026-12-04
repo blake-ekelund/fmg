@@ -83,7 +83,7 @@ export default function MarketplaceWriteTest() {
           <h2 className="text-sm font-semibold text-gray-900">Listings FMG can change today</h2>
           <p className="mt-0.5 max-w-3xl text-sm text-gray-600">
             One hidden listing on each site, read live. The test adds &ldquo;{MARK.trim()}&rdquo; to the end of its description and takes it
-            off again. No buyer sees either listing, and nothing else on this page changes the sites.
+            off again. No buyer sees either listing. Real listings are changed only from a product&apos;s own panel, one push at a time.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
