@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, showValue, thingOf, type ActivityRow } from "@/lib/activityLabels";
+import ActivityDetail from "@/components/activity/ActivityDetail";
+import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, thingOf, type ActivityRow } from "@/lib/activityLabels";
 
 /**
  * Activity Log (owner / admin): what each person added, edited or deleted in
@@ -42,56 +43,6 @@ const ACTION_STYLE: Record<ActivityRow["action"], string> = {
   update: "bg-gray-100 text-gray-700",
   delete: "bg-red-50 text-red-700",
 };
-
-/** Every field of one change: what it was, what it became. */
-function Detail({ row, onRecord }: { row: ActivityRow; onRecord: () => void }) {
-  const fields = changedFields(row);
-  return (
-    <div className="space-y-3 bg-gray-50/70 px-4 py-3">
-      {fields.length === 0 ? (
-        <p className="text-sm text-gray-500">No field values were kept for this change.</p>
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
-          <table className="w-full table-fixed text-sm">
-            <thead className="bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="w-[22%] px-3 py-1.5">Field</th>
-                {row.action !== "insert" && <th className="px-3 py-1.5">{row.action === "delete" ? "Was" : "Before"}</th>}
-                {row.action !== "delete" && <th className="px-3 py-1.5">{row.action === "insert" ? "Value" : "After"}</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {fields.map(([key, was, now]) => (
-                <tr key={key} className="align-top">
-                  <td className="px-3 py-1.5 font-medium text-gray-700">{fieldName(key)}</td>
-                  {row.action !== "insert" && (
-                    <td className="px-3 py-1.5 text-gray-600">
-                      <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">{showValue(key, was)}</div>
-                    </td>
-                  )}
-                  {row.action !== "delete" && (
-                    <td className="px-3 py-1.5 text-gray-900">
-                      <div className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">{showValue(key, now)}</div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
-        <span>{new Date(row.at).toLocaleString("en-US", { dateStyle: "full", timeStyle: "medium" })}</span>
-        <span>{row.via === "browser" ? "Saved from the page" : "Saved through FMG's server"}</span>
-        {row.record_id && (
-          <button type="button" onClick={onRecord} className="font-medium text-gray-700 underline hover:text-gray-900">
-            Everything that happened to this {thingOf(row.table_name)}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default function ActivityLogPage() {
   const [days, setDays] = useState(7);
@@ -285,8 +236,9 @@ export default function ActivityLogPage() {
                     {isOpen && (
                       <tr>
                         <td colSpan={5} className="p-0">
-                          <Detail
+                          <ActivityDetail
                             row={r}
+                            people={people}
                             onRecord={() => {
                               setOpen(null);
                               setRecord({ table: r.table_name, id: r.record_id ?? "", label: r.label || r.record_id || "" });
