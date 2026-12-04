@@ -4,19 +4,22 @@ import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { buildPushPlan, pushToListing, readPushLog, undoPush } from "@/lib/marketplacePush";
 import { pushImage } from "@/lib/marketplaceImagePush";
+import { setFairePhotos } from "@/lib/marketplaceImageSet";
 import { PUSH_FIELDS, type PushField, type PushSite } from "@/lib/marketplacePushRules";
 import { liveSummary, syncLive } from "@/lib/marketplaceLive";
 import { readLive, setPaused, turnOff } from "@/lib/marketplaceLiveStore";
 import { canEditCatalog } from "@/lib/catalogAccess";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+// Setting a photo list adds, waits for Faire, then removes: it can take a couple of minutes.
+export const maxDuration = 300;
 
 /**
  * GET  /api/marketplace/push?sku=X&site=markettime|faire   the preview: what a push would change (reads only)
  * GET  /api/marketplace/push?log=1[&sku=X]                 recent pushes
  * POST /api/marketplace/push  { action: "push", sku, site, fields: [...], seen: { field: value } }
  * POST /api/marketplace/push  { action: "image", sku, site, assetId }   one FMG photo (lib/marketplaceImagePush.ts)
+ * POST /api/marketplace/push  { action: "photos", sku, site: "faire", use: [assetId…], keep: [imageId…] }   set the listing's whole photo list (lib/marketplaceImageSet.ts)
  * POST /api/marketplace/push  { action: "undo", id }
  * POST /api/marketplace/push  { action: "sync", sku }                   after a save: send this product's LIVE fields (lib/marketplaceLive.ts)
  * POST /api/marketplace/push  { action: "live-off", sku, site, fields? } stop sending a product's fields on their own
@@ -72,6 +75,8 @@ export async function POST(request: Request) {
     paused?: boolean;
     id?: string;
     assetId?: string;
+    use?: unknown;
+    keep?: unknown;
     sku?: string;
     site?: string;
     fields?: unknown;
@@ -111,7 +116,12 @@ export async function POST(request: Request) {
       }
       return NextResponse.json(await pushImage({ site: body.site, sku: body.sku, assetId: body.assetId, user: who }));
     }
-    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image, undo, sync, live-off or pause." }, { status: 400 });
+    if (body?.action === "photos") {
+      if (!body.sku || body.site !== "faire") return NextResponse.json({ error: "Send a sku. Photo lists can be set on Faire only." }, { status: 400 });
+      const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 100) : []);
+      return NextResponse.json(await setFairePhotos({ sku: body.sku, use: strings(body.use), keep: strings(body.keep), user: who }));
+    }
+    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image, photos, undo, sync, live-off or pause." }, { status: 400 });
     const fields = (Array.isArray(body.fields) ? body.fields : []).filter((f): f is PushField => PUSH_FIELDS.includes(f as PushField));
     if (!body.sku || !isSite(body.site)) return NextResponse.json({ error: "Send a sku and a site (markettime or faire)." }, { status: 400 });
     return NextResponse.json(await pushToListing({ site: body.site, sku: body.sku, fields, seen: body.seen ?? {}, user: who }));

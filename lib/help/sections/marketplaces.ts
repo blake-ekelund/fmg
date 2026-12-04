@@ -52,25 +52,30 @@ Click a row to open that product's page on its **Marketplaces** tab (or open the
 - Where one SKU sits on several Faire listings (a product and its refill), the published main listing is the one compared, and the others are named.
 
 ## Photos
-A product's photos are all in one place: its **Media** tab. The top of the tab is the product's own photos, which Sassy and Natural Inspirations show as they are. Under it, **On MarketTime and Faire** shows those photos again, then the images each site's listing shows now. Click any photo to open it full size.
-- The sites keep their own copies of every image, so a photo in FMG and the same picture on a site can't be matched automatically. Compare them by eye.
-- **MarketTime** holds one main image and up to 6 extra ones.
-- **Faire** shows the first photo as the main one. On a listing that holds several products (a scent or size choice), the photos are shared by all of them.
-- Text and price pushes never touch photos.
+A product's photos are all in one place: its **Media** tab. The top of the tab is the product's own photos, which Sassy and Natural Inspirations show as they are. Those are also the photos MarketTime and Faire are meant to show. Under them, **On MarketTime and Faire** has one box per site. Click any photo to open it full size.
+- The sites keep their own copies, so they change only when an owner or admin updates them here.
+- A photo already on a site can't be matched to FMG's file automatically (the sites re-save what they are given). FMG only recognises the ones it put there itself.
+- Text and price pushes never touch photos, and photos are never live.
 
-## Pushing a photo
-On the **Media** tab, under **On MarketTime and Faire**, owners and admins see two small buttons under each of the product's photos, for the sites it is listed on. Click one, then confirm.
-- **MarketTime main** makes that photo the listing's main image. The image it replaces is saved in FMG first.
-- **Add to Faire** adds that photo to the end of the Faire listing's photos. Nothing already there is moved or removed.
-- Each push is read back from the site and listed under **Earlier photo pushes**, where **Undo** reverses it: MarketTime gets its earlier main image back, and Faire has the added photo taken off.
-- Undo is refused if the site's image has been changed since, so it never overwrites newer work.
+## Setting Faire's photos
+The **Faire** box has two rows.
+- **This product's photos** are ticked to start and will be shown first, in the order they are in. Untick one to leave it out. Under each: **On Faire** (FMG already put it there, so it is reused), **Will be added**, or **Left out**.
+- **Only on Faire** are photos on the listing that FMG didn't put there. They start unticked, which means **Will be removed**. Tick one to **Keep** it; kept photos go after the product's photos.
+- **Update Faire's photos** says what it will do (how many added and removed). Click it, then **Update Faire**. It adds the new photos and sets the order first, checks Faire shows them, and only then removes the others. It can take a minute.
+- The first photo becomes Faire's main photo.
+- When the listing already matches, the box says so and there is nothing to click.
+- On a Faire listing that holds several products (a scent or size choice) the photos are shared, so they are shown but can't be changed from one product.
 
-What it doesn't do, on purpose:
-- It never deletes or reorders a photo that FMG didn't add.
-- **MarketTime extra images** aren't offered. MarketTime accepted one in testing and never showed it.
-- **Faire listings that hold several products** share one set of photos, so a single product's photo isn't added to them from here.
-- If MarketTime had no image before a push, undo can't remove the new one; take it off on MarketTime.
-- Neither site publishes image rules. FMG sends JPEG or PNG files up to 20 MB; if a site refuses a photo, its own message is shown and nothing changes.
+## Setting MarketTime's main image
+The **MarketTime** box shows what is on MarketTime now, then the product's photos with the first one picked. Pick another if you want, click **Set MarketTime's main image**, then **Set main image**. The image it replaces is saved in FMG first.
+- MarketTime's **extra images** can't be added or removed from FMG; do that on MarketTime.
+
+## Undoing a photo change
+Every change is listed under **Earlier photo changes** with **Undo**.
+- Undoing a Faire update puts the earlier photos back: removed ones return from the copies FMG saved, added ones are taken off, and the order is restored.
+- Undoing a MarketTime main image puts the earlier one back. If MarketTime had no image before, FMG can't remove the new one; take it off on MarketTime.
+- Undo is refused if the site's photos have been changed since, so it never overwrites newer work.
+- Neither site publishes image rules. FMG sends JPEG or PNG files up to 20 MB; if a site refuses a photo, its own message is shown.
 
 ## Pushing FMG to a listing
 On the product's **Marketplaces** tab, click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
@@ -84,7 +89,7 @@ On the product's **Marketplaces** tab, click **Preview a push to MarketTime** (o
 ## Live fields
 The first time an owner or admin pushes a field to a site, that field becomes **live** for that product on that site. It is per field and per site: pushing only the description to Faire makes only that product's Faire description live.
 - From then on, when anyone who can edit products saves that field (on the product page, in the Website editor, or through Sage), FMG sends it to the site straight away, reads it back and logs it as a **Live update** under **Earlier pushes to this listing**. A green or amber bar at the top of the product page says what was sent or held.
-- Photos are never live. They change only when someone pushes one from the Media tab.
+- Photos are never live. They change only when someone updates them on the Media tab.
 - Changes made some other way (an import, an edit from the product list) aren't sent on their own. The Details line shows **different**; push from the Marketplaces tab.
 
 A live change is **held**, not sent, when:

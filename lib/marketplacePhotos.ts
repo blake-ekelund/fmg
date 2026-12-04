@@ -25,7 +25,16 @@ import { listMarketTimeItems, markettimeInventoryConfigured } from "@/lib/market
 export const MARKETTIME_EXTRA_IMAGES = 6;
 
 export type FmgPhoto = { id: string; type: string; url: string; fileName: string };
-export type SitePhoto = { url: string; label: string; width?: number; height?: number };
+export type SitePhoto = {
+  url: string;
+  label: string;
+  width?: number;
+  height?: number;
+  /** Faire: the image's id on the listing (only the listing's own photos have one here). */
+  id?: string;
+  /** The FMG photo this image came from, when FMG put it there. */
+  fmgUrl?: string;
+};
 export type SitePhotos = {
   listed: boolean;
   title: string;
@@ -83,7 +92,7 @@ async function markettimePhotos(key: string): Promise<SitePhotos> {
     title: String(item.name ?? ""),
     photos,
     pushable: true,
-    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones. From FMG you can set the main image.`,
+    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones. From FMG you can set the main image; extra images can only be added or removed on MarketTime itself.`,
   };
 }
 
@@ -91,7 +100,7 @@ async function fairePhotos(key: string): Promise<SitePhotos> {
   if (!faireInventoryConfigured()) return { listed: false, title: "", photos: [], error: "Faire isn't connected." };
   const hit = faireHitsBySku(await listFaireProductsRaw()).get(key)?.[0];
   if (!hit) return NOT_LISTED("Faire");
-  type Img = { url?: unknown; sequence?: unknown; width?: unknown; height?: unknown };
+  type Img = { id?: unknown; url?: unknown; sequence?: unknown; width?: unknown; height?: unknown };
   const list = (v: unknown): Img[] => (Array.isArray(v) ? (v as Img[]) : []);
   const bySeq = (a: Img, b: Img) => Number(a.sequence ?? 0) - Number(b.sequence ?? 0);
   const shape = (i: Img, label: string): SitePhoto => ({
@@ -99,7 +108,9 @@ async function fairePhotos(key: string): Promise<SitePhotos> {
     label,
     ...(Number(i.width) ? { width: Number(i.width), height: Number(i.height) } : {}),
   });
-  const product = list(hit.product.images).sort(bySeq).map((i, n) => shape(i, n === 0 ? "Main" : `Photo ${n + 1}`));
+  const product = list(hit.product.images)
+    .sort(bySeq)
+    .map((i, n) => ({ ...shape(i, n === 0 ? "Main" : `Photo ${n + 1}`), ...(typeof i.id === "string" ? { id: i.id } : {}) }));
   const own = list(hit.variant.images).sort(bySeq).map((i) => shape(i, "This option's own"));
   const shared = (Array.isArray(hit.product.variants) ? hit.product.variants : []).filter(
     (v) => typeof (v as { sku?: unknown }).sku === "string" && (v as { lifecycle_state?: unknown }).lifecycle_state !== "DELETED",
@@ -112,7 +123,7 @@ async function fairePhotos(key: string): Promise<SitePhotos> {
     note:
       shared > 1
         ? `This Faire listing holds ${shared} products, and its photos are shared by all of them, so photos aren't added to it from here.`
-        : "Faire shows the first photo as the main one. From FMG you can add a photo to the end.",
+        : "Faire shows the first photo as the main one.",
   };
 }
 

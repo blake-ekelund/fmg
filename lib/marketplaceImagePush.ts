@@ -51,13 +51,15 @@ export type ImageChange = {
   siteImageId?: string;
   /** A short hash of the file sent, to recognise it on the site later. */
   hash?: string;
+  /** True when this row set the listing's whole photo list (lib/marketplaceImageSet.ts). */
+  set?: boolean;
 };
 
 type Rec = Record<string, unknown>;
-type FaireImage = { id: string; url: string; sequence: number; tags?: string[] };
+export type FaireImage = { id: string; url: string; sequence: number; tags?: string[] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function download(url: string): Promise<{ buf: Buffer; hash: string; type: string }> {
+export async function download(url: string): Promise<{ buf: Buffer; hash: string; type: string }> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`The image couldn't be downloaded (${res.status}).`);
   const buf = Buffer.from(await res.arrayBuffer());
@@ -82,7 +84,7 @@ async function fmgPhoto(sku: string, assetId: string): Promise<{ url: string; ha
 }
 
 /** Keep a copy of a site's image in FMG's storage; returns its public URL. */
-async function saveCopy(site: PushSite, name: string, url: string): Promise<string> {
+export async function saveCopy(site: PushSite, name: string, url: string): Promise<string> {
   const file = await download(url);
   const ext = file.type.includes("png") ? "png" : "jpg";
   const stamp = new Date().toISOString().replace(/[^0-9]/g, "").slice(0, 14);
@@ -92,7 +94,7 @@ async function saveCopy(site: PushSite, name: string, url: string): Promise<stri
   return supabaseServer.storage.from("media-kit").getPublicUrl(key).data.publicUrl;
 }
 
-const outcome = async (logId: string, notes: string[]): Promise<PushOutcome> => {
+export const outcome = async (logId: string, notes: string[]): Promise<PushOutcome> => {
   const status = notes.length ? "check" : "ok";
   const detail = notes.join(" ") || null;
   return { status, detail, log: await finishLog(logId, { status, detail }) };
@@ -122,10 +124,10 @@ async function setMarketTimeMain(recordID: number, itemNumber: string, url: stri
 
 /* ── Faire: add one photo ─────────────────────────────────────────────── */
 
-const faireImages = (p: Rec): FaireImage[] => [...((p.images as FaireImage[] | undefined) ?? [])].sort((a, b) => a.sequence - b.sequence);
+export const faireImages = (p: Rec): FaireImage[] => [...((p.images as FaireImage[] | undefined) ?? [])].sort((a, b) => a.sequence - b.sequence);
 const signature = (list: FaireImage[]) => list.map((i) => `${i.id}@${i.sequence}[${(i.tags ?? []).join(",")}]`).join(" ");
 
-async function faireUntil(productId: string, done: (list: FaireImage[]) => boolean): Promise<FaireImage[]> {
+export async function faireUntil(productId: string, done: (list: FaireImage[]) => boolean): Promise<FaireImage[]> {
   let list = faireImages(await getFaireProductRaw(productId));
   // Faire's reads lag its writes by a few seconds.
   for (let i = 0; i < 10 && !done(list); i++) {
@@ -218,6 +220,11 @@ export async function pushImage(input: {
 
 export async function undoImagePush(row: PushLogRow & { listing_ref: ListingRef }, user: { id: string; name: string }): Promise<PushOutcome> {
   const change = (row.changes as unknown as ImageChange[])[0];
+  // A whole-list change is put back by the code that made it.
+  if (change.set) {
+    const { undoPhotoSet } = await import("@/lib/marketplaceImageSet");
+    return undoPhotoSet(row, user);
+  }
   const base = { user_id: user.id, user_name: user.name, site: row.site, sku: row.sku, product: row.product, listing_ref: row.listing_ref, listing_title: row.listing_title, undo_of: row.id };
   const markUndone = () => supabaseServer.from("marketplace_push_log").update({ undone_at: new Date().toISOString(), undone_by: user.name }).eq("id", row.id);
 
