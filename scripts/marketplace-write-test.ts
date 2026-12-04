@@ -5,6 +5,9 @@
  *
  *   npx tsx scripts/marketplace-write-test.ts            dry run: reads only, prints the plan
  *   npx tsx scripts/marketplace-write-test.ts --live     does the writes
+ *   … --live --keep                                      write the marker and LEAVE it, so you can
+ *                                                        look at the listing in the site's own admin
+ *   … --live --restore                                   take a kept marker off again
  *   … --site markettime | faire                          one site only
  *   … --mt-item 14806040   --faire-product p_xxx         pick the listing yourself
  *
@@ -35,6 +38,8 @@ const value = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const LIVE = flag("live");
+const KEEP = flag("keep");
+const RESTORE = flag("restore");
 const ONLY = value("site");
 const MARK = " [FMG write test]";
 
@@ -80,21 +85,49 @@ async function markettime(): Promise<boolean> {
     console.log("  no suitable item found");
     return false;
   }
-  const original = String(target.description ?? "");
+  const current = String(target.description ?? "");
+  const marked = current.endsWith(MARK);
+  const original = marked ? current.slice(0, -MARK.length) : current;
   console.log(`  item ${target.recordID} · ${target.itemNumber} · "${target.name}"`);
   console.log(`  discontinued=${target.discontinued} public=${target.isPublic} available=${target.isAvailable}`);
-  console.log(`  field: description (${original.length} characters) -> same text + "${MARK}"`);
+  // These change on any save and are not part of the listing's content.
+  const noise = ["dateModified", "userModified", "updatedFields", "updatedItem"];
+  if (RESTORE) {
+    if (!marked) {
+      console.log("  no test marker on the description: nothing to restore");
+      return true;
+    }
+    console.log(`  restore: take "${MARK}" off the end of the description`);
+    if (!LIVE) {
+      console.log("  DRY RUN: nothing written");
+      return true;
+    }
+    const kept = (await mt.getMarketTimeItem(target.recordID))!;
+    await mt.putMarketTimeItem(kept, { description: original });
+    const now = (await mt.getMarketTimeItem(target.recordID))!;
+    const r1 = verdict("marker removed", now.description === original ? [] : [`description is ${short(now.description)}`]);
+    const r2 = verdict("no other field changed", differences(kept, now, [...noise, "description"]));
+    return r1 && r2;
+  }
+  if (marked) {
+    console.log(`  the description already ends with "${MARK}" from a kept test: run with --live --restore first`);
+    return false;
+  }
+  console.log(`  field: description (${original.length} characters) -> same text + "${MARK}"${KEEP ? " (kept, not restored)" : ""}`);
   if (!LIVE) {
     console.log("  DRY RUN: nothing written");
     return true;
   }
-  // These change on any save and are not part of the listing's content.
-  const noise = ["dateModified", "userModified", "updatedFields", "updatedItem"];
   const before = (await mt.getMarketTimeItem(target.recordID))!;
   await mt.putMarketTimeItem(before, { description: original + MARK });
   const mid = (await mt.getMarketTimeItem(target.recordID))!;
   const a = verdict("description took the new text", mid.description === original + MARK ? [] : [`description is ${short(mid.description)}`]);
   const b = verdict("no other field changed", differences(before, mid, [...noise, "description"]));
+  if (KEEP) {
+    console.log(`  KEPT: the marker is still on item ${target.itemNumber}. Look at it in MarketTime, then run:`);
+    console.log(`        npx tsx scripts/marketplace-write-test.ts --live --restore --site markettime --mt-item ${target.recordID}`);
+    return a && b;
+  }
   await mt.putMarketTimeItem(mid, { description: original });
   const after = (await mt.getMarketTimeItem(target.recordID))!;
   const c = verdict("restored: listing equals the copy from before the test", differences(before, after, noise));
@@ -118,9 +151,20 @@ async function faire(): Promise<boolean> {
     return false;
   }
   const before = await fa.getFaireProductRaw(id);
-  const original = String(before.description ?? "");
+  const current = String(before.description ?? "");
+  const marked = current.endsWith(MARK);
+  const original = marked ? current.slice(0, -MARK.length) : current;
   console.log(`  product ${id} · "${before.name}" · ${before.lifecycle_state}`);
-  console.log(`  field: description (${original.length} characters) -> same text + "${MARK}"`);
+  if (RESTORE) {
+    if (!marked) {
+      console.log("  no test marker on the description: nothing to restore");
+      return true;
+    }
+    console.log(`  restore: take "${MARK}" off the end of the description`);
+  } else if (marked) {
+    console.log(`  the description already ends with "${MARK}" from a kept test: run with --live --restore first`);
+    return false;
+  } else console.log(`  field: description (${original.length} characters) -> same text + "${MARK}"${KEEP ? " (kept, not restored)" : ""}`);
   if (!LIVE) {
     console.log("  DRY RUN: nothing written");
     return true;
@@ -138,10 +182,22 @@ async function faire(): Promise<boolean> {
     }
     return p;
   };
+  if (RESTORE) {
+    await fa.patchFaireProduct(id, { description: original });
+    const now = await readUntil(original);
+    const r1 = verdict("marker removed", now.description === original ? [] : [`description is ${short(now.description)}`]);
+    const r2 = verdict("no other field changed", differences(strip(before), strip(now), [...noise, "description"]));
+    return r1 && r2;
+  }
   await fa.patchFaireProduct(id, { description: original + MARK });
   const mid = await readUntil(original + MARK);
   const a = verdict("description took the new text", mid.description === original + MARK ? [] : [`description is ${short(mid.description)}`]);
   const b = verdict("no other field changed", differences(strip(before), strip(mid), [...noise, "description"]));
+  if (KEEP) {
+    console.log(`  KEPT: the marker is still on product ${id}. Look at it in Faire, then run:`);
+    console.log(`        npx tsx scripts/marketplace-write-test.ts --live --restore --site faire --faire-product ${id}`);
+    return a && b;
+  }
   await fa.patchFaireProduct(id, { description: original });
   const after = await readUntil(original);
   const c = verdict("restored: listing equals the copy from before the test", differences(strip(before), strip(after), noise));
@@ -149,7 +205,20 @@ async function faire(): Promise<boolean> {
 }
 
 async function main() {
-  console.log(LIVE ? "LIVE RUN: this writes to the sites, then puts the text back." : "Dry run: reads only.");
+  if (KEEP && RESTORE) {
+    console.log("Use --keep or --restore, not both.");
+    process.exitCode = 1;
+    return;
+  }
+  console.log(
+    !LIVE
+      ? "Dry run: reads only."
+      : RESTORE
+        ? "LIVE RUN: this takes a kept test marker off."
+        : KEEP
+          ? "LIVE RUN: this writes the marker and LEAVES it until you run --restore."
+          : "LIVE RUN: this writes to the sites, then puts the text back.",
+  );
   const results: [string, boolean][] = [];
   for (const [name, job] of [["markettime", markettime], ["faire", faire]] as const) {
     if (ONLY && ONLY !== name) continue;
