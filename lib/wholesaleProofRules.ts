@@ -23,6 +23,14 @@ export function firstEmail(field: string | null | undefined): string | null {
   return m ? m[0].toLowerCase() : null;
 }
 
+/** Every address in an email field, lower-cased — to ask "is THIS address one
+ *  of them?" exactly, never by a partial match. */
+export function allEmails(field: string | null | undefined): string[] {
+  return (String(field ?? "").match(/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/gi) ?? []).map((e) =>
+    e.toLowerCase(),
+  );
+}
+
 /** Letters and digits only, upper-cased, with a leading "SO" / "INV" / "PO" /
  *  "ORDER" label and leading zeros dropped: "SO# 0045-123" → "45123". */
 export function normalizeOrderRef(s: string | null | undefined): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstEmail, looksShared, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
+import { allEmails, firstEmail, looksShared, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
 
 describe("wholesaleProof", () => {
   describe("maskEmail", () => {
@@ -27,6 +27,19 @@ describe("wholesaleProof", () => {
     it("gives nothing when there's no address", () => {
       expect(firstEmail("call the shop")).toBeNull();
       expect(firstEmail(null)).toBeNull();
+    });
+  });
+
+  describe("allEmails", () => {
+    it("lists every address in the field", () => {
+      expect(allEmails("A@X.COM>;<AP@X.COM")).toEqual(["a@x.com", "ap@x.com"]);
+      expect(allEmails("Jo@Home.net")).toEqual(["jo@home.net"]);
+      expect(allEmails(null)).toEqual([]);
+    });
+    it("lets an exact check refuse a look-alike", () => {
+      // "jo@home.net" is inside "mojo@home.net" as text, but isn't that address.
+      expect(allEmails("mojo@home.net").includes("jo@home.net")).toBe(false);
+      expect(allEmails("jo@home.network.com").includes("jo@home.net")).toBe(false);
     });
   });
 
