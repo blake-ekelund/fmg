@@ -2,7 +2,9 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { canEditCatalog } from "@/lib/catalogAccess";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
-import type { ExistingRecord, FieldDef, ImportKind } from "./engine";
+import { KEY_DATE_SECTIONS, LEAD_UNITS, fmgToday, type KeyDateRule } from "@/lib/keyDates";
+import { deleteRule, listKeyDates, loadKeyDates, saveRule } from "@/lib/keyDatesStore";
+import { monthDayText, parseMonthDay, type ExistingRecord, type FieldDef, type ImportKind } from "./engine";
 
 /**
  * What can be mass-imported, and for each: which fields may change, how a
@@ -27,6 +29,12 @@ export type ImportAdapter = {
   matchBy: string[];
   /** Set when a line with no match may become a new record (needs this field). */
   createNeeds?: string;
+  /** Other fields a new record can't be made without. */
+  createRequires?: string[];
+  /** Changes that follow from what the file says (see PlanInput.implied). */
+  implied?: (given: Record<string, string>, rec: ExistingRecord | null) => Record<string, string>;
+  /** One line for Sage about what this type is and isn't. */
+  about: string;
   load: () => Promise<ExistingRecord[]>;
   update: (id: string, patch: Record<string, string>) => Promise<void>;
   create?: (values: Record<string, string>) => Promise<string>;
@@ -53,6 +61,7 @@ function repRow(patch: Record<string, string>): Record<string, unknown> {
 
 const reps: ImportAdapter = {
   kind: "reps",
+  about: "Outside sales reps in the Rep Directory. Can add new reps.",
   noun: "rep",
   home: "Rep Directory",
   href: (id) => `/sales-team/${id}`,
@@ -124,6 +133,7 @@ async function pageAll(table: string, cols: string): Promise<Record<string, unkn
 
 const products: ImportAdapter = {
   kind: "products",
+  about: "Product details and storefront copy. No prices, stock or costs; can't add products.",
   noun: "product",
   home: "Products",
   href: (id) => `/products/${encodeURIComponent(id)}`,
@@ -188,7 +198,171 @@ const products: ImportAdapter = {
   },
 };
 
-export const IMPORT_ADAPTERS: Record<ImportKind, ImportAdapter> = { reps, products };
+/* ------------------------------------------------------------------ */
+/* Storefront accounts                                                */
+/* ------------------------------------------------------------------ */
+
+/* The three things staff type onto an account on Storefront Accounts. Who the
+   account is, whether it's approved, its payment terms and its Fishbowl link
+   are decisions made on the page, never from a file. */
+const ACCOUNT_COLS = ["sales_rep", "rep_group", "account_number"] as const;
+
+const accounts: ImportAdapter = {
+  kind: "accounts",
+  about:
+    "Sassy and NI storefront accounts (the Storefront Accounts page): assign rep, rep group and Fishbowl account number. Can't approve, deny, change terms or add accounts. These are NOT Fishbowl customers, which can't be changed from the portal.",
+  noun: "account",
+  home: "Storefront Accounts",
+  href: () => "/storefronts/accounts",
+  canUse: (role) => canOpenPath(role, "/storefronts/accounts"),
+  denied: "This account can't change Storefront Accounts.",
+  fields: [
+    { key: "email", label: "Email", aliases: ["e-mail", "email address", "login", "login email"], type: "email", matchOnly: true },
+    { key: "business_name", label: "Business name", aliases: ["business", "company", "store", "store name", "account", "account name", "customer", "customer name"], matchOnly: true },
+    { key: "contact_name", label: "Contact name", aliases: ["contact", "name", "buyer"], matchOnly: true },
+    { key: "sales_rep", label: "Rep", aliases: ["sales rep", "salesperson", "rep name", "salesman"] },
+    { key: "rep_group", label: "Rep group", aliases: ["agency", "group", "rep agency"] },
+    { key: "account_number", label: "Fishbowl account number", aliases: ["account number", "account #", "acct #", "acct", "fishbowl account", "customer number", "customer #"] },
+  ],
+  matchBy: ["email", "business_name", "contact_name"],
+  async load() {
+    const { data, error } = await supabaseServer
+      .from("storefront_profiles")
+      .select(["id", "email", "business_name", "contact_name", "role", "signup_store", ...ACCOUNT_COLS].join(", "))
+      .order("created_at")
+      .order("id")
+      .limit(10000);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+      id: text(r.id),
+      label: text(r.business_name) || text(r.contact_name) || text(r.email),
+      sub: [text(r.email), text(r.role) === "retail" ? "D2C" : text(r.role), text(r.signup_store)].filter(Boolean).join(" · "),
+      values: {
+        email: text(r.email),
+        business_name: text(r.business_name),
+        contact_name: text(r.contact_name),
+        ...Object.fromEntries(ACCOUNT_COLS.map((k) => [k, text(r[k])])),
+      },
+    }));
+  },
+  async update(id, patch) {
+    const row = Object.fromEntries(Object.entries(patch).filter(([k]) => (ACCOUNT_COLS as readonly string[]).includes(k)).map(([k, v]) => [k, v === "" ? null : v]));
+    if (!Object.keys(row).length) return;
+    const { error } = await supabaseServer.from("storefront_profiles").update(row).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Key dates                                                          */
+/* ------------------------------------------------------------------ */
+
+const yesNo = (v: boolean) => (v ? "yes" : "no");
+
+function keyDateValues(r: KeyDateRule): Record<string, string> {
+  return {
+    name: r.name,
+    section: r.section,
+    kind: r.kind,
+    date: monthDayText(r.month, r.day),
+    confirmed: yesNo(!r.tentative),
+    holiday: r.holiday ?? "",
+    owner: r.owner ?? "",
+    ready_days: String(r.ready_days),
+    lead_amount: String(r.lead_amount),
+    lead_unit: r.lead_unit,
+    checklist: r.checklist.join("; "),
+    notes: r.notes ?? "",
+  };
+}
+
+/** Import values laid over a rule, as the body saveRule expects. */
+function keyDateBody(base: Partial<KeyDateRule>, patch: Record<string, string>): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "date") {
+      const d = parseMonthDay(v);
+      if (!d) throw new Error(`"${v}" isn't a date`);
+      body.month = d.month;
+      body.day = d.day;
+    } else if (k === "confirmed") body.tentative = v !== "yes";
+    else if (k === "holiday") body.holiday = v || null;
+    else if (k === "checklist") body.checklist = v.split(/\s*[;\n]\s*/).filter(Boolean);
+    else if (k === "ready_days" || k === "lead_amount") body[k] = Number(v) || 0;
+    else body[k] = v;
+  }
+  return body;
+}
+
+const keyDates: ImportAdapter = {
+  kind: "key_dates",
+  about:
+    "The company's yearly key dates (Key Dates page): name, date, section, owner, lead times, checklist, notes. A date repeats every year, so a year in the file is dropped. Some key dates follow a moving holiday (Mother's Day, Black Friday): giving one a different day turns it into a fixed date, which the review shows as 'Follows a moving holiday' being cleared, so point that out and ask before they apply. Can add new key dates (needs a name and a date). Owners and admins only.",
+  noun: "key date",
+  home: "Key Dates",
+  href: () => "/key-dates",
+  // Same rule as the page: everyone can read key dates, owners and admins change them.
+  canUse: (role) => role === "owner" || role === "admin",
+  denied: "Only an owner or admin can change key dates.",
+  fields: [
+    { key: "name", label: "Name", aliases: ["key date", "event", "deadline", "title", "what", "milestone", "show", "show name"] },
+    { key: "date", label: "Date", aliases: ["day", "when", "due", "due date", "event date", "show date", "start date", "deadline date"], type: "monthday" },
+    { key: "confirmed", label: "Date confirmed", aliases: ["confirmed", "final", "date final"], type: "yesno" },
+    { key: "section", label: "Section", aliases: ["category", "group", "type of date"], options: KEY_DATE_SECTIONS },
+    { key: "kind", label: "Kind", aliases: ["deadline or event"], options: ["deadline", "event"] },
+    { key: "owner", label: "Owner", aliases: ["who", "assigned to", "responsible", "person", "lead"] },
+    { key: "ready_days", label: "Ready days before", aliases: ["ready days", "ready by days", "days before"], type: "number" },
+    { key: "lead_amount", label: "Lead time", aliases: ["lead", "lead amount", "time needed"], type: "number" },
+    { key: "lead_unit", label: "Lead time unit", aliases: ["lead unit", "unit"], options: LEAD_UNITS },
+    { key: "checklist", label: "Checklist", aliases: ["tasks", "to do", "steps"] },
+    { key: "notes", label: "Notes", aliases: ["note", "details", "comments", "description"] },
+    // Not a column anyone sends: it only shows up as a follow-on change (below).
+    { key: "holiday", label: "Follows a moving holiday", aliases: [] },
+  ],
+  matchBy: ["name"],
+  createNeeds: "name",
+  createRequires: ["date"],
+  /* Typing a date onto a key date means that date is now known: it stops
+     being a placeholder, and stops following a moving holiday. Both show in
+     the review file and both are undone with the import. */
+  implied(given, rec) {
+    if (!given.date) return {};
+    const out: Record<string, string> = {};
+    if (!rec || rec.values.confirmed === "no") out.confirmed = "yes";
+    if (rec?.values.holiday && rec.values.date !== given.date) out.holiday = "";
+    return out;
+  },
+  async load() {
+    const views = await listKeyDates();
+    if (!views) throw new Error("Key Dates isn't set up yet.");
+    return views.map((r) => {
+      const values = keyDateValues(r);
+      // A key date that follows a moving holiday (Mother's Day) is shown with
+      // the real day it next falls on, so a file that repeats that day changes
+      // nothing, and only a different day turns it into a fixed date.
+      const real = r.holiday ? parseMonthDay((r.current ?? r.next)?.day ?? "") : null;
+      if (real) values.date = monthDayText(real.month, real.day);
+      return { id: r.id, label: r.name, sub: `${r.section} · ${values.date}`, values };
+    });
+  },
+  async update(id, patch) {
+    const rule = (await loadKeyDates())?.rules.find((r) => r.id === id);
+    if (!rule) throw new Error("it no longer exists");
+    await saveRule(id, keyDateBody(rule, patch));
+  },
+  async create(values) {
+    const before = new Set(((await loadKeyDates())?.rules ?? []).map((r) => r.id));
+    await saveRule(null, keyDateBody({ section: "Other", kind: "deadline", repeats: true, first_year: Number(fmgToday().slice(0, 4)), lead_unit: "days" }, values));
+    const made = ((await loadKeyDates())?.rules ?? []).find((r) => !before.has(r.id));
+    if (!made) throw new Error("The key date was saved but could not be found again.");
+    return made.id;
+  },
+  async remove(id) {
+    await deleteRule(id);
+  },
+};
+
+export const IMPORT_ADAPTERS: Record<ImportKind, ImportAdapter> = { reps, products, accounts, key_dates: keyDates };
 
 export const IMPORT_KINDS = Object.keys(IMPORT_ADAPTERS) as ImportKind[];
 

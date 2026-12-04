@@ -2158,7 +2158,7 @@ const updateSalesRep: HelpTool = {
     const { data, error } = await supabaseServer
       .from("sales_reps")
       .select("id, name, agency")
-      .ilike("name", `%${name.replace(/[%_,()]/g, " ").trim().replace(/s+/g, "%")}%`)
+      .ilike("name", `%${name.replace(/[%_,()]/g, " ").trim().replace(/\s+/g, "%")}%`)
       .order("name")
       .limit(10);
     if (error) return fail(error.message);
@@ -2216,7 +2216,7 @@ const previewImportFile: HelpTool = {
   def: {
     name: "preview_import_file",
     description:
-      "Look inside an attached file before importing it: its column headings, how many lines, the first few lines, and for each kind of import (reps, products) which columns were recognised and which fields exist. Call this first whenever the user attaches a file and wants its contents put into the app (\"update the reps from this\", \"here are the new weights\", \"import this\"). Changes nothing.",
+      "Look inside an attached file before importing it: its column headings, how many lines, the first few lines, and for each kind of import (reps, products, storefront accounts, key dates) which columns were recognised and which fields exist. Call this first whenever the user attaches a file and wants its contents put into the app (\"update the reps from this\", \"here are the new weights\", \"import this\"). Changes nothing.",
     input_schema: {
       type: "object",
       properties: { file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." } },
@@ -2233,10 +2233,13 @@ const previewImportFile: HelpTool = {
       const { mapping, unmapped } = autoMap(table.columns, a.fields);
       return {
         kind: a.kind,
+        what_it_is: a.about,
         you_may_import_this: a.canUse(ctx.role),
         columns_recognised: Object.fromEntries(Object.entries(mapping).map(([c, f]) => [c, f === COL_ID ? "(our record id)" : f === COL_APPLY ? "(apply yes/no)" : f])),
         columns_not_recognised: unmapped,
-        fields: a.fields.map((f) => ({ key: f.key, label: f.label, ...(f.matchOnly ? { used_only_to_find_the_record: true } : {}) })),
+        fields: a.fields
+          .filter((f) => f.aliases.length || f.matchOnly)
+          .map((f) => ({ key: f.key, label: f.label, ...(f.options ? { allowed: f.options } : {}), ...(f.matchOnly ? { used_only_to_find_the_record: true } : {}) })),
         records_are_found_by: a.matchBy,
         can_add_new: !!a.createNeeds,
       };
@@ -2249,7 +2252,7 @@ const previewImportFile: HelpTool = {
         lines: table.rows.length,
         first_lines: table.rows.slice(0, 5).map((r) => Object.fromEntries(table.columns.map((c, i) => [c, r[i]]).filter(([, v]) => v !== ""))),
         kinds,
-        not_importable: "Prices, stock counts and costs can't be imported (prices are changed on the product page; stock and cost come from Fishbowl and Point B).",
+        not_importable: "Prices, stock counts and costs can't be imported (prices are changed on the product page; stock and cost come from Fishbowl and Point B). Fishbowl customers can't be changed from the portal either.",
       },
     };
   },
@@ -2336,6 +2339,8 @@ const proposeImport: HelpTool = {
       existing,
       matchBy: adapter.matchBy,
       createNeeds: adapter.createNeeds,
+      createRequires: adapter.createRequires,
+      implied: adapter.implied,
       decisions,
       noun: adapter.noun,
     });

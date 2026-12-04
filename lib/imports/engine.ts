@@ -11,9 +11,10 @@
  *  - Only the fields an import type lists can change.
  */
 
-export type ImportKind = "reps" | "products";
+export type ImportKind = "reps" | "products" | "accounts" | "key_dates";
 
-export type FieldType = "text" | "number" | "state" | "zip" | "email";
+/** monthday = a day of the year, kept as "Jan 12". yesno = "yes" / "no". */
+export type FieldType = "text" | "number" | "state" | "zip" | "email" | "monthday" | "yesno";
 
 export type FieldDef = {
   key: string;
@@ -22,6 +23,8 @@ export type FieldDef = {
   /** Other headings people use for it, lowercase. */
   aliases: string[];
   type?: FieldType;
+  /** The only values allowed; a cell is matched to one ignoring case. */
+  options?: readonly string[];
   /** Used to find the record, never written (a product's part number, its name). */
   matchOnly?: true;
 };
@@ -180,7 +183,21 @@ const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 export function cleanValue(raw: string, field: FieldDef): { value: string; note?: string } | { skip: string } {
   const v = tidy(raw);
   if (v === "" || v === "?") return { value: "" };
+  if (field.options) {
+    const hit = field.options.find((o) => squash(o) === squash(v)) ?? field.options.find((o) => squash(o) === squash(v).replace(/s$/, ""));
+    return hit ? { value: hit } : { skip: `${field.label} "${v}" isn't one of ${field.options.join(", ")}, so it was left alone.` };
+  }
   switch (field.type) {
+    case "monthday": {
+      const d = parseMonthDay(v);
+      if (!d) return { skip: `${field.label} "${v}" isn't a date I can read, so it was left alone.` };
+      return { value: monthDayText(d.month, d.day) };
+    }
+    case "yesno": {
+      if (/^(y|yes|true|x|1|confirmed|final)$/i.test(v)) return { value: "yes" };
+      if (/^(n|no|false|0|tbd|tentative|placeholder)$/i.test(v)) return { value: "no" };
+      return { skip: `${field.label} "${v}" should be yes or no, so it was left alone.` };
+    }
     case "number": {
       const n = Number(v.replace(/[$,]/g, "").replace(/\s*(oz|lb|lbs)\.?$/i, ""));
       if (!Number.isFinite(n)) return { skip: `${field.label} "${v}" isn't a number, so it was left alone.` };
@@ -204,6 +221,34 @@ export function cleanValue(raw: string, field: FieldDef): { value: string; note?
   }
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Jan 12" — how a day of the year is written everywhere in an import. */
+export const monthDayText = (month: number, day: number) => `${MONTHS[month - 1]} ${day}`;
+
+/**
+ * A day of the year from however it was typed: 2027-01-12, 1/12, 1/12/27,
+ * Jan 12, January 12 2027, 12 Jan. A year is read and dropped.
+ */
+export function parseMonthDay(raw: string): { month: number; day: number } | null {
+  const v = raw.trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, "$1").replace(/,/g, " ");
+  let month = 0;
+  let day = 0;
+  let m: RegExpMatchArray | null;
+  if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) [month, day] = [Number(m[2]), Number(m[3])];
+  else if ((m = v.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-]\d{2,4})?$/))) [month, day] = [Number(m[1]), Number(m[2])];
+  else {
+    const word = v.match(/[a-z]{3,}/)?.[0] ?? "";
+    month = MONTHS.findIndex((n) => word.startsWith(n.toLowerCase())) + 1;
+    // The day is the first number that could be one; a four-digit year is skipped.
+    const nums = (v.match(/\d+/g) ?? []).map(Number).filter((n) => n >= 1 && n <= 31);
+    day = nums[0] ?? 0;
+  }
+  if (month < 1 || month > 12 || day < 1) return null;
+  if (day > new Date(Date.UTC(2028, month, 0)).getUTCDate()) return null;
+  return { month, day };
+}
+
 /** Are these the same for practical purposes? (Case and spacing; numbers by value.) */
 export function sameValue(a: string, b: string, field: FieldDef): boolean {
   if (field.type === "number") {
@@ -221,6 +266,8 @@ export function sameValue(a: string, b: string, field: FieldDef): boolean {
 const matchKey = (s: string) =>
   s
     .toLowerCase()
+    // "Valentine's" and "Valentines" are the same word.
+    .replace(/['’]/g, "")
     .replace(/[^a-z0-9 ]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -235,6 +282,14 @@ export type PlanInput = {
   matchBy: string[];
   /** May a line with no match become a new record? Needs this field filled. */
   createNeeds?: string;
+  /** Other fields a new record can't be made without (a key date's date). */
+  createRequires?: string[];
+  /**
+   * Changes that follow from what the file says: typing a real date onto a
+   * placeholder key date also marks it confirmed. Given the line's values and
+   * the matched record (null for a new one); may set a field to "".
+   */
+  implied?: (given: Record<string, string>, rec: ExistingRecord | null) => Record<string, string>;
   decisions?: Decision[];
   /** A word for the record in notes: "rep", "product". */
   noun: string;
@@ -335,8 +390,19 @@ export function planImport(input: PlanInput): { rows: ImportRow[]; counts: Count
         return;
       }
       const writable = Object.fromEntries(Object.entries(given).filter(([k]) => !byKey.get(k)?.matchOnly));
-      if (createNeeds && given[createNeeds]) {
-        rows.push({ row: rowNo, status: "create", id: null, label: given[createNeeds], changes: {}, values: writable, notes });
+      const lacking = (input.createRequires ?? []).filter((k) => !given[k]).map((k) => byKey.get(k)?.label.toLowerCase() ?? k);
+      if (createNeeds && given[createNeeds] && lacking.length) {
+        rows.push({
+          row: rowNo,
+          status: "unmatched",
+          id: null,
+          label: given[createNeeds],
+          changes: {},
+          notes: [...notes, `No ${noun} matches this line, and it can't be added as new without a ${lacking.join(" and ")}.`],
+        });
+      } else if (createNeeds && given[createNeeds]) {
+        const values = { ...writable, ...(input.implied?.(given, null) ?? {}) };
+        rows.push({ row: rowNo, status: "create", id: null, label: given[createNeeds], changes: {}, values, notes });
       } else {
         rows.push({
           row: rowNo,
@@ -363,6 +429,13 @@ export function planImport(input: PlanInput): { rows: ImportRow[]; counts: Count
       // isn't rewritten just because the file's capitals or spacing differ.
       if (matchBy.includes(key) && from && matchKey(from) === matchKey(to)) continue;
       if (!sameValue(from, to, field)) changes[key] = { from, to };
+    }
+    if (input.implied) {
+      for (const [key, to] of Object.entries(input.implied(given, rec))) {
+        const field = byKey.get(key);
+        const from = rec.values[key] ?? "";
+        if (field && !(key in given) && !sameValue(from, to, field)) changes[key] = { from, to };
+      }
     }
     rows.push({
       row: rowNo,

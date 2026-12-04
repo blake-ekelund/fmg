@@ -392,6 +392,15 @@ Laid out like Products: one toolbar row, then a table.
 - Pending wholesale applications are always listed first.
 
 ## How to…
+### Assign reps or account numbers to many accounts from a spreadsheet
+1. Open **Ask Sage** (bottom right), click the paperclip and attach the file: an Excel or CSV spreadsheet, a photo, or a PDF.
+2. Say what it is, e.g. "assign these reps and Fishbowl account numbers". Sage reads the columns and matches each line to an account by its login email, or its business name.
+3. Sage shows a card with the counts and asks about any line it wasn't sure of.
+4. Click **Review file** to see what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?**) and attach the file back to Sage.
+5. Click **Apply N changes**. Nothing changes before that click, and **Undo this import** on the card puts it back.
+
+Good to know: a blank cell never erases what's on file. It can set the rep, rep group and Fishbowl account number. It cannot approve or deny an account, change payment terms, or add accounts: those are done on this page. These are Sassy and NI storefront accounts only; Fishbowl customers cannot be changed from the portal.
+
 ### How wholesale sign-up works now
 When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we look them up among existing Fishbowl customers — by email, then street address, then business name — and ask "Is this you?". When the name on file differs, the question says so ("in our system as X — a different name from Y").
 - **They say "Yes, that's us"**: the Account column shows "Says they're FISHBOWL NAME" and the account waits for you. Anyone who knows a shop's address or name could claim it, and linking shows that shop's whole order history, so you check first (below). Until then they're treated as a new shop.

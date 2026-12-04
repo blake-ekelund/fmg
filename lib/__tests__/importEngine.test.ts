@@ -104,3 +104,54 @@ describe("reviewSheet", () => {
     expect(again.rows[0]).toMatchObject({ status: "change", id: "a", changes: first.rows[0].changes });
   });
 });
+
+describe("key dates", () => {
+  const KD: FieldDef[] = [
+    { key: "name", label: "Name", aliases: ["event"] },
+    { key: "date", label: "Date", aliases: ["when"], type: "monthday" },
+    { key: "confirmed", label: "Date confirmed", aliases: [], type: "yesno" },
+    { key: "section", label: "Section", aliases: [], options: ["Winter Shows", "Summer Shows", "Ecommerce", "Other"] },
+    { key: "holiday", label: "Follows a moving holiday", aliases: [] },
+  ];
+  const DATES: ExistingRecord[] = [
+    { id: "w", label: "Winter shows", values: { name: "Winter shows", date: "Jan 1", confirmed: "no", section: "Winter Shows", holiday: "" } },
+    { id: "m", label: "Mother's Day", values: { name: "Mother's Day", date: "May 9", confirmed: "yes", section: "Ecommerce", holiday: "mothers-day" } },
+  ];
+  const implied = (given: Record<string, string>, rec: ExistingRecord | null) => {
+    if (!given.date) return {};
+    const out: Record<string, string> = {};
+    if (!rec || rec.values.confirmed === "no") out.confirmed = "yes";
+    if (rec?.values.holiday && rec.values.date !== given.date) out.holiday = "";
+    return out;
+  };
+  const planDates = (csv: string) => {
+    const table = parseTable(csv);
+    return planImport({ table, mapping: autoMap(table.columns, KD).mapping, fields: KD, existing: DATES, matchBy: ["name"], createNeeds: "name", createRequires: ["date"], implied, noun: "key date" });
+  };
+
+  it("reads dates however they're typed", () => {
+    for (const d of ["2027-01-12", "1/12", "1/12/27", "Jan 12", "January 12th, 2027", "12 Jan"]) {
+      expect(planDates(`Event,When\nWinter shows,"${d}"\n`).rows[0].changes.date?.to, d).toBe("Jan 12");
+    }
+  });
+  it("a real date on a placeholder also confirms it", () => {
+    expect(planDates("Event,When\nWinter shows,1/12\n").rows[0].changes).toEqual({ date: { from: "Jan 1", to: "Jan 12" }, confirmed: { from: "no", to: "yes" } });
+  });
+  it("confirms a placeholder even when the day was already right", () => {
+    expect(planDates("Event,When\nWinter shows,Jan 1\n").rows[0].changes).toEqual({ confirmed: { from: "no", to: "yes" } });
+  });
+  it("leaves a moving holiday alone when the file repeats its day, and fixes it when the day differs", () => {
+    expect(planDates("Event,When\nMother's Day,May 9\n").rows[0].status).toBe("same");
+    expect(planDates("Event,When\nMother's Day,May 12\n").rows[0].changes).toEqual({ date: { from: "May 9", to: "May 12" }, holiday: { from: "mothers-day", to: "" } });
+  });
+  it("won't add a key date without a date, and adds one with it", () => {
+    expect(planDates("Event,Section\nSpring open house,Other\n").rows[0].status).toBe("unmatched");
+    expect(planDates("Event,When,Section\nSpring open house,4/3,other\n").rows[0]).toMatchObject({ status: "create", values: { name: "Spring open house", date: "Apr 3", section: "Other", confirmed: "yes" } });
+  });
+  it("leaves a bad date or section alone and says so", () => {
+    const r = planDates("Event,When,Section\nWinter shows,sometime,Trade\n").rows[0];
+    expect(r.status).toBe("same");
+    expect(r.notes.join(" ")).toMatch(/isn't a date/);
+    expect(r.notes.join(" ")).toMatch(/isn't one of/);
+  });
+});

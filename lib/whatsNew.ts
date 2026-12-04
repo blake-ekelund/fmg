@@ -25,9 +25,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     id: "2026-12-04-sage-mass-import",
     date: "2026-12-04",
-    title: "Give Sage a spreadsheet or a photo and she updates reps or products in bulk",
+    title: "Give Sage a spreadsheet or a photo and she updates records in bulk",
     body:
-      "Attach an Excel file, a photo or a PDF to Sage and say what it is. She matches each line to your reps or products, shows what would change, and gives you a review file. Nothing changes until you click Apply, and you can undo it afterwards. Prices, stock and costs are not included.",
+      "Attach an Excel file, a photo or a PDF to Sage and say what it is. It works for reps, products, storefront accounts (rep and account number) and key dates. She matches each line to a record, shows what would change, and gives you a review file. Nothing changes until you click Apply, and you can undo it afterwards. Prices, stock and costs are not included.",
   },
   {
     id: "2026-12-04-rep-mailing-addresses",
