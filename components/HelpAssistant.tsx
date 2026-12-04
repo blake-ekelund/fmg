@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, CalendarClock, Check, Download, History, Loader2, Paperclip, Send, Sparkles, SquarePen, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, Download, FileSpreadsheet, Undo2, History, Loader2, Paperclip, Send, Sparkles, SquarePen, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useUser } from "@/components/UserContext";
 import { isAppPath, renderMarkdown } from "@/lib/help/markdown";
 import type { PublishConfirm } from "@/lib/assistant/helpTools";
+import type { ImportCard } from "@/lib/imports/store";
+import { readFromName } from "@/lib/imports/readFrom";
 
 /**
  * Sage, the floating assistant bottom-right on every internal page. Staff ask
@@ -24,7 +26,8 @@ import type { PublishConfirm } from "@/lib/assistant/helpTools";
 type ChatAction =
   | { label: string; href: string }
   | { label: string; download: { spec: unknown; filename: string } }
-  | { label: string; confirm: PublishConfirm };
+  | { label: string; confirm: PublishConfirm }
+  | { label: string; import: ImportCard };
 
 /** "Thu, Oct 23, 9:00 AM" in Central time. */
 const fmtWhen = (iso: string) =>
@@ -68,7 +71,32 @@ type ChatMessage = {
    saved with the conversation. */
 type Attachment = { name: string; text: string };
 const MAX_FILE_BYTES = 1_500_000;
-const FILE_ACCEPT = ".txt,.tsv,.csv,text/plain,text/csv,text/tab-separated-values";
+const FILE_ACCEPT = ".txt,.tsv,.csv,.xlsx,.xls,.pdf,.jpg,.jpeg,.png,.webp,text/plain,text/csv,text/tab-separated-values,image/jpeg,image/png,image/webp,application/pdf";
+/* Photos and PDFs are read into text by /api/help/read-file; these are the
+   limits of what it takes. */
+const MAX_PICTURE_BYTES = 4_000_000;
+const MAX_PHOTO_SIDE = 2200;
+
+/** A file as base64, without the "data:…;base64," prefix. */
+const toBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("That file couldn't be read."));
+    reader.readAsDataURL(blob);
+  });
+
+/** Phone photos are huge: shrink to a size that still reads clearly. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && file.size <= MAX_PICTURE_BYTES && /jpeg|png|webp/.test(file.type)) return file;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("That photo couldn't be read."))), "image/jpeg", 0.85));
+}
 
 /* Sage ends each reply with "[[next: A | B]]". Pull that line out as chips —
    and while it is still streaming in, hide the partial marker. Normally two
@@ -116,6 +144,8 @@ const forApi = (m: ChatMessage) => ({
         .map((a) =>
           "href" in a
             ? `${a.label} → ${a.href}`
+            : "import" in a
+              ? `${a.label} — import card ${a.import.id}: ${a.import.cancelled ? "user cancelled, nothing changed" : a.import.status === "applied" ? `user clicked Apply (${a.import.result ?? "done"})` : a.import.status === "undone" ? `user undid it (${a.import.result ?? "undone"})` : "waiting for the user to click Apply"}`
             : "confirm" in a
               ? `${a.label} — ${a.confirm.state === "done" ? `user confirmed: ${a.confirm.result}` : a.confirm.state === "cancelled" ? "user cancelled" : "waiting for the user to click"}`
               : a.label,
@@ -221,6 +251,8 @@ export default function HelpAssistant() {
   const filesRef = useRef<Map<string, string>>(new Map());
   const [pendingFiles, setPendingFiles] = useState<Attachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The photo or PDF being read into text right now.
+  const [reading, setReading] = useState<string | null>(null);
   const clearFiles = () => {
     filesRef.current = new Map();
     setPendingFiles([]);
@@ -578,6 +610,12 @@ export default function HelpAssistant() {
             }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
             else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
+            else if ("import" in ev) {
+              // A re-proposal (after the user settles a line) replaces the card before it.
+              const old = actions.findIndex((a) => "import" in a);
+              if (old >= 0) actions.splice(old, 1);
+              actions.push({ label: ev.label, import: ev.import });
+            }
             setStatus(null);
           }
         }
@@ -603,15 +641,50 @@ export default function HelpAssistant() {
     setError(null);
     const out: Attachment[] = [];
     for (const f of Array.from(list)) {
-      if (f.size > MAX_FILE_BYTES) {
+      const picture = f.type.startsWith("image/") || f.type === "application/pdf" || /\.(pdf|xlsx|xls)$/i.test(f.name);
+      if (!picture && f.size > MAX_FILE_BYTES) {
         setError(`${f.name} is too large to attach (1.5 MB max).`);
         continue;
       }
-      if (!/\.(txt|tsv|csv)$/i.test(f.name) && !f.type.startsWith("text/")) {
-        setError(`Sage can read text files (.txt, .csv, .tsv) — ${f.name} isn't one.`);
+      if (/\.(xlsx|xls)$/i.test(f.name) && f.size > 8_000_000) {
+        setError(`${f.name} is too large to attach (8 MB max).`);
         continue;
       }
-      out.push({ name: f.name, text: await f.text() });
+      try {
+        if (/\.(xlsx|xls)$/i.test(f.name)) {
+          // Each sheet with something on it becomes its own attachment.
+          const XLSX = await import("xlsx");
+          const book = XLSX.read(await f.arrayBuffer(), { type: "array" });
+          const sheets = book.SheetNames.map((n) => ({ n, csv: XLSX.utils.sheet_to_csv(book.Sheets[n], { blankrows: false }) })).filter((s) => s.csv.trim());
+          if (!sheets.length) setError(`${f.name} is empty.`);
+          for (const s of sheets.slice(0, 3)) out.push({ name: sheets.length > 1 ? `${f.name} [${s.n}]` : f.name, text: s.csv.slice(0, MAX_FILE_BYTES) });
+        } else if (f.type.startsWith("image/") || f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
+          const pdf = !f.type.startsWith("image/");
+          const blob = pdf ? f : await shrinkPhoto(f);
+          if (blob.size > MAX_PICTURE_BYTES) {
+            setError(`${f.name} is too large to read (4 MB max).${pdf ? " Try splitting the PDF." : ""}`);
+            continue;
+          }
+          setReading(f.name);
+          const res = await fetch("/api/help/read-file", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(await authHeader()) },
+            body: JSON.stringify({ name: f.name, mediaType: pdf ? "application/pdf" : blob.type || "image/jpeg", data: await toBase64(blob) }),
+          });
+          const j = (await res.json().catch(() => null)) as { text?: string; error?: string; truncated?: boolean } | null;
+          if (!res.ok || !j?.text) throw new Error(j?.error ?? `Sage couldn't read ${f.name}. Please try again.`);
+          if (j.truncated) setError(`${f.name} is long: Sage read the first part only. Send the rest as a second file.`);
+          out.push({ name: readFromName(f.name, pdf ? "PDF" : "photo"), text: j.text });
+        } else if (/\.(txt|tsv|csv)$/i.test(f.name) || f.type.startsWith("text/")) {
+          out.push({ name: f.name, text: await f.text() });
+        } else {
+          setError(`Sage can read spreadsheets (Excel, CSV), photos, PDFs and text files. ${f.name} isn't one of those.`);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : `${f.name} couldn't be read. Please try again.`);
+      } finally {
+        setReading(null);
+      }
     }
     setPendingFiles((prev) => [...prev.filter((p) => !out.some((o) => o.name === p.name)), ...out].slice(-5));
     inputRef.current?.focus();
@@ -678,6 +751,59 @@ export default function HelpAssistant() {
       setError(e instanceof Error ? e.message : "That didn't go through.");
     } finally {
       setConfirming(null);
+    }
+  }
+
+  /* Import cards. Apply and Undo run only from the user's click, under their
+     own token; Sage has no tool that can do either. */
+  const [importing, setImporting] = useState<string | null>(null);
+
+  function settleImport(i: number, j: number, card: Partial<ImportCard>) {
+    setMessages(
+      messagesRef.current.map((m, mi) =>
+        mi !== i ? m : { ...m, actions: m.actions?.map((a, aj) => (aj === j && "import" in a ? { ...a, import: { ...a.import, ...card } } : a)) },
+      ),
+    );
+  }
+
+  async function runImport(i: number, j: number, what: "apply" | "undo") {
+    const a = messages[i]?.actions?.[j];
+    if (!a || !("import" in a) || importing) return;
+    setImporting(`${i}:${j}:${what}`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/imports/${a.import.id}/${what}`, { method: "POST", headers: await authHeader() });
+      const body = (await res.json().catch(() => null)) as { card?: ImportCard; error?: string } | null;
+      if (!res.ok || !body?.card) throw new Error(body?.error ?? "That didn't go through. Please try again.");
+      settleImport(i, j, body.card);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't go through. Please try again.");
+    } finally {
+      setImporting(null);
+    }
+  }
+
+  async function downloadReview(i: number, j: number) {
+    const a = messages[i]?.actions?.[j];
+    if (!a || !("import" in a) || importing) return;
+    setImporting(`${i}:${j}:review`);
+    setError(null);
+    try {
+      const res = await fetch(`/api/imports/${a.import.id}/review`, { headers: await authHeader() });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "The review file couldn't be made. Please try again.");
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `import-review-${a.import.kind}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The review file couldn't be made. Please try again.");
+    } finally {
+      setImporting(null);
     }
   }
 
@@ -878,6 +1004,16 @@ export default function HelpAssistant() {
                         onYes={() => runConfirm(i, j)}
                         onCancel={() => settleConfirm(i, j, { state: "cancelled" })}
                       />
+                    ) : "import" in a ? (
+                      <ImportCardView
+                        key={j}
+                        c={a.import}
+                        working={importing?.startsWith(`${i}:${j}:`) ? importing.split(":")[2] : null}
+                        onReview={() => downloadReview(i, j)}
+                        onApply={() => runImport(i, j, "apply")}
+                        onUndo={() => runImport(i, j, "undo")}
+                        onCancel={() => settleImport(i, j, { cancelled: true })}
+                      />
                     ) : (
                       <button
                         key={j}
@@ -958,6 +1094,12 @@ export default function HelpAssistant() {
           </div>
 
           <div className="border-t border-line px-3 py-3">
+            {reading && (
+              <div className="mb-2 flex items-center gap-1.5 text-xs text-ink-muted" aria-live="polite">
+                <Loader2 size={12} className="shrink-0 animate-spin" />
+                <span className="truncate">Reading {reading}… this can take up to a minute.</span>
+              </div>
+            )}
             {pendingFiles.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {pendingFiles.map((f) => (
@@ -994,7 +1136,7 @@ export default function HelpAssistant() {
                 onClick={() => fileInputRef.current?.click()}
                 disabled={busy}
                 aria-label="Attach a file"
-                title="Attach a file (e.g. an Amazon settlement report)"
+                title="Attach a spreadsheet, photo or PDF (a list to import, or a report to read)"
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40"
               >
                 <Paperclip size={16} />
@@ -1091,6 +1233,100 @@ function ConfirmCard({
             Cancel
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A mass import waiting on the user. Sage proposes; these buttons are the
+ * only thing that changes data, and Undo puts it back.
+ */
+function ImportCardView({
+  c,
+  working,
+  onReview,
+  onApply,
+  onUndo,
+  onCancel,
+}: {
+  c: ImportCard;
+  working: string | null;
+  onReview: () => void;
+  onApply: () => void;
+  onUndo: () => void;
+  onCancel: () => void;
+}) {
+  const n = c.counts.change + c.counts.create;
+  const plural = (k: number) => `${k} ${c.noun}${k === 1 ? "" : "s"}`;
+  const lines = [
+    c.counts.change ? `${plural(c.counts.change)} will change` : "",
+    c.counts.create ? `${plural(c.counts.create)} will be added` : "",
+    c.counts.same ? `${c.counts.same} already match` : "",
+  ].filter(Boolean);
+  const waiting = [
+    c.counts.unsure ? `${c.counts.unsure} need your decision` : "",
+    c.counts.unmatched ? `${c.counts.unmatched} not matched` : "",
+  ].filter(Boolean);
+  const btn = "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-ink-secondary transition hover:bg-surface-muted disabled:opacity-60";
+  return (
+    <div className="w-[92%] rounded-xl border border-line bg-surface p-3 text-sm shadow-sm">
+      <div className="flex items-start gap-2">
+        <FileSpreadsheet size={16} className="mt-0.5 shrink-0 text-brand-700" />
+        <div className="min-w-0">
+          <div className="font-medium text-ink">
+            {c.status !== "proposed" ? `${plural(c.counts.change + c.counts.create)} imported from a file` : lines.length ? lines.join(", ") : "Nothing to change"}
+          </div>
+          <div className="truncate text-xs text-ink-muted">
+            From {c.file}
+            {c.fields.length ? ` · changes ${c.fields.slice(0, 4).join(", ")}${c.fields.length > 4 ? ` +${c.fields.length - 4} more` : ""}` : ""}
+          </div>
+          {waiting.length > 0 && c.status === "proposed" && !c.cancelled && (
+            <div className="mt-1 text-xs text-amber-700">{waiting.join(", ")}. Those lines are left out unless you tell Sage what they are.</div>
+          )}
+          {c.fromImage && c.status === "proposed" && !c.cancelled && (
+            <div className="mt-1 text-xs text-amber-700">Read from a photo or PDF. Please check the review file before applying.</div>
+          )}
+        </div>
+      </div>
+      {c.cancelled ? (
+        <div className="mt-2 text-xs text-ink-muted">Cancelled. Nothing was changed.</div>
+      ) : (
+        <>
+          {c.status !== "proposed" && (
+            <div className={"mt-2 flex items-start gap-1.5 text-xs font-medium " + (c.status === "applied" ? "text-emerald-700" : "text-ink-secondary")}>
+              {c.status === "applied" ? <Check size={14} className="shrink-0" /> : <Undo2 size={14} className="shrink-0" />}
+              <span>{c.status === "applied" ? `Applied: ${c.result ?? "done"}` : (c.result ?? "Undone")}</span>
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {c.status === "proposed" && n > 0 && (
+              <button
+                onClick={onApply}
+                disabled={!!working}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-600 disabled:opacity-60"
+              >
+                {working === "apply" ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                Apply {n} change{n === 1 ? "" : "s"}
+              </button>
+            )}
+            <button onClick={onReview} disabled={!!working} className={btn}>
+              {working === "review" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+              Review file
+            </button>
+            {c.status === "applied" && (
+              <button onClick={onUndo} disabled={!!working} className={btn}>
+                {working === "undo" ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />}
+                Undo this import
+              </button>
+            )}
+            {c.status === "proposed" && (
+              <button onClick={onCancel} disabled={!!working} className={btn}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

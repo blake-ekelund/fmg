@@ -29,6 +29,10 @@ import { canEdit, canView, createReport, getReport, listReports, resolveRecipien
 import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import type { UsageTally } from "./sageUsage";
+import { IMPORT_KINDS, adapterFor } from "@/lib/imports/adapters";
+import { COL_APPLY, COL_ID, autoMap, describeCounts, parseTable, planImport, type Decision } from "@/lib/imports/engine";
+import { READ_FROM } from "@/lib/imports/readFrom";
+import { cardFor, recentBatches, saveProposal, type ImportCard } from "@/lib/imports/store";
 import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/lib/reports/types";
 
 /**
@@ -71,7 +75,9 @@ export type ToolAction =
   /** A report: the widget posts `spec` to /api/help/export and saves the file. */
   | { label: string; download: { spec: ExportSpec; filename: string } }
   /** Schedule / publish — runs only when the user clicks "Yes, …" on the card. */
-  | { label: string; confirm: PublishConfirm };
+  | { label: string; confirm: PublishConfirm }
+  /** A mass import waiting for the user: review file, Apply, Undo. */
+  | { label: string; import: ImportCard };
 
 export type PublishConfirm = {
   kind: "social" | "blog";
@@ -2183,6 +2189,228 @@ const updateSalesRep: HelpTool = {
   },
 };
 
+/* ------------------------------------------------------------------ */
+/* Mass import from a file                                            */
+/* ------------------------------------------------------------------ */
+
+const MAX_IMPORT_ROWS = 2000;
+
+/** The attached file by name; the only one, when there is just one. */
+function attachedFile(ctx: ToolContext, wanted: string) {
+  const files = ctx.attachments ?? [];
+  return files.find((f) => f.name === wanted) ?? files.find((f) => f.name.toLowerCase().includes(wanted.toLowerCase()) && wanted) ?? (files.length === 1 ? files[0] : undefined);
+}
+
+const noFile = (ctx: ToolContext, wanted: string) => ({
+  result: {
+    error: (ctx.attachments ?? []).length
+      ? `No attached file named "${wanted}".`
+      : "No file is attached. Ask the user to attach the spreadsheet, photo or PDF with the paperclip.",
+    attached: (ctx.attachments ?? []).map((f) => f.name),
+  },
+});
+
+const previewImportFile: HelpTool = {
+  page: "*",
+  status: "Reading the file…",
+  def: {
+    name: "preview_import_file",
+    description:
+      "Look inside an attached file before importing it: its column headings, how many lines, the first few lines, and for each kind of import (reps, products) which columns were recognised and which fields exist. Call this first whenever the user attaches a file and wants its contents put into the app (\"update the reps from this\", \"here are the new weights\", \"import this\"). Changes nothing.",
+    input_schema: {
+      type: "object",
+      properties: { file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." } },
+      required: ["file_name"],
+    },
+  },
+  async run(input, ctx) {
+    const wanted = str(input.file_name, 200);
+    const file = attachedFile(ctx, wanted);
+    if (!file) return noFile(ctx, wanted);
+    const table = parseTable(file.text);
+    if (!table.columns.length) return { result: { error: "That file has no table in it that I can read." } };
+    const kinds = IMPORT_KINDS.map((k) => adapterFor(k)!).map((a) => {
+      const { mapping, unmapped } = autoMap(table.columns, a.fields);
+      return {
+        kind: a.kind,
+        you_may_import_this: a.canUse(ctx.role),
+        columns_recognised: Object.fromEntries(Object.entries(mapping).map(([c, f]) => [c, f === COL_ID ? "(our record id)" : f === COL_APPLY ? "(apply yes/no)" : f])),
+        columns_not_recognised: unmapped,
+        fields: a.fields.map((f) => ({ key: f.key, label: f.label, ...(f.matchOnly ? { used_only_to_find_the_record: true } : {}) })),
+        records_are_found_by: a.matchBy,
+        can_add_new: !!a.createNeeds,
+      };
+    });
+    return {
+      result: {
+        file: file.name,
+        read_from_a_photo_or_pdf: READ_FROM.test(file.name),
+        columns: table.columns,
+        lines: table.rows.length,
+        first_lines: table.rows.slice(0, 5).map((r) => Object.fromEntries(table.columns.map((c, i) => [c, r[i]]).filter(([, v]) => v !== ""))),
+        kinds,
+        not_importable: "Prices, stock counts and costs can't be imported (prices are changed on the product page; stock and cost come from Fishbowl and Point B).",
+      },
+    };
+  },
+};
+
+const proposeImport: HelpTool = {
+  page: "*",
+  status: "Matching the file to your records…",
+  def: {
+    name: "propose_import",
+    description:
+      "Prepare a mass import from an attached file: match every line to an existing record, work out exactly what would change, save that as a proposal and show the user a card with a review spreadsheet, an Apply button and a Cancel button. THIS CHANGES NOTHING: only the user clicking Apply on the card makes the changes, and they can Undo afterwards. Call preview_import_file first. Pass column_map for any column the preview did not recognise but you can tell what it is (or \"ignore\" to leave a column out); recognised columns need not be repeated. When the user settles an unsure line (\"line 12 is Jill Rowley\", \"line 7 is new\", \"skip line 3\"), call this again with the same file and all decisions so far: each call makes a fresh proposal that replaces the last card. Blank cells never erase what's on file.",
+    input_schema: {
+      type: "object",
+      properties: {
+        file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." },
+        kind: { type: "string", enum: IMPORT_KINDS, description: "What the file holds." },
+        column_map: {
+          type: "object",
+          description: "File column heading → field key from the preview (e.g. {\"Addr\": \"address\", \"Internal notes\": \"ignore\"}).",
+          additionalProperties: { type: "string" },
+        },
+        decisions: {
+          type: "array",
+          description: "The user's answers for lines that weren't matched for certain.",
+          items: {
+            type: "object",
+            properties: {
+              row: { type: "number", description: "Line number as reported." },
+              record_id: { type: "string", description: "The existing record this line is for (from the candidates)." },
+              action: { type: "string", enum: ["new", "skip"], description: "new = add it as a new record; skip = leave this line out." },
+            },
+            required: ["row"],
+          },
+        },
+      },
+      required: ["file_name", "kind"],
+    },
+  },
+  async run(input, ctx) {
+    const fail = (error: string) => ({ result: { proposed: false, error } });
+    const adapter = adapterFor(input.kind);
+    if (!adapter) return fail(`I can import ${IMPORT_KINDS.join(" or ")}. Other kinds aren't set up yet.`);
+    if (!adapter.canUse(ctx.role)) return fail(adapter.denied);
+    const wanted = str(input.file_name, 200);
+    const file = attachedFile(ctx, wanted);
+    if (!file) return { result: { proposed: false, ...noFile(ctx, wanted).result } };
+
+    const table = parseTable(file.text);
+    if (!table.rows.length) return fail("That file has no lines under its headings.");
+    if (table.rows.length > MAX_IMPORT_ROWS) return fail(`That file has ${table.rows.length.toLocaleString()} lines; an import takes up to ${MAX_IMPORT_ROWS.toLocaleString()}. Split it into smaller files.`);
+
+    const { mapping, unmapped } = autoMap(table.columns, adapter.fields);
+    const fieldKeys = new Set(adapter.fields.map((f) => f.key));
+    const bad: string[] = [];
+    for (const [col, target] of Object.entries((input.column_map && typeof input.column_map === "object" ? input.column_map : {}) as Record<string, unknown>)) {
+      const column = table.columns.find((c) => c === col) ?? table.columns.find((c) => c.toLowerCase() === col.toLowerCase());
+      if (!column) {
+        bad.push(`no column "${col}"`);
+        continue;
+      }
+      if (target === "ignore") delete mapping[column];
+      else if (typeof target === "string" && fieldKeys.has(target)) {
+        for (const [c, t] of Object.entries(mapping)) if (t === target) delete mapping[c];
+        mapping[column] = target;
+      } else bad.push(`"${String(target)}" is not a field`);
+    }
+    if (bad.length) return fail(`column_map problem: ${bad.join("; ")}. Fields: ${[...fieldKeys].join(", ")}.`);
+    const mappedFields = new Set(Object.values(mapping));
+    if (!adapter.matchBy.some((k) => mappedFields.has(k)) && !mappedFields.has(COL_ID)) {
+      return fail(`I can't tell which column says which ${adapter.noun} each line is for. It needs one of: ${adapter.matchBy.map((k) => adapter.fields.find((f) => f.key === k)?.label).join(", ")}. Ask the user which column that is.`);
+    }
+
+    const decisions = (Array.isArray(input.decisions) ? input.decisions : [])
+      .map((d) => d as Record<string, unknown>)
+      .filter((d) => d && Number.isFinite(Number(d.row)))
+      .map((d): Decision => ({ row: Number(d.row), record_id: str(d.record_id, 120) || undefined, action: d.action === "new" || d.action === "skip" ? d.action : undefined }));
+
+    const existing = await adapter.load();
+    const { rows, counts } = planImport({
+      table,
+      mapping,
+      fields: adapter.fields,
+      existing,
+      matchBy: adapter.matchBy,
+      createNeeds: adapter.createNeeds,
+      decisions,
+      noun: adapter.noun,
+    });
+    const fromImage = READ_FROM.test(file.name);
+    const batch = await saveProposal({ userId: ctx.userId, kind: adapter.kind, fileName: file.name.replace(READ_FROM, ""), fromImage, mapping, rows });
+    const label = (key: string) => adapter.fields.find((f) => f.key === key)?.label ?? key;
+    const nothing = counts.change + counts.create === 0;
+    return {
+      result: {
+        proposed: true,
+        nothing_changes_until_the_user_clicks_apply: true,
+        summary: describeCounts(counts, adapter.noun),
+        counts: {
+          will_change: counts.change,
+          will_be_added_as_new: counts.create,
+          already_the_same: counts.same,
+          need_the_users_decision: counts.unsure,
+          not_matched: counts.unmatched,
+          skipped: counts.skip,
+        },
+        columns_read_as: Object.fromEntries(Object.entries(mapping).filter(([, f]) => f !== COL_ID && f !== COL_APPLY).map(([c, f]) => [c, label(f)])),
+        columns_left_out: unmapped.filter((c) => !(c in mapping)),
+        examples: rows
+          .filter((r) => r.status === "change")
+          .slice(0, 8)
+          .map((r) => `${r.label}: ${Object.entries(r.changes).map(([k, c]) => `${label(k)} "${c.from || "(blank)"}" → "${c.to}"`).join("; ")}`),
+        new_records: rows.filter((r) => r.status === "create").slice(0, 15).map((r) => ({ row: r.row, name: r.label })),
+        need_decision: rows
+          .filter((r) => r.status === "unsure")
+          .slice(0, 25)
+          .map((r) => ({ row: r.row, in_file: r.label, could_be: r.candidates?.map((c) => ({ record_id: c.id, name: c.label, detail: c.sub })), can_be_added_as_new: !!adapter.createNeeds })),
+        not_matched: rows.filter((r) => r.status === "unmatched").slice(0, 25).map((r) => ({ row: r.row, in_file: r.label })),
+        lines_with_notes: rows.filter((r) => r.notes.length && r.status !== "unsure" && r.status !== "unmatched").slice(0, 10).map((r) => ({ row: r.row, name: r.label, notes: r.notes })),
+        ...(fromImage ? { read_from_a_photo_or_pdf: "Reading a picture is less sure than a spreadsheet. Tell the user to check the review file line by line before applying." } : {}),
+        tell_the_user: nothing
+          ? "Nothing would change. Say why (everything already matches, or nothing matched) and what they can do."
+          : "A card is showing with Download review file, Apply and Cancel. Say the counts in one or two sentences, list the lines that need their decision (ask about each), and tell them nothing changes until they click Apply, and that they can Undo after.",
+      },
+      action: { label: `Import: ${describeCounts(counts, adapter.noun)}`, import: cardFor(batch, adapter) },
+    };
+  },
+};
+
+const showImport: HelpTool = {
+  page: "*",
+  status: "Finding your imports…",
+  def: {
+    name: "show_import",
+    description:
+      "Bring back the card for a recent mass import, so the user can apply it, download its review file, or UNDO it. Use when they ask to undo an import, ask what an import changed, or lost the card. You cannot apply or undo an import yourself: only the buttons on the card do that.",
+    input_schema: { type: "object", properties: { which: { type: "number", description: "1 = the most recent (default), 2 = the one before, …" } } },
+  },
+  async run(input, ctx) {
+    const list = (await recentBatches(ctx.userId, ctx.role, 5)).filter((b) => adapterFor(b.kind)?.canUse(ctx.role));
+    if (!list.length) return { result: { found: false, note: "No imports yet." } };
+    const batch = list[Math.min(list.length, Math.max(1, Math.round(Number(input.which) || 1))) - 1];
+    const adapter = adapterFor(batch.kind)!;
+    return {
+      result: {
+        found: true,
+        file: batch.file_name,
+        kind: batch.kind,
+        status: batch.status,
+        started: batch.created_at,
+        applied_at: batch.applied_at,
+        result: batch.result,
+        counts: batch.counts,
+        recent: list.map((b, i) => ({ which: i + 1, file: b.file_name, kind: b.kind, status: b.status, started: b.created_at.slice(0, 10) })),
+        tell_the_user: batch.status === "applied" ? "The card has an Undo button. Undo leaves alone anything someone changed after the import." : batch.status === "proposed" ? "The card is back; nothing has changed yet." : "That import was already undone.",
+      },
+      action: { label: `Import: ${batch.file_name}`, import: cardFor(batch, adapter) },
+    };
+  },
+};
+
 const reportProblem: HelpTool = {
   page: "*",
   status: "Sending this to Blake…",
@@ -2214,6 +2442,9 @@ const STATIC_TOOLS: HelpTool[] = [
   updateProductCopy,
   updateDiscountCode,
   updateSalesRep,
+  previewImportFile,
+  proposeImport,
+  showImport,
   reportProblem,
   inventoryJournal,
   purchasingPlan,

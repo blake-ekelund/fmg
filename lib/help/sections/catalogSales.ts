@@ -28,6 +28,16 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 - **Pages** — the table shows 50 products at a time. **Previous** and **Next** under the table move between pages; changing a filter, the search or the sort goes back to page 1. Opening a product and coming back returns you to the page you were on.
 
 ## How to…
+### Update many products at once from a spreadsheet, photo or PDF
+1. Open **Ask Sage** (bottom right), click the paperclip and attach the file: an Excel or CSV spreadsheet, a photo, or a PDF.
+2. Say what it is, e.g. "here are the new weights and UPCs". Sage reads the columns and matches each line to a product by part number (SKU), UPC or name.
+3. Sage shows a card with the counts: how many will change, how many are new, how many already match, and any lines it wasn't sure about. Answer its questions about the unsure lines.
+4. Click **Review file** to download a spreadsheet showing what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?** to leave a line out) and attach the file back to Sage.
+5. Click **Apply N changes**. Nothing changes before that click.
+6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import.
+
+Good to know: a blank cell never erases what's on file. It can change UPC, weight, subtitle, category, country of origin, HS code and the storefront copy (descriptions, benefits, ingredients, how to use). It cannot change prices, stock or costs, and it cannot add new products. Customer care can view products but not import changes. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
+
 ### Find a product
 1. Type part of the SKU, name or fragrance in the search box.
 2. Narrow further with the Status, Trend or Needs media dropdowns.
@@ -518,6 +528,16 @@ The directory of the outside sales reps who sell FMG brands, grouped by agency. 
 - Clicking a row opens that rep's page.
 
 ## How to…
+### Update many reps at once from a spreadsheet, photo or PDF
+1. Open **Ask Sage** (bottom right), click the paperclip and attach the file: an Excel or CSV spreadsheet, a photo, or a PDF.
+2. Say what it is, e.g. "update the reps from this roster". Sage reads the columns and matches each line to a rep by name or email.
+3. Sage shows a card with the counts: how many will change, how many are new, how many already match, and any lines it wasn't sure about. Answer its questions about the unsure lines.
+4. Click **Review file** to download a spreadsheet showing what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?** to leave a line out) and attach the file back to Sage.
+5. Click **Apply N changes**. Nothing changes before that click.
+6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import.
+
+Good to know: a blank cell never erases what's on file. It can change name, agency, agency code, email, phone, address, territory and samples tier, and add reps who are not in the directory yet. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
+
 ### Get mailing addresses for a mailing
 1. Tick the reps you are mailing to, or tick nobody to get every rep shown (use the search and agency filter to narrow it).
 2. Click **Mailing list**. An Excel file downloads with name, agency, street address, city, state, zip, territory, email and phone, ready for a mail merge or labels.

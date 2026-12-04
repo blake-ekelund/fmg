@@ -1,0 +1,219 @@
+import { supabaseServer } from "@/lib/supabaseServer";
+import type { UserRole } from "@/components/UserContext";
+import { adapterFor, type ImportAdapter } from "./adapters";
+import { countRows, describeCounts, sameValue, type Counts, type ImportKind, type ImportRow } from "./engine";
+
+/**
+ * Saved imports (table import_batches, migration 20261204050000): the
+ * proposal Sage made, then what Apply really changed, so Undo can put it back.
+ */
+
+export type ImportBatch = {
+  id: string;
+  created_at: string;
+  created_by: string | null;
+  kind: ImportKind;
+  file_name: string;
+  from_image: boolean;
+  status: "proposed" | "applied" | "undone";
+  mapping: Record<string, string>;
+  counts: Counts;
+  rows: ImportRow[];
+  applied_at: string | null;
+  undone_at: string | null;
+  result: string | null;
+};
+
+/** What the chat card shows. Small on purpose: it rides in the chat transcript. */
+export type ImportCard = {
+  id: string;
+  kind: ImportKind;
+  noun: string;
+  file: string;
+  counts: Counts;
+  /** Labels of the fields that will change, e.g. ["Street address", "Zip"]. */
+  fields: string[];
+  fromImage: boolean;
+  status: ImportBatch["status"];
+  result?: string | null;
+  /** Set by the widget when the user cancels the card. */
+  cancelled?: boolean;
+};
+
+const COLS = "id, created_at, created_by, kind, file_name, from_image, status, mapping, counts, rows, applied_at, undone_at, result";
+
+/** The table isn't there until the migration is pushed. */
+export const NOT_READY = "Imports aren't switched on yet. Blake needs to run the database update (db push) first.";
+const missingTable = (message: string | undefined) => /import_batches|schema cache|does not exist/i.test(message ?? "");
+
+export function cardFor(batch: ImportBatch, adapter: ImportAdapter): ImportCard {
+  const touched = new Set<string>();
+  for (const r of batch.rows) {
+    if (r.status === "change") Object.keys(r.changes).forEach((k) => touched.add(k));
+    if (r.status === "create") Object.keys(r.values ?? {}).forEach((k) => touched.add(k));
+  }
+  return {
+    id: batch.id,
+    kind: batch.kind,
+    noun: adapter.noun,
+    file: batch.file_name,
+    counts: batch.counts,
+    fields: adapter.fields.filter((f) => touched.has(f.key)).map((f) => f.label),
+    fromImage: batch.from_image,
+    status: batch.status,
+    result: batch.result,
+  };
+}
+
+export async function saveProposal(input: {
+  userId: string;
+  kind: ImportKind;
+  fileName: string;
+  fromImage: boolean;
+  mapping: Record<string, string>;
+  rows: ImportRow[];
+}): Promise<ImportBatch> {
+  const { data, error } = await supabaseServer
+    .from("import_batches")
+    .insert({
+      created_by: input.userId,
+      kind: input.kind,
+      file_name: input.fileName.slice(0, 200),
+      from_image: input.fromImage,
+      mapping: input.mapping,
+      counts: countRows(input.rows),
+      rows: input.rows,
+    })
+    .select(COLS)
+    .single();
+  if (error || !data) throw new Error(missingTable(error?.message) ? NOT_READY : (error?.message ?? "The import could not be saved."));
+  return data as unknown as ImportBatch;
+}
+
+export async function getBatch(id: string): Promise<ImportBatch | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data, error } = await supabaseServer.from("import_batches").select(COLS).eq("id", id).maybeSingle();
+  if (error) throw new Error(missingTable(error.message) ? NOT_READY : error.message);
+  return (data as unknown as ImportBatch) ?? null;
+}
+
+/** The person's own most recent imports (owners and admins see everyone's). */
+export async function recentBatches(userId: string, role: UserRole, limit = 5): Promise<ImportBatch[]> {
+  let q = supabaseServer.from("import_batches").select(COLS).order("created_at", { ascending: false }).limit(limit);
+  if (role !== "owner" && role !== "admin") q = q.eq("created_by", userId);
+  const { data, error } = await q;
+  if (error) throw new Error(missingTable(error.message) ? NOT_READY : error.message);
+  return (data ?? []) as unknown as ImportBatch[];
+}
+
+/** May this person act on this import? Their own, or any for owners and admins; and the type's own rule. */
+export function mayAct(batch: ImportBatch, user: { id: string; access: string | null }): string | null {
+  const adapter = adapterFor(batch.kind);
+  if (!adapter) return "That kind of import isn't supported.";
+  if (!adapter.canUse(user.access as UserRole)) return adapter.denied;
+  if (batch.created_by !== user.id && user.access !== "owner" && user.access !== "admin") return "Only the person who started this import, or an owner or admin, can do that.";
+  return null;
+}
+
+/**
+ * Make the changes. Each record is read again first, so the "before" kept for
+ * undo is what was really there at this moment. One line failing doesn't stop
+ * the rest; the result says how many went through.
+ */
+export async function applyBatch(batch: ImportBatch, userId: string): Promise<ImportBatch> {
+  const adapter = adapterFor(batch.kind)!;
+  if (batch.status !== "proposed") throw new Error(batch.status === "applied" ? "This import was already applied." : "This import was undone. Send the file again to redo it.");
+  const existing = new Map((await adapter.load()).map((r) => [r.id, r]));
+  let updated = 0;
+  let added = 0;
+  const failed: string[] = [];
+  const rows = [...batch.rows];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    try {
+      if (r.status === "change" && r.id) {
+        const rec = existing.get(r.id);
+        if (!rec) throw new Error("it no longer exists");
+        const patch = Object.fromEntries(Object.entries(r.changes).map(([k, c]) => [k, c.to]));
+        const before = Object.fromEntries(Object.keys(patch).map((k) => [k, rec.values[k] ?? ""]));
+        await adapter.update(r.id, patch);
+        rows[i] = { ...r, applied: { before } };
+        updated++;
+      } else if (r.status === "create" && adapter.create && r.values) {
+        const created_id = await adapter.create(r.values);
+        rows[i] = { ...r, applied: { before: {}, created_id } };
+        added++;
+      }
+    } catch (e) {
+      failed.push(`${r.label} (${e instanceof Error ? e.message : "failed"})`);
+      rows[i] = { ...r, notes: [...r.notes, "This line did not save."] };
+    }
+  }
+  const parts = [`${updated} updated`];
+  if (added) parts.push(`${added} added`);
+  if (failed.length) parts.push(`${failed.length} did not save: ${failed.slice(0, 5).join("; ")}${failed.length > 5 ? "…" : ""}`);
+  const { data, error } = await supabaseServer
+    .from("import_batches")
+    .update({ status: "applied", rows, applied_at: new Date().toISOString(), applied_by: userId, result: parts.join(", ") })
+    .eq("id", batch.id)
+    .eq("status", "proposed")
+    .select(COLS)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("This import was already applied.");
+  return data as unknown as ImportBatch;
+}
+
+/**
+ * Put it back. A field goes back only if it still holds what the import
+ * wrote: something a person changed since then is theirs and stays. Records
+ * the import added are removed.
+ */
+export async function undoBatch(batch: ImportBatch): Promise<ImportBatch> {
+  const adapter = adapterFor(batch.kind)!;
+  if (batch.status !== "applied") throw new Error(batch.status === "undone" ? "This import was already undone." : "This import was never applied, so there is nothing to undo.");
+  const existing = new Map((await adapter.load()).map((r) => [r.id, r]));
+  const fields = new Map(adapter.fields.map((f) => [f.key, f]));
+  let restored = 0;
+  let removed = 0;
+  let kept = 0;
+  for (const r of batch.rows) {
+    if (!r.applied) continue;
+    try {
+      if (r.applied.created_id) {
+        if (adapter.remove && existing.has(r.applied.created_id)) {
+          await adapter.remove(r.applied.created_id);
+          removed++;
+        }
+      } else if (r.id) {
+        const rec = existing.get(r.id);
+        if (!rec) continue;
+        const patch: Record<string, string> = {};
+        for (const [k, c] of Object.entries(r.changes)) {
+          const f = fields.get(k);
+          if (f && sameValue(rec.values[k] ?? "", c.to, f)) patch[k] = r.applied.before[k] ?? "";
+          else kept++;
+        }
+        if (Object.keys(patch).length) {
+          await adapter.update(r.id, patch);
+          restored++;
+        }
+      }
+    } catch {
+      kept++;
+    }
+  }
+  const parts = [`${restored} put back`];
+  if (removed) parts.push(`${removed} added ${adapter.noun}${removed === 1 ? "" : "s"} removed`);
+  if (kept) parts.push(`${kept} value${kept === 1 ? "" : "s"} left alone because someone changed ${kept === 1 ? "it" : "them"} after the import`);
+  const { data, error } = await supabaseServer
+    .from("import_batches")
+    .update({ status: "undone", undone_at: new Date().toISOString(), result: `Undone: ${parts.join(", ")}` })
+    .eq("id", batch.id)
+    .select(COLS)
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "The undo could not be recorded.");
+  return data as unknown as ImportBatch;
+}
+
+export { describeCounts };
