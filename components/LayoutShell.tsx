@@ -15,8 +15,8 @@ import AppShellSkeleton from "@/components/AppShellSkeleton";
 
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
-const COLLAPSED_WIDTH = 64;
-const DEFAULT_WIDTH = 224; // ~w-56
+const COLLAPSED_WIDTH = 68;
+const DEFAULT_WIDTH = 256; // w-64
 
 export default function LayoutShell({
   children,
@@ -90,7 +90,9 @@ export default function LayoutShell({
 
   return (
     <PageMetaProvider>
-    <div className="min-h-screen bg-surface-muted">
+    <div className="min-h-screen">
+      {/* Soft tinted backdrop the glass chrome and cards sit on */}
+      <div className="app-backdrop" aria-hidden="true" />
       {/* Desktop sidebar */}
       <Sidebar
         collapsed={sidebarCollapsed}
