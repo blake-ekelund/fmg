@@ -546,6 +546,7 @@ const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/storefronts/feedback", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /storefronts/reviews?view=store
   { href: "/storefronts/conversations", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] }, // legacy alias → redirects to /customer-service
   { href: "/help" }, // user guide (user menu + Help assistant), filtered per role
+  { href: "/whats-new" }, // release notes (top-bar ? menu), entries filtered per role
   { href: "/integrations", roles: ["owner", "admin"] }, // admin-only integrations + upload history
   { href: "/data", roles: ["owner", "admin"] }, // legacy alias → redirects to /integrations
   { href: "/partners", roles: [...FULL_ACCESS, "sales"] }, // legacy alias → redirects to /storefronts/accounts

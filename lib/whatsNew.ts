@@ -1,5 +1,5 @@
 /**
- * "What's new" — the changelog behind the top-bar Help (?) menu.
+ * "What's new" — the changelog shown on the /whats-new page (top-bar ? menu).
  *
  * Hand-maintained, newest FIRST. When a user-facing feature ships, add an
  * entry at the top: plain language, what it does for the reader, one or two
@@ -22,6 +22,15 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    id: "2026-12-04-whats-new-page",
+    date: "2026-12-04",
+    title: "What's new has its own page",
+    body:
+      "The list of updates is now a full page instead of a small pop-up. It is grouped by month and day, you can search it or narrow it to one part of the portal, and anything added since you last looked is marked New.",
+    href: "/whats-new",
+    linkLabel: "Open What's new",
+  },
   {
     id: "2026-12-04-new-task-email",
     date: "2026-12-04",
@@ -432,3 +441,5 @@ export const WHATS_NEW: WhatsNewEntry[] = [
 ];
 
 export const WHATS_NEW_SEEN_KEY = "fmg-whats-new-seen";
+/** Fired on window when the What's new page marks everything seen, so the ? dot clears. */
+export const WHATS_NEW_SEEN_EVENT = "fmg-whats-new-seen";
