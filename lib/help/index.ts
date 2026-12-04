@@ -6,6 +6,7 @@ import { catalogSalesGuide } from "./sections/catalogSales";
 import { storefrontsGuide } from "./sections/storefronts";
 import { emailGuide } from "./sections/email";
 import { marketingSystemGuide } from "./sections/marketingSystem";
+import { marketplacesGuide } from "./sections/marketplaces";
 
 /**
  * The in-app user guide: one entry per page, written for staff. It's the
@@ -21,6 +22,7 @@ export const GUIDE: GuideEntry[] = [
   ...storefrontsGuide,
   ...emailGuide,
   ...marketingSystemGuide,
+  ...marketplacesGuide,
 ];
 
 export type { GuideEntry };

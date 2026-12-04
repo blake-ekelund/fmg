@@ -552,3 +552,27 @@ export async function pushInventoryByVariantIds(
     detail: `Pushed ${levels.length} variant(s) to Faire in ${chunks.length} request(s).`,
   };
 }
+
+/**
+ * Every product on the Faire account, as Faire returns it (name, descriptions,
+ * images, variants with prices). Read-only; lib/marketplaceCompare.ts uses it
+ * to set our catalog beside the live listings.
+ */
+export async function listFaireProductsRaw(): Promise<Record<string, unknown>[]> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const out: Record<string, unknown>[] = [];
+  let params = "limit=50";
+  for (let hop = 0; hop < 60; hop++) {
+    const res = await fetch(`${BASE}/products?${params}`, {
+      headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Faire GET /products failed (${res.status}).`);
+    const data = (await res.json()) as { products?: Record<string, unknown>[]; cursor?: string };
+    out.push(...(data.products ?? []));
+    if (!data.cursor || (data.products ?? []).length === 0) break;
+    params = `limit=50&cursor=${encodeURIComponent(data.cursor)}`;
+  }
+  return out;
+}
