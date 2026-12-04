@@ -74,6 +74,13 @@ function whoAmI(): string | null {
   }
   return null;
 }
+/** The key and "Who Am I" id for other MarketTime modules (lib/markettimeInventory.ts). */
+export function markettimeIdentity(): { key: string; who: string } | null {
+  const key = apiKey();
+  const who = whoAmI();
+  return key && who ? { key, who } : null;
+}
+
 export function markettimeConfigured(): boolean {
   return apiKey() !== null && whoAmI() !== null;
 }
