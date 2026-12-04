@@ -8,7 +8,7 @@ import {
   MINIMUM_RETURNING,
   type ProfileRow,
 } from "@/lib/wholesaleOnboarding";
-import { maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
+import { firstEmail, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
 
 /**
  * Proving "yes, that's us" (Blake, 2026-12-03).
@@ -72,8 +72,7 @@ async function emailOnFile(customerId: string): Promise<string | null> {
     .select("email")
     .eq("customerid", customerId)
     .maybeSingle();
-  const e = String(data?.email ?? "").trim().toLowerCase();
-  return /^[^@\s]+@[^@\s]+\.[a-z0-9-]{2,}$/.test(e) ? e : null;
+  return firstEmail(data?.email as string | null);
 }
 
 async function ordersOf(customerId: string): Promise<Array<{ num: string | null; customerpo: string | null }>> {

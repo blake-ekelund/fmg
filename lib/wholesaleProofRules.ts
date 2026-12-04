@@ -13,6 +13,16 @@ export function maskEmail(email: string): string | null {
   return `${dots(m[1])}@${dots(m[2])}.${m[3]}`.toLowerCase();
 }
 
+/**
+ * The address to send a code to, from Fishbowl's email field. One customer in
+ * five has several packed into it ("A@X.COM>;<AP@X.COM", "a@x.com; b@x.com"):
+ * the first is the main contact, so that's the one.
+ */
+export function firstEmail(field: string | null | undefined): string | null {
+  const m = /[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i.exec(String(field ?? ""));
+  return m ? m[0].toLowerCase() : null;
+}
+
 /** Letters and digits only, upper-cased, with a leading "SO" / "INV" / "PO" /
  *  "ORDER" label and leading zeros dropped: "SO# 0045-123" → "45123". */
 export function normalizeOrderRef(s: string | null | undefined): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
+import { firstEmail, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
 
 describe("wholesaleProof", () => {
   describe("maskEmail", () => {
@@ -12,6 +12,21 @@ describe("wholesaleProof", () => {
     it("gives nothing for something that isn't an address", () => {
       expect(maskEmail("call the shop")).toBeNull();
       expect(maskEmail("")).toBeNull();
+    });
+  });
+
+  describe("firstEmail", () => {
+    it("reads a plain address", () => {
+      expect(firstEmail(" Julie@BlushHanger.com ")).toBe("julie@blushhanger.com");
+    });
+    it("takes the first of several packed into the field", () => {
+      expect(firstEmail("ASHERIDAN@BLAKEHURST.COM>;<AP@BLAKEHURST.COM")).toBe("asheridan@blakehurst.com");
+      expect(firstEmail("a@x.com; b@x.com")).toBe("a@x.com");
+      expect(firstEmail("<a@shop.co.uk>;<b@shop.co.uk>")).toBe("a@shop.co.uk");
+    });
+    it("gives nothing when there's no address", () => {
+      expect(firstEmail("call the shop")).toBeNull();
+      expect(firstEmail(null)).toBeNull();
     });
   });
 
