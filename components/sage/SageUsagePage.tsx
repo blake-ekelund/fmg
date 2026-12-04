@@ -93,6 +93,7 @@ const TOOL_WORDS: Record<string, string> = {
   set_ordering_rule: "Saved an ordering rule",
   import_amazon_settlement: "Imported an Amazon settlement",
   investigate_amazon_fishbowl: "Checked Amazon against Fishbowl",
+  site_inventory: "Checked stock on the sites",
   recall_conversations: "Looked through past chats",
 };
 

@@ -204,6 +204,71 @@ Click any row (outside the editable boxes) to go to its product page.
 
   /* ─────────────────────────── Purchasing ───────────────────────────── */
   {
+    path: "/inventory#out-of-stock",
+    title: "Out of stock on each site",
+    section: "Catalog",
+    summary:
+      "Read me: where each selling site (Sassy, NI, Faire, MarketTime) gets its stock number, and what a buyer sees and can do when a product has none.",
+    body: `## What this is
+We sell in four places, and each one treats "no stock" differently. This page says where each site's number comes from, when it calls a product out of stock, and what the buyer can still do. To see the numbers themselves, ask Sage: "what stock are the sites showing?" or "give me a CSV of SKUs and on hand by site". Sage reads all four live and gives a **Download CSV** button.
+
+## Where the numbers come from
+- **Sassy and NI (our storefronts):** Point B's available count for the part, refreshed every 15 minutes. If Point B has no fresh count, the last Fishbowl inventory snapshot is used.
+- **Faire:** we push stock to Faire three times a day (about 5am, 1pm and 9pm Eastern). The number is Point B available plus the units Faire is already holding for its own open orders, so what a Faire buyer can order matches what we can ship.
+- **MarketTime:** a push like Faire's is built but switched off. Until it is turned on, MarketTime shows whatever was typed in by hand, and most items have no quantity at all.
+
+## At a glance
+| | Sassy | NI | Faire | MarketTime |
+|---|---|---|---|---|
+| Calls it out of stock when | 18 or fewer on hand (retail), under 18 (wholesale), or switched off by hand | Same as Sassy | Available reaches 0 on a tracked listing | Not confirmed |
+| Still listed? | Yes, marked "sold out" | Yes, marked "Sold out" | Yes, shown as out of stock | Yes |
+| Can it be ordered? | Not from the product page. An item already in the bag still checks out | No. Checkout stops it | No, on tracked listings. Untracked listings always sell | Yes, as far as we know |
+| Back-in-stock email | No | Yes | Faire's own | No |
+| Shows the number to buyers | No | No | No | The quantity, to reps |
+
+## Sassy and NI: the rule
+Both stores use the same rule.
+- **Retail** holds the last 18 units back: a product reads sold out at 18 or fewer on hand.
+- **Wholesale** may sell down to 18: it reads sold out under 18.
+- **The In stock switch** on the product in [Products](/products) overrides the count. Switch it off and the product is sold out on both stores whatever the count says.
+- **No count at all** (a product Point B and Fishbowl don't count): the switch alone decides, so it stays in stock until someone switches it off.
+- Neither store checks the quantity in the bag against stock. With 20 on hand, an order for 50 goes through.
+- There is no "low stock" or "only 3 left" message on either store.
+
+## Sassy: what the shopper sees
+- The product stays on the site with a grey **sold out** pill, and the quick-add button is gone.
+- On the product page the quantity picker is replaced by a disabled **sold out** button.
+- There is no "notify me" on Sassy.
+- **Checkout does not check stock.** If a product sells out while it is sitting in someone's bag, that order still goes through. The same is true for a wholesale order.
+- Wholesale reorder skips sold-out items and says "Not available right now".
+
+## NI: what the shopper sees
+- The product stays on the site with a **Sold out** pill. Sold-out products are left out of site search and the home page shelf, and sorted after in-stock ones on collection pages.
+- Cards and the product page offer **Notify me** / **Alert me when it's back**: the shopper leaves an email and gets one message when the product is back (checked hourly).
+- **Checkout stops a sold-out item**, retail and wholesale: "is sold out. Remove it from your bag to check out."
+- In a bundle, sold-out pieces are marked and left out; the button adds the pieces that are available.
+
+## One thing to know on both stores
+A wholesale buyer looking at a product page or a product card sees the retail answer. At exactly 18 on hand the page says sold out even though wholesale is allowed to order it.
+
+## Faire
+- A listing we send a number for is **tracked**. When its available count reaches 0, Faire shows it out of stock and stops taking orders for it. Every one of our listings is set that way.
+- A listing we never send a number for is **untracked**. Faire holds no quantity for it and keeps selling it. That is deliberate for displays, prepacks, kits and gift sets (507-, 509-, 511-, 512-, 513-, 517- and similar), because we hold no count for them and a 0 would wrongly take best sellers off Faire.
+- Where one SKU sits on two listings (a product and its refill), the count goes on the main product and the refill stays untracked.
+- If the push fails or the stock data is more than 26 hours old, nothing is sent and Faire keeps its last numbers.
+
+## MarketTime
+- Most items have no quantity, so reps see them as available.
+- A few items were set to 0 or given a next-available date by hand. Those stay as typed.
+- When the push is switched on, items will show Point B's available count; displays, prepacks and kits will be left alone, as on Faire.
+- We have not confirmed whether MarketTime stops an order at 0 or only shows the number. Ask Blake before relying on it.
+
+## How to
+- **Take a product off sale everywhere we control:** switch **In stock** off on the product in [Products](/products). That covers Sassy and NI within about a minute. Faire and MarketTime need the listing changed there.
+- **See what a site is showing for one product:** ask Sage "what do the sites show for 100-00-01?".
+- **Find products that are out on one site but not another:** ask Sage "which SKUs show different stock across the sites?" and download the CSV.`,
+  },
+  {
     path: "/inventory/purchasing",
     title: "Purchasing",
     section: "Catalog",

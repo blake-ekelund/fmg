@@ -21,7 +21,8 @@ export type ExportSpec = { title: string; format: "xlsx" | "csv"; sheets: Export
 
 const MAX_SHEETS = 12;
 const MAX_ROWS = 20_000;
-const MAX_TABLE_ROWS = 500;
+// 2,000 so a per-SKU table (site_inventory: every SKU on every site) fits.
+const MAX_TABLE_ROWS = 2000;
 
 /** Excel tab names: ≤31 chars, none of : \ / ? * [ ], unique. */
 function sheetNames(names: string[]): string[] {

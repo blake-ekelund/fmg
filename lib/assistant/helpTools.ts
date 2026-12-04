@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { UserRole } from "@/components/UserContext";
 import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { SITES, SITE_NAMES, loadSiteStock, siteCounts, siteStockTable, type Site, type SiteCell } from "@/lib/siteInventory";
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
 import { searchConversations } from "./sageMemory";
@@ -2442,7 +2443,66 @@ const reportProblem: HelpTool = {
   },
 };
 
+const siteInventory: HelpTool = {
+  page: "/inventory",
+  status: "Checking stock on the sites…",
+  def: {
+    name: "site_inventory",
+    description:
+      "The stock each SELLING SITE is showing right now, per SKU: Sassy and NI (the storefronts), Faire and MarketTime, read live. Use for 'what does Faire show for…', 'what's out of stock on the Sassy site?', 'is MarketTime showing the right stock?', 'compare inventory across the sites', or any request for a CSV / list of SKUs and on-hand amounts by site. This is what the sites display, which can differ from the warehouse count (get_inventory). On Sassy and NI a product reads sold out to retail at 18 or fewer on hand (wholesale under 18), or when its In stock switch is off, so qty can be above 0 with state out. Each cell has qty and state: in, out, or untracked (the site holds no quantity for it, so it sells freely; Faire and MarketTime only). A SKU with no cell for a site isn't listed there. Faire's qty is what buyers can order (on hand minus units committed to open Faire orders). The result has a tally per site, up to 40 matching rows, and the app shows a Download CSV button with every matching row (SKU, product, and each site's on-hand amount).",
+    input_schema: {
+      type: "object",
+      properties: {
+        sites: { type: "array", items: { type: "string", enum: [...SITES] }, description: "Which sites. Omit for all four." },
+        search: { type: "string", description: "Part number or product-name words, to narrow to some SKUs. Omit for everything." },
+        only: {
+          type: "string",
+          enum: ["out", "untracked", "mismatch"],
+          description: "out = out of stock on at least one of the sites asked for; untracked = no quantity on one; mismatch = the sites asked for show different quantities.",
+        },
+      },
+    },
+  },
+  async run(input) {
+    const sites = pickMany(input.sites, SITES);
+    const asked: readonly Site[] = sites.length ? sites : SITES;
+    const { rows: all, errors } = await loadSiteStock();
+    const words = str(input.search, 120).toLowerCase().split(/\s+/).filter(Boolean);
+    const only = pick(input.only, ["out", "untracked", "mismatch", ""] as const, "");
+    const rows = all.filter((r) => {
+      const cells = asked.map((s) => r[s]).filter((c): c is SiteCell => !!c);
+      if (!cells.length) return false;
+      const hay = (r.sku + " " + r.product).toLowerCase();
+      if (!words.every((w) => hay.includes(w))) return false;
+      if (only === "out") return cells.some((c) => c.state === "out");
+      if (only === "untracked") return cells.some((c) => c.state === "untracked");
+      if (only === "mismatch") return new Set(cells.map((c) => c.qty)).size > 1;
+      return true;
+    });
+    const title = "Site inventory" + (sites.length ? " " + asked.map((s) => SITE_NAMES[s]).join(" " ) : "");
+    const spec: ExportSpec = { title, format: "csv", sheets: [{ name: "Site inventory", table: siteStockTable(rows, asked) }] };
+    return {
+      result: {
+        sites: Object.fromEntries(asked.map((s) => [s, siteCounts(all, s)])),
+        could_not_read: errors.map((e) => ({ site: SITE_NAMES[e.site], why: e.error })),
+        matching_skus: rows.length,
+        rows: rows.slice(0, 40).map((r) => ({
+          sku: r.sku,
+          product: r.product,
+          ...Object.fromEntries(asked.filter((s) => r[s]).map((s) => [s, r[s]])),
+        })),
+        ...(rows.length > 40 ? { note: "Only the first 40 rows are here; the CSV has all " + rows.length + "." } : {}),
+        how_each_site_handles_no_stock: "See the user guide entry 'Out of stock on each site'.",
+      },
+      ...(rows.length
+        ? { action: { label: "Download CSV (" + rows.length + " SKUs)", download: { spec, filename: exportFilename(spec) } } }
+        : {}),
+    };
+  },
+};
+
 const STATIC_TOOLS: HelpTool[] = [
+  siteInventory,
   getProductCopy,
   updateProductCopy,
   updateDiscountCode,
