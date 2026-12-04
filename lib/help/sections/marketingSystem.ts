@@ -784,9 +784,10 @@ A log of what people ask Sage: who asked, which page they were on, what Sage did
 - **Broke**: Sage hit an error.
 
 ## How to…
-1. **Find what Sage is missing:** choose **Needs a look** in the second menu. It shows questions Sage couldn't help with, ones that broke, and ones the person marked not helpful.
+1. **Find what Sage is missing:** choose **Needs a look** in the second menu. It shows questions Sage couldn't help with, ones that broke, and ones the person marked not helpful, until someone marks them resolved.
 2. **See one person's questions:** pick their name in the first menu.
-3. **See the thumbs:** people rate an answer with the thumbs under it in Sage. Choose **Marked not helpful** or **Marked helpful**.
+3. **Clear one you've dealt with:** click **Mark resolved** under **How it ended** on the row, or at the top of the open chat. It leaves **Needs a look** and the dashboard's **Where Sage fell short** card (there, click the check beside the question). Choose **Resolved** in the second menu to see them again, and **Resolved · put back** to undo.
+4. **See the thumbs:** people rate an answer with the thumbs under it in Sage. Choose **Marked not helpful** or **Marked helpful**.
 
 ## Good to know
 A "Follow-up" note under a question means it was not the first question in that chat. You can also ask Sage about this log, for example "what did the team ask Sage this week?".`,

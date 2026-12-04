@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-sage-usage-resolved",
+    date: "2026-12-04",
+    title: "Mark a Sage miss as resolved",
+    body:
+      "On the dashboard's Where Sage fell short card, click the check beside a question once you've dealt with it and it leaves the list. Sage Usage has the same Mark resolved button on each row, and a Resolved filter to see them again or put one back.",
+    href: "/sage-usage",
+    linkLabel: "Open Sage Usage",
+  },
+  {
     id: "2026-12-04-sage-mass-import",
     date: "2026-12-04",
     title: "Give Sage a spreadsheet or a photo and she updates records in bulk",

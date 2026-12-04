@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import SlideOver from "@/components/ui/SlideOver";
-import { ChatPanel, needsLook, when, type Row } from "@/components/sage/SageUsagePage";
+import { ChatPanel, needsLook, saveResolved, when, type Row } from "@/components/sage/SageUsagePage";
 
 const DAYS = 7;
 const SHOWN = 6;
@@ -22,7 +22,8 @@ function reason(r: Row): { text: string; tone: "red" | "amber" } {
 /**
  * Blake's dashboard: the questions from the last week where Sage fell short
  * (it said it couldn't help, it broke, a step failed, or the person marked the
- * answer not helpful), newest first. Click one to read the whole chat; the
+ * answer not helpful), newest first. Click one to read the whole chat, or
+ * mark it resolved to take it off the list (Sage Usage can put it back); the
  * full log is the Sage Usage page. Owner / admin only: the endpoint refuses
  * everyone else and the card stays hidden.
  */
@@ -31,6 +32,22 @@ export default function SageMissesCard() {
   const [asked, setAsked] = useState(0);
   const [openRow, setOpenRow] = useState<Row | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [canResolve, setCanResolve] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Off the list at once; back in its place if the save fails. */
+  async function resolve(r: Row) {
+    const before = rows;
+    setRows((list) => list?.filter((x) => x.id !== r.id) ?? list);
+    setChatOpen(false);
+    setError(null);
+    try {
+      await saveResolved(r.id, true);
+    } catch (e) {
+      setRows(before);
+      setError(e instanceof Error ? e.message : "That didn't save. Please try again.");
+    }
+  }
 
   useEffect(() => {
     let live = true;
@@ -42,11 +59,12 @@ export default function SageMissesCard() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[] } | null;
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean } | null;
         // Hidden if it can't load or isn't theirs to see; the page says why.
         if (!live || !res.ok || !json || json.ready === false) return;
         const all = json.rows ?? [];
         setAsked(all.length);
+        setCanResolve(json.canResolve === true);
         setRows(all.filter(needsLook));
       } catch {
         /* stays hidden */
@@ -77,7 +95,7 @@ export default function SageMissesCard() {
       {rows.length === 0 ? (
         <p className="px-4 py-4 text-sm text-gray-500">
           {asked
-            ? `Nothing to look at: Sage handled all ${asked} ${asked === 1 ? "question" : "questions"} from the last ${DAYS} days.`
+            ? `Nothing to look at from the ${asked} ${asked === 1 ? "question" : "questions"} asked in the last ${DAYS} days.`
             : `Nobody has asked Sage anything in the last ${DAYS} days.`}
         </p>
       ) : (
@@ -86,7 +104,7 @@ export default function SageMissesCard() {
             {rows.slice(0, SHOWN).map((r) => {
               const why = reason(r);
               return (
-                <li key={r.id}>
+                <li key={r.id} className="group flex items-start hover:bg-gray-50">
                   <button
                     type="button"
                     onClick={() => {
@@ -94,7 +112,7 @@ export default function SageMissesCard() {
                       setChatOpen(true);
                     }}
                     title="Open the full chat"
-                    className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-gray-50"
+                    className="flex min-w-0 flex-1 items-start gap-3 py-2.5 pl-4 pr-2 text-left"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="line-clamp-2 text-sm text-gray-900">{r.question}</span>
@@ -112,18 +130,32 @@ export default function SageMissesCard() {
                       {why.text}
                     </span>
                   </button>
+                  {canResolve && (
+                    <button
+                      type="button"
+                      onClick={() => resolve(r)}
+                      title="Mark resolved: takes it off this list"
+                      aria-label="Mark resolved"
+                      className="mr-3 mt-2 shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-400 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                    >
+                      <Check size={14} />
+                    </button>
+                  )}
                 </li>
               );
             })}
           </ul>
           <p className="border-t border-gray-50 px-4 py-2 text-xs text-gray-500">
             {rows.length} of {asked} {asked === 1 ? "question" : "questions"} in the last {DAYS} days.
+            {canResolve ? " Click the check to mark one resolved." : ""}
           </p>
         </>
       )}
 
+      {error && <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</p>}
+
       <SlideOver open={chatOpen} onClose={() => setChatOpen(false)}>
-        {openRow && <ChatPanel row={openRow} onClose={() => setChatOpen(false)} />}
+        {openRow && <ChatPanel row={openRow} onClose={() => setChatOpen(false)} onResolve={canResolve ? () => resolve(openRow) : undefined} />}
       </SlideOver>
     </section>
   );

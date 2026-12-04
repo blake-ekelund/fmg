@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { Download, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, Download, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import SlideOver from "@/components/ui/SlideOver";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -34,6 +34,8 @@ export type Row = {
   outcome: "answered" | "could_not_help" | "error";
   duration_seconds: number;
   rating: 1 | -1 | null;
+  /** Set when an owner or admin marked a fell-short question as dealt with. */
+  resolved_at?: string | null;
 };
 
 /** One question of a chat, with what Sage said back. */
@@ -46,10 +48,11 @@ const PERIODS = [
   { days: 365, label: "Last 12 months" },
 ];
 
-type Show = "all" | "attention" | "answered" | "could_not_help" | "error" | "up" | "down";
+type Show = "all" | "attention" | "resolved" | "answered" | "could_not_help" | "error" | "up" | "down";
 const SHOW: { value: Show; label: string }[] = [
   { value: "all", label: "Every question" },
   { value: "attention", label: "Needs a look" },
+  { value: "resolved", label: "Resolved" },
   { value: "could_not_help", label: "Sage couldn't help" },
   { value: "error", label: "Something broke" },
   { value: "down", label: "Marked not helpful" },
@@ -104,7 +107,24 @@ function whatSageDid(r: Row): string {
   return words.join(", ");
 }
 
-export const needsLook = (r: Row) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0;
+/** Sage fell short on this one (whether or not someone has dealt with it since). */
+export const fellShort = (r: Row) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0;
+/** Fell short and nobody has marked it resolved yet. */
+export const needsLook = (r: Row) => fellShort(r) && !r.resolved_at;
+
+/** Mark a question resolved, or put it back. Returns the saved time (null when put back). */
+export async function saveResolved(id: string, resolved: boolean): Promise<string | null> {
+  const { data } = await supabaseBrowser().auth.getSession();
+  const token = data.session?.access_token;
+  const res = await fetch("/api/help/usage", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify({ id, resolved }),
+  });
+  const json = (await res.json().catch(() => null)) as { resolved_at?: string | null; error?: string } | null;
+  if (!res.ok || !json) throw new Error(json?.error ?? "That didn't save. Please try again.");
+  return json.resolved_at ?? null;
+}
 
 export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -128,7 +148,7 @@ function OutcomePill({ outcome }: { outcome: Row["outcome"] }) {
 }
 
 /** The whole chat behind one row of the log, oldest question first. */
-export function ChatPanel({ row, onClose }: { row: Row; onClose: () => void }) {
+export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () => void; onResolve?: (resolved: boolean) => void }) {
   const [turns, setTurns] = useState<Turn[] | null>(null);
   const [ready, setReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +194,18 @@ export function ChatPanel({ row, onClose }: { row: Row; onClose: () => void }) {
             {when(list[0].created_at)} · {row.page_title || row.pathname || "Unknown page"}
           </p>
         </div>
+        {onResolve && fellShort(row) && (
+          <button
+            type="button"
+            onClick={() => onResolve(!row.resolved_at)}
+            className={clsx(
+              "ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition",
+              row.resolved_at ? "border border-gray-200 text-gray-600 hover:bg-gray-50" : "bg-gray-900 text-white hover:bg-gray-800",
+            )}
+          >
+            <Check size={14} /> {row.resolved_at ? "Resolved · put back" : "Mark resolved"}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -255,6 +287,23 @@ export default function SageUsagePage() {
   // The row whose chat is open; kept while the panel slides shut.
   const [openRow, setOpenRow] = useState<Row | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [canResolve, setCanResolve] = useState(false);
+
+  /** Shown at once; put back if the save fails. */
+  async function resolve(r: Row, resolved: boolean) {
+    const put = (at: string | null) => {
+      setRows((list) => list?.map((x) => (x.id === r.id ? { ...x, resolved_at: at } : x)) ?? list);
+      setOpenRow((x) => (x?.id === r.id ? { ...x, resolved_at: at } : x));
+    };
+    put(resolved ? new Date().toISOString() : null);
+    setError(null);
+    try {
+      put(await saveResolved(r.id, resolved));
+    } catch (e) {
+      put(r.resolved_at ?? null);
+      setError(e instanceof Error ? e.message : "That didn't save. Please try again.");
+    }
+  }
 
   useEffect(() => {
     let live = true;
@@ -268,10 +317,11 @@ export default function SageUsagePage() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; error?: string } | null;
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; error?: string } | null;
         if (!live) return;
         if (!res.ok || !json) throw new Error(json?.error ?? "The usage log couldn't load. Refresh the page to try again.");
         setReady(json.ready !== false);
+        setCanResolve(json.canResolve === true);
         setRows(json.rows ?? []);
       } catch (e) {
         if (!live) return;
@@ -297,6 +347,7 @@ export default function SageUsagePage() {
     return all.filter((r) => {
       if (person !== "all" && (r.user_name || "Unknown") !== person) return false;
       if (show === "attention" && !needsLook(r)) return false;
+      if (show === "resolved" && !r.resolved_at) return false;
       if ((show === "answered" || show === "could_not_help" || show === "error") && r.outcome !== show) return false;
       if (show === "up" && r.rating !== 1) return false;
       if (show === "down" && r.rating !== -1) return false;
@@ -323,7 +374,7 @@ export default function SageUsagePage() {
   }, [all]);
 
   function download() {
-    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "How it ended", "Seconds", "Rating"];
+    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "How it ended", "Seconds", "Rating", "Resolved"];
     const lines = filtered.map((r) =>
       [
         new Date(r.created_at).toLocaleString("en-US"),
@@ -336,6 +387,7 @@ export default function SageUsagePage() {
         r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke",
         r.duration_seconds,
         r.rating === 1 ? "Helpful" : r.rating === -1 ? "Not helpful" : "",
+        r.resolved_at ? new Date(r.resolved_at).toLocaleString("en-US") : "",
       ]
         .map(csvCell)
         .join(","),
@@ -482,6 +534,22 @@ export default function SageUsagePage() {
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     <OutcomePill outcome={r.outcome} />
+                    {canResolve && fellShort(r) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          resolve(r, !r.resolved_at);
+                        }}
+                        title={r.resolved_at ? "Put it back under Needs a look" : "Take it off the Needs a look list"}
+                        className={clsx(
+                          "mt-1 flex items-center gap-1 text-xs font-medium hover:underline",
+                          r.resolved_at ? "text-emerald-700" : "text-gray-600 hover:text-gray-900",
+                        )}
+                      >
+                        <Check size={12} /> {r.resolved_at ? "Resolved · put back" : "Mark resolved"}
+                      </button>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 text-center">
                     {r.rating === 1 ? (
@@ -530,11 +598,13 @@ export default function SageUsagePage() {
 
       <p className="text-xs text-gray-500">
         &ldquo;Couldn&apos;t help&rdquo; is judged from Sage&apos;s wording, so treat it as a pointer rather than an exact count.
-        Click a question to read the whole chat. Answers are kept from December 4, 2026; earlier questions have none.
+        Click a question to read the whole chat. Mark resolved takes a question off Needs a look and off the dashboard card. Answers are kept from December 4, 2026; earlier questions have none.
       </p>
 
       <SlideOver open={chatOpen} onClose={() => setChatOpen(false)}>
-        {openRow && <ChatPanel row={openRow} onClose={() => setChatOpen(false)} />}
+        {openRow && (
+          <ChatPanel row={openRow} onClose={() => setChatOpen(false)} onResolve={canResolve ? (yes) => resolve(openRow, yes) : undefined} />
+        )}
       </SlideOver>
     </div>
   );
