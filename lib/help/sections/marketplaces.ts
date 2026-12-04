@@ -1,17 +1,23 @@
 import type { GuideEntry } from "../types";
 
-/** Marketplace Listings: our catalog beside the live MarketTime and Faire listings. */
+/** Products > Marketplaces: our catalog beside the live MarketTime and Faire listings. */
 export const marketplacesGuide: GuideEntry[] = [
   {
     path: "/products/marketplaces",
-    title: "Marketplace Listings",
+    title: "Marketplaces (MarketTime and Faire)",
     section: "Catalog",
     summary:
       "Every product with what FMG holds set beside its live MarketTime and Faire listings, so you can see where a price, description or minimum is out of step, and push FMG's description and prices to a listing.",
     body: `## What it's for
-MarketTime and Faire each keep their own copy of every product: its name, description, prices, minimums and photos. This page reads both sites live and sets them beside what FMG holds, so you can find listings that have drifted. The list only reads. From a product's own panel, an owner or admin can push FMG's description and prices to that one listing, after a preview.
+MarketTime and Faire each keep their own copy of every product: its name, description, prices, minimums and photos. FMG reads both sites live and sets them beside what it holds, so you can find listings that have drifted and bring them back in step.
 
-## The page
+It lives in two places inside **Products**:
+- **Products > Marketplaces** (the second tab at the top of Products) is the list of every product and how it differs on each site. It only reads.
+- **The Marketplaces tab on a product's own page** is where one product is compared in full and where an owner or admin pushes its description, prices and photos to a site.
+
+Saving a product updates Sassy and Natural Inspirations straight away, because the storefronts read FMG. MarketTime and Faire change only when someone pushes, and a push sends what is saved.
+
+## The list
 - A search box, then two menus: the site (**Both sites**, **MarketTime**, **Faire**) and which products to show.
 - **Refresh** reads both sites again (the page keeps a copy for five minutes). **Download** saves the differences you're looking at as a CSV, one line per field.
 - One sentence under the toolbar gives the totals: how many products each site lists, how many differ from FMG, and how many differ on price.
@@ -26,7 +32,7 @@ MarketTime and Faire each keep their own copy of every product: its name, descri
 - **Every product**.
 
 ## Reading one product
-Click a row to open it. Each site gets a table of fields with FMG's value beside the site's:
+Click a row to open that product's page on its **Marketplaces** tab (or open the product from Products and click the tab). A listing the sites carry but FMG doesn't opens in a side panel, since it has no product page. Each site gets a table of fields with FMG's value beside the site's:
 - **Matches**: the two agree.
 - **Different**: both have a value and they disagree.
 - **Missing on the site**: FMG has a value and the site has none (a price of 0 counts as none).
@@ -61,7 +67,7 @@ What it doesn't do, on purpose:
 - Neither site publishes image rules. FMG sends JPEG or PNG files up to 20 MB; if a site refuses a photo, its own message is shown and nothing changes.
 
 ## Pushing FMG to a listing
-Open a product and click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
+On the product's **Marketplaces** tab, click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
 - The preview reads the listing that second and shows three fields: **Description**, **Wholesale price** and **Retail price**. Each says **Will change**, **Already matches**, **Can't be pushed** or **Nothing to push**, with the site's value beside what FMG will send.
 - Tick the fields to send. Changes are ticked for you unless they carry a warning; those you tick yourself.
 - **Push** sends only the ticked fields, reads the listing back, and confirms it holds FMG's values and that nothing else on the listing moved. If the read-back isn't what was expected, the push is marked **Needs a look** and says why.
@@ -83,10 +89,10 @@ The preview checks these before anything is sent, and shows where a value sits a
 - These are the limits each site publishes plus our own price checks. If a site refuses a push for a reason it doesn't publish, its own message is shown, nothing changes, and the refusal is logged.
 
 ## How to
-- **Fix one listing's description or price:** open the product, **Preview a push**, tick the fields, **Push**.
-- **Take a push back:** open the product, **Preview a push**, then **Undo** beside it under **Earlier pushes to this listing**.
+- **Fix one listing's description or price:** open the product, **Marketplaces** tab, **Preview a push**, tick the fields, **Push**.
+- **Take a push back:** open the product, **Marketplaces** tab, **Preview a push**, then **Undo** beside it under **Earlier pushes to this listing**.
 - **Find wrong prices:** choose **Price differences**, then **Download**.
-- **Check one product before a sales call:** search its SKU and click the row.
+- **Check one product before a sales call:** open it from Products and click the **Marketplaces** tab.
 - **See what a site is missing:** choose the site, then **Missing from a site**.`,
   },
 ];

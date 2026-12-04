@@ -136,14 +136,6 @@ export const navSections: readonly NavSection[] = [
         roles: [...FULL_ACCESS, "operations"],
       },
       {
-        // Our catalog beside the live MarketTime and Faire listings
-        // (read-only; lib/marketplaceCompare.ts).
-        label: "Marketplace Listings",
-        href: "/products/marketplaces",
-        icon: ArrowLeftRight,
-        roles: [...FULL_ACCESS, "operations"],
-      },
-      {
         // Predetermined groupings of products that save a percentage together
         // (retail only), gift sets included. Table: storefront_bundles.
         // The page stays under /storefronts/ so existing links keep working.

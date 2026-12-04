@@ -7,7 +7,7 @@ import type { FmgPhoto, ProductPhotos, SitePhotos } from "@/lib/marketplacePhoto
 import type { PushLogRow, PushOutcome } from "@/lib/marketplacePush";
 
 /**
- * Inside a product's panel on Marketplace Listings: FMG's photos beside the
+ * On a product's Marketplaces tab (Products): FMG's photos beside the
  * images each site's listing shows now. The sites re-host what they are
  * given, so the pictures are compared by eye, not by file.
  *

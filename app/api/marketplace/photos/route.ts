@@ -13,13 +13,13 @@ export const maxDuration = 60;
  *
  * One product's FMG photos beside the images its MarketTime and Faire listings
  * hold now (lib/marketplacePhotos.ts), with the photo pushes already made for
- * it. Reads only. For whoever can open the Marketplace Listings page.
+ * it. Reads only. For whoever can open Products.
  */
 export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (!canOpenPath(user.access as UserRole, "/products/marketplaces")) {
-    return NextResponse.json({ error: "Your account can't open Marketplace Listings." }, { status: 403 });
+    return NextResponse.json({ error: "Your account can't open Products." }, { status: 403 });
   }
   const sku = (new URL(request.url).searchParams.get("sku") ?? "").trim();
   if (!sku) return NextResponse.json({ error: "Send a sku." }, { status: 400 });

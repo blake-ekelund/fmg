@@ -18,7 +18,7 @@ export const maxDuration = 120;
  *
  * Pushes one product's description and prices from FMG to its existing
  * MarketTime or Faire listing (lib/marketplacePush.ts). Anyone who can open
- * Marketplace Listings can preview and read the log; only owners and admins
+ * Products can preview and read the log; only owners and admins
  * can push or undo.
  */
 const canPush = (access: string | null) => access === "owner" || access === "admin";
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (!canOpenPath(user.access as UserRole, "/products/marketplaces")) {
-    return NextResponse.json({ error: "Your account can't open Marketplace Listings." }, { status: 403 });
+    return NextResponse.json({ error: "Your account can't open Products." }, { status: 403 });
   }
   const params = new URL(request.url).searchParams;
   const sku = (params.get("sku") ?? "").trim();

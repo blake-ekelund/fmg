@@ -42,6 +42,7 @@ import ProductPhotos from "./ProductPhotos";
 import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
 import SitePreviewSection from "./SitePreviewSection";
+import { ProductMarketplaces } from "./MarketplaceComparePage";
 import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { fetchDemandProfiles } from "@/lib/demandClient";
 import { describeDemand, monthsOfCover, type DemandProfile } from "@/lib/seasonalDemand";
@@ -71,7 +72,7 @@ type SalesRow = {
   units_fulfilled: number;
 };
 
-type Section = "details" | "inventory" | "bom" | "media" | "sales" | "site";
+type Section = "details" | "inventory" | "bom" | "media" | "sales" | "site" | "marketplaces";
 
 type TabIndicator = {
   color: string;
@@ -110,7 +111,11 @@ export default function ProductDetailPage({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isNewProduct = part.startsWith("NEW-");
 
-  const [section, setSection] = useState<Section>("details");
+  // ?tab=marketplaces opens that tab (the Marketplaces list links here). Read
+  // once on the client; the page shows its skeleton first, so nothing mismatches.
+  const [section, setSection] = useState<Section>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "marketplaces" ? "marketplaces" : "details",
+  );
 
   /* Product nav */
   const [allProducts, setAllProducts] = useState<
@@ -669,6 +674,7 @@ export default function ProductDetailPage({
       sales: salesIndicator,
       media: mediaIndicator,
       site: null,
+      marketplaces: null,
     };
   }, [form, monthsOfSupply, demandAvg, trend, trendCfg, mediaText, missingPhotoCount]);
 
@@ -701,6 +707,8 @@ export default function ProductDetailPage({
     { value: "sales", label: "Sales" },
     { value: "media", label: "Media" },
     ...(isNewProduct ? [] : [{ value: "site" as const, label: "Site preview" }]),
+    // MarketTime and Faire: compare, push with preview and undo, photos.
+    ...(isNewProduct ? [] : [{ value: "marketplaces" as const, label: "Marketplaces" }]),
   ];
 
   /* ─── Prev / Next product ─── */
@@ -1069,6 +1077,13 @@ export default function ProductDetailPage({
 
           {/* ─── SITE PREVIEW (the storefront page, embedded) ─── */}
           {section === "site" && <SitePreviewSection part={form.part} />}
+
+          {/* ─── MARKETPLACES (MarketTime and Faire: compare, push, photos) ─── */}
+          {section === "marketplaces" && (
+            <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <ProductMarketplaces sku={form.part} />
+            </div>
+          )}
 
           {/* ─── SALES ANALYSIS ─── */}
           {section === "sales" && (

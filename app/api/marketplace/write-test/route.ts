@@ -13,7 +13,7 @@ export const maxDuration = 60;
  *
  * The only write FMG makes to a MarketTime or Faire listing's text: a marker on
  * the end of one hidden listing's description (lib/marketplaceWriteTest.ts).
- * Anyone who can open Marketplace Listings can look; owners and admins can write.
+ * Anyone who can open Products can look; owners and admins can write.
  */
 const canWrite = (access: string | null) => access === "owner" || access === "admin";
 
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (!canOpenPath(user.access as UserRole, "/products/marketplaces")) {
-    return NextResponse.json({ error: "Your account can't open Marketplace Listings." }, { status: 403 });
+    return NextResponse.json({ error: "Your account can't open Products." }, { status: 403 });
   }
   return NextResponse.json({ listings: await readTestListings(), canWrite: canWrite(user.access), readAt: new Date().toISOString() });
 }

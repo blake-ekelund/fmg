@@ -13,13 +13,13 @@ export const maxDuration = 120;
  *   &fresh=1                              re-read the sites instead of the 5-minute copy
  *
  * Our catalog beside the live MarketTime and Faire listings (read-only; see
- * lib/marketplaceCompare.ts). For whoever can open the Marketplace Listings page.
+ * lib/marketplaceCompare.ts). For whoever can open Products.
  */
 export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   if (!canOpenPath(user.access as UserRole, "/products/marketplaces")) {
-    return NextResponse.json({ error: "Your account can't open Marketplace Listings." }, { status: 403 });
+    return NextResponse.json({ error: "Your account can't open Products." }, { status: 403 });
   }
   const params = new URL(request.url).searchParams;
   try {

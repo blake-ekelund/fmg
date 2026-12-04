@@ -7,7 +7,7 @@ import { SITE_NAME, selectionProblem, type PlanLine, type PushField, type PushSi
 import type { PushLogRow, PushOutcome, PushPlan } from "@/lib/marketplacePush";
 
 /**
- * Inside a product's panel on Marketplace Listings: preview what pushing FMG's
+ * On a product's Marketplaces tab (Products): preview what pushing FMG's
  * description and prices to one site would change, push the chosen fields, and
  * undo a push from its log. Reads and writes go through /api/marketplace/push.
  */

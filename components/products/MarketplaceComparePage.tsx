@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { Download, RefreshCw, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import ProductsViewTabs from "@/components/products/ProductsViewTabs";
 import SlideOver from "@/components/ui/SlideOver";
 import MarketplaceWriteTest from "@/components/products/MarketplaceWriteTest";
 import MarketplacePushPanel from "@/components/products/MarketplacePushPanel";
@@ -12,10 +15,11 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { CheckState, CompareRow, FieldCheck, SiteListing } from "@/lib/marketplaceCompare";
 
 /**
- * Marketplace Listings: every product with what FMG holds set beside its live
- * MarketTime and Faire listings, differences marked; reads /api/marketplace/compare.
- * The list changes nothing. A product's panel can push its description and
- * prices to a site (MarketplacePushPanel), and the top panel runs the write test.
+ * Products > Marketplaces: every product with what FMG holds set beside its
+ * live MarketTime and Faire listings, differences marked; reads
+ * /api/marketplace/compare. The list changes nothing. Clicking a product opens
+ * the Marketplaces tab of its product page (ProductMarketplaces, below), where
+ * its description, prices and photos can be pushed to a site.
  */
 
 type SiteKey = "markettime" | "faire";
@@ -152,9 +156,16 @@ function SiteSection({
   );
 }
 
-/** One product in full: every field, FMG beside each site. */
-function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void }) {
+/**
+ * One product beside its MarketTime and Faire listings: every field, the push
+ * with preview and undo, and the photos. This is the Marketplaces tab of the
+ * product page; the list's side panel shows it too, for site listings that
+ * have no FMG product. `start` is the list's copy (text cut short), shown
+ * until the full one arrives.
+ */
+export function ProductMarketplaces({ sku, start }: { sku: string; start?: CompareRow }) {
   const [full, setFull] = useState<CompareRow | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Bumped after a push or an undo, so the comparison is read from the sites again.
@@ -162,16 +173,51 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
 
   useEffect(() => {
     let live = true;
-    getJson<{ row: CompareRow | null }>(`/api/marketplace/compare?sku=${encodeURIComponent(row.sku)}${pushes > 0 ? "&fresh=1" : ""}`)
-      .then((j) => live && setFull(j.row))
+    getJson<{ row: CompareRow | null }>(`/api/marketplace/compare?sku=${encodeURIComponent(sku)}${pushes > 0 ? "&fresh=1" : ""}`)
+      .then((j) => {
+        if (!live) return;
+        setFull(j.row);
+        setLoaded(true);
+      })
       .catch((e) => live && setError(e instanceof Error ? e.message : "This product couldn't load."));
     return () => {
       live = false;
     };
-  }, [row.sku, pushes]);
+  }, [sku, pushes]);
 
-  // The list's copy (text cut short) shows until the full one arrives.
-  const r = full ?? row;
+  const r = full ?? start ?? null;
+  if (error) return <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
+  if (!r) {
+    return loaded ? (
+      <p className="text-sm text-gray-600">This product isn&apos;t on MarketTime or Faire, and FMG has no finished-good product with this number to compare.</p>
+    ) : (
+      <p className="text-sm text-gray-500">Reading MarketTime and Faire…</p>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      {!r.inFmg && (
+        <p className="text-sm text-gray-600">
+          FMG has no finished-good product with this number, so there is nothing to compare. It is usually a display, prepack or kit.
+        </p>
+      )}
+      {r.inFmg && (r.markettime || r.faire) && (
+        <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
+          Saving this product updates Sassy and Natural Inspirations straight away. MarketTime and Faire keep their own copy, which changes only when you
+          push below. A push sends what is saved, so save your edits first.
+        </p>
+      )}
+      {SITE_KEYS.map((s) => (
+        <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
+      ))}
+      {(r.markettime || r.faire) && <MarketplacePhotos sku={r.sku} />}
+    </div>
+  );
+}
+
+/** The list's side panel, for a site listing that has no FMG product page. */
+function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void }) {
+  const r = row;
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
@@ -192,17 +238,13 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
           <X size={18} />
         </button>
       </div>
-      <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
-        {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-        {!r.inFmg && (
-          <p className="text-sm text-gray-600">
-            FMG has no finished-good product with this number, so there is nothing to compare. It is usually a display, prepack or kit.
-          </p>
+      <div className="flex-1 overflow-y-auto px-5 py-4">
+        {r.inFmg && (
+          <Link href={`/products/${encodeURIComponent(r.sku)}?tab=marketplaces`} className="mb-4 inline-block text-sm font-medium text-gray-900 underline">
+            Open this product
+          </Link>
         )}
-        {SITE_KEYS.map((s) => (
-          <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
-        ))}
-        {(r.markettime || r.faire) && <MarketplacePhotos sku={r.sku} />}
+        <ProductMarketplaces sku={r.sku} start={r} />
       </div>
     </div>
   );
@@ -211,6 +253,7 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export default function MarketplaceComparePage() {
+  const router = useRouter();
   const [rows, setRows] = useState<CompareRow[] | null>(null);
   const [errors, setErrors] = useState<{ site: string; error: string }[]>([]);
   const [loadedAt, setLoadedAt] = useState<string | null>(null);
@@ -308,7 +351,8 @@ export default function MarketplaceComparePage() {
 
   return (
     <div className="space-y-3 px-4 py-4 md:px-8 md:py-5">
-      <PageMeta title="Marketplace Listings" description="What FMG holds for each product beside its live MarketTime and Faire listings." />
+      <PageMeta title="Products" description="What FMG holds for each product beside its live MarketTime and Faire listings." />
+      <ProductsViewTabs active="marketplaces" />
 
       <MarketplaceWriteTest />
 
@@ -406,6 +450,11 @@ export default function MarketplaceComparePage() {
                 <tr
                   key={r.sku}
                   onClick={() => {
+                    // A product of ours opens on its own page; a site-only listing has none.
+                    if (r.inFmg) {
+                      router.push(`/products/${encodeURIComponent(r.sku)}?tab=marketplaces`);
+                      return;
+                    }
                     setOpenRow(r);
                     setPanelOpen(true);
                   }}
@@ -413,7 +462,7 @@ export default function MarketplaceComparePage() {
                 >
                   <td className="whitespace-nowrap px-3 py-2.5 align-top font-medium text-gray-900">{r.sku}</td>
                   <td className="min-w-[220px] max-w-[420px] px-3 py-2.5 align-top text-gray-900">
-                    <button type="button" className="text-left" title="See every field">
+                    <button type="button" className="text-left" title="Open this product's Marketplaces tab">
                       {r.product || "—"}
                     </button>
                     {!r.inFmg && <div className="text-xs text-gray-500">Not in FMG&apos;s products</div>}
