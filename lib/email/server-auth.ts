@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { isStaffProfile } from "@/lib/staff";
 import { canEditCatalog, CATALOG_READ_ONLY_MESSAGE } from "@/lib/catalogAccess";
+import { openActor } from "@/lib/actorContext";
 
 /**
  * Validate the Supabase access token from a request's Authorization header and
@@ -46,6 +47,8 @@ export type AuthProfile = {
  * the role guards below.
  */
 export async function getAuthProfile(request: Request): Promise<AuthProfile | null> {
+  // For the activity log: must be opened before the first await (lib/actorContext.ts).
+  const actor = openActor();
   const user = await getAuthUser(request);
   if (!user) return null;
 
@@ -73,11 +76,14 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
   }
 
   if (!row) return { id: user.id, email: user.email, access: null, rep_agency_code: null };
+  // A shopper's profile carries a staff role but no name: it grants nothing.
+  const access = row.access === "rep" || isStaffProfile(row) ? row.access : null;
+  // From here on, what this request saves is logged under this person's name.
+  if (access) actor.id = row.id;
   return {
     id: row.id,
     email: row.email ?? user.email,
-    // A shopper's profile carries a staff role but no name: it grants nothing.
-    access: row.access === "rep" || isStaffProfile(row) ? row.access : null,
+    access,
     rep_agency_code: row.rep_agency_code ?? null,
   };
 }

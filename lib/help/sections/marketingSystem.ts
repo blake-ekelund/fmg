@@ -766,6 +766,43 @@ A technical, read-only view of how Point B order data maps to Fishbowl. Owner an
 A banner at the top says whether Point B's charge types all match the contract, or flags new charge types to review. "Isn't in Point B yet" means the order may not have shipped.`,
   },
 
+  /* ─────────────────────────── Activity Log ─────────────────────────── */
+  {
+    path: "/activity",
+    title: "Activity Log",
+    section: "System",
+    summary: "What each person added, edited or deleted in FMG over the last 30 days, with the old and new value of every field that changed.",
+    body: `## What it's for
+A record of who changed what. Whenever a signed-in team member or rep adds, edits or deletes something in FMG (a product's price, a task, a discount, a site page, an order's status and so on), the database writes a line here on its own. Owners and admins can open it; it is under **System** in the sidebar.
+
+It only shows changes. It cannot put anything back: to reverse a change, open the record and set the old value, which the log shows you.
+
+## The list
+Newest first. Each line has **When**, **Who**, **What** (for example "Edited product Hand Crème", with the part of FMG it belongs to) and **Change**, which names the first field that moved with its old and new value and counts the rest.
+- Click a line to open it. An edit lists every field that changed with **Before** and **After**. Something added lists the values it was given; something deleted lists what it held.
+- Under an open line, **Everything that happened to this …** narrows the list to that one record. **Show everything** at the top goes back.
+- **Show older changes** at the bottom loads the next 200.
+
+## Filters
+- **Search** looks through the lines already shown: names, people, field names.
+- **Everyone** picks one person.
+- **All of FMG** picks one part: Products, Inventory, Orders, Customers, Discounts, Website, Email, Marketing, Team and tasks, Accounting, Settings, or Everything else.
+- The last menu picks the period: 24 hours, 7 days or 30 days.
+
+## What is and isn't recorded
+- Recorded: changes saved by a signed-in team member or rep, whichever page they were on.
+- Not recorded: automatic syncs and uploads of sales and inventory data, scheduled jobs, emails sent, what shoppers do on the stores, sign-in details, and the text of support and Sage chats.
+- Pushes to MarketTime and Faire have their own log, with undo, on the product's Marketplaces tab.
+- Anything that looks like a password or key is shown as "[hidden]".
+- Lines are kept for 30 days, then removed.
+- A save that changes nothing leaves no line.
+
+## How to
+- **See what someone did today:** pick the person, then **Last 24 hours**.
+- **Find who changed a product's price:** pick **Products**, search the product's name, and open the lines that mention the price.
+- **See one record's whole history:** open any line for it and click **Everything that happened to this …**.`,
+  },
+
   /* ─────────────────────────── Sage Usage ─────────────────────────── */
   {
     path: "/sage-usage",

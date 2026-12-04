@@ -40,6 +40,7 @@ import {
   BarChart3,
   CalendarClock,
   Sparkles,
+  History,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -450,6 +451,14 @@ export const navSections: readonly NavSection[] = [
         label: "Sage Usage",
         href: "/sage-usage",
         icon: Sparkles,
+        roles: ["owner", "admin"],
+      },
+      {
+        // What each person added, edited or deleted in FMG, for 30 days
+        // (table activity_log, filled by a database trigger). View only.
+        label: "Activity Log",
+        href: "/activity",
+        icon: History,
         roles: ["owner", "admin"],
       },
     ],
