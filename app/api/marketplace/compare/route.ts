@@ -3,6 +3,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { marketplaceCompare, trimForList } from "@/lib/marketplaceCompare";
+import { readLive } from "@/lib/marketplaceLiveStore";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -27,7 +28,9 @@ export async function GET(request: Request) {
     const sku = (params.get("sku") ?? "").trim().toUpperCase();
     if (sku) {
       const row = result.rows.find((r) => r.sku.toUpperCase() === sku) ?? null;
-      return NextResponse.json({ row, errors: result.errors, loadedAt: result.loadedAt });
+      // Which of this product's fields are live on which site (phase 5), for the Details tab.
+      const live = await readLive(sku);
+      return NextResponse.json({ row, errors: result.errors, loadedAt: result.loadedAt, live: live.rows.filter((r) => !r.off_at), livePaused: live.paused });
     }
     return NextResponse.json({ rows: trimForList(result.rows), errors: result.errors, loadedAt: result.loadedAt });
   } catch (e) {

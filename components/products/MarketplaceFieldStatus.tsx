@@ -11,13 +11,17 @@ import type { CheckState, CompareRow } from "@/lib/marketplaceCompare";
  * (descriptions, barcode, the two prices), a line saying whether each site's
  * listing matches what FMG has saved.
  *
- * READ-ONLY. Nothing is sent from here: the line only reports, and its link
- * opens the Marketplaces tab, where a person previews and pushes by hand.
+ * This component only reports, and its link opens the Marketplaces tab, where
+ * a person previews and pushes by hand. A field marked LIVE is one someone has
+ * already pushed to that site: saving it sends it there (the product page does
+ * that after its save; see lib/marketplaceLive.ts).
  */
 
 export type SiteField = "description" | "short" | "upc" | "wholesale" | "retail";
 
-type Ctx = { row: CompareRow | null; open: () => void };
+/** A field someone has made live on a site (lib/marketplaceLive.ts). */
+type Live = { site: PushSite; field: string; held_reason: string | null };
+type Ctx = { row: CompareRow | null; live: Live[]; paused: boolean; open: () => void };
 const StatusContext = createContext<Ctx | null>(null);
 
 const SITES: PushSite[] = ["markettime", "faire"];
@@ -27,12 +31,25 @@ const SHORT_MAX: Partial<Record<PushSite, number>> = { faire: 75 };
 const WORDS: Record<CheckState, string> = { same: "matches", different: "different", missing: "missing there", info: "not compared" };
 
 /** Reads the product's listings once and hands them to every field line below it. */
-export function MarketplaceStatusProvider({ sku, onOpen, children }: { sku: string | null; onOpen: () => void; children: ReactNode }) {
+export function MarketplaceStatusProvider({
+  sku,
+  tick = 0,
+  onOpen,
+  children,
+}: {
+  sku: string | null;
+  /** Bumped after a save reached the live listings, to read them again. */
+  tick?: number;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
   const [row, setRow] = useState<CompareRow | null>(null);
+  const [live, setLive] = useState<Live[]>([]);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     if (!sku) return;
-    let live = true;
+    let on = true;
     void (async () => {
       try {
         const { data } = await supabaseBrowser().auth.getSession();
@@ -41,18 +58,22 @@ export function MarketplaceStatusProvider({ sku, onOpen, children }: { sku: stri
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { row?: CompareRow | null } | null;
-        if (live && res.ok) setRow(json?.row ?? null);
+        const json = (await res.json().catch(() => null)) as { row?: CompareRow | null; live?: Live[]; livePaused?: boolean } | null;
+        if (!on || !res.ok) return;
+        setRow(json?.row ?? null);
+        setLive(json?.live ?? []);
+        setPaused(json?.livePaused === true);
       } catch {
         // The Details tab works without it; the Marketplaces tab reports site errors.
       }
     })();
     return () => {
-      live = false;
+      on = false;
     };
-  }, [sku]);
+  }, [sku, tick]);
 
-  return <StatusContext.Provider value={{ row: sku && row?.sku.toUpperCase() === sku.toUpperCase() ? row : null, open: onOpen }}>{children}</StatusContext.Provider>;
+  const mine = !!sku && row?.sku.toUpperCase() === sku.toUpperCase();
+  return <StatusContext.Provider value={{ row: mine ? row : null, live: mine ? live : [], paused, open: onOpen }}>{children}</StatusContext.Provider>;
 }
 
 /**
@@ -69,7 +90,9 @@ export function SiteFieldStatus({ field, value, className }: { field: SiteField;
     if (!check) return [];
     const max = field === "description" ? DESCRIPTION_MAX[site] : field === "short" ? SHORT_MAX[site] : undefined;
     const length = value !== undefined && max ? plainText(value).length : null;
-    return [{ site, state: check.state, max, length }];
+    // The Details tab's "short" and "description" are the only names that differ from the push fields.
+    const isLive = ctx.live.find((l) => l.site === site && l.field === field) ?? null;
+    return [{ site, state: check.state, max, length, live: isLive }];
   });
   if (!parts.length) return null;
 
@@ -90,6 +113,20 @@ export function SiteFieldStatus({ field, value, className }: { field: SiteField;
           />
           <span>
             {SITE_NAME[p.site]}: {WORDS[p.state]}
+            {p.live && (
+              <span
+                className={clsx("ml-1 rounded px-1 py-px text-[10px] font-semibold uppercase tracking-wide", p.live.held_reason || ctx.paused ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800")}
+                title={
+                  ctx.paused
+                    ? "Live updates are paused for every product."
+                    : p.live.held_reason
+                      ? `The last change was held, not sent: ${p.live.held_reason}`
+                      : `Live: saving this field sends it to ${SITE_NAME[p.site]}.`
+                }
+              >
+                {ctx.paused ? "Live paused" : p.live.held_reason ? "Live · held" : "Live"}
+              </span>
+            )}
             {p.length !== null && p.max ? (
               <span className={clsx(p.length > p.max && "font-medium text-red-700")}>
                 {" "}

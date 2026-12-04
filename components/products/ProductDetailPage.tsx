@@ -108,6 +108,9 @@ export default function ProductDetailPage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Marketplaces, phase 5: what the last save sent to (or held back from) the live listings.
+  const [liveNote, setLiveNote] = useState<{ tone: "ok" | "held"; text: string } | null>(null);
+  const [liveTick, setLiveTick] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isNewProduct = part.startsWith("NEW-");
@@ -475,6 +478,12 @@ export default function ProductDetailPage({
       return;
     }
 
+    // The four fields MarketTime and Faire also hold. If one moved, the save is
+    // offered to the listings where someone has made that field live.
+    const liveTouched =
+      (productDirty && !!product && (product.msrp !== form.msrp || product.wholesale_price !== form.wholesale_price || product.barcode !== form.barcode)) ||
+      (copyDirty && (mediaText?.long_description ?? "") !== mkLongDesc);
+
     // Persist inventory + copy in parallel.
     const [invRes, copyRes] = await Promise.all([
       productDirty
@@ -508,6 +517,28 @@ export default function ProductDetailPage({
           body: JSON.stringify({ sync: part }),
         }).catch(() => undefined);
         await loadMedia();
+      })();
+    }
+
+    if (liveTouched) {
+      void (async () => {
+        try {
+          const { data } = await supabase.auth.getSession();
+          const token = data.session?.access_token;
+          const res = await fetch("/api/marketplace/push", {
+            method: "POST",
+            keepalive: true,
+            headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ action: "sync", sku: part }),
+          });
+          const json = (await res.json().catch(() => null)) as { summary?: { tone: "ok" | "held"; text: string } | null } | null;
+          if (res.ok && json?.summary) {
+            setLiveNote(json.summary);
+            setLiveTick((n) => n + 1);
+          }
+        } catch {
+          // The save stands. The Marketplaces tab shows where each listing is.
+        }
       })();
     }
 
@@ -877,11 +908,31 @@ export default function ProductDetailPage({
       {/* ─── Main content ─── */}
       <div className="min-w-0">
         <div className="w-full space-y-5">
+          {liveNote && (
+            <div
+              role="status"
+              className={clsx(
+                "flex items-start gap-3 rounded-xl border px-4 py-2.5 text-sm",
+                liveNote.tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900",
+              )}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">Live listings: </span>
+                {liveNote.text}
+              </span>
+              <button type="button" onClick={() => setSection("marketplaces")} className="shrink-0 font-medium underline">
+                Marketplaces
+              </button>
+              <button type="button" onClick={() => setLiveNote(null)} aria-label="Dismiss" className="shrink-0 font-medium">
+                ✕
+              </button>
+            </div>
+          )}
           {/* ─── DETAILS (core product + publish + pricing + marketing copy + shipping) ─── */}
           {section === "details" && (
             <ReadOnlyFields on={!canEdit}>
             {/* Each site's status beside the fields it also holds. Read-only: pushing is on the Marketplaces tab. */}
-            <MarketplaceStatusProvider sku={isNewProduct ? null : form.part} onOpen={() => setSection("marketplaces")}>
+            <MarketplaceStatusProvider sku={isNewProduct ? null : form.part} tick={liveTick} onOpen={() => setSection("marketplaces")}>
             <DetailsSection
               form={form}
               update={update}

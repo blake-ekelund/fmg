@@ -1,8 +1,13 @@
 /**
  * Push one product's description and prices (and, to MarketTime, its UPC)
- * from FMG to its existing listing on MarketTime or Faire, BY HAND, with a
- * preview first and a log that lets the push be undone. Nothing in this file
- * is called by a schedule or by saving a product: only by a person's click.
+ * from FMG to its existing listing on MarketTime or Faire, with a log that
+ * lets the push be undone.
+ *
+ * pushToListing is the push someone clicks, after a preview. The first time a
+ * field is pushed that way it goes LIVE on that site; from then on a save of
+ * that field is sent by pushLive (called only from lib/marketplaceLive.ts,
+ * after a person's save, never on a schedule). Undoing a push turns live off
+ * for its fields.
  *
  * Every push:
  *   1. reads the listing fresh and works out the plan (lib/marketplacePushRules.ts)
@@ -44,6 +49,7 @@ import {
   type PushSite,
   type SiteValues,
 } from "@/lib/marketplacePushRules";
+import { markSent, turnOff } from "@/lib/marketplaceLiveStore";
 
 export type ListingRef = { recordID: number } | { productId: string; variantId: string };
 
@@ -75,6 +81,8 @@ export type PushLogRow = {
   undo_of: string | null;
   undone_at: string | null;
   undone_by: string | null;
+  /** True for a live update (sent after a save), false or absent for a push someone clicked. */
+  auto?: boolean;
 };
 
 export type PushOutcome = { status: "ok" | "check"; detail: string | null; log: PushLogRow | null };
@@ -290,7 +298,8 @@ async function write(site: PushSite, ref: ListingRef, values: Values): Promise<{
 /* ── The log ──────────────────────────────────────────────────────────── */
 
 const LOG = "marketplace_push_log";
-const LOG_COLUMNS = "id, created_at, user_name, site, sku, product, listing_title, changes, status, detail, undo_of, undone_at, undone_by";
+// Every column, so the newer ones (auto) show up once their migration is applied and nothing breaks before.
+const LOG_COLUMNS = "*";
 
 export async function readPushLog(opts: { sku?: string; limit?: number } = {}): Promise<{ rows: PushLogRow[]; ready: boolean }> {
   let q = supabaseServer.from(LOG).select(LOG_COLUMNS).order("created_at", { ascending: false }).limit(opts.limit ?? 30);
@@ -369,12 +378,42 @@ export async function pushToListing(input: {
     listing_title: plan.title,
     changes,
   });
-  return sendAndCheck(input.site, plan.ref, changes, logId);
+  const outcome = await sendAndCheck(input.site, plan.ref, changes, logId);
+  // A clean push by hand is what makes these fields live on this site.
+  if (outcome.status === "ok") {
+    await markSent(input.site, plan.sku, changes.map((c) => ({ field: c.field, value: c.to })), input.user.name, true);
+  }
+  return outcome;
+}
+
+/**
+ * A live update: send these fields of an already-read plan. Only
+ * lib/marketplaceLive.ts calls this, and only for fields that are live and
+ * that its rules allow. Logged like any push (marked auto), so it can be undone.
+ */
+export async function pushLive(plan: PushPlan, fields: PushField[], user: { id: string; name: string }): Promise<PushOutcome> {
+  const problem = selectionProblem(plan.lines, fields);
+  if (problem) throw new Error(problem);
+  const changes: LoggedChange[] = plan.lines
+    .filter((l) => fields.includes(l.field))
+    .map((l) => ({ field: l.field, label: l.label, kind: l.kind, from: l.from, to: l.to }));
+  const logId = await startLog({
+    user_id: user.id,
+    user_name: user.name,
+    site: plan.site,
+    sku: plan.sku,
+    product: plan.product,
+    listing_ref: plan.ref,
+    listing_title: plan.title,
+    changes,
+    auto: true,
+  });
+  return sendAndCheck(plan.site, plan.ref, changes, logId);
 }
 
 /** Put back what a logged push replaced. */
 export async function undoPush(logId: string, user: { id: string; name: string }): Promise<PushOutcome> {
-  const { data, error } = await supabaseServer.from(LOG).select(`${LOG_COLUMNS}, listing_ref`).eq("id", logId).maybeSingle();
+  const { data, error } = await supabaseServer.from(LOG).select(LOG_COLUMNS).eq("id", logId).maybeSingle();
   if (error || !data) throw new Error("That push isn't in the log.");
   const row = data as unknown as PushLogRow & { listing_ref: ListingRef };
   if (row.undone_at) throw new Error("That push was already undone.");
@@ -409,6 +448,8 @@ export async function undoPush(logId: string, user: { id: string; name: string }
   });
   const outcome = await sendAndCheck(row.site, row.listing_ref, changes, id);
   await supabaseServer.from(LOG).update({ undone_at: new Date().toISOString(), undone_by: user.name }).eq("id", row.id);
+  // Otherwise the next save would send the same values straight back.
+  await turnOff(row.site, row.sku, row.changes.map((c) => c.field), user.name);
   return outcome;
 }
 

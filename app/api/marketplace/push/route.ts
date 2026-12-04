@@ -5,6 +5,9 @@ import type { UserRole } from "@/components/UserContext";
 import { buildPushPlan, pushToListing, readPushLog, undoPush } from "@/lib/marketplacePush";
 import { pushImage } from "@/lib/marketplaceImagePush";
 import { PUSH_FIELDS, type PushField, type PushSite } from "@/lib/marketplacePushRules";
+import { liveSummary, syncLive } from "@/lib/marketplaceLive";
+import { readLive, setPaused, turnOff } from "@/lib/marketplaceLiveStore";
+import { canEditCatalog } from "@/lib/catalogAccess";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -15,6 +18,13 @@ export const maxDuration = 120;
  * POST /api/marketplace/push  { action: "push", sku, site, fields: [...], seen: { field: value } }
  * POST /api/marketplace/push  { action: "image", sku, site, assetId }   one FMG photo (lib/marketplaceImagePush.ts)
  * POST /api/marketplace/push  { action: "undo", id }
+ * POST /api/marketplace/push  { action: "sync", sku }                   after a save: send this product's LIVE fields (lib/marketplaceLive.ts)
+ * POST /api/marketplace/push  { action: "live-off", sku, site, fields? } stop sending a product's fields on their own
+ * POST /api/marketplace/push  { action: "pause", paused }               pause or resume every live update
+ *
+ * A field goes live on a site the first time an owner or admin pushes it by
+ * hand. "sync" is open to anyone who may edit the catalog, because it only
+ * carries a save they were allowed to make to listings already made live.
  *
  * Pushes one product's description and prices from FMG to its existing
  * MarketTime or Faire listing (lib/marketplacePush.ts). Anyone who can open
@@ -39,12 +49,15 @@ export async function GET(request: Request) {
     }
     const site = params.get("site");
     if (!sku || !isSite(site)) return NextResponse.json({ error: "Send a sku and a site (markettime or faire)." }, { status: 400 });
-    const [plan, log] = await Promise.all([buildPushPlan(site, sku), readPushLog({ sku, limit: 20 })]);
+    const [plan, log, live] = await Promise.all([buildPushPlan(site, sku), readPushLog({ sku, limit: 20 }), readLive(sku)]);
     return NextResponse.json({
       plan,
       canPush: canPush(user.access),
       logReady: log.ready,
       log: log.rows.filter((r) => r.site === site),
+      live: live.rows.filter((r) => r.site === site && !r.off_at),
+      liveReady: live.ready,
+      livePaused: live.paused,
     });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
@@ -54,9 +67,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  if (!canPush(user.access)) return NextResponse.json({ error: "Only owners and admins can push to the marketplaces." }, { status: 403 });
   const body = (await request.json().catch(() => null)) as {
     action?: string;
+    paused?: boolean;
     id?: string;
     assetId?: string;
     sku?: string;
@@ -65,7 +78,29 @@ export async function POST(request: Request) {
     seen?: Record<string, unknown>;
   } | null;
   const who = { id: user.id, name: user.email ?? "FMG staff" };
+  // After a save: anyone who may edit the catalog. Sends only fields already made live.
+  if (body?.action === "sync") {
+    if (!canEditCatalog(user.access)) return NextResponse.json({ ready: true, paused: false, sites: [], summary: null });
+    if (!body.sku) return NextResponse.json({ error: "Send a sku." }, { status: 400 });
+    try {
+      const result = await syncLive(body.sku, who);
+      return NextResponse.json({ ...result, summary: liveSummary(result) });
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    }
+  }
+  if (!canPush(user.access)) return NextResponse.json({ error: "Only owners and admins can push to the marketplaces." }, { status: 403 });
   try {
+    if (body?.action === "pause") {
+      await setPaused(body.paused === true, who.name);
+      return NextResponse.json({ paused: body.paused === true });
+    }
+    if (body?.action === "live-off") {
+      if (!body.sku || !isSite(body.site)) return NextResponse.json({ error: "Send a sku and a site." }, { status: 400 });
+      const off = (Array.isArray(body.fields) ? body.fields : []).filter((f): f is PushField => PUSH_FIELDS.includes(f as PushField));
+      await turnOff(body.site, body.sku, off, who.name);
+      return NextResponse.json({ ok: true });
+    }
     if (body?.action === "undo") {
       if (!body.id || !/^[0-9a-f-]{36}$/i.test(body.id)) return NextResponse.json({ error: "Send the id of the push to undo." }, { status: 400 });
       return NextResponse.json(await undoPush(body.id, who));
@@ -76,7 +111,7 @@ export async function POST(request: Request) {
       }
       return NextResponse.json(await pushImage({ site: body.site, sku: body.sku, assetId: body.assetId, user: who }));
     }
-    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image or undo." }, { status: 400 });
+    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image, undo, sync, live-off or pause." }, { status: 400 });
     const fields = (Array.isArray(body.fields) ? body.fields : []).filter((f): f is PushField => PUSH_FIELDS.includes(f as PushField));
     if (!body.sku || !isSite(body.site)) return NextResponse.json({ error: "Send a sku and a site (markettime or faire)." }, { status: 400 });
     return NextResponse.json(await pushToListing({ site: body.site, sku: body.sku, fields, seen: body.seen ?? {}, user: who }));

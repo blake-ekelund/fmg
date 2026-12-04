@@ -15,12 +15,13 @@ It lives in two places inside **Products**:
 - **Products > Marketplaces** (the second tab at the top of Products) is the list of every product and how it differs on each site. It only reads.
 - **The Marketplaces tab on a product's own page** is where one product is compared in full and where an owner or admin pushes its description, prices and photos to a site.
 
-Saving a product updates Sassy and Natural Inspirations straight away, because the storefronts read FMG. MarketTime and Faire change only when someone pushes, and a push sends what is saved. Nothing is pushed on a schedule or by saving.
+Saving a product updates Sassy and Natural Inspirations straight away, because the storefronts read FMG. MarketTime and Faire change when someone pushes, and a push sends what is saved. Once a field has been pushed to a site by hand it is **live** there: later saves of that field go to the site on their own (see **Live fields** below). A field nobody has pushed is never sent, and nothing is sent on a schedule.
 
 ## On the Details tab
 The fields the sites also hold are the ones on a product's **Details** tab: **Long description**, **Short description**, **Barcode** and the retail and wholesale prices. Under each, a small line says how each site's listing stands against what FMG has saved: **matches**, **different**, **missing there** or **not compared**. Sites the product isn't listed on are left out.
 - The descriptions also count characters as you type, against each site's limit (MarketTime 1,000, Faire 3,000; Faire's short description 75).
-- The line compares saved values, so save before reading it, and it only reports. **Review and push** opens the Marketplaces tab, where the preview and the push are.
+- The line compares saved values, so save before reading it. **Review and push** opens the Marketplaces tab, where the preview and the push are.
+- A green **Live** tag beside a site means saving that field sends it there. An amber **Live · held** tag means the last change was not sent; hover it for the reason.
 
 ## The list
 - A search box, then two menus: the site (**Both sites**, **MarketTime**, **Faire**) and which products to show.
@@ -80,6 +81,25 @@ On the product's **Marketplaces** tab, click **Preview a push to MarketTime** (o
 - It only updates listings that already exist. It never creates one, and it never touches the name, the short description, minimums or photos.
 - If the listing changed on the site between your preview and your push, the push stops and asks you to preview again.
 
+## Live fields
+The first time an owner or admin pushes a field to a site, that field becomes **live** for that product on that site. It is per field and per site: pushing only the description to Faire makes only that product's Faire description live.
+- From then on, when anyone who can edit products saves that field (on the product page, in the Website editor, or through Sage), FMG sends it to the site straight away, reads it back and logs it as a **Live update** under **Earlier pushes to this listing**. A green or amber bar at the top of the product page says what was sent or held.
+- Photos are never live. They change only when someone pushes one from the Media tab.
+- Changes made some other way (an import, an edit from the product list) aren't sent on their own. The Details line shows **different**; push from the Marketplaces tab.
+
+A live change is **held**, not sent, when:
+- a price would move by 40% or more;
+- wholesale would end up at or above retail;
+- the text is over the site's limit, or anything else the push rules block;
+- someone has changed that field on the site since FMG last sent it, so FMG would be overwriting their edit;
+- the site refuses the change or its read-back doesn't look right.
+A held field shows **Held, not sent** with the reason on the Marketplaces tab. Fix the cause, or push it by hand after looking at the preview; a clean push by hand clears the hold.
+
+Turning it off (owners and admins, in the push preview):
+- **Turn live off** beside a live field stops that one field on that site. Pushing it by hand again turns it back on.
+- **Undo** on any push or live update puts the old value back and turns live off for those fields, so the next save doesn't send the same change again.
+- **Pause live updates for every product** stops all of it on both sites until someone clicks **Resume**. Pushing by hand still works while paused.
+
 ## Undoing a push
 Every push is logged with the values it replaced. **Earlier pushes to this listing** sits under the preview; **Undo** writes the old values back. Undo is refused if someone has changed the field on the site since, so it never overwrites newer work.
 
@@ -96,6 +116,8 @@ The preview checks these before anything is sent, and shows where a value sits a
 
 ## How to
 - **Fix one listing's description or price:** open the product, **Marketplaces** tab, **Preview a push**, tick the fields, **Push**.
+- **Make a product's description live on Faire:** open the product, **Marketplaces** tab, **Preview a push to Faire**, tick **Description**, **Push**. It now shows **Live**.
+- **Stop a field going out on its own:** **Preview a push** for that site, then **Turn live off** beside the field.
 - **Take a push back:** open the product, **Marketplaces** tab, **Preview a push**, then **Undo** beside it under **Earlier pushes to this listing**.
 - **Find wrong prices:** choose **Price differences**, then **Download**.
 - **Check one product before a sales call:** open it from Products and click the **Marketplaces** tab.

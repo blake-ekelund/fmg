@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireCatalogEditor, requireInternalUser } from "@/lib/email/server-auth";
 import { sanitizeRichText } from "@/lib/richText";
+import { liveSummary, syncLive } from "@/lib/marketplaceLive";
 
 export const runtime = "nodejs";
 
@@ -83,5 +84,15 @@ export async function PATCH(request: Request) {
     { onConflict: "part" },
   );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, value });
+  // The long description is what MarketTime and Faire show. If someone has made
+  // it live there, this save goes to those listings too (lib/marketplaceLive.ts).
+  let live: ReturnType<typeof liveSummary> = null;
+  if (field === "longDescription") {
+    try {
+      live = liveSummary(await syncLive(part, { id: user.id, name: user.email ?? "FMG staff" }));
+    } catch {
+      // The save itself stands; the product's Marketplaces tab shows where the listings are.
+    }
+  }
+  return NextResponse.json({ ok: true, value, live });
 }
