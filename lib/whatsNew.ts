@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-replace-photo",
+    date: "2026-12-04",
+    title: "Replace a photo without retyping its details",
+    body:
+      "Open a photo on a product page or in the Image Library and click Replace photo. The new picture takes its place and keeps the title, description, alt text, tags and order. In the Image Library it is swapped everywhere the old one was used.",
+    href: "/marketing/assets",
+    linkLabel: "Open the Image Library",
+  },
+  {
     id: "2026-12-04-whats-new-page",
     date: "2026-12-04",
     title: "What's new has its own page",

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { X, Loader2, Trash2, Copy, Check, ExternalLink, ChevronDown } from "lucide-react";
+import { X, Loader2, Trash2, Copy, Check, ExternalLink, ChevronDown, RefreshCw } from "lucide-react";
+import { replaceImage } from "@/lib/images/client";
 import { updateImageMeta, deleteImage, getImageUsage, trackUnsplashUse } from "./api";
 import { displayName, fileName } from "./format";
 import type { ImageUsage, LibraryImage, ShareScope } from "./types";
@@ -164,6 +165,7 @@ export default function ImageDetailModal({
   onClose,
   onSaved,
   onDeleted,
+  onReplaced,
   readOnly = false,
 }: {
   image: LibraryImage;
@@ -174,6 +176,8 @@ export default function ImageDetailModal({
   onClose: () => void;
   onSaved: (updated: LibraryImage) => void;
   onDeleted: (path: string) => void;
+  /** The picture was swapped for a new file (new path); the list needs reloading. */
+  onReplaced: (message: string) => void;
   /** View-only roles looking at an image they didn't add: details only. */
   readOnly?: boolean;
 }) {
@@ -190,6 +194,26 @@ export default function ImageDetailModal({
   const [copied, setCopied] = useState(false);
   const [usage, setUsage] = useState<ImageUsage | null>(null);
   const [usageError, setUsageError] = useState<string | null>(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const replaceRef = useRef<HTMLInputElement>(null);
+
+  async function handleReplace(file: File | undefined) {
+    if (!file) return;
+    setReplacing(true);
+    setError(null);
+    const res = await replaceImage(file, { key: image.path });
+    if ("error" in res || res.same) {
+      setError("error" in res ? res.error : "That's the same photo that is already here. Choose a different file.");
+      setReplacing(false);
+      return;
+    }
+    const where = [
+      res.products ? `${res.products} ${res.products === 1 ? "product" : "products"}` : "",
+      res.content ? `${res.content} saved ${res.content === 1 ? "page or email" : "pages and emails"}` : "",
+    ].filter(Boolean);
+    onReplaced(`Photo replaced${where.length ? ` on ${where.join(" and ")}` : ""}. Its title, description and folder were kept.`);
+  }
 
   // Where this image is used — shown beside it, and spelled out before a delete.
   useEffect(() => {
@@ -218,6 +242,8 @@ export default function ImageDetailModal({
     setFolder(image.folder);
     setMoreOpen(false);
     setConfirmDelete(false);
+    setConfirmReplace(false);
+    setReplacing(false);
     setError(null);
   }, [image]);
 
@@ -510,7 +536,41 @@ export default function ImageDetailModal({
         {/* Footer */}
         {!isUnsplash && !readOnly && (
           <div className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-gray-100 px-6 py-4">
-            {confirmDelete ? (
+            {confirmReplace ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="max-w-md text-[15px] text-gray-700">
+                  {usage?.inUse
+                    ? `The new photo takes this one's place on ${usageSummary(usage) || "a fragrance"}${usage.liveOnSite ? ", including what's live on the site" : ""}. Title, description and folder stay.`
+                    : "Choose the new photo. Its title, description and folder stay as they are."}
+                </span>
+                <button
+                  onClick={() => replaceRef.current?.click()}
+                  disabled={replacing}
+                  className="inline-flex items-center gap-2 rounded-full bg-violet-600 px-4 py-2 text-[15px] font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+                >
+                  {replacing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                  {replacing ? "Replacing…" : "Choose new photo"}
+                </button>
+                <button
+                  onClick={() => setConfirmReplace(false)}
+                  disabled={replacing}
+                  className="rounded-full px-4 py-2 text-[15px] font-medium text-gray-600 hover:bg-gray-100"
+                >
+                  Keep it
+                </button>
+                <input
+                  ref={replaceRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    void handleReplace(f);
+                  }}
+                />
+              </div>
+            ) : confirmDelete ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="max-w-md text-[15px] text-gray-700">
                   {usage?.inUse
@@ -536,12 +596,20 @@ export default function ImageDetailModal({
                 </button>
               </div>
             ) : (
-              <button
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[15px] font-medium text-gray-500 hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 size={16} /> Delete
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[15px] font-medium text-gray-500 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 size={16} /> Delete
+                </button>
+                <button
+                  onClick={() => setConfirmReplace(true)}
+                  className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-[15px] font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                >
+                  <RefreshCw size={16} /> Replace photo
+                </button>
+              </div>
             )}
 
             {!isProduct && (

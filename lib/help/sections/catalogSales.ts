@@ -130,6 +130,7 @@ The **BOM** tab shows the product's bill of materials from Fishbowl (read-only):
 - If Avg Monthly Demand is 0, the page pre-fills it from the last 3 months of sales, and Lead Time defaults to 3 months; these save with your next edit.
 - Archived products always stay draft — un-archive before publishing.
 - **Delete** → **Confirm Delete** permanently removes the product and cannot be undone. Consider archiving instead.
+- **Replace photo** (in a photo's pop-up, under the picture) swaps in a new file and keeps the title, photo type, tags, alt text, description and its place in the order, so nothing needs retyping. A fragrance photo shared across products is replaced on all of them.
 - Removing a photo (the **×** on it, or **Remove from product** in its pop-up) only takes it off this product. The image stays in the **Image Library**, which is the only place an image is deleted.`,
   },
 

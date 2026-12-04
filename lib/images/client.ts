@@ -48,3 +48,25 @@ export async function uploadImage(
 export function uploadToFolder(file: Blob, folder: string, fileName?: string) {
   return uploadImage(file, { kind: "folder", folder }, fileName);
 }
+
+export type ReplaceOk = { url: string; path: string; key: string; same: boolean; products: number; content: number };
+
+/**
+ * Swap a photo for a new file, keeping its title, alt text, description, tags
+ * and place: one photo on a product page (`photoId`) or an Image Library
+ * image everywhere it is used (`key`).
+ */
+export async function replaceImage(file: Blob, target: { photoId: string } | { key: string }): Promise<ReplaceOk | { error: string }> {
+  if (!file.type.startsWith("image/")) return { error: "That file isn't an image." };
+  const body = new FormData();
+  body.append("file", file, (file as File).name ?? "image");
+  body.append("target", JSON.stringify(target));
+  try {
+    const res = await fetch("/api/images/replace", { method: "POST", headers: await authHeader(), body });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: json.error ?? "The photo couldn't be replaced. Please try again." };
+    return json as ReplaceOk;
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The photo couldn't be replaced. Please try again." };
+  }
+}

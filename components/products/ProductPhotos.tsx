@@ -6,6 +6,7 @@ import { Check, EyeOff, Loader2, Share2, Upload, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { DeleteConfirmModal } from "@/components/marketing/media-kit/components/modalSections/DeleteConfirmModal";
 import ProductPhotoModal, { type PhotoDetails } from "./ProductPhotoModal";
+import { replaceImage } from "@/lib/images/client";
 import { PHOTO_TAGS, REQUIRED_PHOTO_TAGS, type PhotoTag } from "./photoTags";
 
 export type ProductPhoto = {
@@ -536,6 +537,19 @@ export default function ProductPhotos({
           onClose={() => setOpenId(null)}
           readOnly={readOnly}
           onSave={(patch) => saveDetails(open, patch)}
+          sharedWith={shared[open.id]?.fragrance ?? null}
+          onReplace={async (file) => {
+            const res = await replaceImage(file, { photoId: open.id });
+            if ("error" in res) throw new Error(res.error);
+            if (res.same) throw new Error("That's the same photo that is already here. Choose a different file.");
+            setNotice(
+              res.products > 1
+                ? `Photo replaced on ${res.products} products that share it. Title, tags and details were kept.`
+                : "Photo replaced. Title, tags and details were kept.",
+            );
+            setOpenId(null);
+            onChanged();
+          }}
           onDelete={() => {
             if (shared[open.id]) {
               void hideShared(open);

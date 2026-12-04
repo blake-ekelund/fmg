@@ -1156,6 +1156,11 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             setImages((prev) => prev.filter((i) => i.path !== path));
             setSelected(null);
           }}
+          onReplaced={() => {
+            // The new file has a new path, so read the list again.
+            setSelected(null);
+            void load();
+          }}
         />
       )}
     </div>

@@ -7,6 +7,7 @@ import { listPhotos, unsplashConfigured, unsplashSources } from "@/lib/unsplash"
 import { collectionOf } from "@/lib/images/fragrance";
 import { deleteProductFile } from "@/lib/images/registry";
 import { imageUsage, parseLibraryKey } from "@/lib/images/usage";
+import { retiredLibraryPaths } from "@/lib/images/replace";
 
 export const runtime = "nodejs";
 
@@ -286,8 +287,11 @@ async function librarySnapshot(): Promise<{ images: Img[]; folders: Set<string>;
 
   const meta = await loadMeta();
   const byPath = new Map(meta.map((m) => [m.path, m]));
+  // Replaced files wait 30 days before deletion (sent emails still point at
+  // them); they are not part of the library any more.
+  const retired = await retiredLibraryPaths();
 
-  const images: Img[] = files.slice(0, MAX_IMAGES).map((f) => {
+  const images: Img[] = files.filter((f) => !retired.has(f.path)).slice(0, MAX_IMAGES).map((f) => {
     const m = byPath.get(f.path);
     const folder = m?.folder ? normalizeLabel(m.folder) : defaultFolder(f.path);
     folders.add(folder);

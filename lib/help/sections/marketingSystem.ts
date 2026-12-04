@@ -333,6 +333,9 @@ Click the image. Edit **Name**, **Folder**, **Who can use it**, **Description** 
 ### Share an image with reps
 Open it and set **Who can use it** to **Our team + reps** (or **Our team** for internal only), then **Save changes**. Shared images show on the rep portal.
 
+### Replace an image with a new version
+Open it and click **Replace photo**, then **Choose new photo**. The new file takes the old one's place everywhere it is used (products, website pages, saved sections, blog posts, email templates and bundles) and keeps its name, description, alt text, folder and who can use it. The old file is removed from the library and deleted after 30 days, so emails already sent keep their picture until then.
+
 ### Delete an image
 Open it and check **Where it's used**: the products it's on, and any website page, saved section, blog post or email template that uses it ("Live" means shoppers can see it now). Click **Delete**, then confirm. If it's in use the button reads **Delete everywhere** and removes it from all of those. This cannot be undone. Product photos are deleted here too: a product page only takes a photo off that product, and photos no longer on any product sit in the **Not on any product** folder.
 

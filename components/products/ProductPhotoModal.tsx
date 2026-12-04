@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Loader2, RefreshCw, X } from "lucide-react";
 import { PHOTO_TAGS } from "./photoTags";
 
 export type PhotoDetails = {
@@ -29,6 +29,8 @@ export default function ProductPhotoModal({
   onClose,
   onSave,
   onDelete,
+  onReplace,
+  sharedWith = null,
   readOnly = false,
 }: {
   url: string | null;
@@ -39,6 +41,10 @@ export default function ProductPhotoModal({
   onClose: () => void;
   onSave: (patch: { assetType?: string } & Partial<PhotoDetails>) => Promise<void>;
   onDelete: () => void;
+  /** Swap the picture for a new file; everything typed here stays. Throws with a readable message. */
+  onReplace: (file: File) => Promise<void>;
+  /** The scent this photo is shared across, when it is a shared fragrance photo. */
+  sharedWith?: string | null;
   /** View-only roles: see the details and copy the link, change nothing. */
   readOnly?: boolean;
 }) {
@@ -51,6 +57,20 @@ export default function ProductPhotoModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const replaceRef = useRef<HTMLInputElement>(null);
+
+  async function replaceWith(file: File | undefined) {
+    if (!file) return;
+    setReplacing(true);
+    setError(null);
+    try {
+      await onReplace(file);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The photo couldn't be replaced. Please try again.");
+      setReplacing(false);
+    }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -148,7 +168,38 @@ export default function ProductPhotoModal({
                   <ExternalLink size={16} /> Open full size
                 </a>
               )}
+              {!readOnly && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => replaceRef.current?.click()}
+                    disabled={replacing || saving}
+                    className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-[15px] font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+                  >
+                    {replacing ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                    {replacing ? "Replacing…" : "Replace photo"}
+                  </button>
+                  <input
+                    ref={replaceRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      void replaceWith(f);
+                    }}
+                  />
+                </>
+              )}
             </div>
+            {!readOnly && (
+              <p className="text-sm text-gray-500">
+                {sharedWith
+                  ? `Replace photo swaps the picture on every product with the ${sharedWith} scent. The title, tags and details stay.`
+                  : "Replace photo swaps the picture and keeps the title, type, tags, alt text, description and its place in the order."}
+              </p>
+            )}
           </div>
 
           <fieldset disabled={readOnly} className="space-y-5">
