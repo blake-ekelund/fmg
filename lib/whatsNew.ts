@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-rep-mailing-addresses",
+    date: "2026-12-04",
+    title: "Rep mailing addresses, and a mailing list download",
+    body:
+      "The Rep Directory now shows each rep's full mailing address. Click Mailing list to download the addresses as an Excel file for labels or a mail merge. Tick reps first to get only those.",
+    href: "/sales-team",
+    linkLabel: "Open Rep Directory",
+  },
+  {
     id: "2026-12-04-sage-usage",
     date: "2026-12-04",
     title: "Sage Usage page, and a cleaner dashboard",

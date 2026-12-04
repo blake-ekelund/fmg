@@ -513,11 +513,16 @@ The directory of the outside sales reps who sell FMG brands, grouped by agency. 
 ## What's on the page
 - Summary tiles (desktop): **Reps**, **Agencies**, **States**, **No email**.
 - Search ("Search name, agency, territory, location"), an **All agencies** dropdown (includes "No agency" when some reps have none), and **Clear** when filtered.
-- **Add rep** and **Email N reps** buttons.
-- Table: checkbox, **Rep**, **Agency** (with agency code), **Territory**, **Location**, **Email**, **Phone**, **Portal**. Click a column header to sort. 25 reps per page with **Prev** / **Next**.
+- **Add rep**, **Mailing list** and **Email N reps** buttons.
+- Table: checkbox, **Rep**, **Agency** (with agency code), **Territory**, **Mailing address** (street, city, state and zip), **Email**, **Phone**, **Portal**. Click a column header to sort. 25 reps per page with **Prev** / **Next**.
 - Clicking a row opens that rep's page.
 
 ## How to…
+### Get mailing addresses for a mailing
+1. Tick the reps you are mailing to, or tick nobody to get every rep shown (use the search and agency filter to narrow it).
+2. Click **Mailing list**. An Excel file downloads with name, agency, street address, city, state, zip, territory, email and phone, ready for a mail merge or labels.
+3. A note under the table says how many reps are missing a full address. To fix one, open the rep, click **Edit**, and fill in street address, city, state and zip.
+
 ### Email a group of reps
 1. Tick the checkbox next to each rep, or the header checkbox to select every rep in the current filter (all pages). Reps with no email can't be selected.
 2. Click **Email N reps**.

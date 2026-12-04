@@ -23,9 +23,10 @@ import {
   Building2,
   Globe2,
   MailWarning,
+  Download,
   X,
 } from "lucide-react";
-import { SEED_REPS, authHeader, isSeed, loadReps, location } from "./repShared";
+import { SEED_REPS, authHeader, cityLine, hasMailingAddress, isSeed, loadReps } from "./repShared";
 import RepAvatar from "./RepAvatar";
 import type { SalesRep } from "./reps";
 import RepEmailModal from "./RepEmailModal";
@@ -60,7 +61,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "name", label: "Rep" },
   { key: "agency", label: "Agency" },
   { key: "territory", label: "Territory" },
-  { key: "location", label: "Location" },
+  { key: "location", label: "Mailing address" },
   { key: "email", label: "Email" },
   { key: "phone", label: "Phone" },
 ];
@@ -166,7 +167,7 @@ export default function SalesTeamPage() {
         if (r.agency) return false;
       } else if (agency !== "all" && r.agency !== agency) return false;
       if (q) {
-        const hay = [r.name, r.agency, r.territory, r.city, r.state, r.email]
+        const hay = [r.name, r.agency, r.territory, r.address, r.city, r.state, r.zip, r.email]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
@@ -230,6 +231,50 @@ export default function SalesTeamPage() {
   );
 
   const withoutEmail = filtered.filter((r) => !r.email).length;
+  const withoutAddress = filtered.filter((r) => !hasMailingAddress(r)).length;
+
+  /* Mailing list for a mail merge or label sheet: the ticked reps, or every
+     rep in the current search and agency filter when none are ticked. Reps
+     with no address still get a row, so the gaps are easy to see and fill. */
+  const [listBusy, setListBusy] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const mailingReps = selectedReps.length > 0 ? selectedReps : sorted;
+
+  async function downloadMailingList() {
+    setListBusy(true);
+    setListError(null);
+    try {
+      const XLSX = await import("xlsx");
+      const rows = mailingReps.map((r) => ({
+        Name: r.name,
+        Agency: r.agency,
+        "Street address": r.address,
+        City: r.city,
+        State: r.state,
+        Zip: r.zip,
+        Territory: r.territory,
+        Email: r.email,
+        Phone: r.phone,
+      }));
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      sheet["!cols"] = [22, 26, 32, 18, 7, 9, 24, 30, 16].map((wch) => ({ wch }));
+      // Zip codes are text, so a leading zero (01886) survives.
+      rows.forEach((r, i) => {
+        const cell = sheet[XLSX.utils.encode_cell({ r: i + 1, c: 5 })];
+        if (cell) {
+          cell.t = "s";
+          cell.v = String(r.Zip ?? "");
+        }
+      });
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Rep mailing list");
+      XLSX.writeFile(book, `rep-mailing-list-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      setListError("The mailing list couldn't be made. Please try again; if it keeps failing, tell Blake.");
+    } finally {
+      setListBusy(false);
+    }
+  }
   const states = useMemo(
     () => new Set(reps.map((r) => r.state).filter(Boolean)).size,
     [reps],
@@ -302,7 +347,7 @@ export default function SalesTeamPage() {
               setQuery(e.target.value);
               setPage(0);
             }}
-            placeholder="Search name, agency, territory, location"
+            placeholder="Search name, agency, territory, address"
             className="w-full rounded-lg border border-line bg-surface py-2 pl-8 pr-3 text-[11px] text-ink placeholder:text-ink-subtle transition focus:border-brand-400 focus:outline-none sm:py-1.5"
           />
         </div>
@@ -357,6 +402,20 @@ export default function SalesTeamPage() {
               Add rep
             </button>
           )}
+          <button
+            type="button"
+            onClick={downloadMailingList}
+            disabled={listBusy || mailingReps.length === 0}
+            title={
+              selected.size > 0
+                ? `Download the mailing addresses of the ${selected.size} ticked rep${selected.size === 1 ? "" : "s"} as an Excel file`
+                : "Download the mailing addresses of every rep shown as an Excel file"
+            }
+            className="hidden min-h-9 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40 sm:inline-flex"
+          >
+            {listBusy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+            Mailing list
+          </button>
           <button
             type="button"
             onClick={() => setEmailOpen(true)}
@@ -453,13 +512,19 @@ export default function SalesTeamPage() {
                         {r.territory || <Dash />}
                       </td>
                       <td className="px-3 py-2 text-ink-muted">
-                        {location(r) ? (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin size={11} className="shrink-0 text-ink-subtle" />
-                            {location(r)}
+                        {r.address || cityLine(r) ? (
+                          <span className="inline-flex items-start gap-1">
+                            <MapPin size={11} className="mt-1 shrink-0 text-ink-subtle" />
+                            <span className="leading-snug">
+                              {r.address && <span className="block whitespace-nowrap text-ink-secondary">{r.address}</span>}
+                              {cityLine(r) && <span className="block whitespace-nowrap">{cityLine(r)}</span>}
+                              {!hasMailingAddress(r) && (
+                                <span className="block text-amber-700">Address not complete</span>
+                              )}
+                            </span>
                           </span>
                         ) : (
-                          <Dash />
+                          <span className="text-ink-subtle">No address yet</span>
                         )}
                       </td>
                       <td className="px-3 py-2">
@@ -604,10 +669,13 @@ export default function SalesTeamPage() {
                             {r.phone}
                           </div>
                         )}
-                        {location(r) && (
-                          <div className="flex items-center gap-1 text-ink-muted">
-                            <MapPin size={11} className="shrink-0 text-ink-subtle" />
-                            {location(r)}
+                        {(r.address || cityLine(r)) && (
+                          <div className="flex items-start gap-1 text-ink-muted">
+                            <MapPin size={11} className="mt-1 shrink-0 text-ink-subtle" />
+                            <span className="leading-snug">
+                              {r.address && <span className="block">{r.address}</span>}
+                              {cityLine(r) && <span className="block">{cityLine(r)}</span>}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -674,6 +742,15 @@ export default function SalesTeamPage() {
           selected for a send.
         </p>
       )}
+
+      {withoutAddress > 0 && (
+        <p className="text-[10px] text-ink-subtle">
+          {withoutAddress} rep{withoutAddress === 1 ? "" : "s"} in this view{" "}
+          {withoutAddress === 1 ? "is" : "are"} missing a full mailing address. Open the rep and
+          click Edit to add it.
+        </p>
+      )}
+      {listError && <p className="text-xs text-red-700">{listError}</p>}
 
       <RepEmailModal open={emailOpen} onClose={() => setEmailOpen(false)} reps={selectedReps} />
       {/* Editing happens on the rep's own page; this is create-only. */}

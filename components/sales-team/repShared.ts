@@ -76,3 +76,13 @@ export function agencyTint(rep: Pick<SalesRep, "agencyCode" | "agency">): string
 export function location(rep: SalesRep): string {
   return [rep.city, rep.state].filter(Boolean).join(", ");
 }
+
+/** "Chanhassen, MN 55317": the second line of a mailing address. */
+export function cityLine(rep: SalesRep): string {
+  return [location(rep), rep.zip].filter(Boolean).join(" ");
+}
+
+/** True when there is enough on file to put a stamp on it. */
+export function hasMailingAddress(rep: SalesRep): boolean {
+  return !!(rep.address.trim() && rep.city.trim() && rep.state.trim() && rep.zip.trim());
+}

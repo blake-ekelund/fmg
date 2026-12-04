@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowRight, Check, Eye } from "lucide-react";
+import { ArrowRight, Boxes, Calculator, Check, ClipboardCheck, Headphones, Megaphone, TrendingDown, TrendingUp, X } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { getAllowedPaths } from "@/components/navConfig";
 import { useUser } from "@/components/UserContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -183,7 +184,7 @@ export default function TodayView({
         />
       )}
 
-      <div className="divide-y divide-gray-100 overflow-hidden glass-card rounded-2xl">
+      <div className="divide-y divide-brand-900/[0.07] overflow-hidden glass-card rounded-2xl">
         {lines.map((l) => {
           // A line that has just been cleared folds shut on its own.
           const isOpen = open === l.area && l.state === "needs";
@@ -203,14 +204,55 @@ export default function TodayView({
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
-        <button type="button" onClick={onShowEverything} className="inline-flex items-center gap-1.5 font-medium text-gray-700 hover:text-gray-900">
-          Numbers and plans <ArrowRight size={14} />
+        <button
+          type="button"
+          onClick={onShowEverything}
+          className="live-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-white/70 px-3.5 font-semibold text-ink-secondary hover:bg-white hover:text-ink"
+        >
+          Numbers and plans <ArrowRight size={15} className="nudge" />
         </button>
         <span className="text-gray-500">Sales charts, customers, key dates and the calendar.</span>
       </div>
     </div>
   );
 }
+
+/* What each line is about, at a glance. */
+const AREA_ICON: Record<TodayArea, LucideIcon> = {
+  sales: TrendingUp,
+  marketing: Megaphone,
+  approvals: ClipboardCheck,
+  accounting: Calculator,
+  inventory: Boxes,
+  service: Headphones,
+};
+
+/** An eye whose pupil looks around while its button is hovered (see .live-btn in globals.css). */
+function LookingEye({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className="eye shrink-0">
+      <path
+        d="M2.2 12S5.8 5.2 12 5.2 21.8 12 21.8 12 18.2 18.8 12 18.8 2.2 12 2.2 12Z"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+      <circle className="eye-pupil" cx="12" cy="12" r="3.1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** "$647.6K" → 647600, for the share bars. NaN when it isn't a figure. */
+function moneyValue(v: string): number {
+  const m = /([\d,.]+)\s*([KMB])?/i.exec(v);
+  if (!m) return NaN;
+  const n = parseFloat(m[1].replace(/,/g, ""));
+  const mult = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] ?? "").toUpperCase() as "K" | "M" | "B"] ?? 1;
+  return n * mult;
+}
+
+const BTN = "live-btn inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-[15px] font-semibold";
+const BTN_PRIMARY = "bg-brand-700 text-white shadow-[0_8px_18px_-10px_rgb(16_41_58/0.7)] hover:bg-brand-600";
 
 function Row({
   line,
@@ -227,76 +269,110 @@ function Row({
 }) {
   const link = line.link ?? LINK[line.area];
   const inline = line.state === "needs" && !link;
+  const Icon = AREA_ICON[line.area];
+  const total = line.split ? line.split.reduce((sum, s) => sum + (moneyValue(s.value) || 0), 0) : 0;
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4 sm:px-6">
-        <p className="w-40 shrink-0 text-base font-semibold text-gray-900">{line.label}</p>
-        {loading ? (
-          <span className="h-4 min-w-0 flex-1 animate-pulse rounded-full bg-gray-100" />
-        ) : (
-          <div className="min-w-0 flex-[1_1_18rem] space-y-2">
-            <p className={clsx("text-[15px]", line.state === "watch" ? "text-amber-800" : "text-gray-600")}>{line.text}</p>
-            {line.split ? (
-              <div className="flex flex-wrap gap-2">
-                {line.split.map((s) => (
-                  <span
-                    key={s.label}
-                    className="inline-flex items-baseline gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm"
-                  >
-                    <span className="text-gray-500">{s.label}</span>
-                    <span className="font-semibold tabular-nums text-gray-900">{s.value}</span>
-                    {s.change != null ? (
-                      <span
-                        className={clsx(
-                          "text-xs font-semibold tabular-nums",
-                          s.change > 0 ? "text-emerald-700" : s.change < 0 ? "text-rose-700" : "text-gray-500",
-                        )}
-                      >
-                        {s.change > 0 ? "▲" : s.change < 0 ? "▼" : ""} {Math.abs(s.change)}%
-                      </span>
-                    ) : (
-                      <span className="text-xs text-gray-400">new</span>
-                    )}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-6 py-5">
+        <span
+          className={clsx(
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl",
+            loading
+              ? "bg-gray-100 text-gray-400"
+              : line.state === "ok"
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-amber-50 text-amber-700",
+          )}
+        >
+          <Icon size={20} strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-[1_1_16rem]">
+          <p className="text-[17px] font-semibold leading-tight text-ink">{line.label}</p>
+          {loading ? (
+            <span className="mt-2 block h-3.5 w-2/3 animate-pulse rounded-full bg-gray-100" />
+          ) : (
+            <p className={clsx("mt-1 text-[15px] leading-snug", line.state === "watch" ? "text-amber-800" : "text-ink-secondary")}>
+              {line.text}
+            </p>
+          )}
+        </div>
         {loading ? null : inline ? (
           <button
             type="button"
             aria-expanded={open}
             onClick={onToggle}
-            className={clsx(
-              "min-h-11 rounded-lg px-5 text-sm font-semibold transition",
-              open ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-gray-900 text-white hover:bg-gray-800",
-            )}
+            className={clsx(BTN, open ? "border border-line-strong bg-white text-ink-secondary hover:bg-surface-muted" : BTN_PRIMARY)}
           >
+            {open ? <X size={17} /> : <LookingEye />}
             {open ? "Close" : "Review"}
           </button>
         ) : link && (line.state !== "ok" || line.area === "sales") ? (
           <Link
             href={link.href}
             className={clsx(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition",
+              BTN,
               line.state === "needs"
-                ? "bg-gray-900 text-white hover:bg-gray-800"
+                ? BTN_PRIMARY
                 : line.link
                   ? "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                  : "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
+                  : "border border-line bg-white/70 text-ink-secondary hover:bg-white hover:text-ink",
             )}
           >
-            {line.area === "sales" ? <Eye size={15} /> : null}
+            {line.link && line.state !== "needs" ? <TrendingDown size={17} className="bob shrink-0" /> : <LookingEye />}
             {link.label}
+            <ArrowRight size={16} className="nudge shrink-0" />
           </Link>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
-            <Check size={17} strokeWidth={2.6} /> All set
+          <span className="check-pop inline-flex min-h-9 items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 text-sm font-semibold text-emerald-700">
+            <Check size={16} strokeWidth={2.8} /> All set
           </span>
         )}
+
+        {/* Sales by channel: two figures side by side, each with its change
+            on last year and its share of the total. */}
+        {!loading && line.split ? (
+          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:pl-[3.75rem]">
+            {line.split.map((s) => {
+              const share = total > 0 ? Math.round(((moneyValue(s.value) || 0) / total) * 100) : null;
+              const up = (s.change ?? 0) > 0;
+              const down = (s.change ?? 0) < 0;
+              return (
+                <div key={s.label} className="rounded-2xl bg-white/75 px-4 py-3.5 ring-1 ring-brand-900/[0.07]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-ink-muted">{s.label}</span>
+                    {s.change != null ? (
+                      <span
+                        className={clsx(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-semibold tabular-nums",
+                          up ? "bg-emerald-50 text-emerald-700" : down ? "bg-rose-50 text-rose-700" : "bg-gray-100 text-gray-600",
+                        )}
+                      >
+                        {up ? <TrendingUp size={14} /> : down ? <TrendingDown size={14} /> : null}
+                        {up ? "Up" : down ? "Down" : "Flat"} {Math.abs(s.change)}%
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[13px] font-semibold text-gray-600">New</span>
+                    )}
+                  </div>
+                  <div className="mt-1.5 text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-ink">{s.value}</div>
+                  {share != null ? (
+                    <div className="mt-3 flex items-center gap-2.5">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-900/[0.08]">
+                        <div
+                          className={clsx("grow-bar h-full rounded-full", down ? "bg-rose-400" : "bg-emerald-500")}
+                          style={{ width: `${share}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-[13px] text-ink-muted">{share}% of sales</span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
-      {open ? <div className="px-5 pb-5 sm:px-6">{children}</div> : null}
+      {open ? <div className="px-6 pb-6 sm:pl-[5.25rem]">{children}</div> : null}
     </div>
   );
 }
