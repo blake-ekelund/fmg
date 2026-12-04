@@ -19,6 +19,7 @@
  */
 
 import { supabaseServer } from "@/lib/supabaseServer";
+import { plainText } from "@/lib/marketplacePushRules";
 import { faireInventoryConfigured, listFaireProductsRaw } from "@/lib/faireInventory";
 import { listMarketTimeItems, markettimeInventoryConfigured } from "@/lib/markettimeInventory";
 
@@ -67,22 +68,8 @@ export type CompareResult = {
 
 /* ── Text ─────────────────────────────────────────────────────────────── */
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", trade: "™", reg: "®" };
-
-/** HTML → readable plain text (what the marketplaces store). */
-export function plainText(html: unknown): string {
-  if (typeof html !== "string") return "";
-  return html
-    .replace(/<\s*(br|\/p|\/div|\/li|\/h[1-6])\s*\/?\s*>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&([a-z]+);/gi, (m, name) => ENTITIES[name.toLowerCase()] ?? m)
-    .replace(/[ \t ]+/g, " ")
-    .replace(/ *\n */g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
+// plainText lives with the push rules so the product page can use it too.
+export { plainText };
 
 /** Letters and digits only, lower-cased: two texts that read the same match. */
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");

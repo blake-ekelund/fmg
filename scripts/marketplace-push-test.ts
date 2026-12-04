@@ -6,6 +6,7 @@
  *   npx tsx scripts/marketplace-push-test.ts            dry run: reads only
  *   npx tsx scripts/marketplace-push-test.ts --live     pushes, then undoes
  *   … --site markettime | faire                         one site only
+ *   … --upc                                             MarketTime's UPC instead (one digit changed, then undone)
  *
  * The listings are the two from phase 2 that no buyer sees: MarketTime item
  * 160-00-04 (discontinued) and the Faire draft p_6yvgjv2js8. The test adds
@@ -25,6 +26,7 @@ for (const line of readFileSync(path.join(process.cwd(), ".env.local"), "utf8").
 const args = process.argv.slice(2);
 const LIVE = args.includes("--live");
 const ONLY = args.includes("--site") ? args[args.indexOf("--site") + 1] : undefined;
+const UPC = args.includes("--upc");
 const MARK = " [FMG push test]";
 
 const TARGETS = [
@@ -48,6 +50,7 @@ async function main() {
 
   for (const t of TARGETS) {
     if (ONLY && ONLY !== t.site) continue;
+    if (UPC && t.site !== "markettime") continue;
     console.log(`\n== ${SITE_NAME[t.site]} ==`);
     try {
       let ref: Parameters<typeof push.readListingByRef>[1] = t.ref;
@@ -67,6 +70,30 @@ async function main() {
       if (!t.safe(start.status, hidden)) throw new Error("this listing is no longer hidden from buyers, so it was left alone");
       if (start.now.description.endsWith(MARK)) throw new Error("a test marker is already on it from an unfinished run");
       if (start.now.wholesale === null || start.now.retail === null) throw new Error("it has no prices to test with");
+
+      if (UPC) {
+        const from = start.now.upc ?? "";
+        // Same barcode with its last digit moved by one; a made-up one if the item has none.
+        const to = /^\d{8,14}$/.test(from) ? from.slice(0, -1) + String((Number(from.slice(-1)) + 1) % 10) : "000000000017";
+        console.log(`  UPC now "${from}" · push: "${to}"`);
+        if (!LIVE) {
+          console.log("  DRY RUN: nothing written");
+          results.push(`${t.site}: ready`);
+          continue;
+        }
+        const pushed = await push.pushTestChanges(t.site, ref, t.label, [{ field: "upc", label: "UPC", kind: "text", from: from || null, to }]);
+        const mid = await push.readListingByRef(t.site, ref);
+        let pass = ok("push logged and read back clean", pushed.status === "ok", pushed.detail ?? "");
+        pass = ok("UPC holds the new value", mid.now.upc === to, mid.now.upc) && pass;
+        pass = ok("description and prices didn't move", mid.now.description === start.now.description && mid.now.wholesale === start.now.wholesale && mid.now.retail === start.now.retail) && pass;
+        if (!pushed.log) throw new Error("the push wasn't logged, so it can't be undone by the script; restore by hand");
+        const undone = await push.undoPush(pushed.log.id, { id: "00000000-0000-0000-0000-000000000000", name: "write test" });
+        const end = await push.readListingByRef(t.site, ref);
+        pass = ok("undo logged and read back clean", undone.status === "ok", undone.detail ?? "") && pass;
+        pass = ok("UPC is the original", (end.now.upc ?? "") === from, end.now.upc) && pass;
+        results.push(`${t.site} UPC: ${pass ? "PASSED" : "FAILED"}`);
+        continue;
+      }
 
       const cent = (v: number) => Math.round(v * 100 + 1) / 100;
       const changes = [

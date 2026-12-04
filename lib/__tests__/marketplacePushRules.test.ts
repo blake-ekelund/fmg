@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descriptionFor, landed, planLines, selectionProblem, type FmgValues, type SiteValues } from "../marketplacePushRules";
+import { descriptionFor, landed, plainText, planLines, selectionProblem, type FmgValues, type SiteValues } from "../marketplacePushRules";
 
 const site = (over: Partial<SiteValues> = {}): SiteValues => ({
   description: "Old text.",
@@ -101,6 +101,39 @@ describe("choosing what to push", () => {
   it("doesn't judge the pair when the site has no retail price and none is pushed", () => {
     const ls = planLines("markettime", fmg({ wholesale: 7, retail: null }), site({ retail: 0 }));
     expect(selectionProblem(ls, ["wholesale"])).toBeNull();
+  });
+});
+
+describe("UPC", () => {
+  it("is offered for MarketTime only", () => {
+    expect(planLines("markettime", fmg(), site()).map((l) => l.field)).toContain("upc");
+    expect(planLines("faire", fmg(), site()).map((l) => l.field)).not.toContain("upc");
+  });
+  it("changes a different barcode and fills a missing one", () => {
+    expect(line(planLines("markettime", fmg({ upc: "816141017384" }), site({ upc: "816141010000" })), "upc").action).toBe("change");
+    expect(line(planLines("markettime", fmg({ upc: "816141017384" }), site({ upc: "" })), "upc").action).toBe("change");
+  });
+  it("treats leading zeros and spacing as the same barcode", () => {
+    expect(line(planLines("markettime", fmg({ upc: "816141017384" }), site({ upc: "0816141017384" })), "upc").action).toBe("same");
+    expect(line(planLines("markettime", fmg({ upc: " 816141017384 " }), site({ upc: "8161 4101 7384" })), "upc").action).toBe("same");
+  });
+  it("skips when FMG has none and blocks what isn't 8 to 14 digits", () => {
+    expect(line(planLines("markettime", fmg({ upc: null }), site({ upc: "816141017384" })), "upc").action).toBe("skip");
+    expect(line(planLines("markettime", fmg(), site()), "upc").action).toBe("skip");
+    expect(line(planLines("markettime", fmg({ upc: "8161-4101" }), site()), "upc").action).toBe("blocked");
+    expect(line(planLines("markettime", fmg({ upc: "1234567" }), site()), "upc").action).toBe("blocked");
+    expect(line(planLines("markettime", fmg({ upc: "123456789012345" }), site()), "upc").action).toBe("blocked");
+  });
+  it("can be chosen on its own without the price check getting in the way", () => {
+    const ls = planLines("markettime", fmg({ upc: "816141017384" }), site());
+    expect(selectionProblem(ls, ["upc"])).toBeNull();
+  });
+});
+
+describe("plain text", () => {
+  it("turns FMG's rich text into what the sites store", () => {
+    expect(plainText("<p>Soft &amp; calm.</p><ul><li>One</li><li>Two</li></ul>")).toBe("Soft & calm.\n• One\n• Two");
+    expect(plainText(null)).toBe("");
   });
 });
 

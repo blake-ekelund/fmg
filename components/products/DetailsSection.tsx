@@ -11,6 +11,8 @@ import RichTextField from "./RichTextField";
 import FragranceMultiSelect from "./FragranceMultiSelect";
 import { richTextToPlain } from "@/lib/richText";
 
+import { SiteFieldStatus } from "./MarketplaceFieldStatus";
+
 type Update = <K extends keyof Product>(key: K, value: Product[K]) => void;
 
 export type CopyKey =
@@ -543,6 +545,7 @@ function PricingTable({
             </td>
             <td className={td}>
               <MoneyField ariaLabel="Retail price (MSRP)" value={form.msrp} onChange={(v) => update("msrp", v)} />
+              <SiteFieldStatus field="retail" />
             </td>
             <td className={td}>
               <MoneyField
@@ -580,6 +583,7 @@ function PricingTable({
                 value={form.wholesale_price}
                 onChange={(v) => update("wholesale_price", v)}
               />
+              <SiteFieldStatus field="wholesale" />
             </td>
             <td className={td}>
               <NotApplicable title="No compare-at price for wholesale" />
@@ -1005,12 +1009,15 @@ export function DetailsSection({
               placeholder="123-00-01"
               hint={isNewProduct ? "Locks once saved" : "Locked after it has shipped"}
             />
-            <TextField
-              label="Barcode (UPC / EAN)"
-              value={form.barcode}
-              onChange={(v) => update("barcode", v)}
-              placeholder="816141017384"
-            />
+            <div>
+              <TextField
+                label="Barcode (UPC / EAN)"
+                value={form.barcode}
+                onChange={(v) => update("barcode", v)}
+                placeholder="816141017384"
+              />
+              <SiteFieldStatus field="upc" />
+            </div>
             <TextField
               label="Size"
               value={form.size}
@@ -1110,6 +1117,7 @@ export function DetailsSection({
               softMax={160}
               hint="Doubles as the page lead AND the Google search snippet — keep it under 160 characters."
             />
+            <SiteFieldStatus field="short" value={copy.short_description} className="!-mt-2" />
             <RichTextField
               label="Long description"
               value={copy.long_description}
@@ -1118,6 +1126,7 @@ export function DetailsSection({
               placeholder="Canonical description used on the product page and by retailers."
               hint="Formula facts. Sharing one paragraph across same-formula SKUs is fine — the short description carries the differentiation."
             />
+            <SiteFieldStatus field="description" value={copy.long_description} className="!-mt-2" />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <RichTextField
                 label="Benefits"

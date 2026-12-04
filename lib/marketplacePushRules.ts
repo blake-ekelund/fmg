@@ -4,14 +4,17 @@
  * unit-tested (lib/__tests__/marketplacePushRules.test.ts); lib/marketplacePush.ts
  * does the reading and writing.
  *
- * Phase 3 pushes three fields, on listings that already exist: the
- * description, the wholesale price and the retail price. Names, short
- * descriptions, minimums and photos are left alone.
+ * It pushes, on listings that already exist: the description, the wholesale
+ * price and the retail price, and to MarketTime the UPC. Names, short
+ * descriptions and minimums are left alone (photos: lib/marketplaceImagePush.ts).
+ *
+ * NOTHING HERE RUNS ON ITS OWN. Every push is a person's click.
  *
  * Where the limits come from:
  *   MarketTime  its published API spec (publicapi.markettime.com/v3/api-docs):
  *               description is at most 1,000 characters. No listing on the
  *               account has a line break in its description, so we send one line.
+ *               upc1 is at most 30 characters; we only send 8 to 14 digits.
  *   Faire       its API docs (developers.faire.com/docs): description is at
  *               most 3,000 characters, plain text. Prices are per variant and
  *               per region, in minor units (cents) with a currency.
@@ -21,13 +24,14 @@
  */
 
 export type PushSite = "markettime" | "faire";
-export type PushField = "description" | "wholesale" | "retail";
+export type PushField = "description" | "wholesale" | "retail" | "upc";
 
-export const PUSH_FIELDS: PushField[] = ["description", "wholesale", "retail"];
+export const PUSH_FIELDS: PushField[] = ["description", "wholesale", "retail", "upc"];
 export const FIELD_LABEL: Record<PushField, string> = {
   description: "Description",
   wholesale: "Wholesale price",
   retail: "Retail price",
+  upc: "UPC",
 };
 export const SITE_NAME: Record<PushSite, string> = { markettime: "MarketTime", faire: "Faire" };
 
@@ -38,13 +42,15 @@ export const PRICE_MAX = 10_000;
 export const LARGE_CHANGE = 0.4;
 
 /** What FMG holds. `description` is already plain text. */
-export type FmgValues = { description: string; wholesale: number | null; retail: number | null };
+export type FmgValues = { description: string; wholesale: number | null; retail: number | null; upc?: string | null };
 
 /** What the listing holds right now. */
 export type SiteValues = {
   description: string;
   wholesale: number | null;
   retail: number | null;
+  /** MarketTime: upc1. */
+  upc?: string;
   /** Faire: how many products (SKUs) share this listing's description. */
   sharedBy: number;
   /** Faire: how many regional prices the variant has, and in which currency. */
@@ -116,9 +122,42 @@ function priceLine(site: PushSite, field: "wholesale" | "retail", fmg: FmgValues
   return line;
 }
 
+/** Digits only, leading zeros dropped: how two barcodes are told apart. */
+const barcode = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "");
+
+function upcLine(fmg: FmgValues, now: SiteValues): PlanLine {
+  const to = String(fmg.upc ?? "").trim();
+  const from = String(now.upc ?? "").trim();
+  const line: PlanLine = { field: "upc", label: FIELD_LABEL.upc, kind: "text", from: from || null, to: to || null, action: "change", limit: "8 to 14 digits" };
+  if (!to) return { ...line, action: "skip", reason: "FMG has no barcode for this product." };
+  if (barcode(to) === barcode(from)) return { ...line, action: "same" };
+  if (!/^\d{8,14}$/.test(to)) return { ...line, action: "blocked", reason: `"${to}" isn't a barcode of 8 to 14 digits. Fix it in FMG first.` };
+  return line;
+}
+
 /** Every pushable field for one listing: what is there now, what FMG would send, and whether it may go. */
 export function planLines(site: PushSite, fmg: FmgValues, now: SiteValues): PlanLine[] {
-  return [descriptionLine(site, fmg, now), priceLine(site, "wholesale", fmg, now), priceLine(site, "retail", fmg, now)];
+  const lines = [descriptionLine(site, fmg, now), priceLine(site, "wholesale", fmg, now), priceLine(site, "retail", fmg, now)];
+  // Only MarketTime holds a UPC we can write.
+  if (site === "markettime") lines.push(upcLine(fmg, now));
+  return lines;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", trade: "™", reg: "®" };
+
+/** HTML → readable plain text (what the marketplaces store). */
+export function plainText(html: unknown): string {
+  if (typeof html !== "string") return "";
+  return html
+    .replace(/<\s*(br|\/p|\/div|\/li|\/h[1-6])\s*\/?\s*>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&([a-z]+);/gi, (m, name) => ENTITIES[name.toLowerCase()] ?? m)
+    .replace(/[ \t\u00a0]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /**

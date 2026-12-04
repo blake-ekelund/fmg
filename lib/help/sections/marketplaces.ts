@@ -15,7 +15,12 @@ It lives in two places inside **Products**:
 - **Products > Marketplaces** (the second tab at the top of Products) is the list of every product and how it differs on each site. It only reads.
 - **The Marketplaces tab on a product's own page** is where one product is compared in full and where an owner or admin pushes its description, prices and photos to a site.
 
-Saving a product updates Sassy and Natural Inspirations straight away, because the storefronts read FMG. MarketTime and Faire change only when someone pushes, and a push sends what is saved.
+Saving a product updates Sassy and Natural Inspirations straight away, because the storefronts read FMG. MarketTime and Faire change only when someone pushes, and a push sends what is saved. Nothing is pushed on a schedule or by saving.
+
+## On the Details tab
+The fields the sites also hold are the ones on a product's **Details** tab: **Long description**, **Short description**, **Barcode** and the retail and wholesale prices. Under each, a small line says how each site's listing stands against what FMG has saved: **matches**, **different**, **missing there** or **not compared**. Sites the product isn't listed on are left out.
+- The descriptions also count characters as you type, against each site's limit (MarketTime 1,000, Faire 3,000; Faire's short description 75).
+- The line compares saved values, so save before reading it, and it only reports. **Review and push** opens the Marketplaces tab, where the preview and the push are.
 
 ## The list
 - A search box, then two menus: the site (**Both sites**, **MarketTime**, **Faire**) and which products to show.
@@ -68,7 +73,7 @@ What it doesn't do, on purpose:
 
 ## Pushing FMG to a listing
 On the product's **Marketplaces** tab, click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
-- The preview reads the listing that second and shows three fields: **Description**, **Wholesale price** and **Retail price**. Each says **Will change**, **Already matches**, **Can't be pushed** or **Nothing to push**, with the site's value beside what FMG will send.
+- The preview reads the listing that second and shows **Description**, **Wholesale price** and **Retail price**, and for MarketTime the **UPC** (FMG's barcode). Each says **Will change**, **Already matches**, **Can't be pushed** or **Nothing to push**, with the site's value beside what FMG will send.
 - Tick the fields to send. Changes are ticked for you unless they carry a warning; those you tick yourself.
 - **Push** sends only the ticked fields, reads the listing back, and confirms it holds FMG's values and that nothing else on the listing moved. If the read-back isn't what was expected, the push is marked **Needs a look** and says why.
 - Only owners and admins can push. Everyone else who can open the page can preview.
@@ -85,6 +90,7 @@ The preview checks these before anything is sent, and shows where a value sits a
 - **Faire listings that hold several products** (one listing with a scent or size choice) share one description, so a single product's description can't be pushed to them. Prices still can, because Faire prices each choice separately.
 - **Prices, both sites:** above $0 and no more than $10,000, and wholesale has to end up below retail. A price moving by 40% or more is allowed but flagged, because it usually means FMG's price is for a different unit (an each against a case or display).
 - **Faire prices:** only listings priced once, in US dollars. A listing with prices for several regions can't be pushed yet.
+- **UPC** goes to MarketTime only, and only as 8 to 14 digits; anything else in FMG's barcode field is refused until it's fixed. A barcode that differs only by leading zeros counts as matching.
 - **Nothing to push** means FMG holds no value for that field, so the site's is left alone.
 - These are the limits each site publishes plus our own price checks. If a site refuses a push for a reason it doesn't publish, its own message is shown, nothing changes, and the refusal is logged.
 

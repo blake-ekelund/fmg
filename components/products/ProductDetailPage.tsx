@@ -42,6 +42,7 @@ import ProductPhotos from "./ProductPhotos";
 import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
+import { MarketplaceStatusProvider } from "./MarketplaceFieldStatus";
 import MarketplacePhotos from "./MarketplacePhotos";
 import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { fetchDemandProfiles } from "@/lib/demandClient";
@@ -879,6 +880,8 @@ export default function ProductDetailPage({
           {/* ─── DETAILS (core product + publish + pricing + marketing copy + shipping) ─── */}
           {section === "details" && (
             <ReadOnlyFields on={!canEdit}>
+            {/* Each site's status beside the fields it also holds. Read-only: pushing is on the Marketplaces tab. */}
+            <MarketplaceStatusProvider sku={isNewProduct ? null : form.part} onOpen={() => setSection("marketplaces")}>
             <DetailsSection
               form={form}
               update={update}
@@ -901,6 +904,7 @@ export default function ProductDetailPage({
                 else if (k === "retailer_notes") setMkNotes(v);
               }}
             />
+            </MarketplaceStatusProvider>
             </ReadOnlyFields>
           )}
 

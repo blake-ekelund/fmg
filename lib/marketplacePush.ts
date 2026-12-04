@@ -1,7 +1,8 @@
 /**
- * Phase 3 of the marketplace-listings project: push one product's description
- * and prices from FMG to its existing listing on MarketTime or Faire, by hand,
- * with a preview first and a log that lets the push be undone.
+ * Push one product's description and prices (and, to MarketTime, its UPC)
+ * from FMG to its existing listing on MarketTime or Faire, BY HAND, with a
+ * preview first and a log that lets the push be undone. Nothing in this file
+ * is called by a schedule or by saving a product: only by a person's click.
  *
  * Every push:
  *   1. reads the listing fresh and works out the plan (lib/marketplacePushRules.ts)
@@ -96,7 +97,15 @@ function mtTarget(item: MtItem): Target {
     ref: { recordID: item.recordID },
     title: String(item.name ?? ""),
     status: item.isAvailable === false ? "Not available" : item.showOnWebsite === false ? "Hidden from website" : "Available",
-    now: { description: String(item.description ?? ""), wholesale: num(item.unitPrice), retail: num(item.retailPrice), sharedBy: 1, priceRegions: 1, currency: "USD" },
+    now: {
+      description: String(item.description ?? ""),
+      wholesale: num(item.unitPrice),
+      retail: num(item.retailPrice),
+      upc: String(item.upc1 ?? ""),
+      sharedBy: 1,
+      priceRegions: 1,
+      currency: "USD",
+    },
   };
 }
 
@@ -163,7 +172,7 @@ export async function buildPushPlan(site: PushSite, sku: string): Promise<PushPl
     title: target.title,
     status: target.status,
     ref: target.ref,
-    lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp }, target.now),
+    lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
     readAt: new Date().toISOString(),
   };
 }
@@ -189,7 +198,7 @@ export async function buildAllPushPlans(site: PushSite): Promise<PushPlan[]> {
       title: target.title,
       status: target.status,
       ref: target.ref,
-      lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp }, target.now),
+      lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
       readAt,
     });
   }
@@ -198,7 +207,7 @@ export async function buildAllPushPlans(site: PushSite): Promise<PushPlan[]> {
 
 /* ── Writing ──────────────────────────────────────────────────────────── */
 
-const valueOf = (now: SiteValues, f: PushField) => now[f];
+const valueOf = (now: SiteValues, f: PushField): string | number | null => now[f] ?? null;
 
 /** Other fields that moved on a Faire product between two reads. */
 function faireOtherChanges(before: Rec, after: Rec, fields: PushField[], variantId: string): string[] {
@@ -244,6 +253,7 @@ async function write(site: PushSite, ref: ListingRef, values: Values): Promise<{
     if (values.description !== undefined) changes.description = values.description;
     if (values.wholesale !== undefined) changes.unitPrice = values.wholesale;
     if (values.retail !== undefined) changes.retailPrice = values.retail;
+    if (values.upc !== undefined) changes.upc1 = values.upc;
     await putMarketTimeItem(before, changes);
     const after = await getMarketTimeItem(ref.recordID);
     if (!after) throw new Error("MarketTime took the change but the item couldn't be read back.");
@@ -266,7 +276,7 @@ async function write(site: PushSite, ref: ListingRef, values: Values): Promise<{
     let after = await getFaireProductRaw(ref.productId);
     const there = (p: Rec) => {
       const now = faireTarget(p, ref.variantId).now;
-      return fields.every((f) => landed({ kind: f === "description" ? "text" : "money" }, values[f] ?? null, valueOf(now, f)));
+      return fields.every((f) => landed({ kind: f === "wholesale" || f === "retail" ? "money" : "text" }, values[f] ?? null, valueOf(now, f)));
     };
     for (let i = 0; i < 8 && !there(after); i++) {
       await sleep(2500);
@@ -384,7 +394,7 @@ export async function undoPush(logId: string, user: { id: string; name: string }
   const changes: LoggedChange[] = row.changes.map((c) => ({
     ...c,
     from: valueOf(target.now, c.field),
-    to: c.kind === "text" && row.site === "markettime" ? descriptionFor("markettime", String(c.from ?? "")) : c.from,
+    to: c.field === "description" && row.site === "markettime" ? descriptionFor("markettime", String(c.from ?? "")) : c.from,
   }));
   const id = await startLog({
     user_id: user.id,
