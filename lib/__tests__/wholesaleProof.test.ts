@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
+
+describe("wholesaleProof", () => {
+  describe("maskEmail", () => {
+    it("keeps the first letters and the ending, hides the rest", () => {
+      expect(maskEmail("Julie@BlushHanger.com")).toBe("j••••@b••••••••.com");
+    });
+    it("never shows a short name whole", () => {
+      expect(maskEmail("jo@ab.co")).toBe("j••@a••.co");
+    });
+    it("gives nothing for something that isn't an address", () => {
+      expect(maskEmail("call the shop")).toBeNull();
+      expect(maskEmail("")).toBeNull();
+    });
+  });
+
+  describe("normalizeOrderRef", () => {
+    it("drops labels, punctuation and leading zeros", () => {
+      expect(normalizeOrderRef("SO# 0045-123")).toBe("45123");
+      expect(normalizeOrderRef("invoice 45123")).toBe("45123");
+      expect(normalizeOrderRef(" 45123 ")).toBe("45123");
+      expect(normalizeOrderRef("Order: ni-204")).toBe("NI204");
+    });
+    it("keeps a reference that only starts with those letters", () => {
+      expect(normalizeOrderRef("SOLAR-88")).toBe("SOLAR88");
+    });
+  });
+
+  describe("matchesAnOrder", () => {
+    const orders = [
+      { num: "45123", customerpo: "PHONE" },
+      { num: "46001", customerpo: "PO-778812" },
+      { num: "46050", customerpo: "12" },
+    ];
+    it("accepts one of the customer's order numbers, however it's typed", () => {
+      expect(matchesAnOrder("45123", orders)).toBe(true);
+      expect(matchesAnOrder("so #45123", orders)).toBe(true);
+    });
+    it("accepts a real PO number", () => {
+      expect(matchesAnOrder("778812", orders)).toBe(true);
+    });
+    it("refuses a PO anyone could guess", () => {
+      expect(matchesAnOrder("phone", orders)).toBe(false);
+      expect(matchesAnOrder("12", orders)).toBe(false);
+    });
+    it("refuses another number, a near miss and an empty answer", () => {
+      expect(matchesAnOrder("45124", orders)).toBe(false);
+      expect(matchesAnOrder("4512", orders)).toBe(false);
+      expect(matchesAnOrder("", orders)).toBe(false);
+      expect(matchesAnOrder("so", orders)).toBe(false);
+    });
+  });
+});

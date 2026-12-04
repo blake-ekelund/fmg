@@ -60,6 +60,8 @@ type PartnerPatch = {
   sales_rep?: string | null;
   rep_group?: string | null;
   account_number?: string | null;
+  /** NET 30 terms: approve / decline a request, or null = back to credit card. */
+  net30_status?: "approved" | "denied" | null;
 };
 
 type TypeFilter = "all" | "wholesale" | "retail";
@@ -450,6 +452,54 @@ function EditableText({
   );
 }
 
+/**
+ * How the shop pays. Credit card is the default (charged when an order ships);
+ * a shop can ask for NET 30 after three orders, and it's decided here. Until
+ * approved, every order it places stays credit card.
+ */
+function Net30Terms({
+  partner: p,
+  busy,
+  onPatch,
+}: {
+  partner: PartnerProfile;
+  busy: boolean;
+  onPatch: (id: string, patch: PartnerPatch) => void;
+}) {
+  const link = "font-semibold underline-offset-2 hover:underline disabled:opacity-50";
+  if (p.net30_status === "requested") {
+    return (
+      <div className="mt-1 inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800">
+        Asked for NET 30
+        <button type="button" disabled={busy} onClick={() => onPatch(p.id, { net30_status: "approved" })} className={clsx(link, "text-green-700")}>
+          Approve
+        </button>
+        <button type="button" disabled={busy} onClick={() => onPatch(p.id, { net30_status: "denied" })} className={clsx(link, "text-red-600")}>
+          Decline
+        </button>
+      </div>
+    );
+  }
+  if (p.net30_status === "approved") {
+    return (
+      <div className="mt-1 inline-flex items-center gap-x-2 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
+        NET 30
+        <button type="button" disabled={busy} onClick={() => onPatch(p.id, { net30_status: null })} className={clsx(link, "text-gray-500")} title="New orders go back to credit card">
+          Back to card
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1 flex items-center gap-x-2 text-[11px] text-gray-400">
+      {p.net30_status === "denied" ? "Credit card · NET 30 declined" : "Credit card"}
+      <button type="button" disabled={busy} onClick={() => onPatch(p.id, { net30_status: "approved" })} className={clsx(link, "font-medium text-gray-500")} title="Invoice this shop's new orders NET 30">
+        Give NET 30
+      </button>
+    </div>
+  );
+}
+
 function PartnerRow({
   partner: p,
   last,
@@ -507,6 +557,7 @@ function PartnerRow({
             New shop · not in Fishbowl yet
           </div>
         ) : null}
+        {wholesale ? <Net30Terms partner={p} busy={busy} onPatch={onPatch} /> : null}
         {p.website ? (
           <div className="mt-0.5 max-w-[180px] truncate text-gray-400">
             {p.website}

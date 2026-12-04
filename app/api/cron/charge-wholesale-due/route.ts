@@ -12,23 +12,36 @@ export const maxDuration = 300;
 /**
  * GET /api/cron/charge-wholesale-due
  *
- * Wholesale billing for card-on-file orders (Blake, 2026-12-03): NET 30, a
- * Stripe invoice the buyer can pay by card or bank transfer, and the saved
- * card as the fallback. Two passes, daily:
+ * Wholesale billing for the Sassy / NI stores (Blake, 2026-12-03). An order is
+ * one of two things, by its payment_terms:
  *
- *  1. INVOICE — every card-on-file wholesale order that has shipped and has no
- *     invoice yet gets one: lines from its FISHBOWL SO (lib/wholesaleInvoice.ts
- *     — so freight ops added is on it and the amount matches QuickBooks), due
- *     30 days after ship, sent by Stripe from the shared Sassy/NI account.
+ *  - "credit card" — THE DEFAULT. The card on the account is charged when the
+ *    order ships (that's when freight is known).
+ *  - "card on file" — NET 30, only for a shop FMG approved (Storefronts →
+ *    Accounts, after its third order): a Stripe invoice the buyer can pay by
+ *    card or bank transfer, the saved card as the fallback.
+ *
+ * Two passes, daily:
+ *
+ *  1. INVOICE — every such wholesale order that has shipped and has no invoice
+ *     yet gets one: lines from its FISHBOWL SO (lib/wholesaleInvoice.ts — so
+ *     freight ops added is on it and the amount matches QuickBooks). NET 30:
+ *     due 30 days after ship, sent by Stripe from the shared Sassy/NI account.
+ *     Credit card: due now, paid with the card on file on the spot (Stripe
+ *     emails the receipt).
  *  2. COLLECT — every invoiced, unpaid order: if Stripe says the invoice is
- *     paid, mark the order paid. If it's past due and still open, pay it with
- *     the card on file.
+ *     paid, mark the order paid. If it's due and still open (a NET 30 invoice
+ *     past its date, or a credit-card charge that failed), pay it with the
+ *     card on file.
  *
  * SAFETY:
  *  - Nothing is created, sent or charged unless WHOLESALE_CHARGE_ENABLED='on';
  *    otherwise (and with ?dry=1) it reports what it would do.
- *  - payment_terms='card on file' gate: orders placed on other terms are never
- *    swept up.
+ *  - payment_terms gate: orders placed on other terms are never swept up.
+ *  - Credit-card orders are charged only if placed on or after
+ *    WHOLESALE_CARD_AT_SHIP_FROM (an ISO date). Unset = that pass is off.
+ *    Older "credit card" wholesale orders were collected by hand; the date
+ *    keeps them from ever being charged again here.
  *  - Idempotency keys per order (invoice create) and per invoice (pay), and the
  *    stripe_invoice_id stamp, so a re-run never double-invoices or double-charges.
  *  - An order whose Fishbowl SO can't be read is skipped and retried next run —
@@ -36,6 +49,18 @@ export const maxDuration = 300;
  */
 
 const CARD_ON_FILE_TERMS = "card on file";
+const CREDIT_CARD_TERMS = "credit card";
+
+/** Credit-card orders placed from this moment on are charged at ship; null =
+ *  not switched on (or not a date). */
+function cardAtShipFrom(): number | null {
+  const t = Date.parse(process.env.WHOLESALE_CARD_AT_SHIP_FROM ?? "");
+  return Number.isFinite(t) ? t : null;
+}
+
+/** One charge attempt per invoice per day: Stripe replays a key's result —
+ *  a decline included — for 24 hours, which would freeze tomorrow's retry. */
+const payKey = (invoiceId: string) => `wholesale-invoice-pay-${invoiceId}-${new Date().toISOString().slice(0, 10)}`;
 
 type Row = StorefrontOrder & {
   profile_id?: string | null;
@@ -65,7 +90,7 @@ export async function GET(request: Request) {
     .from("orders")
     .select("*")
     .eq("channel", "wholesale")
-    .eq("payment_terms", CARD_ON_FILE_TERMS)
+    .in("payment_terms", [CARD_ON_FILE_TERMS, CREDIT_CARD_TERMS])
     .eq("payment_status", "unpaid")
     .neq("status", "cancelled")
     .not("shipped_at", "is", null);
@@ -75,7 +100,13 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  const orders = (data ?? []) as Row[];
+  const from = cardAtShipFrom();
+  const orders = ((data ?? []) as Row[]).filter(
+    (o) =>
+      o.payment_terms === CARD_ON_FILE_TERMS ||
+      // Credit card: a storefront account's order, placed since the switch.
+      (from !== null && !!o.profile_id && Date.parse(String(o.created_at ?? "")) >= from),
+  );
   if (orders.length === 0) return NextResponse.json({ invoiced: [], collected: [], skipped: [], live });
 
   const profileIds = Array.from(new Set(orders.map((o) => o.profile_id).filter(Boolean))) as string[];
@@ -127,6 +158,83 @@ export async function GET(request: Request) {
       continue;
     }
     const total = lines.reduce((s, l) => s + l.amountCents, 0);
+
+    // Credit card (the default terms): charge the card on file now.
+    if (o.payment_terms === CREDIT_CARD_TERMS) {
+      if (!card.stripe_payment_method_id) {
+        skipped.push({ ref, reason: "credit card order, no card on file — collect by hand" });
+        continue;
+      }
+      if (total <= 0) {
+        skipped.push({ ref, reason: `SO ${soNum} totals $0 — nothing to charge` });
+        continue;
+      }
+      if (!live) {
+        collected.push({ ref, so: soNum, amount: total / 100, wouldCharge: true, how: "credit card at ship" });
+        continue;
+      }
+      try {
+        const shopName = String(card.business_name ?? "").trim();
+        if (shopName) await stripe.customers.update(card.stripe_customer_id as string, { name: shopName });
+        const inv = await stripe.invoices.create(
+          {
+            customer: card.stripe_customer_id as string,
+            collection_method: "charge_automatically",
+            default_payment_method: card.stripe_payment_method_id as string,
+            auto_advance: false,
+            pending_invoice_items_behavior: "exclude",
+            description: `Order ${ref} (Fishbowl SO ${soNum}). Paid by the credit card on file when the order shipped.`,
+            metadata: { order_id: String(o.id), order_ref: ref, so_num: soNum, store: String(o.store ?? "") },
+          },
+          { idempotencyKey: `wholesale-invoice-${o.id}` },
+        );
+        for (const [i, l] of lines.entries()) {
+          await stripe.invoiceItems.create(
+            { customer: card.stripe_customer_id as string, invoice: inv.id, currency: "usd", amount: l.amountCents, description: l.description },
+            { idempotencyKey: `wholesale-invoice-${o.id}-line-${i}` },
+          );
+        }
+        const finalized = await stripe.invoices.finalizeInvoice(inv.id as string);
+        // Stamped before the charge: if it fails, pass 2 retries this invoice
+        // tomorrow (due now) instead of a second one being made.
+        const now = new Date().toISOString();
+        await admin
+          .from("orders")
+          .update({
+            stripe_invoice_id: inv.id,
+            invoice_number: finalized.number ?? null,
+            invoice_url: finalized.hosted_invoice_url ?? null,
+            invoice_sent_at: now,
+            invoice_due_at: now,
+          })
+          .eq("id", o.id)
+          .is("stripe_invoice_id", null);
+        const paid =
+          finalized.status === "paid"
+            ? finalized
+            : await stripe.invoices.pay(
+                inv.id as string,
+                { payment_method: card.stripe_payment_method_id as string, off_session: true },
+                { idempotencyKey: payKey(inv.id as string) },
+              );
+        if (paid.status === "paid") {
+          await admin
+            .from("orders")
+            .update({ payment_status: "paid", charged_at: new Date().toISOString() })
+            .eq("id", o.id)
+            .eq("payment_status", "unpaid");
+          collected.push({ ref, so: soNum, invoice: paid.number, amount: (paid.amount_paid ?? 0) / 100, how: "credit card at ship" });
+        } else {
+          skipped.push({ ref, invoice: paid.number, reason: `card charge left the invoice ${paid.status}` });
+        }
+      } catch (e) {
+        // A decline or authentication required: the invoice stays open and
+        // pass 2 tries the card again tomorrow.
+        skipped.push({ ref, reason: `credit card charge failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` });
+      }
+      continue;
+    }
+
     const due = invoiceDueDate(o.shipped_at as string);
     if (!live) {
       invoiced.push({ ref, so: soNum, amount: total / 100, due: due.toISOString().slice(0, 10), wouldInvoice: true });
@@ -211,7 +319,7 @@ export async function GET(request: Request) {
       const paid = await stripe.invoices.pay(
         inv.id as string,
         { payment_method: card.stripe_payment_method_id as string, off_session: true },
-        { idempotencyKey: `wholesale-invoice-pay-${inv.id}` },
+        { idempotencyKey: payKey(inv.id as string) },
       );
       if (paid.status === "paid") {
         await admin

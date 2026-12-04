@@ -56,6 +56,10 @@ export type PartnerProfile = {
   claimed_fishbowl_customer_id?: string | null;
   /** How the claim was matched: address | name | email (unverified). */
   claim_via?: string | null;
+  /** NET 30 terms: null = credit card (the default), requested = the shop
+   *  asked on its dashboard, approved = invoiced NET 30, denied = credit card. */
+  net30_status?: "requested" | "approved" | "denied" | null;
+  net30_requested_at?: string | null;
   created_at?: string;
 };
 

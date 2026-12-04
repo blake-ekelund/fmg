@@ -53,18 +53,20 @@ export async function PATCH(request: Request) {
     sales_rep?: string | null;
     rep_group?: string | null;
     account_number?: string | null;
+    net30_status?: string | null;
   } | null;
   const id = body?.id;
   const status = body?.status as PartnerStatus | undefined;
   const hasRep = body != null && "sales_rep" in body;
   const hasRepGroup = body != null && "rep_group" in body;
   const hasAccountNumber = body != null && "account_number" in body;
+  const hasNet30 = body != null && "net30_status" in body;
 
-  if (!id || (!status && !hasRep && !hasRepGroup && !hasAccountNumber)) {
+  if (!id || (!status && !hasRep && !hasRepGroup && !hasAccountNumber && !hasNet30)) {
     return NextResponse.json(
       {
         error:
-          "expected { id, status?: pending | approved | denied, sales_rep?, rep_group?, account_number? } with at least one field",
+          "expected { id, status?: pending | approved | denied, sales_rep?, rep_group?, account_number?, net30_status? } with at least one field",
       },
       { status: 400 }
     );
@@ -72,6 +74,16 @@ export async function PATCH(request: Request) {
   if (status && !VALID_STATUSES.includes(status)) {
     return NextResponse.json(
       { error: "status must be pending | approved | denied" },
+      { status: 400 }
+    );
+  }
+
+  // NET 30 terms: approved | denied, or null to put the account back on
+  // credit card (the default). "requested" is only ever set by the shop.
+  const net30 = hasNet30 ? body!.net30_status ?? null : null;
+  if (hasNet30 && net30 !== null && net30 !== "approved" && net30 !== "denied") {
+    return NextResponse.json(
+      { error: "net30_status must be approved | denied | null" },
       { status: 400 }
     );
   }
@@ -85,6 +97,11 @@ export async function PATCH(request: Request) {
   if (hasRep) update.sales_rep = text(body!.sales_rep);
   if (hasRepGroup) update.rep_group = text(body!.rep_group);
   if (hasAccountNumber) update.account_number = text(body!.account_number);
+  if (hasNet30) {
+    update.net30_status = net30;
+    update.net30_decided_at = new Date().toISOString();
+    update.net30_decided_by = user.email ?? null;
+  }
 
   const admin = wholesalePortalAdmin();
   if (!admin) return configError();
