@@ -120,7 +120,7 @@ export default function MonthlySalesView({ months, pace, estimate, loading, erro
       {/* Two cards: left = table, right = chart */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* LEFT card — monthly table */}
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <div className="flex flex-col overflow-hidden glass-card rounded-2xl">
           <div className="border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-700">
             Monthly results
           </div>
@@ -128,7 +128,7 @@ export default function MonthlySalesView({ months, pace, estimate, loading, erro
         </div>
 
         {/* RIGHT card — YoY chart */}
-        <div className="flex flex-col rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="flex flex-col glass-card rounded-2xl p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-gray-700">Monthly {METRICS[metric].label}</span>
             <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-1">
@@ -277,7 +277,7 @@ function ChartTooltip({
   const fmt = METRICS[metric].fmt;
   const delta = d.cur - d.prior;
   return (
-    <div className="rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
+    <div className="glass-card rounded-2xl px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
       <div className="mb-1 font-semibold text-gray-800">{label}</div>
       <div className="space-y-0.5 tabular-nums">
         <TipRow color={CUR_COLOR} label={`${curYear}`} value={fmt(d.cur)} />

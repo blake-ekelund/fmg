@@ -232,7 +232,7 @@ export function CustomerCareView({
 
 function Shortcuts({ links }: { links: [string, string][] }) {
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4">
+    <section className="glass-card rounded-2xl p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
         <Compass size={16} className="text-gray-400" /> Go to
       </h2>

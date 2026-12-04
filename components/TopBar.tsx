@@ -66,10 +66,10 @@ export default function TopBar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 hidden md:flex items-center justify-between h-14 px-6 bg-surface/85 backdrop-blur-md border-b border-line">
+      <header className="sticky top-0 z-30 hidden md:flex items-center justify-between h-14 px-6 glass border-b border-brand-900/10">
         {/* Left: page title + one-sentence description (from <PageMeta>) */}
         <div className="min-w-0 flex-1 pr-6">
-          <h1 className="truncate text-[15px] font-semibold leading-tight text-ink tracking-tight">
+          <h1 className="truncate text-[17px] font-semibold leading-tight text-ink tracking-tight">
             {title}
           </h1>
           {meta.description && (
@@ -84,9 +84,9 @@ export default function TopBar() {
           {/* Search trigger */}
           <button
             onClick={() => setCmdOpen(true)}
-            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-ink-muted hover:text-ink hover:border-line-strong bg-surface-muted border border-line transition"
+            className="flex items-center gap-2 rounded-xl px-3 py-2 text-[13.5px] text-ink-muted hover:text-ink hover:bg-white bg-white/70 border border-brand-900/10 shadow-card transition"
           >
-            <Search size={14} />
+            <Search size={16} />
             <span className="hidden lg:inline">Search…</span>
             <kbd className="hidden lg:inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle ml-4">
               ⌘K
@@ -100,13 +100,13 @@ export default function TopBar() {
           <div className="h-5 w-px bg-line" />
 
           {/* Brand toggle */}
-          <div className="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5">
+          <div className="flex gap-0.5 rounded-xl bg-brand-900/[0.07] p-1">
             {BRAND_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setBrand(opt.value)}
                 className={clsx(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition",
+                  "rounded-lg px-3 py-1 text-[13.5px] font-medium transition",
                   brand === opt.value
                     ? "bg-surface text-brand-700 shadow-card"
                     : "text-ink-muted hover:text-ink"
@@ -185,10 +185,10 @@ function UserMenu() {
           <img
             src={avatar}
             alt=""
-            className="h-7 w-7 rounded-full object-cover ring-1 ring-brand-900/10"
+            className="h-8 w-8 rounded-full object-cover ring-1 ring-brand-900/10"
           />
         ) : (
-          <div className="h-7 w-7 rounded-full bg-brand-700 text-white text-[11px] font-semibold flex items-center justify-center ring-1 ring-brand-900/10">
+          <div className="h-8 w-8 rounded-full bg-brand-700 text-white text-[13px] font-semibold flex items-center justify-center ring-1 ring-brand-900/10">
             {initials}
           </div>
         )}

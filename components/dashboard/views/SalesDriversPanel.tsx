@@ -45,7 +45,7 @@ export default function SalesDriversPanel() {
   const { data, loading, error } = useSalesDrivers(brand, open, period);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+    <div className="overflow-hidden glass-card rounded-2xl">
       <button
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
@@ -312,7 +312,7 @@ function WaterfallTooltip({
   if (!active || !payload?.length) return null;
   const b = payload[0].payload;
   return (
-    <div className="min-w-[180px] rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
+    <div className="min-w-[180px] glass-card rounded-2xl px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold text-gray-800">{b.name}</span>
         <span

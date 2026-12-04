@@ -56,7 +56,7 @@ function TooltipContent({ active, payload, label }: { active?: boolean; payload?
 export default function SalesChart({ title, data, bar2025Key, bar2026Key, loading }: Props) {
   if (loading) {
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6">
+      <div className="glass-card rounded-2xl p-6">
         <div className="text-sm font-semibold text-gray-700 mb-4">{title}</div>
         <ChartSkeleton height="h-64" />
       </div>
@@ -64,7 +64,7 @@ export default function SalesChart({ title, data, bar2025Key, bar2026Key, loadin
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-6">
+    <div className="glass-card rounded-2xl p-6">
       <div className="text-sm font-semibold text-gray-700 mb-4">{title}</div>
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={data} barGap={2} barCategoryGap="20%">

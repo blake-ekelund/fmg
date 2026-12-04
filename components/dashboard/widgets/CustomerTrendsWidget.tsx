@@ -54,7 +54,7 @@ export default function CustomerTrendsWidget() {
   const chartData = data.slice(-6);
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5">
+    <div className="glass-card rounded-2xl p-5">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <Activity size={18} className="text-gray-500" />

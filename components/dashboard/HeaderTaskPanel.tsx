@@ -90,7 +90,7 @@ export default function HeaderTaskPanel() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 w-full lg:w-[340px] xl:w-[380px] shrink-0">
+      <div className="glass-card rounded-2xl p-4 w-full lg:w-[340px] xl:w-[380px] shrink-0">
         <div className="space-y-2">
           <div className="h-4 w-20 bg-gray-100 rounded animate-pulse" />
           {[1, 2, 3].map((i) => (
@@ -103,7 +103,7 @@ export default function HeaderTaskPanel() {
 
   return (
     <>
-      <div id="widget-tasks" className="rounded-2xl border border-gray-200 bg-white p-4 w-full lg:w-[340px] xl:w-[380px] shrink-0 scroll-mt-6">
+      <div id="widget-tasks" className="glass-card rounded-2xl p-4 w-full lg:w-[340px] xl:w-[380px] shrink-0 scroll-mt-6">
         {/* Header row */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2.5">

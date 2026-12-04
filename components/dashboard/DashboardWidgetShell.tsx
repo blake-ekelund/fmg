@@ -44,7 +44,7 @@ export default function DashboardWidgetShell({ icon: Icon, title, tabs, defaultT
   };
 
   return (
-    <div id={id} className="rounded-2xl border border-gray-200 bg-white overflow-hidden scroll-mt-6">
+    <div id={id} className="glass-card rounded-2xl overflow-hidden scroll-mt-6">
       {/* Header — always visible */}
       <div
         className="flex items-center justify-between flex-wrap gap-3 p-5 cursor-pointer select-none"

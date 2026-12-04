@@ -66,7 +66,7 @@ function Tile({
   return (
     <Link
       href={href}
-      className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 transition-colors hover:border-gray-300 hover:bg-gray-50/60"
+      className="block glass-card rounded-2xl px-4 py-3.5 transition-colors hover:border-gray-300 hover:bg-gray-50/60"
     >
       <div className="text-xs font-medium uppercase tracking-wide text-gray-400">
         {label}
@@ -89,7 +89,7 @@ function Tile({
           </span>
         )}
       </div>
-      <div className="mt-1 truncate text-xs text-gray-500">{sub}</div>
+      <div className="mt-1 line-clamp-2 text-xs leading-snug text-gray-500" title={typeof sub === "string" ? sub : undefined}>{sub}</div>
     </Link>
   );
 }

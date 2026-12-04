@@ -71,7 +71,7 @@ export default function MyTasksWidget() {
   const totalTasks = pushed.length + overdue.length + dueToday.length + dueThisWeek.length;
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5">
+    <div className="glass-card rounded-2xl p-5">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <ListTodo size={18} className="text-gray-500" />

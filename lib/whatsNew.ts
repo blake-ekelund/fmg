@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-03-new-look",
+    date: "2026-12-03",
+    title: "A lighter look, bigger text and an easier menu",
+    body:
+      "The menu on the left is now light, with larger words and one clear highlight on the page you're on. Click a section such as Storefronts to open its pages. Small text across the site is larger and darker, so it's easier to read.",
+  },
+  {
     id: "2026-12-03-wholesale-onboarding",
     date: "2026-12-03",
     title: "Wholesale sign-up finds returning shops; Approve creates new ones in Fishbowl",

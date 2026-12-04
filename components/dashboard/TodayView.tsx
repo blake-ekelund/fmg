@@ -166,7 +166,7 @@ export default function TodayView({
         )}
       </div>
 
-      <div className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <div className="divide-y divide-gray-100 overflow-hidden glass-card rounded-2xl">
         {lines.map((l) => {
           // A line that has just been cleared folds shut on its own.
           const isOpen = open === l.area && l.state === "needs";

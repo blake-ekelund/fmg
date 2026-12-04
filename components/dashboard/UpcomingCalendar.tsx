@@ -182,7 +182,7 @@ export default function UpcomingCalendar({
     : rowsFor((d) => d >= todayISO && d <= weekOutISO);
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white">
+    <section className="glass-card rounded-2xl">
       <header className="flex items-center gap-2 border-b border-gray-100 px-4 py-3">
         <CalendarDays size={16} className="shrink-0 text-gray-400" />
         <h2 className="text-sm font-semibold text-gray-900">

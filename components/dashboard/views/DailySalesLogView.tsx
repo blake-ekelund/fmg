@@ -67,7 +67,7 @@ function ChartTooltip({
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
-    <div className="rounded-xl border border-gray-200 bg-white/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
+    <div className="glass-card rounded-2xl px-3 py-2 text-xs shadow-lg backdrop-blur-sm">
       <div className="mb-1 font-semibold text-gray-800">{d.dateLong}</div>
       <div className="space-y-0.5 tabular-nums">
         <Row label="Sales" value={money(d.sales)} color={METRICS.sales.color} />
@@ -265,7 +265,7 @@ export default function DailySalesLogView({ days, kpis, loading, error }: Props)
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* LEFT card — daily table */}
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <div className="flex flex-col overflow-hidden glass-card rounded-2xl">
           <div className="border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-700">
             Daily log
           </div>
@@ -273,7 +273,7 @@ export default function DailySalesLogView({ days, kpis, loading, error }: Props)
         </div>
 
         {/* RIGHT card — chart (we'll refine this next) */}
-        <div className="flex flex-col rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="flex flex-col glass-card rounded-2xl p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-gray-700">
               Daily {METRICS[metric].label}

@@ -64,7 +64,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
     return (
       <div className="space-y-4">
         <h2 className="text-lg font-semibold text-gray-800">Customer Health</h2>
-        <ChartSkeleton height="h-56" className="rounded-2xl border border-gray-200 bg-white p-4" />
+        <ChartSkeleton height="h-56" className="glass-card rounded-2xl p-4" />
       </div>
     );
   }
@@ -115,7 +115,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
 
       {/* ─── Chart 1: Growth & Acquisition (New Customers + Reorders) ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="glass-card rounded-2xl p-5">
           <div className="text-sm font-semibold text-gray-700 mb-3">New Customers & Reorders</div>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={data} barGap={2} barCategoryGap="20%">
@@ -131,7 +131,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
         </div>
 
         {/* ─── Chart 2: Churn & Risk (Newly At Risk + Newly Churned) ─── */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="glass-card rounded-2xl p-5">
           <div className="text-sm font-semibold text-gray-700 mb-3">Churn & Risk Trends</div>
           <ResponsiveContainer width="100%" height={240}>
             <LineChart data={data}>
@@ -148,7 +148,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
       </div>
 
       {/* ─── Chart 3: Reactivations ─── */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-5">
+      <div className="glass-card rounded-2xl p-5">
         <div className="text-sm font-semibold text-gray-700 mb-3">Reactivations — Customers Returning to Active</div>
         <ResponsiveContainer width="100%" height={240}>
           <BarChart data={data} barGap={2} barCategoryGap="20%">
@@ -164,7 +164,7 @@ export default function CustomerHealthSection({ data, kpis, loading }: Props) {
       </div>
 
       {/* ─── Monthly Detail Table ─── */}
-      <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+      <div className="glass-card rounded-2xl overflow-hidden">
         <div className="px-5 py-3 border-b border-gray-100">
           <div className="text-sm font-semibold text-gray-700">Monthly Detail</div>
         </div>

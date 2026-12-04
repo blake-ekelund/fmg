@@ -6,7 +6,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
-  GripVertical,
+  Settings,
   ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
@@ -19,9 +19,9 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 /* ---------------------------
    Constants
 --------------------------- */
-const MIN_WIDTH = 200;
-const MAX_WIDTH = 320;
-const COLLAPSED_WIDTH = 56;
+const MIN_WIDTH = 232;
+const MAX_WIDTH = 340;
+const COLLAPSED_WIDTH = 68;
 
 type Props = {
   collapsed: boolean;
@@ -126,9 +126,12 @@ export default function Sidebar({
 
   const sidebarWidth = collapsed ? COLLAPSED_WIDTH : width;
 
+  const firstName = profile?.first_name || profile?.email || "";
+  const initial = (firstName.trim()[0] ?? "?").toUpperCase();
+
   return (
     <aside
-      className="hidden md:fixed md:inset-y-0 md:left-0 md:flex flex-col bg-brand-900 z-40 select-none"
+      className="glass hidden md:fixed md:inset-y-0 md:left-0 md:flex flex-col z-40 select-none border-r border-brand-900/10"
       style={{
         width: sidebarWidth,
         transition: dragRef.current ? "none" : "width 200ms ease",
@@ -137,17 +140,18 @@ export default function Sidebar({
       {/* Header */}
       <div
         className={clsx(
-          "h-14 flex items-center shrink-0 border-b border-white/8",
-          collapsed ? "justify-center px-0" : "justify-between px-3"
+          "h-14 flex items-center shrink-0",
+          collapsed ? "justify-center px-0" : "justify-between pl-4 pr-2.5"
         )}
       >
-        {!collapsed && <Logo inverse size={26} className="min-w-0" />}
+        {!collapsed && <Logo size={30} className="min-w-0" />}
         <button
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={onToggle}
-          className="p-1.5 rounded-md text-white/40 hover:text-white hover:bg-white/10 transition"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-900/[0.06] hover:text-ink transition"
         >
-          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
 
@@ -156,7 +160,7 @@ export default function Sidebar({
           it's only a column of icons, so it never needs to scroll. */}
       <nav
         className={clsx(
-          "nav-rail flex-1 py-2 px-2 space-y-0.5",
+          "flex-1 px-2.5 pb-3 pt-1 space-y-0.5",
           collapsed ? "overflow-visible" : "overflow-y-auto"
         )}
       >
@@ -165,10 +169,13 @@ export default function Sidebar({
           const isOpen = openSections.has(section.label);
           const hasActive = sectionHasActive(section);
 
-          /* ─── Root items (Overview) — no dropdown ─── */
+          /* ─── Root items (Dashboard, Task List…) — no dropdown ─── */
           if (isRoot) {
             return (
-              <div key="__root" className="mb-2 space-y-0.5">
+              <div
+                key="__root"
+                className="mb-2 space-y-0.5 border-b border-brand-900/[0.08] pb-2"
+              >
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
@@ -176,18 +183,11 @@ export default function Sidebar({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={clsx(
-                        "relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors",
-                        collapsed && "justify-center px-0",
-                        active
-                          ? "bg-white/12 text-white font-medium"
-                          : "text-white/60 hover:bg-white/8 hover:text-white"
-                      )}
+                      title={collapsed ? item.label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      className={clsx(ROW, collapsed && "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}
                     >
-                      {active && (
-                        <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent-500" />
-                      )}
-                      <Icon size={15} className="shrink-0" strokeWidth={active ? 2.2 : 1.6} />
+                      <Icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                     </Link>
                   );
@@ -201,114 +201,98 @@ export default function Sidebar({
           if (collapsed) {
             const SectionIcon = section.icon ?? section.items[0].icon;
             return (
-              <div key={section.label} className="relative group flex justify-center py-0.5">
+              <div key={section.label} className="relative group">
                 <Link
                   href={section.items[0].href}
                   aria-label={section.label}
-                  className={clsx(
-                    "relative p-2 rounded-lg transition-colors",
-                    hasActive
-                      ? "bg-white/12 text-white"
-                      : "text-white/50 hover:bg-white/8 hover:text-white"
-                  )}
+                  className={clsx(ROW, "justify-center px-0", hasActive ? ROW_ACTIVE : ROW_IDLE)}
                 >
-                  {hasActive && (
-                    <span className="absolute left-[-8px] top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent-500" />
-                  )}
-                  <SectionIcon size={15} />
+                  <SectionIcon size={18} strokeWidth={hasActive ? 2.1 : 1.75} />
                 </Link>
 
-                {/* Flyout. The gap to the sidebar is transparent padding (pl-2), not a
+                {/* Flyout. The gap to the sidebar is transparent padding (pl-3), not a
                     margin, so the pointer never leaves the hover group on its way
                     across — with a margin the flyout vanished before you reached it. */}
-                <div className="absolute left-full top-0 z-50 hidden pl-2 group-hover:block">
-                <div className="min-w-[190px] rounded-xl border border-line bg-surface shadow-overlay p-1.5">
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-subtle">
-                    {section.label}
+                <div className="absolute left-full top-0 z-50 hidden pl-3 group-hover:block group-focus-within:block">
+                  <div className="min-w-[220px] rounded-2xl border border-line bg-surface p-2 shadow-overlay">
+                    <div className="px-2.5 pb-1.5 pt-1 text-[13px] font-semibold text-ink">
+                      {section.label}
+                    </div>
+                    {section.items.map((item) => {
+                      const active = isActive(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          className={clsx(
+                            "flex min-h-9 items-center rounded-lg px-2.5 py-2 text-[14px] transition-colors",
+                            active
+                              ? "bg-brand-700 font-medium text-white"
+                              : "text-ink-secondary hover:bg-surface-sunken hover:text-ink"
+                          )}
+                        >
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                      );
+                    })}
                   </div>
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = isActive(item.href);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={clsx(
-                          "flex items-center gap-2.5 rounded-lg px-2 py-[7px] text-[13px] transition-colors",
-                          active
-                            ? "bg-brand-50 text-brand-700 font-medium"
-                            : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
-                        )}
-                      >
-                        <Icon size={14} className="shrink-0" strokeWidth={active ? 2 : 1.5} />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
                 </div>
               </div>
             );
           }
 
-          /* ─── Expanded: collapsible section ─── */
+          /* ─── Expanded: a section is a plain row (icon, name, arrow) that
+                 opens its pages underneath, hung off a guide line ─── */
+          const SectionIcon = section.icon ?? section.items[0].icon;
           return (
             <div key={section.label}>
-              {/* Section header */}
               <button
                 onClick={() => toggleSection(section.label)}
+                aria-expanded={isOpen}
                 className={clsx(
-                  "flex items-center gap-1.5 w-full rounded-md px-2 py-[6px] text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors",
-                  hasActive
-                    ? "text-white/70"
-                    : "text-white/35 hover:text-white/60"
+                  ROW,
+                  "w-full text-left",
+                  hasActive ? "font-semibold text-brand-700" : "text-ink-secondary",
+                  "hover:bg-brand-900/[0.06] hover:text-ink"
                 )}
               >
+                <SectionIcon size={18} className="shrink-0" strokeWidth={hasActive ? 2.1 : 1.75} />
+                <span className="truncate">{section.label}</span>
                 <ChevronRight
-                  size={11}
+                  size={16}
                   className={clsx(
-                    "shrink-0 transition-transform duration-150",
+                    "ml-auto shrink-0 text-ink-subtle transition-transform duration-150",
                     isOpen && "rotate-90"
                   )}
                 />
-                <span className="truncate">{section.label}</span>
               </button>
 
-              {/* Section items */}
               <div
                 className={clsx(
-                  "overflow-hidden transition-all duration-150 ease-in-out",
-                  isOpen ? "max-h-[500px] opacity-100" : "max-h-0 opacity-0"
+                  "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+                  isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
                 )}
               >
-                <div className="space-y-px py-0.5">
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = isActive(item.href);
-
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className={clsx(
-                          "relative flex items-center gap-2.5 rounded-lg px-2 pl-[22px] py-[7px] text-[13px] transition-colors",
-                          active
-                            ? "bg-white/12 text-white font-medium"
-                            : "text-white/60 hover:bg-white/8 hover:text-white"
-                        )}
-                      >
-                        {active && (
-                          <span className="absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-accent-500" />
-                        )}
-                        <Icon
-                          size={14}
-                          className="shrink-0"
-                          strokeWidth={active ? 2.2 : 1.6}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    );
-                  })}
+                <div className="overflow-hidden" inert={!isOpen}>
+                  <div className="ml-[21px] space-y-0.5 border-l border-brand-900/10 py-1 pl-2.5">
+                    {section.items.map((item) => {
+                      const active = isActive(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          className={clsx(
+                            "flex min-h-9 items-center rounded-lg px-3 py-2 text-[14px] leading-tight transition-colors",
+                            active ? ROW_ACTIVE : ROW_IDLE
+                          )}
+                        >
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -316,16 +300,52 @@ export default function Sidebar({
         })}
       </nav>
 
-      {/* Logout */}
-      <div className="px-2 pb-3 shrink-0 pt-2 border-t border-white/8">
-        <button
-          onClick={handleLogout}
+      {/* Who's signed in + the two things people look for down here */}
+      <div className="shrink-0 border-t border-brand-900/[0.08] p-2.5">
+        {!collapsed && profile && (
+          <div className="mb-1 flex items-center gap-2.5 px-2 py-1.5">
+            {profile.avatar_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={profile.avatar_url}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-brand-900/10"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[14px] font-semibold text-white">
+                {initial}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-semibold leading-tight text-ink">
+                {firstName}
+              </div>
+              {profile.first_name && (
+                <div className="truncate text-[12.5px] leading-snug text-ink-muted">
+                  {profile.email}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        <Link
+          href="/settings"
+          title={collapsed ? "Settings" : undefined}
           className={clsx(
-            "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors text-white/45 hover:bg-white/8 hover:text-white w-full",
-            collapsed && "justify-center px-0"
+            ROW,
+            collapsed && "justify-center px-0",
+            isActive("/settings") ? ROW_ACTIVE : ROW_IDLE
           )}
         >
-          <LogOut size={14} className="shrink-0" />
+          <Settings size={18} className="shrink-0" strokeWidth={1.75} />
+          {!collapsed && <span>Settings</span>}
+        </Link>
+        <button
+          onClick={handleLogout}
+          title={collapsed ? "Log out" : undefined}
+          className={clsx(ROW, "w-full", collapsed && "justify-center px-0", ROW_IDLE)}
+        >
+          <LogOut size={18} className="shrink-0" strokeWidth={1.75} />
           {!collapsed && <span>Log out</span>}
         </button>
       </div>
@@ -334,14 +354,19 @@ export default function Sidebar({
       {!collapsed && (
         <div
           onMouseDown={startDrag}
-          className="absolute top-0 right-0 bottom-0 w-1 cursor-col-resize group hover:bg-accent-500/60 transition-colors"
+          className="absolute top-0 -right-0.5 bottom-0 w-1.5 cursor-col-resize hover:bg-brand-400/50 transition-colors"
           title="Drag to resize"
-        >
-          <div className="absolute top-1/2 -translate-y-1/2 right-0 translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
-            <GripVertical size={10} className="text-white/50" />
-          </div>
-        </div>
+        />
       )}
     </aside>
   );
 }
+
+/* One row shape for everything in the rail: 40px tall, 14.5px type, so every
+   target is easy to read and easy to hit. The current page is a solid navy
+   pill — no guessing where you are. */
+const ROW =
+  "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] leading-tight transition-colors";
+const ROW_ACTIVE =
+  "bg-brand-700 font-medium text-white shadow-[0_6px_16px_-8px_rgb(16_41_58/0.6)]";
+const ROW_IDLE = "text-ink-secondary hover:bg-brand-900/[0.06] hover:text-ink";
