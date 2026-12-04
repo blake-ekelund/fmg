@@ -100,54 +100,152 @@ export type SavedSettlement = SettlementJournalEntry & {
   /** First name of whoever ticked it. */
   qboEnteredBy?: string | null;
   /** SKU corrections made on this entry: the SKU in Amazon's file → the
-   *  Fishbowl part it's booked as. `groups` already has them applied.
-   *  undefined = the column isn't there yet (db push pending). */
-  skuMap?: Record<string, string>;
+   *  Fishbowl part (or the lines) it's booked as. `groups` already has them
+   *  applied. undefined = the column isn't there yet (db push pending). */
+  skuMap?: SkuMap;
+  /** Units and Sales of each SKU as Amazon's file has it, before corrections. */
+  skuSources?: Record<string, { units: number | null; sales: number }>;
 };
 
-/** A stored sku_map, cleaned: string → different, non-empty string. */
-export function cleanSkuMap(raw: unknown): Record<string, string> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<string, string> = {};
-  for (const [from, to] of Object.entries(raw as Record<string, unknown>)) {
-    const t = typeof to === "string" ? to.trim() : "";
-    if (from && t && t !== from) out[from] = t;
+/** One line a SKU is booked as when it's broken up (a kit into its parts). */
+export type SkuSplitLine = { part: string; quantity: number; unitPrice: number };
+
+/**
+ * A correction to one SKU from Amazon's file: a part number (book it as that
+ * part, at Amazon's own quantities and prices), or lines (book it as these
+ * instead — one SKU can become several, e.g. a kit broken into its parts).
+ * Lines must add up to the SKU's Sales, to the cent.
+ */
+export type SkuFix = string | SkuSplitLine[];
+export type SkuMap = Record<string, SkuFix>;
+
+const cents = (n: number) => Math.round(n * 100);
+export const splitCents = (lines: SkuSplitLine[]) => lines.reduce((s, l) => s + l.quantity * cents(l.unitPrice), 0);
+
+function cleanLines(raw: unknown): SkuSplitLine[] | null {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 40) return null;
+  const out: SkuSplitLine[] = [];
+  for (const l of raw as Array<Record<string, unknown>>) {
+    const part = typeof l?.part === "string" ? l.part.trim() : "";
+    const quantity = Number(l?.quantity);
+    const unitPrice = Number(l?.unitPrice);
+    if (!part || !Number.isInteger(quantity) || quantity <= 0) return null;
+    if (!Number.isFinite(unitPrice) || unitPrice < 0 || Math.abs(unitPrice * 100 - cents(unitPrice)) > 1e-6) return null;
+    out.push({ part, quantity, unitPrice: cents(unitPrice) / 100 });
   }
   return out;
 }
 
-/** The line groups with each corrected SKU swapped for its Fishbowl part. */
-export function applySkuMap(groups: SettlementLineGroup[], map: Record<string, string>): SettlementLineGroup[] {
-  if (!Object.keys(map).length) return groups;
-  return groups.map((g) => (g.sku && map[g.sku] ? { ...g, sku: map[g.sku] } : g));
+/** A stored sku_map, cleaned: anything malformed is dropped. */
+export function cleanSkuMap(raw: unknown): SkuMap {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: SkuMap = {};
+  for (const [from, fix] of Object.entries(raw as Record<string, unknown>)) {
+    if (!from) continue;
+    if (typeof fix === "string") {
+      if (fix.trim() && fix.trim() !== from) out[from] = fix.trim();
+    } else {
+      const lines = cleanLines(fix);
+      if (lines) out[from] = lines;
+    }
+  }
+  return out;
+}
+
+/** What Amazon's file says about each SKU, before any correction. */
+export function skuSources(groups: SettlementLineGroup[]): Record<string, { units: number | null; sales: number }> {
+  const out: Record<string, { units: number | null; salesCents: number }> = {};
+  for (const g of groups) {
+    if (!g.sku) continue;
+    const s = (out[g.sku] ??= { units: null, salesCents: 0 });
+    if (isUnitLine(g.transactionType, g.amountType, g.amountDescription)) {
+      s.salesCents += g.cents;
+      if (g.units != null) s.units = (s.units ?? 0) + g.units;
+    }
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { units: v.units, sales: v.salesCents / 100 }]));
 }
 
 /**
- * Change a SKU on an entry. `from` is the SKU as the table shows it — one
- * from Amazon's file, or a part an earlier correction pointed at. Everything
- * shown as `from` becomes `to`: a raw SKU is mapped, and earlier corrections
- * that landed on `from` follow it, so a correction never points at a SKU that
- * is itself corrected. `to` empty or equal to a raw SKU's own name puts that
- * SKU back as Amazon sent it.
+ * The corrections that still hold for these groups: a SKU that's no longer in
+ * the file is dropped, and so is a break-up whose lines no longer add up to
+ * the SKU's Sales (the file was uploaded again with different numbers) — that
+ * SKU goes back to how Amazon sent it, where it's seen and fixed again.
  */
-export function changeSku(
-  map: Record<string, string>,
-  rawSkus: Iterable<string>,
-  from: string,
-  to: string,
-): Record<string, string> {
-  const raw = new Set(rawSkus);
-  const target = to.trim();
-  const next: Record<string, string> = {};
-  for (const [a, b] of Object.entries(map)) {
-    if (!raw.has(a)) continue; // a correction for a SKU no longer in the file
-    next[a] = b === from && target ? target : b;
+export function liveSkuMap(groups: SettlementLineGroup[], map: SkuMap): SkuMap {
+  const src = skuSources(groups);
+  const out: SkuMap = {};
+  for (const [from, fix] of Object.entries(map)) {
+    if (!src[from]) continue;
+    if (typeof fix !== "string" && splitCents(fix) !== cents(src[from].sales)) continue;
+    out[from] = fix;
   }
-  if (raw.has(from)) {
-    if (target) next[from] = target;
-    else delete next[from];
+  return out;
+}
+
+/** Share `total` cents across `weights`, exactly (largest remainders get the odd cents). */
+function allocate(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((s, w) => s + w, 0);
+  if (!sum) return weights.map((_, i) => (i === 0 ? total : 0));
+  const exact = weights.map((w) => (total * w) / sum);
+  const out = exact.map((x) => Math.trunc(x));
+  let left = total - out.reduce((s, n) => s + n, 0);
+  const order = exact.map((x, i) => ({ i, frac: Math.abs(x - Math.trunc(x)) })).sort((a, b) => b.frac - a.frac);
+  for (let k = 0; left !== 0 && k < order.length; k++) {
+    out[order[k].i] += Math.sign(left);
+    left -= Math.sign(left);
   }
-  return cleanSkuMap(next);
+  return out;
+}
+
+/**
+ * The line groups with the corrections applied. A renamed SKU just changes
+ * name. A broken-up SKU becomes one set of groups per line: its Sales and
+ * units are the lines' own, and everything else on the SKU (fees, shipping,
+ * refunds…) is shared out by each line's share of Sales, so every column
+ * still adds up to exactly what Amazon sent.
+ */
+export function applySkuMap(groups: SettlementLineGroup[], map: SkuMap): SettlementLineGroup[] {
+  const live = liveSkuMap(groups, map);
+  if (!Object.keys(live).length) return groups;
+  return groups.flatMap((g) => {
+    const fix = g.sku ? live[g.sku] : undefined;
+    if (!fix) return [g];
+    if (typeof fix === "string") return [{ ...g, sku: fix }];
+    const lineCents = fix.map((l) => l.quantity * cents(l.unitPrice));
+    const unit = isUnitLine(g.transactionType, g.amountType, g.amountDescription);
+    const shares = unit ? lineCents : allocate(g.cents, lineCents);
+    return fix.map((l, i) => ({
+      ...g,
+      sku: l.part,
+      count: i === 0 ? g.count : 0,
+      cents: shares[i],
+      units: unit ? l.quantity : undefined,
+    }));
+  });
+}
+
+/**
+ * Set (or with `fix` empty, remove) the correction for one SKU from Amazon's
+ * file. Throws, in words for the person, when it can't be right.
+ */
+export function setSkuFix(groups: SettlementLineGroup[], map: SkuMap, from: string, fix: SkuFix | null): SkuMap {
+  const src = skuSources(groups)[from];
+  if (!src) throw new Error(`${from} isn't a SKU in this settlement's file.`);
+  const next: SkuMap = { ...liveSkuMap(groups, map) };
+  delete next[from];
+  if (fix == null || fix === "" || fix === from) return next;
+  if (typeof fix === "string") return { ...next, [from]: fix.trim() };
+  const lines = cleanLines(fix);
+  if (!lines) throw new Error("Each line needs a part, a whole quantity above zero and a price in dollars and cents.");
+  const diff = splitCents(lines) - cents(src.sales);
+  if (diff !== 0) {
+    const usd = (c: number) => `$${(Math.abs(c) / 100).toFixed(2)}`;
+    throw new Error(
+      `The lines add up to ${usd(splitCents(lines))} but Amazon's Sales for ${from} is ${usd(cents(src.sales))} — ${usd(diff)} ${diff > 0 ? "over" : "short"}.`,
+    );
+  }
+  return { ...next, [from]: lines };
 }
 
 /**

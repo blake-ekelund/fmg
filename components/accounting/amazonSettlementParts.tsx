@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Send, Sparkles, Undo2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Plus, Send, Sparkles, Undo2, X } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import { amazonPoNum } from "@/lib/amazonFishbowlEstimate";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -14,6 +14,7 @@ import {
   type FishbowlComparison,
   type JeColumn,
   type SavedSettlement,
+  type SkuFix,
 } from "@/lib/amazonSettlement";
 
 /* Shared by Accounting → Amazon Payments (the list) and each entry's own page
@@ -363,45 +364,277 @@ export function poLabel(je: SavedSettlement): string {
 }
 
 type CatalogPart = { part: string; name: string };
+type DraftLine = { part: string; quantity: string; unitPrice: string };
 
-/** Save a SKU change on an entry; returns the entry with it applied. */
-async function saveSkuChange(settlementId: string, from: string, to: string): Promise<SavedSettlement> {
+/** Save a SKU correction on an entry; returns the entry with it applied. */
+async function saveSkuFix(settlementId: string, from: string, fix: SkuFix | null): Promise<SavedSettlement> {
   const res = await fetch(`${AMAZON_SETTLEMENTS_API}?sku=${encodeURIComponent(settlementId)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...(await authHeader()) },
-    body: JSON.stringify({ from, to }),
+    body: JSON.stringify(Array.isArray(fix) ? { from, lines: fix } : { from, to: fix ?? "" }),
   });
   const j = (await res.json().catch(() => ({}))) as { entry?: SavedSettlement; error?: string };
   if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't change that SKU.");
   return j.entry;
 }
 
+const toCents = (s: string) => Math.round(Number(s) * 100);
+
+/**
+ * Change one SKU from Amazon's file: book it as a Fishbowl part, or break it
+ * up into several lines (a kit into its parts). The lines must add up to the
+ * SKU's Sales to the cent — Save stays off until they do.
+ */
+function SkuChangeModal({
+  je,
+  sku,
+  parts,
+  onClose,
+  onSaved,
+}: {
+  je: SavedSettlement;
+  /** The SKU as it is in Amazon's file. */
+  sku: string;
+  parts: CatalogPart[];
+  onClose: () => void;
+  onSaved: (entry: SavedSettlement) => void;
+}) {
+  const source = je.skuSources?.[sku] ?? { units: null, sales: 0 };
+  const current = je.skuMap?.[sku];
+  const salesCents = Math.round(source.sales * 100);
+  const evenPrice = source.units && salesCents % source.units === 0 ? (salesCents / source.units / 100).toFixed(2) : "";
+  const [lines, setLines] = useState<DraftLine[]>(() =>
+    Array.isArray(current)
+      ? current.map((l) => ({ part: l.part, quantity: String(l.quantity), unitPrice: l.unitPrice.toFixed(2) }))
+      : [{ part: typeof current === "string" ? current : "", quantity: source.units ? String(source.units) : "", unitPrice: evenPrice }],
+  );
+  // Until a quantity or price is touched (or a line added) this is a plain
+  // rename: Amazon's own quantities and prices, under another part.
+  const [reshaped, setReshaped] = useState(Array.isArray(current));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const setLine = (i: number, patch: Partial<DraftLine>) => {
+    if ("quantity" in patch || "unitPrice" in patch) setReshaped(true);
+    setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  };
+  const partOf = (typed: string) => (parts.find((p) => p.part.toLowerCase() === typed.trim().toLowerCase())?.part ?? typed).trim();
+  const lineCents = (l: DraftLine) => (Number(l.quantity) || 0) * (toCents(l.unitPrice) || 0);
+  const total = lines.reduce((s, l) => s + lineCents(l), 0);
+  const diff = total - salesCents;
+  const lineOk = (l: DraftLine) =>
+    !!l.part.trim() && Number.isInteger(Number(l.quantity)) && Number(l.quantity) > 0 && /^\d+(\.\d{1,2})?$/.test(l.unitPrice.trim());
+  const rename = !reshaped && lines.length === 1;
+  const ready = rename ? !!lines[0].part.trim() : lines.every(lineOk) && diff === 0;
+  const usd = (c: number) => `$${money(c / 100)}`;
+
+  const submit = async (fix: SkuFix | null) => {
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await saveSkuFix(je.settlementId, sku, fix));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't change that SKU.");
+      setSaving(false);
+    }
+  };
+  const save = () =>
+    void submit(
+      rename
+        ? partOf(lines[0].part)
+        : lines.map((l) => ({ part: partOf(l.part), quantity: Number(l.quantity), unitPrice: toCents(l.unitPrice) / 100 })),
+    );
+
+  const field = "rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-[#0b2a4a] focus:outline-none disabled:bg-gray-50";
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}
+      onKeyDown={(e) => e.key === "Escape" && !saving && onClose()}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="sku-change-title" className="w-full max-w-2xl rounded-xl bg-white shadow-xl">
+        <div className="border-b border-gray-200 px-5 py-4">
+          <h3 id="sku-change-title" className="text-base font-semibold text-gray-900">
+            Change SKU
+          </h3>
+          <p className="mt-1 text-sm text-gray-600">
+            Amazon sent <span className="font-medium text-gray-900">{sku}</span>
+            {source.units != null ? ` · ${source.units} ${source.units === 1 ? "unit" : "units"}` : ""} · Sales{" "}
+            <span className="font-medium text-gray-900">{usd(salesCents)}</span>
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            Pick the Fishbowl part to book it as. To break up a kit, add a line for each part — the lines have to add up to
+            the Sales above.
+          </p>
+        </div>
+
+        <form
+          className="space-y-3 px-5 py-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !saving) save();
+          }}
+        >
+          <datalist id="amazon-sku-parts">
+            {parts.map((p) => (
+              <option key={p.part} value={p.part}>
+                {p.name}
+              </option>
+            ))}
+          </datalist>
+          <div className="grid grid-cols-[1fr_5rem_6.5rem_6rem_1.5rem] items-center gap-x-2 gap-y-2 text-xs text-gray-500">
+            <span>Fishbowl part</span>
+            <span className="text-right">Qty</span>
+            <span className="text-right">Unit price</span>
+            <span className="text-right">Line total</span>
+            <span />
+            {lines.map((l, i) => {
+              const known = parts.find((p) => p.part.toLowerCase() === l.part.trim().toLowerCase());
+              return (
+                <div key={i} className="contents">
+                  <div>
+                    <input
+                      autoFocus={i === lines.length - 1}
+                      list="amazon-sku-parts"
+                      value={l.part}
+                      onChange={(e) => setLine(i, { part: e.target.value })}
+                      placeholder="Type a part number or name"
+                      aria-label={`Line ${i + 1} part`}
+                      maxLength={70}
+                      disabled={saving}
+                      className={`${field} w-full`}
+                    />
+                    {l.part.trim() && (
+                      <div className={`mt-0.5 truncate ${known ? "text-gray-500" : "text-amber-700"}`}>
+                        {known ? known.name : "Not in the catalog — check the part number"}
+                      </div>
+                    )}
+                  </div>
+                  <input
+                    value={l.quantity}
+                    onChange={(e) => setLine(i, { quantity: e.target.value })}
+                    inputMode="numeric"
+                    aria-label={`Line ${i + 1} quantity`}
+                    disabled={saving}
+                    className={`${field} self-start text-right tabular-nums`}
+                  />
+                  <input
+                    value={l.unitPrice}
+                    onChange={(e) => setLine(i, { unitPrice: e.target.value })}
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    aria-label={`Line ${i + 1} unit price`}
+                    disabled={saving}
+                    className={`${field} self-start text-right tabular-nums`}
+                  />
+                  <span className="self-start py-1.5 text-right text-sm tabular-nums text-gray-900">{usd(lineCents(l))}</span>
+                  {lines.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReshaped(true);
+                        setLines((ls) => ls.filter((_, k) => k !== i));
+                      }}
+                      disabled={saving}
+                      aria-label={`Remove line ${i + 1}`}
+                      className="self-start py-1.5 text-gray-400 hover:text-red-700"
+                    >
+                      <X size={14} />
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setReshaped(true);
+                // The new line starts with whatever is still missing, at qty 1.
+                setLines((ls) => [...ls, { part: "", quantity: "1", unitPrice: diff < 0 ? (-diff / 100).toFixed(2) : "" }]);
+              }}
+              disabled={saving}
+              className="inline-flex items-center gap-1 text-sm font-medium text-[#0b2a4a] hover:underline"
+            >
+              <Plus size={14} /> Add line
+            </button>
+            <span
+              role="status"
+              className={`ml-auto text-sm tabular-nums ${rename || diff === 0 ? "text-green-700" : "font-medium text-red-700"}`}
+            >
+              {rename
+                ? `Same quantities and prices as Amazon · ${usd(salesCents)}`
+                : diff === 0
+                  ? `Lines add up to ${usd(salesCents)}`
+                  : `Lines ${usd(total)} of ${usd(salesCents)} · ${usd(Math.abs(diff))} ${diff > 0 ? "over" : "short"}`}
+            </span>
+          </div>
+
+          {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3">
+            {current !== undefined && (
+              <button
+                type="button"
+                onClick={() => void submit(null)}
+                disabled={saving}
+                className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-red-700"
+              >
+                <Undo2 size={13} /> Put back as Amazon sent it
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!ready || saving}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b2a4a] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#123a63] disabled:opacity-40"
+            >
+              {saving && <Loader2 size={14} className="animate-spin" />} Save
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Amazon Data by SKU: one row per product, plus the lines with no SKU, tying
- * back to the entry. With `onChange` (the entry's own page) each SKU can be
- * changed to the Fishbowl part it should be booked as — type to search the
- * catalog — for when Amazon's listing SKU isn't a part number. The change is
- * kept on the entry and used for the Fishbowl estimate; the file isn't touched.
+ * back to the entry. With `onChange` (the entry's own page) a SKU can be
+ * changed — the pencil opens a dialog to book it as a Fishbowl part, or break
+ * it up into several — for when Amazon's listing SKU isn't a part number. The
+ * change is kept on the entry and used for the Fishbowl estimate; the file
+ * isn't touched.
  */
 export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (entry: SavedSettlement) => void }) {
   const { hasSkus, rows, unassigned } = useMemo(() => summarizeBySku(je.groups), [je.groups]);
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
   const [parts, setParts] = useState<CatalogPart[] | null>(null);
   const canEdit = !!onChange && je.skuMap !== undefined;
-  // Amazon's SKUs that were changed to each part shown.
+  // Amazon's SKUs that were changed into each part shown.
   const changedFrom = useMemo(() => {
     const m = new Map<string, string[]>();
-    for (const [from, to] of Object.entries(je.skuMap ?? {})) m.set(to, [...(m.get(to) ?? []), from]);
+    for (const [from, fix] of Object.entries(je.skuMap ?? {})) {
+      for (const to of new Set(typeof fix === "string" ? [fix] : fix.map((l) => l.part))) m.set(to, [...(m.get(to) ?? []), from]);
+    }
     return m;
   }, [je.skuMap]);
+  /** A row that is a SKU from the file, not yet changed. */
+  const isRaw = (sku: string) => !!je.skuSources?.[sku] && !(sku in (je.skuMap ?? {}));
 
   const startEdit = (sku: string) => {
     setEditing(sku);
-    setDraft("");
-    setEditError(null);
     if (!parts) {
       void (async () => {
         try {
@@ -412,21 +645,6 @@ export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (en
           setParts([]); // still typeable without suggestions
         }
       })();
-    }
-  };
-  const save = async (from: string, to: string) => {
-    // Picking a suggestion can leave "131-00-02 — Mini Body Butter…" in the box.
-    const part = (parts?.find((p) => p.part.toLowerCase() === to.trim().toLowerCase())?.part ?? to).trim();
-    if (part === from) return setEditing(null);
-    setSaving(true);
-    setEditError(null);
-    try {
-      onChange?.(await saveSkuChange(je.settlementId, from, part));
-      setEditing(null);
-    } catch (e) {
-      setEditError(e instanceof Error ? e.message : "Couldn't change that SKU.");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -476,11 +694,24 @@ export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (en
 
   return (
     <div className="space-y-1.5">
+      {editing && parts && (
+        <SkuChangeModal
+          key={editing}
+          je={je}
+          sku={editing}
+          parts={parts}
+          onClose={() => setEditing(null)}
+          onSaved={(entry) => {
+            setEditing(null);
+            onChange?.(entry);
+          }}
+        />
+      )}
       <div className="flex items-center gap-3 pt-2">
         <h3 className="text-sm font-semibold text-gray-900">Amazon Data by SKU</h3>
         <span className="text-xs text-gray-500">{rows.length} products</span>
         {canEdit && (
-          <span className="text-xs text-gray-400">A SKU that isn&apos;t a Fishbowl part? Use the pencil to change it.</span>
+          <span className="text-xs text-gray-400">A SKU that isn&apos;t a Fishbowl part, or a kit to break up? Use the pencil.</span>
         )}
         <button onClick={download} className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:text-gray-900">
           <Download size={13} /> Download CSV
@@ -501,67 +732,32 @@ export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (en
             {rows.map((r, i) => (
               <tr key={r.sku} className={`border-t border-gray-100 ${i % 2 ? "bg-gray-50/60" : ""}`}>
                 <td className="px-2.5 py-1 whitespace-nowrap font-medium text-gray-900">
-                  {editing === r.sku ? (
-                    <form
-                      className="flex items-center gap-1.5"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void save(r.sku, draft);
-                      }}
-                    >
-                      <input
-                        autoFocus
-                        list="amazon-sku-parts"
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
-                        placeholder="Type a part number or name"
-                        aria-label={`Fishbowl part for ${r.sku}`}
-                        maxLength={70}
-                        disabled={saving}
-                        className="w-56 rounded border border-gray-300 px-2 py-1 text-xs font-normal focus:border-[#0b2a4a] focus:outline-none"
-                      />
+                  <span className="inline-flex items-center gap-1.5">
+                    {r.sku}
+                    {canEdit && isRaw(r.sku) && (
                       <button
-                        type="submit"
-                        disabled={saving || !draft.trim()}
-                        className="rounded bg-[#0b2a4a] px-2 py-1 text-xs font-medium text-white disabled:opacity-40"
+                        type="button"
+                        onClick={() => startEdit(r.sku)}
+                        title="Change this SKU, or break it up into parts"
+                        aria-label={`Change SKU ${r.sku}`}
+                        className="text-gray-300 hover:text-[#0b2a4a]"
                       >
-                        {saving ? <Loader2 size={12} className="animate-spin" /> : "Save"}
+                        <Pencil size={11} />
                       </button>
-                      <button type="button" onClick={() => setEditing(null)} disabled={saving} className="text-xs font-normal text-gray-500 hover:text-gray-900">
-                        Cancel
-                      </button>
-                    </form>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5">
-                      {r.sku}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => startEdit(r.sku)}
-                          title="Change this SKU to a Fishbowl part"
-                          aria-label={`Change SKU ${r.sku}`}
-                          className="text-gray-300 hover:text-[#0b2a4a]"
-                        >
-                          <Pencil size={11} />
-                        </button>
-                      )}
-                    </span>
-                  )}
-                  {editing === r.sku && editError && <div className="mt-1 font-normal text-red-700">{editError}</div>}
+                    )}
+                  </span>
                   {(changedFrom.get(r.sku) ?? []).map((from) => (
                     <div key={from} className="mt-0.5 flex items-center gap-1 font-normal text-gray-500">
-                      Amazon SKU: {from}
+                      {Array.isArray(je.skuMap?.[from]) ? "Part of Amazon SKU" : "Amazon SKU"}: {from}
                       {canEdit && (
                         <button
                           type="button"
-                          onClick={() => void save(from, "")}
-                          disabled={saving}
-                          title={`Put ${from} back as Amazon sent it`}
-                          aria-label={`Undo the change from ${from}`}
-                          className="text-gray-400 hover:text-red-700"
+                          onClick={() => startEdit(from)}
+                          title={`Change how ${from} is booked, or put it back`}
+                          aria-label={`Change the correction for ${from}`}
+                          className="text-gray-400 hover:text-[#0b2a4a]"
                         >
-                          <Undo2 size={11} />
+                          <Pencil size={11} />
                         </button>
                       )}
                     </div>
@@ -597,15 +793,6 @@ export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (en
           <tfoot className="border-t-2 border-gray-300">
             <tr className="font-semibold text-gray-900">
               <td className="px-2.5 py-1.5" colSpan={2}>
-                {editing && (
-                  <datalist id="amazon-sku-parts">
-                    {(parts ?? []).map((p) => (
-                      <option key={p.part} value={p.part}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </datalist>
-                )}
                 Total by SKU
               </td>
               <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{hasUnits ? units : ""}</td>

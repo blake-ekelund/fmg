@@ -35,6 +35,7 @@ export const maxDuration = 120;
  * GET ?parts=1                  → { parts: [{ part, name }] }  (the catalog, for the change-SKU dropdown)
  * PATCH ?qbo=<id> { entered }   → { qboEnteredAt }  (tick / untick "in QuickBooks")
  * PATCH ?sku=<id> { from, to }  → { entry }  (book a SKU as another part; to "" = back to Amazon's SKU)
+ * PATCH ?sku=<id> { from, lines } → { entry }  (break a SKU up into lines that add up to its Sales)
  * DELETE ?id=…                → { ok: true }  (one entry at a time — there's no delete-all)
  *
  * Gated on the page (owner/admin). Sage's import tool calls POST with the
@@ -126,14 +127,25 @@ export async function PATCH(request: Request) {
   const params = new URL(request.url).searchParams;
   const skuFor = params.get("sku");
   if (skuFor) {
-    const b = (await request.json().catch(() => ({}))) as { from?: unknown; to?: unknown };
+    const b = (await request.json().catch(() => ({}))) as { from?: unknown; to?: unknown; lines?: unknown };
     const from = typeof b.from === "string" ? b.from.trim() : "";
     const to = typeof b.to === "string" ? b.to.trim() : "";
-    if (!from || to.length > 70 || /[\t\r\n,"]/.test(to)) {
-      return NextResponse.json({ error: "Pass { from, to } — the SKU to change and the part to book it as." }, { status: 400 });
+    const bad = (s: string) => s.length > 70 || /[\t\r\n,"]/.test(s);
+    const lines = Array.isArray(b.lines)
+      ? (b.lines as Array<Record<string, unknown>>).map((l) => ({
+          part: typeof l?.part === "string" ? l.part.trim() : "",
+          quantity: Number(l?.quantity),
+          unitPrice: Number(l?.unitPrice),
+        }))
+      : null;
+    if (!from || bad(to) || lines?.some((l) => bad(l.part))) {
+      return NextResponse.json(
+        { error: "Pass { from, to } to book a SKU as a part, or { from, lines: [{ part, quantity, unitPrice }] } to break it up." },
+        { status: 400 },
+      );
     }
     try {
-      return NextResponse.json({ entry: await setSettlementSku(skuFor, from, to) });
+      return NextResponse.json({ entry: await setSettlementSku(skuFor, from, lines ?? (to || null)) });
     } catch (e) {
       return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't change that SKU." }, { status: 500 });
     }

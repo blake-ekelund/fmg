@@ -15,7 +15,7 @@
  *    as the hand-keyed notes did.
  */
 
-import { JE_COLUMNS, JE_COLUMN_LABELS, type SettlementJournalEntry } from "./amazonSettlement";
+import { JE_COLUMNS, JE_COLUMN_LABELS, splitCents, type SettlementJournalEntry, type SkuMap } from "./amazonSettlement";
 import { ESTIMATE_STATUS, SALES_ORDER_IMPORT_HEADER } from "./fishbowlEstimate";
 
 export const AMAZON_FISHBOWL_CUSTOMER = "AMAZON - CUSTOMER";
@@ -81,21 +81,34 @@ export function amazonEstimateLines(fileText: string): AmazonEstimateLine[] {
 }
 
 /**
- * The sale lines with the entry's SKU corrections applied (the file's SKU →
- * the Fishbowl part). Two lines that become the same part at the same price
- * merge, so the estimate still has one line per part and price.
+ * The sale lines with the entry's SKU corrections applied. A renamed SKU keeps
+ * Amazon's quantities and prices under the Fishbowl part; a broken-up SKU is
+ * replaced by its lines (only while they still add up to what the file has
+ * for it — otherwise it's left as Amazon sent it). Lines that end up as the
+ * same part at the same price merge, so the estimate has one line per part
+ * and price and its total is unchanged.
  */
-export function remapEstimateLines(lines: AmazonEstimateLine[], skuMap: Record<string, string>): AmazonEstimateLine[] {
+export function remapEstimateLines(lines: AmazonEstimateLine[], skuMap: SkuMap): AmazonEstimateLine[] {
   if (!Object.keys(skuMap).length) return lines;
+  const fileCents = new Map<string, number>();
+  for (const l of lines) fileCents.set(l.sku, (fileCents.get(l.sku) ?? 0) + Math.round(l.total * 100));
   const merged = new Map<string, { sku: string; quantity: number; cents: number; unitCents: number }>();
-  for (const l of lines) {
-    const sku = skuMap[l.sku] ?? l.sku;
-    const unitCents = Math.round(l.unitPrice * 100);
+  const add = (sku: string, quantity: number, unitCents: number) => {
     const key = `${sku}\u0000${unitCents}`;
     const m = merged.get(key) ?? { sku, quantity: 0, cents: 0, unitCents };
-    m.quantity += l.quantity;
-    m.cents += Math.round(l.total * 100);
+    m.quantity += quantity;
+    m.cents += quantity * unitCents;
     merged.set(key, m);
+  };
+  const done = new Set<string>();
+  for (const l of lines) {
+    const fix = skuMap[l.sku];
+    if (Array.isArray(fix) && splitCents(fix) === fileCents.get(l.sku)) {
+      if (!done.has(l.sku)) for (const s of fix) add(s.part, s.quantity, Math.round(s.unitPrice * 100));
+      done.add(l.sku);
+    } else {
+      add(typeof fix === "string" ? fix : l.sku, l.quantity, Math.round(l.unitPrice * 100));
+    }
   }
   return [...merged.values()]
     .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }) || b.unitCents - a.unitCents)
