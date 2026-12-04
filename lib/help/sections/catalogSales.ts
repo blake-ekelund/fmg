@@ -222,7 +222,7 @@ We sell in four places, and each one treats "no stock" differently. This page sa
 |---|---|---|---|---|
 | Calls it out of stock when | 18 or fewer on hand (retail), under 18 (wholesale), or switched off by hand | Same as Sassy | Available reaches 0 on a tracked listing | Not confirmed |
 | Still listed? | Yes, marked "sold out" | Yes, marked "Sold out" | Yes, shown as out of stock | Yes |
-| Can it be ordered? | Not from the product page. An item already in the bag still checks out | No. Checkout stops it | No, on tracked listings. Untracked listings always sell | Yes, as far as we know |
+| Can it be ordered? | No. Checkout stops it | No. Checkout stops it | No, on tracked listings. Untracked listings always sell | Yes, as far as we know |
 | Back-in-stock email | No | Yes | Faire's own | No |
 | Shows the number to buyers | No | No | No | The quantity, to reps |
 
@@ -239,7 +239,7 @@ Both stores use the same rule.
 - The product stays on the site with a grey **sold out** pill, and the quick-add button is gone.
 - On the product page the quantity picker is replaced by a disabled **sold out** button.
 - There is no "notify me" on Sassy.
-- **Checkout does not check stock.** If a product sells out while it is sitting in someone's bag, that order still goes through. The same is true for a wholesale order.
+- **Checkout stops a sold-out item**, retail and wholesale, the same as NI: "is sold out. Remove it from your bag to check out." This catches a product that sold out while it was sitting in someone's bag.
 - Wholesale reorder skips sold-out items and says "Not available right now".
 
 ## NI: what the shopper sees
