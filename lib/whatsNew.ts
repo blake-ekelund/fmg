@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-new-task-email",
+    date: "2026-12-04",
+    title: "An email when someone adds a task for you",
+    body:
+      "Every three hours, if someone added tasks to your list, you get one email listing the new ones and who added them. If nothing new was added, no email is sent. Tasks you add for yourself don't trigger one.",
+    href: "/task-list",
+    linkLabel: "Open the Task List",
+  },
+  {
     id: "2026-12-04-sage-usage-resolved",
     date: "2026-12-04",
     title: "Mark a Sage miss as resolved",

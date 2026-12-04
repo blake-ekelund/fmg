@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { insertTaskAs } from "@/lib/taskInsert";
 
 export const runtime = "nodejs";
 
@@ -71,21 +72,18 @@ export async function POST(request: Request) {
     .filter(Boolean)
     .join("\n");
 
-  const { data, error } = await supabaseServer
-    .from("tasks")
-    .insert({
-      name: `Bug: ${title}`,
-      description: details || null,
-      notes,
-      owner,
-      priority: "High",
-      status: "todo",
-      completed: false,
-      due_date: dueIn(2),
-    })
-    .select("id")
-    .single();
+  // Recorded as added by the person reporting, for the new-task email.
+  const made = await insertTaskAs(user.id, {
+    name: `Bug: ${title}`,
+    description: details || null,
+    notes,
+    owner,
+    priority: "High",
+    status: "todo",
+    completed: false,
+    due_date: dueIn(2),
+  });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, taskId: (data as { id: string }).id });
+  if (made.error || !made.id) return NextResponse.json({ error: made.error ?? "The report couldn't be saved. Please try again." }, { status: 500 });
+  return NextResponse.json({ ok: true, taskId: made.id });
 }

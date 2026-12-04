@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { UserRole } from "@/components/UserContext";
 import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { insertTaskAs } from "@/lib/taskInsert";
 import { SITES, SITE_NAMES, loadSiteStock, siteCounts, siteStockTable, type Site, type SiteCell } from "@/lib/siteInventory";
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
@@ -421,7 +422,7 @@ const createTask: HelpTool = {
       required: ["name"],
     },
   },
-  async run(input) {
+  async run(input, ctx) {
     const name = str(input.name, 200);
     if (!name) throw new Error("A task needs a name.");
     let owner: string | null = null;
@@ -438,22 +439,19 @@ const createTask: HelpTool = {
       if (!owner) return { result: { created: false, error: `No team member named "${wanted}".`, team: names } };
     }
     const due = str(input.due_date, 10);
-    const { data, error } = await supabaseServer
-      .from("tasks")
-      .insert({
-        name,
-        description: str(input.description, 2000) || null,
-        owner,
-        priority: pick(input.priority, ["High", "Medium", "Low"] as const, "Medium"),
-        status: "todo",
-        due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null,
-        completed: false,
-        notes: null,
-      })
-      .select("id")
-      .single();
-    if (error || !data) throw new Error(error?.message ?? "Couldn't add the task.");
-    return { result: { created: true, id: data.id, name, owner, link: `/task-list/${data.id}` }, action: { label: "Open the task", href: `/task-list/${data.id}` } };
+    // Recorded as added by the person who asked Sage, for the new-task email.
+    const made = await insertTaskAs(ctx.userId, {
+      name,
+      description: str(input.description, 2000) || null,
+      owner,
+      priority: pick(input.priority, ["High", "Medium", "Low"] as const, "Medium"),
+      status: "todo",
+      due_date: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null,
+      completed: false,
+      notes: null,
+    });
+    if (made.error || !made.id) throw new Error(made.error ?? "Couldn't add the task.");
+    return { result: { created: true, id: made.id, name, owner, link: `/task-list/${made.id}` }, action: { label: "Open the task", href: `/task-list/${made.id}` } };
   },
 };
 

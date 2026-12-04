@@ -105,6 +105,10 @@
       "schedule": "0 12,13 * * 1-5"
     },
     {
+      "path": "/api/cron/task-new-email",
+      "schedule": "0 */3 * * *"
+    },
+    {
       "path": "/api/cron/key-dates",
       "schedule": "0 12,13 * * *"
     }
