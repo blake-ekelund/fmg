@@ -24,6 +24,7 @@ import { useBrandSettings, brandBadgeStyle } from "@/lib/brand-settings";
 import CreateProductModal from "./CreateProductModal";
 import { REQUIRED_PHOTO_TAGS } from "./photoTags";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
+import { Pager } from "@/components/listPage";
 import type { Brand } from "@/types/brand";
 
 /* ─── Sales lookup type ─── */
@@ -91,6 +92,9 @@ function missingAny(status: MediaStatus | undefined, kinds: Iterable<MediaKind>)
 
 const FILTERS_STORAGE_KEY = "products:list-filters";
 
+/** Rows per page. */
+const PAGE_SIZE = 50;
+
 const SORT_KEYS: SortKey[] = ["part", "display_name", "brand", "fragrance", "size", "product_type", "trend", "forecast", "media"];
 
 function parseList<T extends string>(raw: string | null, allowed: readonly T[]): Set<T> {
@@ -119,6 +123,11 @@ export default function ProductListPage() {
   const [sortKey, setSortKey] = useState<SortKey>("part");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
+  // Zero-based. Kept in the URL (as ?page=2) with the filters, so Back from a
+  // product lands on the same page of the table.
+  const [page, setPage] = useState(0);
+  const skipPageReset = useRef(false);
+
   /* Restore filters from the URL once on mount, then mirror every change
      back into it (replaceState — no history entry per keystroke). */
   const [urlReady, setUrlReady] = useState(false);
@@ -141,6 +150,9 @@ export default function ProductListPage() {
     const sk = sp.get("sort") as SortKey | null;
     if (sk && SORT_KEYS.includes(sk)) setSortKey(sk);
     if (sp.get("dir") === "desc") setSortDir("desc");
+    const pg = Number.parseInt(sp.get("page") ?? "", 10);
+    if (pg > 1) setPage(pg - 1);
+    skipPageReset.current = true; // restoring the filters must not reset it
     setUrlReady(true);
   }, []);
 
@@ -153,6 +165,7 @@ export default function ProductListPage() {
     if (mediaSel.size) sp.set("media", [...mediaSel].join(","));
     if (sortKey !== "part") sp.set("sort", sortKey);
     if (sortDir !== "asc") sp.set("dir", sortDir);
+    if (page > 0) sp.set("page", String(page + 1));
     const qs = sp.toString();
     try {
       sessionStorage.setItem(FILTERS_STORAGE_KEY, qs ? `?${qs}` : "");
@@ -161,7 +174,17 @@ export default function ProductListPage() {
     if (next !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, "", next);
     }
-  }, [urlReady, query, status, trendSel, mediaSel, sortKey, sortDir]);
+  }, [urlReady, query, status, trendSel, mediaSel, sortKey, sortDir, page]);
+
+  /* Any change to what's listed, or its order, starts again at page 1. */
+  useEffect(() => {
+    if (!urlReady) return;
+    if (skipPageReset.current) {
+      skipPageReset.current = false;
+      return;
+    }
+    setPage(0);
+  }, [urlReady, query, status, trendSel, mediaSel, sortKey, sortDir, brand]);
 
   /* Sales data for trend calculation */
   const [salesLookup, setSalesLookup] = useState<SalesLookup>({});
@@ -450,6 +473,17 @@ export default function ProductListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brandScoped, query, status, trendSel, mediaSel, salesLookup, sortKey, sortDir, mediaLookup]);
 
+  /* ─── Pagination ─── */
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // Clamped for display only: while data is still loading the list is short,
+  // and a restored page must survive until the rows arrive.
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageRows = useMemo(
+    () => filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
+    [filtered, currentPage],
+  );
+
   /* ─── Column definitions ─── */
 
   const COLUMNS: { key: SortKey; label: string; align?: "center" }[] = [
@@ -558,7 +592,7 @@ export default function ProductListPage() {
 
           {loading && <TableSkeleton cols={COLUMNS.length} />}
           <tbody>
-            {filtered.map((p, idx) => {
+            {pageRows.map((p, idx) => {
               const trend = getTrend(p.part);
               const cfg = TREND_CONFIG[trend];
               const TrendIcon = cfg.icon;
@@ -573,7 +607,7 @@ export default function ProductListPage() {
                   key={p.part}
                   className={clsx(
                     "transition-colors hover:bg-gray-50 cursor-pointer",
-                    idx !== filtered.length - 1 && "border-b border-gray-50"
+                    idx !== pageRows.length - 1 && "border-b border-gray-50"
                   )}
                   onClick={() =>
                     router.push(
@@ -678,9 +712,17 @@ export default function ProductListPage() {
       </div>
 
       {!loading && filtered.length > 0 && (
-        <div className="text-xs text-gray-400">
-          Showing {filtered.length} of {counts.all} products
-        </div>
+        <Pager
+          page={currentPage}
+          pageCount={pageCount}
+          total={filtered.length}
+          pageSize={PAGE_SIZE}
+          onPage={(p) => {
+            setPage(p);
+            window.scrollTo({ top: 0 });
+          }}
+          summary={filtered.length < counts.all ? `${counts.all} products in all` : undefined}
+        />
       )}
 
       <CreateProductModal

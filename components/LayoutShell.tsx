@@ -12,31 +12,7 @@ import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
-import { PEOPLE, type DashboardPerson } from "@/lib/dashboardPeople";
-import { setViewAs } from "@/lib/viewAs";
 
-/** Shown on every page while Blake views the app as someone else. */
-function ViewAsBar({ who }: { who: DashboardPerson }) {
-  const router = useRouter();
-  const p = PEOPLE.find((x) => x.key === who)!;
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-      <span>
-        Viewing as <strong>{p.name}</strong> ({p.job}). The sidebar, menus and pages show what {p.name} can see.
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          setViewAs(null);
-          router.push("/dashboard");
-        }}
-        className="rounded-md border border-amber-300 bg-white px-2.5 py-1 font-semibold text-amber-900 hover:bg-amber-100"
-      >
-        Back to my view
-      </button>
-    </div>
-  );
-}
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 const COLLAPSED_WIDTH = 64;
@@ -54,7 +30,7 @@ export default function LayoutShell({
   const isPublicRoute = pathname.startsWith("/quarterly-check-in");
   // External sales-rep portal — its own isolated shell, never the admin chrome.
   const isPortalRoute = pathname.startsWith("/portal");
-  const { profile, storeAccount, loading, viewingAs } = useUser();
+  const { profile, storeAccount, loading } = useUser();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
@@ -140,7 +116,6 @@ export default function LayoutShell({
         }
       >
         <MobileNav />
-        {viewingAs ? <ViewAsBar who={viewingAs} /> : null}
         <TopBar />
 
         {/* pb-20 keeps the floating "Ask Sage" launcher (fixed bottom-right) off

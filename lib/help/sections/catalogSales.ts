@@ -25,6 +25,7 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 - **Table columns**: SKU, Name, Brand, Fragrance, Size, Type, Trend, Media, Forecast. Click any column header to sort; click again to reverse.
 - The counts in every dropdown reflect your other active filters, so they tell you how many rows you'd see if you picked that option.
 - The brand switch in the top bar (**All / NI / Sassy**) also filters this list.
+- **Pages** — the table shows 50 products at a time. **Previous** and **Next** under the table move between pages; changing a filter, the search or the sort goes back to page 1. Opening a product and coming back returns you to the page you were on.
 
 ## How to…
 ### Find a product
