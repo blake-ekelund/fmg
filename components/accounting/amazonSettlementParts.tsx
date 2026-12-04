@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Plus, Send, Sparkles, Undo2, X } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
+import PartCombobox, { type CatalogPart } from "@/components/accounting/PartCombobox";
 import { amazonPoNum } from "@/lib/amazonFishbowlEstimate";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
@@ -363,7 +364,6 @@ export function poLabel(je: SavedSettlement): string {
   return je.startDate && je.endDate ? amazonPoNum(je) : je.settlementId;
 }
 
-type CatalogPart = { part: string; name: string };
 type DraftLine = { part: string; quantity: string; unitPrice: string };
 
 /** Save a SKU correction on an entry; returns the entry with it applied. */
@@ -414,17 +414,27 @@ function SkuChangeModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [saving, onClose]);
+
   const setLine = (i: number, patch: Partial<DraftLine>) => {
     if ("quantity" in patch || "unitPrice" in patch) setReshaped(true);
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   };
-  const partOf = (typed: string) => (parts.find((p) => p.part.toLowerCase() === typed.trim().toLowerCase())?.part ?? typed).trim();
+  const known = (typed: string) => parts.find((p) => p.part.toLowerCase() === typed.trim().toLowerCase());
+  const partOf = (typed: string) => (known(typed)?.part ?? typed).trim();
   const lineCents = (l: DraftLine) => (Number(l.quantity) || 0) * (toCents(l.unitPrice) || 0);
   const total = lines.reduce((s, l) => s + lineCents(l), 0);
   const diff = total - salesCents;
   const lineOk = (l: DraftLine) =>
     !!l.part.trim() && Number.isInteger(Number(l.quantity)) && Number(l.quantity) > 0 && /^\d+(\.\d{1,2})?$/.test(l.unitPrice.trim());
   const rename = !reshaped && lines.length === 1;
+  const ties = rename || diff === 0;
   const ready = rename ? !!lines[0].part.trim() : lines.every(lineOk) && diff === 0;
   const usd = (c: number) => `$${money(c / 100)}`;
 
@@ -445,111 +455,125 @@ function SkuChangeModal({
         : lines.map((l) => ({ part: partOf(l.part), quantity: Number(l.quantity), unitPrice: toCents(l.unitPrice) / 100 })),
     );
 
-  const field = "rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-[#0b2a4a] focus:outline-none disabled:bg-gray-50";
+  const num =
+    "w-full rounded-lg border border-line bg-surface px-3 py-2 text-right text-sm tabular-nums text-ink placeholder:text-ink-subtle focus:border-brand-400 focus:outline-none disabled:opacity-60";
+  const cols = "grid grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_6rem_1.75rem] items-start gap-x-2.5";
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}
-      onKeyDown={(e) => e.key === "Escape" && !saving && onClose()}
-    >
-      <div role="dialog" aria-modal="true" aria-labelledby="sku-change-title" className="w-full max-w-2xl rounded-xl bg-white shadow-xl">
-        <div className="border-b border-gray-200 px-5 py-4">
-          <h3 id="sku-change-title" className="text-base font-semibold text-gray-900">
-            Change SKU
-          </h3>
-          <p className="mt-1 text-sm text-gray-600">
-            Amazon sent <span className="font-medium text-gray-900">{sku}</span>
-            {source.units != null ? ` · ${source.units} ${source.units === 1 ? "unit" : "units"}` : ""} · Sales{" "}
-            <span className="font-medium text-gray-900">{usd(salesCents)}</span>
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            Pick the Fishbowl part to book it as. To break up a kit, add a line for each part — the lines have to add up to
-            the Sales above.
-          </p>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={saving ? undefined : onClose}>
+      <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sku-change-title"
+        className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 px-6 pt-6">
+          <div className="min-w-0 flex-1">
+            <h3 id="sku-change-title" className="text-lg font-semibold text-ink">
+              Change SKU
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-ink-muted">
+              Choose the Fishbowl part to book this as. Breaking up a kit? Add a line for each part.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close"
+            className="-mr-1.5 -mt-1 rounded-lg p-1.5 text-ink-subtle transition hover:bg-surface-sunken hover:text-ink"
+          >
+            <X size={16} />
+          </button>
         </div>
 
+        <dl className="mx-6 mt-4 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-8 rounded-xl bg-surface-sunken px-4 py-3">
+          <div className="min-w-0">
+            <dt className="text-xs text-ink-muted">Amazon SKU</dt>
+            <dd className="mt-0.5 truncate text-sm font-semibold text-ink">{sku}</dd>
+          </div>
+          <div className="text-right">
+            <dt className="text-xs text-ink-muted">Units</dt>
+            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-ink">{source.units ?? "–"}</dd>
+          </div>
+          <div className="text-right">
+            <dt className="text-xs text-ink-muted">Sales</dt>
+            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-ink">{usd(salesCents)}</dd>
+          </div>
+        </dl>
+
         <form
-          className="space-y-3 px-5 py-4"
+          className="px-6 pb-6 pt-5"
           onSubmit={(e) => {
             e.preventDefault();
             if (ready && !saving) save();
           }}
         >
-          <datalist id="amazon-sku-parts">
-            {parts.map((p) => (
-              <option key={p.part} value={p.part}>
-                {p.name}
-              </option>
-            ))}
-          </datalist>
-          <div className="grid grid-cols-[1fr_5rem_6.5rem_6rem_1.5rem] items-center gap-x-2 gap-y-2 text-xs text-gray-500">
+          <div className={`${cols} pb-1.5 text-xs font-medium text-ink-muted`}>
             <span>Fishbowl part</span>
             <span className="text-right">Qty</span>
             <span className="text-right">Unit price</span>
             <span className="text-right">Line total</span>
             <span />
-            {lines.map((l, i) => {
-              const known = parts.find((p) => p.part.toLowerCase() === l.part.trim().toLowerCase());
-              return (
-                <div key={i} className="contents">
-                  <div>
-                    <input
-                      autoFocus={i === lines.length - 1}
-                      list="amazon-sku-parts"
-                      value={l.part}
-                      onChange={(e) => setLine(i, { part: e.target.value })}
-                      placeholder="Type a part number or name"
-                      aria-label={`Line ${i + 1} part`}
-                      maxLength={70}
-                      disabled={saving}
-                      className={`${field} w-full`}
-                    />
-                    {l.part.trim() && (
-                      <div className={`mt-0.5 truncate ${known ? "text-gray-500" : "text-amber-700"}`}>
-                        {known ? known.name : "Not in the catalog — check the part number"}
-                      </div>
-                    )}
-                  </div>
-                  <input
-                    value={l.quantity}
-                    onChange={(e) => setLine(i, { quantity: e.target.value })}
-                    inputMode="numeric"
-                    aria-label={`Line ${i + 1} quantity`}
+          </div>
+          <div className="space-y-2.5">
+            {lines.map((l, i) => (
+              <div key={i} className={cols}>
+                <div className="min-w-0">
+                  <PartCombobox
+                    parts={parts}
+                    value={l.part}
+                    onChange={(part) => setLine(i, { part })}
+                    label={`Line ${i + 1} part`}
+                    autoFocus={i === lines.length - 1}
                     disabled={saving}
-                    className={`${field} self-start text-right tabular-nums`}
                   />
-                  <input
-                    value={l.unitPrice}
-                    onChange={(e) => setLine(i, { unitPrice: e.target.value })}
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    aria-label={`Line ${i + 1} unit price`}
-                    disabled={saving}
-                    className={`${field} self-start text-right tabular-nums`}
-                  />
-                  <span className="self-start py-1.5 text-right text-sm tabular-nums text-gray-900">{usd(lineCents(l))}</span>
-                  {lines.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReshaped(true);
-                        setLines((ls) => ls.filter((_, k) => k !== i));
-                      }}
-                      disabled={saving}
-                      aria-label={`Remove line ${i + 1}`}
-                      className="self-start py-1.5 text-gray-400 hover:text-red-700"
-                    >
-                      <X size={14} />
-                    </button>
-                  ) : (
-                    <span />
-                  )}
+                  {l.part.trim() ? (
+                    <p className={`mt-1 truncate text-xs ${known(l.part) ? "text-ink-muted" : "text-amber-700"}`}>
+                      {known(l.part)?.name ?? "Not in the catalog. Check the part number."}
+                    </p>
+                  ) : null}
                 </div>
-              );
-            })}
+                <input
+                  value={l.quantity}
+                  onChange={(e) => setLine(i, { quantity: e.target.value })}
+                  inputMode="numeric"
+                  aria-label={`Line ${i + 1} quantity`}
+                  disabled={saving}
+                  className={num}
+                />
+                <input
+                  value={l.unitPrice}
+                  onChange={(e) => setLine(i, { unitPrice: e.target.value })}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  aria-label={`Line ${i + 1} unit price`}
+                  disabled={saving}
+                  className={num}
+                />
+                <span className="py-2 text-right text-sm tabular-nums text-ink">{usd(lineCents(l))}</span>
+                {lines.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReshaped(true);
+                      setLines((ls) => ls.filter((_, k) => k !== i));
+                    }}
+                    disabled={saving}
+                    aria-label={`Remove line ${i + 1}`}
+                    className="mt-1 rounded-lg p-1.5 text-ink-subtle transition hover:bg-surface-sunken hover:text-red-600"
+                  >
+                    <X size={14} />
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => {
@@ -558,49 +582,53 @@ function SkuChangeModal({
                 setLines((ls) => [...ls, { part: "", quantity: "1", unitPrice: diff < 0 ? (-diff / 100).toFixed(2) : "" }]);
               }}
               disabled={saving}
-              className="inline-flex items-center gap-1 text-sm font-medium text-[#0b2a4a] hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-sunken"
             >
               <Plus size={14} /> Add line
             </button>
             <span
               role="status"
-              className={`ml-auto text-sm tabular-nums ${rename || diff === 0 ? "text-green-700" : "font-medium text-red-700"}`}
+              className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
+                ties ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+              }`}
             >
+              {ties ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
               {rename
-                ? `Same quantities and prices as Amazon · ${usd(salesCents)}`
+                ? `Amazon's quantities and prices · ${usd(salesCents)}`
                 : diff === 0
-                  ? `Lines add up to ${usd(salesCents)}`
-                  : `Lines ${usd(total)} of ${usd(salesCents)} · ${usd(Math.abs(diff))} ${diff > 0 ? "over" : "short"}`}
+                  ? `Adds up to ${usd(salesCents)}`
+                  : `${usd(total)} of ${usd(salesCents)} · ${usd(Math.abs(diff))} ${diff > 0 ? "over" : "short"}`}
             </span>
           </div>
 
-          {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+          {error && <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3">
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
             {current !== undefined && (
               <button
                 type="button"
                 onClick={() => void submit(null)}
                 disabled={saving}
-                className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-red-700"
+                className="mr-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-muted transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
               >
-                <Undo2 size={13} /> Put back as Amazon sent it
+                <Undo2 size={14} /> Put back as Amazon sent it
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
+              className="rounded-xl px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!ready || saving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b2a4a] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#123a63] disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:opacity-40"
             >
-              {saving && <Loader2 size={14} className="animate-spin" />} Save
+              {saving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+              Save
             </button>
           </div>
         </form>
