@@ -798,25 +798,25 @@ export default function HelpAssistant() {
     }
   }
 
-  async function downloadReview(i: number, j: number) {
+  async function downloadReview(i: number, j: number, what: "review" | "backup" = "review") {
     const a = messages[i]?.actions?.[j];
     if (!a || !("import" in a) || importing) return;
-    setImporting(`${i}:${j}:review`);
+    setImporting(`${i}:${j}:${what}`);
     setError(null);
     try {
-      const res = await fetch(`/api/imports/${a.import.id}/review`, { headers: await authHeader() });
+      const res = await fetch(`/api/imports/${a.import.id}/${what}`, { headers: await authHeader() });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "The review file couldn't be made. Please try again.");
+        throw new Error(body?.error ?? `The ${what} file couldn't be made. Please try again.`);
       }
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `import-review-${a.import.kind}.xlsx`;
+      link.download = `import-${what}-${a.import.kind}.xlsx`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The review file couldn't be made. Please try again.");
+      setError(e instanceof Error ? e.message : `The ${what} file couldn't be made. Please try again.`);
     } finally {
       setImporting(null);
     }
@@ -1026,6 +1026,7 @@ export default function HelpAssistant() {
                         c={a.import}
                         working={importing?.startsWith(`${i}:${j}:`) ? importing.split(":")[2] : null}
                         onReview={() => downloadReview(i, j)}
+                        onBackup={() => downloadReview(i, j, "backup")}
                         onApply={() => runImport(i, j, "apply")}
                         onUndo={() => runImport(i, j, "undo")}
                         onCancel={() => settleImport(i, j, { cancelled: true })}
@@ -1264,6 +1265,7 @@ function ImportCardView({
   c,
   working,
   onReview,
+  onBackup,
   onApply,
   onUndo,
   onCancel,
@@ -1271,6 +1273,7 @@ function ImportCardView({
   c: ImportCard;
   working: string | null;
   onReview: () => void;
+  onBackup: () => void;
   onApply: () => void;
   onUndo: () => void;
   onCancel: () => void;
@@ -1332,6 +1335,12 @@ function ImportCardView({
               {working === "review" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
               Review file
             </button>
+            {c.backup && c.status !== "proposed" && (
+              <button onClick={onBackup} disabled={!!working} className={btn} title="Every record this import changed, exactly as it was before">
+                {working === "backup" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                Backup from before
+              </button>
+            )}
             {c.status === "applied" && (
               <button onClick={onUndo} disabled={!!working} className={btn}>
                 {working === "undo" ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />}

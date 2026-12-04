@@ -57,7 +57,15 @@ export type ImportRow = {
   candidates?: { id: string; label: string; sub?: string }[];
   /** Filled in when the import is applied, for undo. */
   applied?: { before: Record<string, string>; created_id?: string };
+  /**
+   * The whole record as it was in the database just before this import
+   * touched it (table name -> every column), saved before anything is
+   * written. Undo doesn't need it; it's the safety copy.
+   */
+  backup?: RecordBackup;
 };
+
+export type RecordBackup = Record<string, Record<string, unknown>>;
 
 export type Decision = { row: number; record_id?: string; action?: "new" | "skip" };
 

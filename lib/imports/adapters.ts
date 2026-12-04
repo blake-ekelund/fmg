@@ -4,7 +4,7 @@ import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { KEY_DATE_SECTIONS, LEAD_UNITS, fmgToday, type KeyDateRule } from "@/lib/keyDates";
 import { deleteRule, listKeyDates, loadKeyDates, saveRule } from "@/lib/keyDatesStore";
-import { monthDayText, parseMonthDay, type ExistingRecord, type FieldDef, type ImportKind } from "./engine";
+import { monthDayText, parseMonthDay, type ExistingRecord, type FieldDef, type ImportKind, type RecordBackup } from "./engine";
 
 /**
  * What can be mass-imported, and for each: which fields may change, how a
@@ -36,12 +36,33 @@ export type ImportAdapter = {
   /** One line for Sage about what this type is and isn't. */
   about: string;
   load: () => Promise<ExistingRecord[]>;
+  /** Every column of these records, from every table an import of this kind writes to. Read before Apply changes anything. */
+  backup: (ids: string[]) => Promise<Map<string, RecordBackup>>;
   update: (id: string, patch: Record<string, string>) => Promise<void>;
   create?: (values: Record<string, string>) => Promise<string>;
   remove?: (id: string) => Promise<void>;
 };
 
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+/** Whole rows (every column) of one table, added to `into` under each record's id. */
+async function backupRows(into: Map<string, RecordBackup>, table: string, key: string, ids: string[]): Promise<void> {
+  // In chunks: a long list of ids in one request overruns the URL length.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabaseServer.from(table).select("*").in(key, ids.slice(i, i + 100));
+    if (error) throw new Error(error.message);
+    for (const row of (data ?? []) as Record<string, unknown>[]) {
+      const id = text(row[key]);
+      into.set(id, { ...(into.get(id) ?? {}), [table]: row });
+    }
+  }
+}
+
+async function backupOf(ids: string[], tables: [table: string, key: string][]): Promise<Map<string, RecordBackup>> {
+  const out = new Map<string, RecordBackup>();
+  for (const [table, key] of tables) await backupRows(out, table, key, ids);
+  return out;
+}
 
 /* ------------------------------------------------------------------ */
 /* Sales reps                                                         */
@@ -92,6 +113,7 @@ const reps: ImportAdapter = {
       values: Object.fromEntries(Object.entries(r).filter(([k]) => k !== "id").map(([k, v]) => [k, text(v)])),
     }));
   },
+  backup: (ids) => backupOf(ids, [["sales_reps", "id"]]),
   async update(id, patch) {
     const { error } = await supabaseServer
       .from("sales_reps")
@@ -178,6 +200,7 @@ const products: ImportAdapter = {
       };
     });
   },
+  backup: (ids) => backupOf(ids, [["inventory_products", "part"], ["media_kit_products", "part"]]),
   async update(id, patch) {
     const inv: Record<string, unknown> = {};
     const copy: Record<string, unknown> = {};
@@ -245,6 +268,7 @@ const accounts: ImportAdapter = {
       },
     }));
   },
+  backup: (ids) => backupOf(ids, [["storefront_profiles", "id"]]),
   async update(id, patch) {
     const row = Object.fromEntries(Object.entries(patch).filter(([k]) => (ACCOUNT_COLS as readonly string[]).includes(k)).map(([k, v]) => [k, v === "" ? null : v]));
     if (!Object.keys(row).length) return;
@@ -345,6 +369,7 @@ const keyDates: ImportAdapter = {
       return { id: r.id, label: r.name, sub: `${r.section} · ${values.date}`, values };
     });
   },
+  backup: (ids) => backupOf(ids, [["key_dates", "id"]]),
   async update(id, patch) {
     const rule = (await loadKeyDates())?.rules.find((r) => r.id === id);
     if (!rule) throw new Error("it no longer exists");

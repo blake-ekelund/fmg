@@ -190,7 +190,7 @@ Every staff role can see the page and mark a date done. Only an owner or admin c
 2. Say what it is, e.g. "here are next year's show dates and owners". Sage reads the columns and matches each line to a key date by name.
 3. Sage shows a card with the counts and asks about any line it wasn't sure of.
 4. Click **Review file** to see what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?**) and attach the file back to Sage.
-5. Click **Apply N changes**. Nothing changes before that click, and **Undo this import** on the card puts it back.
+5. Click **Apply N changes**. Nothing changes before that click, and **Undo this import** on the card puts it back. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it.
 
 Good to know: a blank cell never erases what's on file. Owners and admins only. It can change the date, owner, section, kind, lead times, checklist and notes, and add new key dates (each needs a name and a date). A date in the file marks a placeholder date as confirmed. A year is ignored, because key dates repeat every year. Giving a moving holiday (Mother's Day, Black Friday) a different day turns it into a fixed date; Sage points this out first.
 

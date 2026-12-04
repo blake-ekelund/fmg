@@ -36,6 +36,8 @@ export type ImportCard = {
   fromImage: boolean;
   status: ImportBatch["status"];
   result?: string | null;
+  /** A full copy of the records, taken before the import changed them, can be downloaded. */
+  backup?: boolean;
   /** Set by the widget when the user cancels the card. */
   cancelled?: boolean;
 };
@@ -62,6 +64,7 @@ export function cardFor(batch: ImportBatch, adapter: ImportAdapter): ImportCard 
     fromImage: batch.from_image,
     status: batch.status,
     result: batch.result,
+    backup: batch.rows.some((r) => !!r.backup),
   };
 }
 
@@ -116,9 +119,11 @@ export function mayAct(batch: ImportBatch, user: { id: string; access: string | 
 }
 
 /**
- * Make the changes. Each record is read again first, so the "before" kept for
- * undo is what was really there at this moment. One line failing doesn't stop
- * the rest; the result says how many went through.
+ * Make the changes. First a full copy of every record about to change (all
+ * its columns, not just the ones in the file) is saved on the import; if that
+ * copy can't be saved, nothing is changed. Then each record is read again, so
+ * the "before" kept for undo is what was really there at this moment. One
+ * line failing doesn't stop the rest; the result says how many went through.
  */
 export async function applyBatch(batch: ImportBatch, userId: string): Promise<ImportBatch> {
   const adapter = adapterFor(batch.kind)!;
@@ -128,12 +133,34 @@ export async function applyBatch(batch: ImportBatch, userId: string): Promise<Im
   let added = 0;
   const failed: string[] = [];
   const rows = [...batch.rows];
+
+  // The safety copy, before any write. A copy from an earlier try that was
+  // cut short is kept: it is the older, truer "before".
+  const need = [...new Set(rows.filter((r) => r.status === "change" && r.id && !r.backup && existing.has(r.id)).map((r) => r.id!))];
+  if (need.length) {
+    let copies: Awaited<ReturnType<typeof adapter.backup>>;
+    try {
+      copies = await adapter.backup(need);
+    } catch (e) {
+      throw new Error(`The backup copy couldn't be made, so nothing was changed. Please try again. (${e instanceof Error ? e.message : "read failed"})`);
+    }
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const copy = r.status === "change" && r.id && !r.backup ? copies.get(r.id) : undefined;
+      if (copy) rows[i] = { ...r, backup: copy };
+    }
+    const saved = await supabaseServer.from("import_batches").update({ rows }).eq("id", batch.id).eq("status", "proposed").select("id").maybeSingle();
+    if (saved.error) throw new Error(`The backup copy couldn't be saved, so nothing was changed. Please try again. (${saved.error.message})`);
+    if (!saved.data) throw new Error("This import was already applied.");
+  }
+
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     try {
       if (r.status === "change" && r.id) {
         const rec = existing.get(r.id);
         if (!rec) throw new Error("it no longer exists");
+        if (!r.backup) throw new Error("no backup copy could be made, so it was left alone");
         const patch = Object.fromEntries(Object.entries(r.changes).map(([k, c]) => [k, c.to]));
         const before = Object.fromEntries(Object.keys(patch).map((k) => [k, rec.values[k] ?? ""]));
         await adapter.update(r.id, patch);

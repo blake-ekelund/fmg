@@ -34,7 +34,7 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 3. Sage shows a card with the counts: how many will change, how many are new, how many already match, and any lines it wasn't sure about. Answer its questions about the unsure lines.
 4. Click **Review file** to download a spreadsheet showing what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?** to leave a line out) and attach the file back to Sage.
 5. Click **Apply N changes**. Nothing changes before that click.
-6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import.
+6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it.
 
 Good to know: a blank cell never erases what's on file. It can change UPC, weight, subtitle, category, country of origin, HS code and the storefront copy (descriptions, benefits, ingredients, how to use). It cannot change prices, stock or costs, and it cannot add new products. Customer care can view products but not import changes. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
 
@@ -599,7 +599,7 @@ The directory of the outside sales reps who sell FMG brands, grouped by agency. 
 3. Sage shows a card with the counts: how many will change, how many are new, how many already match, and any lines it wasn't sure about. Answer its questions about the unsure lines.
 4. Click **Review file** to download a spreadsheet showing what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?** to leave a line out) and attach the file back to Sage.
 5. Click **Apply N changes**. Nothing changes before that click.
-6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import.
+6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it.
 
 Good to know: a blank cell never erases what's on file. It can change name, agency, agency code, email, phone, address, territory and samples tier, and add reps who are not in the directory yet. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
 
