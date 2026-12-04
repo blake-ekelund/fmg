@@ -80,6 +80,28 @@ export function amazonEstimateLines(fileText: string): AmazonEstimateLine[] {
     .map((l) => ({ sku: l.sku, quantity: l.quantity, unitPrice: l.unitCents / 100, total: l.cents / 100 }));
 }
 
+/**
+ * The sale lines with the entry's SKU corrections applied (the file's SKU →
+ * the Fishbowl part). Two lines that become the same part at the same price
+ * merge, so the estimate still has one line per part and price.
+ */
+export function remapEstimateLines(lines: AmazonEstimateLine[], skuMap: Record<string, string>): AmazonEstimateLine[] {
+  if (!Object.keys(skuMap).length) return lines;
+  const merged = new Map<string, { sku: string; quantity: number; cents: number; unitCents: number }>();
+  for (const l of lines) {
+    const sku = skuMap[l.sku] ?? l.sku;
+    const unitCents = Math.round(l.unitPrice * 100);
+    const key = `${sku}\u0000${unitCents}`;
+    const m = merged.get(key) ?? { sku, quantity: 0, cents: 0, unitCents };
+    m.quantity += l.quantity;
+    m.cents += Math.round(l.total * 100);
+    merged.set(key, m);
+  }
+  return [...merged.values()]
+    .sort((a, b) => a.sku.localeCompare(b.sku, undefined, { numeric: true }) || b.unitCents - a.unitCents)
+    .map((l) => ({ sku: l.sku, quantity: l.quantity, unitPrice: l.unitCents / 100, total: l.cents / 100 }));
+}
+
 const money = (n: number) => (n < 0 ? `($${Math.abs(n).toFixed(2)})` : `$${n.toFixed(2)}`);
 
 /** The SO note: every journal-entry column except Sales (that's the lines), then the net deposit. */

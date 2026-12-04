@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { AlertTriangle, CheckCircle2, Download, Loader2, Send, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, Download, Loader2, Pencil, Send, Sparkles, Undo2 } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import { amazonPoNum } from "@/lib/amazonFishbowlEstimate";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -362,9 +362,73 @@ export function poLabel(je: SavedSettlement): string {
   return je.startDate && je.endDate ? amazonPoNum(je) : je.settlementId;
 }
 
-/** Amazon Data by SKU: one row per product, plus the lines with no SKU, tying back to the entry. */
-export function SkuTable({ je }: { je: SavedSettlement }) {
+type CatalogPart = { part: string; name: string };
+
+/** Save a SKU change on an entry; returns the entry with it applied. */
+async function saveSkuChange(settlementId: string, from: string, to: string): Promise<SavedSettlement> {
+  const res = await fetch(`${AMAZON_SETTLEMENTS_API}?sku=${encodeURIComponent(settlementId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...(await authHeader()) },
+    body: JSON.stringify({ from, to }),
+  });
+  const j = (await res.json().catch(() => ({}))) as { entry?: SavedSettlement; error?: string };
+  if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't change that SKU.");
+  return j.entry;
+}
+
+/**
+ * Amazon Data by SKU: one row per product, plus the lines with no SKU, tying
+ * back to the entry. With `onChange` (the entry's own page) each SKU can be
+ * changed to the Fishbowl part it should be booked as — type to search the
+ * catalog — for when Amazon's listing SKU isn't a part number. The change is
+ * kept on the entry and used for the Fishbowl estimate; the file isn't touched.
+ */
+export function SkuTable({ je, onChange }: { je: SavedSettlement; onChange?: (entry: SavedSettlement) => void }) {
   const { hasSkus, rows, unassigned } = useMemo(() => summarizeBySku(je.groups), [je.groups]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [parts, setParts] = useState<CatalogPart[] | null>(null);
+  const canEdit = !!onChange && je.skuMap !== undefined;
+  // Amazon's SKUs that were changed to each part shown.
+  const changedFrom = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const [from, to] of Object.entries(je.skuMap ?? {})) m.set(to, [...(m.get(to) ?? []), from]);
+    return m;
+  }, [je.skuMap]);
+
+  const startEdit = (sku: string) => {
+    setEditing(sku);
+    setDraft("");
+    setEditError(null);
+    if (!parts) {
+      void (async () => {
+        try {
+          const res = await fetch(`${AMAZON_SETTLEMENTS_API}?parts=1`, { headers: await authHeader() });
+          const j = (await res.json()) as { parts?: CatalogPart[] };
+          setParts(j.parts ?? []);
+        } catch {
+          setParts([]); // still typeable without suggestions
+        }
+      })();
+    }
+  };
+  const save = async (from: string, to: string) => {
+    // Picking a suggestion can leave "131-00-02 — Mini Body Butter…" in the box.
+    const part = (parts?.find((p) => p.part.toLowerCase() === to.trim().toLowerCase())?.part ?? to).trim();
+    if (part === from) return setEditing(null);
+    setSaving(true);
+    setEditError(null);
+    try {
+      onChange?.(await saveSkuChange(je.settlementId, from, part));
+      setEditing(null);
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Couldn't change that SKU.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (!hasSkus) {
     return (
@@ -415,6 +479,9 @@ export function SkuTable({ je }: { je: SavedSettlement }) {
       <div className="flex items-center gap-3 pt-2">
         <h3 className="text-sm font-semibold text-gray-900">Amazon Data by SKU</h3>
         <span className="text-xs text-gray-500">{rows.length} products</span>
+        {canEdit && (
+          <span className="text-xs text-gray-400">A SKU that isn&apos;t a Fishbowl part? Use the pencil to change it.</span>
+        )}
         <button onClick={download} className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:text-gray-900">
           <Download size={13} /> Download CSV
         </button>
@@ -433,9 +500,79 @@ export function SkuTable({ je }: { je: SavedSettlement }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.sku} className={`border-t border-gray-100 ${i % 2 ? "bg-gray-50/60" : ""}`}>
-                <td className="px-2.5 py-1 whitespace-nowrap font-medium text-gray-900">{r.sku}</td>
+                <td className="px-2.5 py-1 whitespace-nowrap font-medium text-gray-900">
+                  {editing === r.sku ? (
+                    <form
+                      className="flex items-center gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save(r.sku, draft);
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        list="amazon-sku-parts"
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                        placeholder="Type a part number or name"
+                        aria-label={`Fishbowl part for ${r.sku}`}
+                        maxLength={70}
+                        disabled={saving}
+                        className="w-56 rounded border border-gray-300 px-2 py-1 text-xs font-normal focus:border-[#0b2a4a] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={saving || !draft.trim()}
+                        className="rounded bg-[#0b2a4a] px-2 py-1 text-xs font-medium text-white disabled:opacity-40"
+                      >
+                        {saving ? <Loader2 size={12} className="animate-spin" /> : "Save"}
+                      </button>
+                      <button type="button" onClick={() => setEditing(null)} disabled={saving} className="text-xs font-normal text-gray-500 hover:text-gray-900">
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.sku}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(r.sku)}
+                          title="Change this SKU to a Fishbowl part"
+                          aria-label={`Change SKU ${r.sku}`}
+                          className="text-gray-300 hover:text-[#0b2a4a]"
+                        >
+                          <Pencil size={11} />
+                        </button>
+                      )}
+                    </span>
+                  )}
+                  {editing === r.sku && editError && <div className="mt-1 font-normal text-red-700">{editError}</div>}
+                  {(changedFrom.get(r.sku) ?? []).map((from) => (
+                    <div key={from} className="mt-0.5 flex items-center gap-1 font-normal text-gray-500">
+                      Amazon SKU: {from}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => void save(from, "")}
+                          disabled={saving}
+                          title={`Put ${from} back as Amazon sent it`}
+                          aria-label={`Undo the change from ${from}`}
+                          className="text-gray-400 hover:text-red-700"
+                        >
+                          <Undo2 size={11} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </td>
                 <td className="px-2.5 py-1 text-gray-600">
-                  {je.skuNames?.[r.sku] ?? <span className="text-gray-400">Not in the catalog</span>}
+                  {je.skuNames?.[r.sku] ?? (
+                    <span className={canEdit ? "font-medium text-amber-700" : "text-gray-400"}>
+                      Not in the catalog{canEdit ? " · Fishbowl may reject this line" : ""}
+                    </span>
+                  )}
                 </td>
                 <td className="px-2.5 py-1 text-right whitespace-nowrap text-gray-900">
                   {r.units == null ? <span className="text-gray-300">–</span> : r.units}
@@ -460,6 +597,15 @@ export function SkuTable({ je }: { je: SavedSettlement }) {
           <tfoot className="border-t-2 border-gray-300">
             <tr className="font-semibold text-gray-900">
               <td className="px-2.5 py-1.5" colSpan={2}>
+                {editing && (
+                  <datalist id="amazon-sku-parts">
+                    {(parts ?? []).map((p) => (
+                      <option key={p.part} value={p.part}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
                 Total by SKU
               </td>
               <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{hasUnits ? units : ""}</td>

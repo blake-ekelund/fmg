@@ -10,6 +10,8 @@ import {
   getSettlementFile,
   importSettlement,
   investigateSettlement,
+  listCatalogParts,
+  setSettlementSku,
   pushAmazonEstimate,
   setSettlementInQbo,
   listSettlements,
@@ -30,7 +32,9 @@ export const maxDuration = 120;
  * GET ?investigate=<id>         → why its Fishbowl sales order differs (Sage's investigate tool; reads Fishbowl live)
  * POST { text, file_name }     → { saved, replaced, entry }  (parse + save; same settlement = replace)
  * POST ?estimate=<id>           → { soNum, created, poNum, lines }  (Fishbowl ESTIMATE for the settlement)
+ * GET ?parts=1                  → { parts: [{ part, name }] }  (the catalog, for the change-SKU dropdown)
  * PATCH ?qbo=<id> { entered }   → { qboEnteredAt }  (tick / untick "in QuickBooks")
+ * PATCH ?sku=<id> { from, to }  → { entry }  (book a SKU as another part; to "" = back to Amazon's SKU)
  * DELETE ?id=…                → { ok: true }  (one entry at a time — there's no delete-all)
  *
  * Gated on the page (owner/admin). Sage's import tool calls POST with the
@@ -60,6 +64,7 @@ export async function GET(request: Request) {
         },
       });
     }
+    if (params.get("parts")) return NextResponse.json({ parts: await listCatalogParts() });
     const investigateId = params.get("investigate");
     if (investigateId) {
       const report = await investigateSettlement(investigateId);
@@ -118,7 +123,22 @@ export async function DELETE(request: Request) {
 export async function PATCH(request: Request) {
   const user = await authorize(request);
   if (!user) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-  const id = new URL(request.url).searchParams.get("qbo");
+  const params = new URL(request.url).searchParams;
+  const skuFor = params.get("sku");
+  if (skuFor) {
+    const b = (await request.json().catch(() => ({}))) as { from?: unknown; to?: unknown };
+    const from = typeof b.from === "string" ? b.from.trim() : "";
+    const to = typeof b.to === "string" ? b.to.trim() : "";
+    if (!from || to.length > 70 || /[\t\r\n,"]/.test(to)) {
+      return NextResponse.json({ error: "Pass { from, to } — the SKU to change and the part to book it as." }, { status: 400 });
+    }
+    try {
+      return NextResponse.json({ entry: await setSettlementSku(skuFor, from, to) });
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't change that SKU." }, { status: 500 });
+    }
+  }
+  const id = params.get("qbo");
   const body = (await request.json().catch(() => ({}))) as { entered?: unknown };
   if (!id || typeof body.entered !== "boolean") {
     return NextResponse.json({ error: "Pass ?qbo=<settlement id> and { entered: true|false }." }, { status: 400 });

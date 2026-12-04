@@ -73,3 +73,42 @@ describe("Amazon → Fishbowl estimate", () => {
     expect(amazonPoNum({ startDate: "2025-12-18", endDate: "2026-01-01" })).toBe("12/18-01/01/2026");
   });
 });
+
+describe("Amazon SKU corrections", () => {
+  it("books a listing SKU as its Fishbowl part and merges it into an existing line at the same price", async () => {
+    const { remapEstimateLines } = await import("../amazonFishbowlEstimate");
+    const lines = [
+      { sku: "131-00-02", quantity: 2, unitPrice: 15, total: 30 },
+      { sku: "BobBut mini LavYan", quantity: 1, unitPrice: 15, total: 15 },
+      { sku: "BobBut mini LavYan", quantity: 1, unitPrice: 12, total: 12 },
+    ];
+    expect(remapEstimateLines(lines, { "BobBut mini LavYan": "131-00-02" })).toEqual([
+      { sku: "131-00-02", quantity: 3, unitPrice: 15, total: 45 },
+      { sku: "131-00-02", quantity: 1, unitPrice: 12, total: 12 },
+    ]);
+    expect(remapEstimateLines(lines, {})).toBe(lines);
+  });
+
+  it("changes, re-changes and undoes a SKU without chaining corrections", async () => {
+    const { changeSku, applySkuMap, cleanSkuMap } = await import("../amazonSettlement");
+    const raw = ["131-00-02", "BobBut mini LavYan", "110-00-01"];
+    const one = changeSku({}, raw, "BobBut mini LavYan", "131-00-03");
+    expect(one).toEqual({ "BobBut mini LavYan": "131-00-03" });
+    // The table now shows 131-00-03; fixing a typo there follows the correction.
+    const two = changeSku(one, raw, "131-00-03", "131-00-02");
+    expect(two).toEqual({ "BobBut mini LavYan": "131-00-02" });
+    // Changing a raw SKU that others were corrected to moves them too.
+    expect(changeSku(two, raw, "131-00-02", "131-00-09")).toEqual({
+      "BobBut mini LavYan": "131-00-09",
+      "131-00-02": "131-00-09",
+    });
+    // Undo puts it back as Amazon sent it.
+    expect(changeSku(two, raw, "BobBut mini LavYan", "")).toEqual({});
+    expect(cleanSkuMap({ a: "a", b: " ", c: 3, d: " x " })).toEqual({ d: "x" });
+    const groups = [
+      { column: "sales" as const, sku: "BobBut mini LavYan", transactionType: "Order", amountType: "ItemPrice", amountDescription: "Principal", count: 1, cents: 1500, units: 1 },
+      { column: "advertising" as const, sku: "", transactionType: "ServiceFee", amountType: "x", amountDescription: "y", count: 1, cents: -100 },
+    ];
+    expect(applySkuMap(groups, two).map((g) => g.sku)).toEqual(["131-00-02", ""]);
+  });
+});

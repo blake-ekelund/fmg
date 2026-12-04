@@ -1,9 +1,17 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { createEstimate, fishbowlConfigured, withFishbowl } from "@/lib/fishbowl";
-import { AMAZON_FISHBOWL_CUSTOMER, amazonEstimateLines, amazonEstimateRows } from "@/lib/amazonFishbowlEstimate";
+import {
+  AMAZON_FISHBOWL_CUSTOMER,
+  amazonEstimateLines,
+  amazonEstimateRows,
+  remapEstimateLines,
+} from "@/lib/amazonFishbowlEstimate";
 import {
   JE_COLUMNS,
   JE_DB_COLUMNS,
+  applySkuMap,
+  changeSku,
+  cleanSkuMap,
   compareWithFishbowl,
   findMissingPeriods,
   parseAmazonPoPeriod,
@@ -35,6 +43,10 @@ const fmtDate = (ymd: string) => {
 function fromRow(r: Row): SavedSettlement {
   const startDate = String(r.start_date ?? "");
   const endDate = String(r.end_date ?? "");
+  // SKU corrections made on the entry are applied here, so everything that
+  // reads an entry (the by-SKU table, the Fishbowl check) sees the parts.
+  const skuMap = "sku_map" in r ? cleanSkuMap(r.sku_map) : undefined;
+  const groups = Array.isArray(r.groups) ? (r.groups as SettlementJournalEntry["groups"]) : [];
   return {
     id: String(r.id),
     settlementId: String(r.settlement_id),
@@ -47,7 +59,8 @@ function fromRow(r: Row): SavedSettlement {
     total: Number(r.total ?? 0),
     reportedTotal: r.reported_total == null ? null : Number(r.reported_total),
     reconciles: r.reconciles !== false,
-    groups: Array.isArray(r.groups) ? (r.groups as SettlementJournalEntry["groups"]) : [],
+    groups: applySkuMap(groups, skuMap ?? {}),
+    skuMap,
     lineCount: Number(r.line_count ?? 0),
     fileName: (r.file_name as string | null) ?? null,
     createdAt: (r.created_at as string | null) ?? null,
@@ -416,11 +429,14 @@ export async function investigateSettlement(settlementId: string): Promise<Recor
     const rows = file.text.split(/\r?\n/).map((r) => r.split("\t"));
     const h = rows[0].map((c) => c.trim().toLowerCase());
     const at = (r: string[], name: string) => (r[h.indexOf(name)] ?? "").trim();
+    // The file has Amazon's SKUs; the comparison uses the corrected parts.
+    const part = (r: string[]) => je.skuMap?.[at(r, "sku")] ?? at(r, "sku");
     amazonLines = rows
       .slice(1)
-      .filter((r) => diffSkus.has(at(r, "sku")) && at(r, "amount-description").toLowerCase() === "principal")
+      .filter((r) => diffSkus.has(part(r)) && at(r, "amount-description").toLowerCase() === "principal")
       .map((r) => ({
-        sku: at(r, "sku"),
+        sku: part(r),
+        ...(part(r) !== at(r, "sku") ? { amazon_sku: at(r, "sku") } : {}),
         order_id: at(r, "order-id"),
         posted: at(r, "posted-date").slice(0, 10),
         type: at(r, "transaction-type"),
@@ -588,7 +604,7 @@ export async function pushAmazonEstimate(
   if (!je) throw new Error("No entry for that settlement.");
   const file = await getSettlementFile(settlementId);
   if (!file) throw new Error("The original file isn't kept for this entry — upload it again, then push.");
-  const lines = amazonEstimateLines(file.text);
+  const lines = remapEstimateLines(amazonEstimateLines(file.text), je.skuMap ?? {});
   const now = new Date();
   const today = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()}`;
   const { poNum, rows } = amazonEstimateRows(je, lines, today);
@@ -608,6 +624,50 @@ export async function pushAmazonEstimate(
 
   const res = await createEstimate(poNum, AMAZON_FISHBOWL_CUSTOMER, rows);
   return { soNum: res.soNum, created: res.created, poNum, lines: lines.length };
+}
+
+/* ---------------- SKU corrections ---------------- */
+
+/** Every catalog part, for the "change SKU" dropdown. */
+export async function listCatalogParts(): Promise<{ part: string; name: string }[]> {
+  const { data, error } = await supabaseServer
+    .from("inventory_products")
+    .select("part, brand, display_name, fragrance, collection, size")
+    .order("part")
+    .limit(5000);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Row[]).flatMap((p) => (p.part ? [{ part: String(p.part), name: describeProduct(p) }] : []));
+}
+
+/**
+ * Change a SKU on an entry's Amazon Data by SKU (lib/amazonSettlement.ts
+ * changeSku). Only the correction is saved — the file and the saved line
+ * groups stay as Amazon sent them. Needs migration 20261204060000.
+ */
+export async function setSettlementSku(settlementId: string, from: string, to: string): Promise<SavedSettlement> {
+  const { data: row, error } = await supabaseServer
+    .from("amazon_settlements")
+    .select("*")
+    .eq("settlement_id", settlementId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!row) throw new Error("No entry for that settlement.");
+  if (!("sku_map" in (row as Row))) {
+    throw new Error("Changing a SKU isn't switched on yet — migration 20261204060000 needs a db push.");
+  }
+  const groups = Array.isArray((row as Row).groups) ? ((row as Row).groups as SettlementJournalEntry["groups"]) : [];
+  const raw = new Set(groups.map((g) => g.sku).filter((s): s is string => !!s));
+  const current = cleanSkuMap((row as Row).sku_map);
+  if (!raw.has(from) && !Object.values(current).includes(from)) throw new Error(`${from} isn't a SKU on this entry.`);
+  const next = changeSku(current, raw, from, to);
+  const { error: saveErr } = await supabaseServer
+    .from("amazon_settlements")
+    .update({ sku_map: next, updated_at: new Date().toISOString() })
+    .eq("settlement_id", settlementId);
+  if (saveErr) throw new Error(saveErr.message);
+  const entry = await getSettlement(settlementId, { live: true });
+  if (!entry) throw new Error("No entry for that settlement.");
+  return entry;
 }
 
 /* ---------------- QuickBooks tick ---------------- */

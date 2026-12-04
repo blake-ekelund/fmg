@@ -259,7 +259,7 @@ export default function AmazonSettlementPage() {
             />
           </section>
 
-          <SkuTable je={je} />
+          <SkuTable je={je} onChange={setJe} />
 
           <details className="rounded-xl border border-gray-200 bg-white px-4 py-3">
             <summary className="cursor-pointer text-sm font-semibold text-gray-900 select-none">By line type</summary>

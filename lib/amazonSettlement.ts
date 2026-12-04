@@ -99,7 +99,56 @@ export type SavedSettlement = SettlementJournalEntry & {
   qboEnteredAt?: string | null;
   /** First name of whoever ticked it. */
   qboEnteredBy?: string | null;
+  /** SKU corrections made on this entry: the SKU in Amazon's file → the
+   *  Fishbowl part it's booked as. `groups` already has them applied.
+   *  undefined = the column isn't there yet (db push pending). */
+  skuMap?: Record<string, string>;
 };
+
+/** A stored sku_map, cleaned: string → different, non-empty string. */
+export function cleanSkuMap(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [from, to] of Object.entries(raw as Record<string, unknown>)) {
+    const t = typeof to === "string" ? to.trim() : "";
+    if (from && t && t !== from) out[from] = t;
+  }
+  return out;
+}
+
+/** The line groups with each corrected SKU swapped for its Fishbowl part. */
+export function applySkuMap(groups: SettlementLineGroup[], map: Record<string, string>): SettlementLineGroup[] {
+  if (!Object.keys(map).length) return groups;
+  return groups.map((g) => (g.sku && map[g.sku] ? { ...g, sku: map[g.sku] } : g));
+}
+
+/**
+ * Change a SKU on an entry. `from` is the SKU as the table shows it — one
+ * from Amazon's file, or a part an earlier correction pointed at. Everything
+ * shown as `from` becomes `to`: a raw SKU is mapped, and earlier corrections
+ * that landed on `from` follow it, so a correction never points at a SKU that
+ * is itself corrected. `to` empty or equal to a raw SKU's own name puts that
+ * SKU back as Amazon sent it.
+ */
+export function changeSku(
+  map: Record<string, string>,
+  rawSkus: Iterable<string>,
+  from: string,
+  to: string,
+): Record<string, string> {
+  const raw = new Set(rawSkus);
+  const target = to.trim();
+  const next: Record<string, string> = {};
+  for (const [a, b] of Object.entries(map)) {
+    if (!raw.has(a)) continue; // a correction for a SKU no longer in the file
+    next[a] = b === from && target ? target : b;
+  }
+  if (raw.has(from)) {
+    if (target) next[from] = target;
+    else delete next[from];
+  }
+  return cleanSkuMap(next);
+}
 
 /**
  * A hand-keyed Fishbowl sales order for customer "AMAZON - CUSTOMER": one per
