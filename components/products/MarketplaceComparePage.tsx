@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Download, RefreshCw, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import SlideOver from "@/components/ui/SlideOver";
+import MarketplaceWriteTest from "@/components/products/MarketplaceWriteTest";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { CheckState, CompareRow, FieldCheck, SiteListing } from "@/lib/marketplaceCompare";
 
@@ -288,6 +289,8 @@ export default function MarketplaceComparePage() {
   return (
     <div className="space-y-3 px-4 py-4 md:px-8 md:py-5">
       <PageMeta title="Marketplace Listings" description="What FMG holds for each product beside its live MarketTime and Faire listings." />
+
+      <MarketplaceWriteTest />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] max-w-[460px] flex-1">
