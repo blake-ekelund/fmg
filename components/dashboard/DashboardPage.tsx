@@ -25,6 +25,7 @@ import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
 import AskSageCard from "./AskSageCard";
+import SageMissesCard from "./SageMissesCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
 import { PEOPLE, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
 import PageMeta from "@/components/PageMeta";
@@ -176,6 +177,8 @@ export default function DashboardPage() {
           <div className="space-y-4">
             {/* Deadlines that can't be missed: late, due soon, or under way. */}
             <KeyDatesCard />
+            {/* Blake's own view only: where Sage let someone down this week. */}
+            {view === "blake" && !asPerson && <SageMissesCard />}
             <SupportTicketsPanel
               tickets={overview.tickets}
               waiting={overview.ticketsWaiting}

@@ -18,7 +18,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
  * questions have no answer to show).
  */
 
-type Row = {
+export type Row = {
   id: string;
   created_at: string;
   user_name: string | null;
@@ -103,9 +103,9 @@ function whatSageDid(r: Row): string {
   return words.join(", ");
 }
 
-const needsLook = (r: Row) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0;
+export const needsLook = (r: Row) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0;
 
-function when(iso: string): string {
+export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
@@ -127,7 +127,7 @@ function OutcomePill({ outcome }: { outcome: Row["outcome"] }) {
 }
 
 /** The whole chat behind one row of the log, oldest question first. */
-function ChatPanel({ row, onClose }: { row: Row; onClose: () => void }) {
+export function ChatPanel({ row, onClose }: { row: Row; onClose: () => void }) {
   const [turns, setTurns] = useState<Turn[] | null>(null);
   const [ready, setReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -245,6 +245,11 @@ export default function SageUsagePage() {
   const [query, setQuery] = useState("");
   const [person, setPerson] = useState("all");
   const [show, setShow] = useState<Show>("all");
+  // The dashboard's "Where Sage fell short" card links here with ?show=attention.
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("show");
+    if (asked && SHOW.some((s) => s.value === asked)) setShow(asked as Show);
+  }, []);
   const [limit, setLimit] = useState(100);
   // The row whose chat is open; kept while the panel slides shut.
   const [openRow, setOpenRow] = useState<Row | null>(null);
