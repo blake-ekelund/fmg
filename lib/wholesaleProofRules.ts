@@ -52,3 +52,31 @@ export function matchesAnOrder(
   }
   return false;
 }
+
+/**
+ * Do these orders belong to many different people? A customer is shared (retail
+ * web orders, a parking customer) when its orders carry four or more different
+ * bill-to names AND four or more different emails AND no one name is on at
+ * least half of them. Its history is other people's, so no account may be
+ * linked to it.
+ *
+ * The "no one name" part is what keeps real accounts out: a grocery chain or a
+ * shop that's been typed four ways over the years still has one name on nearly
+ * every order (HEB 396 of 400, Little Egg Harbor Soap 78 of 95), where the web
+ * order customers have thousands of names at two or three orders each.
+ */
+export function looksShared(orders: Array<{ email?: string | null; billtoname?: string | null }>): boolean {
+  const emails = new Set<string>();
+  const names = new Map<string, number>();
+  let named = 0;
+  for (const o of orders) {
+    const e = firstEmail(o.email);
+    if (e) emails.add(e);
+    const n = String(o.billtoname ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!n) continue;
+    named++;
+    names.set(n, (names.get(n) ?? 0) + 1);
+  }
+  if (emails.size < 4 || names.size < 4) return false;
+  return Math.max(...names.values()) * 2 < named;
+}

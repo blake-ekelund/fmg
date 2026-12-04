@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstEmail, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
+import { firstEmail, looksShared, maskEmail, matchesAnOrder, normalizeOrderRef } from "@/lib/wholesaleProofRules";
 
 describe("wholesaleProof", () => {
   describe("maskEmail", () => {
@@ -27,6 +27,58 @@ describe("wholesaleProof", () => {
     it("gives nothing when there's no address", () => {
       expect(firstEmail("call the shop")).toBeNull();
       expect(firstEmail(null)).toBeNull();
+    });
+  });
+
+  describe("looksShared", () => {
+    const order = (billtoname: string, email: string) => ({ billtoname, email });
+    it("spots a customer that holds many different people's orders", () => {
+      expect(
+        looksShared([
+          order("Marissa Walsh", "m@gmail.com"),
+          order("Polly Lemmon", "p@gmail.com"),
+          order("Kendra Gregory", "k@gmail.com"),
+          order("Marcia Guthrie", "g@myctl.net"),
+        ]),
+      ).toBe(true);
+    });
+    it("leaves a real shop alone, even with a few buyers and a renamed bill-to", () => {
+      expect(
+        looksShared([
+          order("BLUSH HANGER THE", "owner@blush.com"),
+          order("Blush Hanger, The", "OWNER@BLUSH.COM"),
+          order("BLUSH HANGER - MESA", "buyer@blush.com"),
+          order("BLUSH HANGER THE", "ap@blush.com>;<owner@blush.com"),
+          order("BLUSH HANGER THE", "new@blush.com"),
+          order("BLUSH HANGER THE", "other@blush.com"),
+        ]),
+      ).toBe(false);
+    });
+    it("leaves a chain alone: many stores and buyers, one name on nearly every order", () => {
+      const chain = [
+        ...Array.from({ length: 30 }, (_, i) => order("HEB Grocery Co Accounts Payable", `buyer${i % 6}@heb.com`)),
+        order("Central Market/546 Plano", "plano@heb.com"),
+        order("Central Market/552 Dallas", "dallas@heb.com"),
+        order("Central Market/55 Southlake", "southlake@heb.com"),
+      ];
+      expect(looksShared(chain)).toBe(false);
+    });
+    it("still spots a parking customer where test orders outnumber any one shopper", () => {
+      expect(
+        looksShared([
+          order("Test Order", "me@example.com"),
+          order("Test Order", "me@example.com"),
+          order("Test Order", "me@example.com"),
+          order("Marissa Walsh", "m@gmail.com"),
+          order("Polly Lemmon", "p@gmail.com"),
+          order("Kendra Gregory", "k@gmail.com"),
+          order("Marcia Guthrie", "g@myctl.net"),
+          order("Lori Dolan", "l@gmail.com"),
+        ]),
+      ).toBe(true);
+    });
+    it("is not shared with no orders at all", () => {
+      expect(looksShared([])).toBe(false);
     });
   });
 

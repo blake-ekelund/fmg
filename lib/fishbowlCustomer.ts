@@ -71,6 +71,43 @@ export function customerClassFor(businessType: string | null | undefined): {
   return { group: "GIFT LIST", qbClass: "GIFT" };
 }
 
+/**
+ * The Fishbowl channel a shop's business type (picked at sign-up on the Sassy /
+ * NI stores) belongs in. Null when it's blank, "Something else", or an older
+ * label that doesn't say.
+ */
+export function channelFor(businessType: string | null | undefined): string | null {
+  const t = (businessType ?? "").toLowerCase();
+  if (/hospital/.test(t)) return "HOSPITAL";
+  if (/pharmac|drug ?store/.test(t)) return "PHARMACY";
+  if (/salon|spa|wellness/.test(t)) return "SALON/SPA";
+  if (/flor|flower|garden center|nursery/.test(t)) return "FLOWER";
+  if (/grocer|natural foods|co-?op/.test(t)) return "NAT/GROCERY";
+  if (/hardware|general store/.test(t)) return "HARDWARE";
+  if (/casino|resort|hotel/.test(t)) return "CASINOS";
+  if (/car ?wash/.test(t)) return "CARWASH";
+  if (/gift|boutique|specialty retail/.test(t)) return "GIFT";
+  return null;
+}
+
+/**
+ * Does someone need to look at this shop's channel? A new wholesale shop is
+ * created in Fishbowl as GIFT by default (SALON/SPA for a salon or spa —
+ * customerClassFor). When the shop told us it's something else — a pharmacy,
+ * a hospital gift shop — or didn't say, it's still booked as GIFT, and this is
+ * the flag for staff to set the right channel in Fishbowl.
+ */
+export function channelFlag(businessType: string | null | undefined): {
+  bookedAs: string;
+  /** The channel their answer points to; null = they didn't say. */
+  said: string | null;
+  flagged: boolean;
+} {
+  const bookedAs = customerClassFor(businessType).qbClass;
+  const said = channelFor(businessType);
+  return { bookedAs, said, flagged: said !== bookedAs };
+}
+
 const country = (c?: string | null): string => {
   const v = (c ?? "").trim().toUpperCase();
   if (!v || v === "US" || v === "USA" || v === "UNITED STATES") return "UNITED STATES";

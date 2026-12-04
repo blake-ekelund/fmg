@@ -26,6 +26,7 @@ import {
 } from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { PartnerProfile, PartnerStatus } from "@/lib/wholesalePortal";
+import { channelFlag } from "@/lib/fishbowlCustomer";
 
 async function authHeader(): Promise<Record<string, string>> {
   const sb = supabaseBrowser();
@@ -453,6 +454,30 @@ function EditableText({
 }
 
 /**
+ * New wholesale shops are created in Fishbowl as GIFT by default. When the
+ * shop said it's another kind of business (or didn't say), this flags it so
+ * the channel gets set by hand in Fishbowl. Shown until the shop is one that
+ * was already a Fishbowl customer (a returning shop keeps its own channel).
+ */
+function ChannelFlag({ partner: p }: { partner: PartnerProfile }) {
+  if (p.customer_kind === "returning") return null;
+  const c = channelFlag(p.business_type);
+  if (!c.flagged) return null;
+  return (
+    <div
+      className="mt-1 inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700"
+      title={`New shops are created in Fishbowl as ${c.bookedAs}. ${
+        c.said
+          ? `This one said it's "${p.business_type}", which belongs in ${c.said}. Change the customer's channel in Fishbowl.`
+          : "This one didn't say what kind of business it is. Check, and set the channel in Fishbowl if it isn't a gift shop."
+      }`}
+    >
+      {c.said ? `Booked as ${c.bookedAs} · says ${c.said}` : `Booked as ${c.bookedAs} · type not given`}
+    </div>
+  );
+}
+
+/**
  * How the shop pays. Credit card is the default (charged when an order ships);
  * a shop can ask for NET 30 after three orders, and it's decided here. Until
  * approved, every order it places stays credit card.
@@ -557,6 +582,7 @@ function PartnerRow({
             New shop · not in Fishbowl yet
           </div>
         ) : null}
+        {wholesale ? <ChannelFlag partner={p} /> : null}
         {wholesale ? <Net30Terms partner={p} busy={busy} onPatch={onPatch} /> : null}
         {p.website ? (
           <div className="mt-0.5 max-w-[180px] truncate text-gray-400">

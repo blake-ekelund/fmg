@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerClassFor, customerImportRows, fishbowlCustomerName, nextCustomerNumber, CUSTOMER_IMPORT_HEADER } from "../fishbowlCustomer";
+import { channelFlag, channelFor, customerClassFor, customerImportRows, fishbowlCustomerName, nextCustomerNumber, CUSTOMER_IMPORT_HEADER } from "../fishbowlCustomer";
 import { invoiceDueDate, invoiceLinesFromSo } from "../wholesaleInvoice";
 import { WEB_ORDER_CUSTOM_FIELDS } from "../territoryInference";
 
@@ -50,6 +50,39 @@ describe("customerImportRows", () => {
     expect(customerClassFor("Salon")).toEqual({ group: "SALON/SPA", qbClass: "SALON/SPA" });
     expect(customerClassFor(null)).toEqual({ group: "GIFT LIST", qbClass: "GIFT" });
     expect(fishbowlCustomerName("The  General store")).toBe("THE GENERAL STORE");
+  });
+});
+
+describe("channelFor / channelFlag", () => {
+  it("reads the store's business types into Fishbowl channels", () => {
+    expect(channelFor("Gift shop / boutique")).toBe("GIFT");
+    expect(channelFor("Hospital gift shop")).toBe("HOSPITAL");
+    expect(channelFor("Pharmacy")).toBe("PHARMACY");
+    expect(channelFor("Salon / spa")).toBe("SALON/SPA");
+    expect(channelFor("Florist / garden center")).toBe("FLOWER");
+    expect(channelFor("Grocery / natural foods")).toBe("NAT/GROCERY");
+    expect(channelFor("Hardware / general store")).toBe("HARDWARE");
+    expect(channelFor("Casino / resort / hotel shop")).toBe("CASINOS");
+    expect(channelFor("Car wash")).toBe("CARWASH");
+  });
+
+  it("doesn't guess when the shop didn't say", () => {
+    expect(channelFor("Something else")).toBeNull();
+    expect(channelFor("Online retailer")).toBeNull();
+    expect(channelFor(null)).toBeNull();
+  });
+
+  it("leaves a gift shop and a salon unflagged", () => {
+    expect(channelFlag("Gift shop / boutique")).toEqual({ bookedAs: "GIFT", said: "GIFT", flagged: false });
+    expect(channelFlag("Salon / spa").flagged).toBe(false);
+    expect(channelFlag("Boutique / specialty retail").flagged).toBe(false);
+  });
+
+  it("flags a shop booked as GIFT that is something else, or didn't say", () => {
+    expect(channelFlag("Pharmacy")).toEqual({ bookedAs: "GIFT", said: "PHARMACY", flagged: true });
+    expect(channelFlag("Hospital gift shop")).toEqual({ bookedAs: "GIFT", said: "HOSPITAL", flagged: true });
+    expect(channelFlag("Something else")).toEqual({ bookedAs: "GIFT", said: null, flagged: true });
+    expect(channelFlag(null).flagged).toBe(true);
   });
 });
 

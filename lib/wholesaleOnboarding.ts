@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { loadCustomerIndex, matchCustomer, normalizeState, type CustomerMatch } from "@/lib/customerMatch";
 import { sameStreet, streetKey, zip5 } from "@/lib/addressMatch";
+import { looksShared } from "@/lib/wholesaleProofRules";
 
 /**
  * Wholesale onboarding for the Sassy + NI stores (Blake, 2026-12-03).
@@ -92,6 +93,46 @@ export async function loadAddresses(admin: SupabaseClient, profileId: string): P
 export const billToOf = (a: AddressRow[]) => a.find((x) => x.is_default_billing) ?? a[0] ?? null;
 export const shipToOf = (a: AddressRow[]) => a.find((x) => x.is_default_shipping) ?? billToOf(a);
 
+/**
+ * Is this Fishbowl customer a SHARED one — a single customer that many
+ * different people's orders are booked under? The retail web orders live on a
+ * few of these (thousands of shoppers each), and so do storefront orders
+ * parked on "TEST CUSTOMER #1". No wholesale account may ever be matched,
+ * claimed, proved or linked to one: linking shows the customer's whole order
+ * history and copies its ship-tos — here, other people's names and home
+ * addresses. (A shopper who later opens a wholesale account from home would
+ * otherwise match on their own email or street.)
+ *
+ * Two signs, read off the customer's orders (Fishbowl customers aren't mirrored
+ * as a table):
+ *  1. ANY order on the WEB channel. That channel is retail and nothing else —
+ *     every order under the retail customers is WEB, and no wholesale customer
+ *     has one (Blake, 2026-12-04: "if WEB, do not share on the wholesale side").
+ *  2. Many different people's names on the orders (looksShared) — the backstop
+ *     for a shared customer that isn't WEB, like the GIFT-channel test customer.
+ * Fails CLOSED: if the orders can't be read, it's shared.
+ */
+export const RETAIL_CHANNEL = "WEB";
+
+export async function isSharedCustomer(customerId: string | null | undefined): Promise<boolean> {
+  const id = String(customerId ?? "").trim();
+  if (!id) return false;
+  const { data, error } = await supabaseServer
+    .from("sales_orders_raw")
+    .select("email, billtoname")
+    .eq("customerid", id)
+    .order("id", { ascending: false })
+    .limit(400);
+  if (error) return true;
+  const web = await supabaseServer
+    .from("sales_orders_raw")
+    .select("id", { count: "exact", head: true })
+    .eq("customerid", id)
+    .eq("channel", RETAIL_CHANNEL);
+  if (web.error || (web.count ?? 0) > 0) return true;
+  return looksShared((data ?? []) as Array<{ email: string | null; billtoname: string | null }>);
+}
+
 /** The one Fishbowl customer this account most likely is, or null. */
 export async function findMatch(admin: SupabaseClient, profileId: string): Promise<MatchCandidate | null> {
   const profile = await loadProfile(admin, profileId);
@@ -101,30 +142,43 @@ export async function findMatch(admin: SupabaseClient, profileId: string): Promi
   const bill = billToOf(addresses);
   const index = await loadCustomerIndex();
 
-  // 1. The buyer's email is already on a Fishbowl customer.
-  const byEmail = profile.email
-    ? matchCustomer(index, { business_name: null, email: profile.email, ship_city: null, ship_state: null })
-    : null;
-  // 2. A Fishbowl customer is already at their street address — the shop may
-  //    sign up under a new name or a new buyer's email, but it's the same door.
-  // 3. Same business name (city/state settles a name shared by several).
-  const match: { customerId: string; name: string; via: MatchCandidate["via"]; street?: string } | null =
-    byEmail ??
-    (await matchByAddress([ship, bill])) ??
-    matchCustomer(index, {
-      business_name: profile.business_name,
-      email: null,
-      ship_city: ship?.city ?? null,
-      ship_state: ship?.state ?? null,
-    }) ??
-    (bill && bill !== ship
-      ? matchCustomer(index, {
-          business_name: profile.business_name,
-          email: null,
-          ship_city: bill.city,
-          ship_state: bill.state,
-        })
-      : null);
+  type Hit = { customerId: string; name: string; via: MatchCandidate["via"]; street?: string } | null;
+  const tries: Array<() => Hit | Promise<Hit>> = [
+    // 1. The buyer's email is already on a Fishbowl customer.
+    () =>
+      profile.email
+        ? matchCustomer(index, { business_name: null, email: profile.email, ship_city: null, ship_state: null })
+        : null,
+    // 2. A Fishbowl customer is already at their street address — the shop may
+    //    sign up under a new name or a new buyer's email, but it's the same door.
+    () => matchByAddress([ship, bill]),
+    // 3. Same business name (city/state settles a name shared by several).
+    () =>
+      matchCustomer(index, {
+        business_name: profile.business_name,
+        email: null,
+        ship_city: ship?.city ?? null,
+        ship_state: ship?.state ?? null,
+      }),
+    () =>
+      bill && bill !== ship
+        ? matchCustomer(index, {
+            business_name: profile.business_name,
+            email: null,
+            ship_city: bill.city,
+            ship_state: bill.state,
+          })
+        : null,
+  ];
+  let match: Hit = null;
+  for (const attempt of tries) {
+    const hit = await attempt();
+    // Never a shared customer (see isSharedCustomer) — keep looking.
+    if (hit && !(await isSharedCustomer(hit.customerId))) {
+      match = hit;
+      break;
+    }
+  }
   if (!match) return null;
 
   const { data } = await supabaseServer
@@ -333,6 +387,13 @@ export async function linkAccount(
   profileId: string,
   customer: { customerId: string | null; name: string },
 ): Promise<number> {
+  // The last line of defence, whoever is linking (a proof, or staff on
+  // Storefronts → Accounts): never to a customer that holds other people's orders.
+  if (await isSharedCustomer(customer.customerId)) {
+    throw new Error(
+      `${customer.name} is a shared Fishbowl customer (many different buyers' orders are booked under it), so an account can't be linked to it.`,
+    );
+  }
   const now = new Date().toISOString();
   const { error } = await admin
     .from("storefront_profiles")
@@ -414,6 +475,9 @@ export async function orderHistory(
     .from("sales_orders_raw")
     .select("*")
     .eq("customerid", customerId)
+    // Belt and braces: a retail (WEB) order is never shown to a wholesale
+    // account, whatever customer it sits under.
+    .or(`channel.is.null,channel.neq.${RETAIL_CHANNEL}`)
     .order("id", { ascending: false })
     .limit(limit);
   const orders = (sos ?? []) as Array<Record<string, unknown>>;

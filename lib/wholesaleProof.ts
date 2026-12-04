@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
 import {
   findMatch,
+  isSharedCustomer,
   linkAccount,
   loadProfile,
   MINIMUM_RETURNING,
@@ -59,6 +60,8 @@ type Target = { customerId: string; name: string };
 async function targetOf(admin: SupabaseClient, profile: ProofProfile): Promise<Target | null> {
   if (profile.role !== "wholesale" || profile.customer_kind === "returning") return null;
   if (profile.claimed_fishbowl_customer_id && profile.claimed_fishbowl_customer) {
+    // A claim made before shared customers were ruled out can't be proved.
+    if (await isSharedCustomer(profile.claimed_fishbowl_customer_id)) return null;
     return { customerId: profile.claimed_fishbowl_customer_id, name: profile.claimed_fishbowl_customer };
   }
   if (profile.customer_kind) return null; // answered "we're new"
