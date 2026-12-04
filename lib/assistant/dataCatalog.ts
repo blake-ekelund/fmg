@@ -539,10 +539,10 @@ const DATASETS: Record<string, Dataset> = {
   },
   sales_reps: {
     title: "Sales rep directory",
-    description: "External sales reps and their agencies (the Rep Directory).",
+    description: "External sales reps and their agencies (the Rep Directory), with each rep's mailing address (address = street line, then city, state, zip).",
     source: "sales_reps",
     page: "/sales-team",
-    columns: { agency_code: "", agency: "", name: "", email: "", phone: "", city: "", state: "", territory: "", samples: "" },
+    columns: { agency_code: "", agency: "", name: "", email: "", phone: "", address: "", city: "", state: "", zip: "", territory: "", samples: "" },
     defaultOrder: { column: "agency", ascending: true },
   },
   stock_alerts: {

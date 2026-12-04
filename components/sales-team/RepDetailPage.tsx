@@ -1,17 +1,16 @@
 "use client";
 
 import { DetailSkeleton } from "@/components/Skeletons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Mail,
-  Phone,
   MapPin,
   Building2,
   Map,
-  Package,
-  Pencil,
+  Trash2,
   UserPlus,
   Check,
   Loader2,
@@ -20,11 +19,9 @@ import {
   TrendingUp,
   ShoppingBag,
   Activity,
-  Hash,
 } from "lucide-react";
-import { authHeader, isSeed, loadReps, location } from "./repShared";
+import { authHeader, fromRow, hasMailingAddress, isSeed, loadReps, location } from "./repShared";
 import RepAvatar from "./RepAvatar";
-import RepFormModal from "./RepFormModal";
 import RepEmailModal from "./RepEmailModal";
 import type { SalesRep } from "./reps";
 import PageMeta from "@/components/PageMeta";
@@ -34,7 +31,12 @@ export default function RepDetailPage({ repId }: { repId: string }) {
   const [readOnly, setReadOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [editOpen, setEditOpen] = useState(false);
+  const router = useRouter();
+  /* Saving: each field saves by itself when you leave it (or press Enter). */
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [invite, setInvite] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [inviteMsg, setInviteMsg] = useState<string | null>(null);
@@ -88,6 +90,47 @@ export default function RepDetailPage({ repId }: { repId: string }) {
     }
   }
 
+  /** Save one field. Returns false when it didn't save, so the field can put the old value back. */
+  async function saveField(patch: Record<string, string | number | null>): Promise<boolean> {
+    if (!rep?.id) return false;
+    setSaveState("saving");
+    setSaveError(null);
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    try {
+      const res = await fetch(`/api/sales-reps/${rep.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify(patch),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error ?? "That change didn't save. Please try again.");
+      const saved = fromRow(json.rep as Record<string, unknown>);
+      setReps((prev) => (prev ? prev.map((r) => (r.id === saved.id ? saved : r)) : prev));
+      setSaveState("saved");
+      savedTimer.current = setTimeout(() => setSaveState("idle"), 2500);
+      return true;
+    } catch (e) {
+      setSaveState("error");
+      setSaveError(e instanceof Error ? e.message : "That change didn't save. Please try again.");
+      return false;
+    }
+  }
+
+  async function removeRep() {
+    if (!rep?.id) return;
+    if (!confirm(`Delete ${rep.name} from the roster? This can't be undone.`)) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/sales-reps/${rep.id}`, { method: "DELETE", headers: await authHeader() });
+      if (!res.ok) throw new Error();
+      router.push("/sales-team");
+    } catch {
+      setSaveState("error");
+      setSaveError("The rep couldn't be deleted. Please try again; if it keeps failing, tell Blake.");
+      setDeleting(false);
+    }
+  }
+
   /* ─── Loading / not-found ─── */
 
   if (reps === null) {
@@ -121,6 +164,16 @@ export default function RepDetailPage({ repId }: { repId: string }) {
 
   const seed = isSeed(rep);
   const canInvite = !seed && !!rep.email;
+  const canEdit = !seed && !readOnly;
+  /** Props shared by every editable field on the page. */
+  const field = (key: keyof SalesRep, label: string, placeholder: string, extra: Partial<EditableProps> = {}) => ({
+    label,
+    placeholder,
+    value: String(rep[key] ?? ""),
+    disabled: !canEdit,
+    onSave: (v: string) => saveField({ [key]: v }),
+    ...extra,
+  });
 
   return (
     <div className="w-full space-y-4 p-5 md:px-7">
@@ -193,13 +246,14 @@ export default function RepDetailPage({ repId }: { repId: string }) {
               {invite === "done" ? "Invited" : "Invite to portal"}
             </button>
           )}
-          {!seed && (
+          {canEdit && (
             <button
               type="button"
-              onClick={() => setEditOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink"
+              onClick={removeRep}
+              disabled={deleting}
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-critical/40 hover:text-critical disabled:opacity-50"
             >
-              <Pencil size={12} /> Edit
+              {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Delete rep
             </button>
           )}
         </div>
@@ -235,73 +289,65 @@ export default function RepDetailPage({ repId }: { repId: string }) {
         </div>
       )}
 
+      {canEdit && (
+        <p className="flex min-h-5 items-center gap-1.5 text-[11px] text-ink-muted" aria-live="polite">
+          {saveState === "saving" ? (
+            <>
+              <Loader2 size={12} className="animate-spin" /> Saving…
+            </>
+          ) : saveState === "saved" ? (
+            <span className="inline-flex items-center gap-1 font-medium text-positive">
+              <Check size={12} /> Saved
+            </span>
+          ) : saveState === "error" ? (
+            <span className="inline-flex items-center gap-1 font-medium text-critical">
+              <AlertTriangle size={12} /> {saveError}
+            </span>
+          ) : (
+            "Click any detail to change it. It saves by itself when you click away."
+          )}
+        </p>
+      )}
+
       {/* ─── Detail cards ─── */}
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Card title="Contact" icon={Mail}>
-          <Field label="Email">
-            {rep.email ? (
-              <span className="break-all">{rep.email}</span>
-            ) : (
-              <Empty>No email on file</Empty>
-            )}
-          </Field>
-          <Field label="Phone">
-            {rep.phone ? (
-              <span className="inline-flex items-center gap-1">
-                <Phone size={11} className="text-ink-subtle" />
-                {rep.phone}
-              </span>
-            ) : (
-              <Empty>No phone on file</Empty>
-            )}
-          </Field>
-          <Field label="Address">
-            {rep.address || location(rep) || rep.zip ? (
-              /* Rendered as a mailing block — this is what gets copied onto a
-                 sample or catalog shipment. */
-              <address className="not-italic leading-relaxed">
-                {rep.address && (
-                  <>
-                    {rep.address}
-                    <br />
-                  </>
-                )}
-                {location(rep)}
-                {rep.zip && <span className="text-ink-muted"> {rep.zip}</span>}
-              </address>
-            ) : (
-              <Empty>Not on file</Empty>
-            )}
-          </Field>
+          <Editable {...field("name", "Name", "Full name")} />
+          <Editable {...field("email", "Email", "Add an email", { type: "email" })} />
+          <Editable {...field("phone", "Phone", "Add a phone number", { type: "tel" })} />
+        </Card>
+
+        <Card title="Mailing address" icon={MapPin}>
+          <Editable {...field("address", "Street", "Street address", { autoComplete: "street-address" })} />
+          <Editable {...field("city", "City", "City")} />
+          <div className="grid grid-cols-2 gap-2">
+            <Editable {...field("state", "State", "MN", { maxLength: 2, upper: true })} />
+            <Editable {...field("zip", "Zip", "55317", { maxLength: 10 })} />
+          </div>
+          {!hasMailingAddress(rep) && (
+            <p className="text-[11px] text-amber-700">
+              Not complete yet. Mailings need street, city, state and zip.
+            </p>
+          )}
         </Card>
 
         <Card title="Assignment" icon={Map}>
-          <Field label="Agency">
-            {rep.agency ? <span>{rep.agency}</span> : <Empty>Unassigned</Empty>}
-          </Field>
-          <Field label="Agency code">
-            {rep.agencyCode ? (
-              <span className="inline-flex items-center gap-1 tabular">
-                <Hash size={10} className="text-ink-subtle" />
-                {rep.agencyCode}
-              </span>
-            ) : (
-              <Empty>—</Empty>
-            )}
-          </Field>
-          <Field label="Territory">
-            {rep.territory ? <span>{rep.territory}</span> : <Empty>Not set</Empty>}
-          </Field>
-          <Field label="Samples tier">
-            {rep.samples ? (
-              <span className="inline-flex items-center gap-1 rounded bg-surface-sunken px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
-                <Package size={10} />
-                {rep.samples}
-              </span>
-            ) : (
-              <Empty>Not set</Empty>
-            )}
-          </Field>
+          <Editable {...field("agency", "Agency", "Unassigned", { list: "rep-agencies" })} />
+          <datalist id="rep-agencies">
+            {[...new Set((reps ?? []).map((r) => r.agency).filter(Boolean))].sort().map((a) => (
+              <option key={a} value={a} />
+            ))}
+          </datalist>
+          <Editable
+            label="Agency code"
+            placeholder="None"
+            value={rep.agencyCode ? String(rep.agencyCode) : ""}
+            disabled={!canEdit}
+            digits
+            onSave={(v) => saveField({ agency_code: v === "" ? null : Number(v) })}
+          />
+          <Editable {...field("territory", "Territory", "Not set")} />
+          <Editable {...field("samples", "Samples tier", "Not set")} />
         </Card>
 
         <Card title={`Agency team${teammates.length ? ` · ${teammates.length}` : ""}`} icon={Users}>
@@ -349,12 +395,6 @@ export default function RepDetailPage({ repId }: { repId: string }) {
         />
       </div>
 
-      <RepFormModal
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
-        rep={rep}
-        onSaved={load}
-      />
       <RepEmailModal
         open={emailOpen}
         onClose={() => setEmailOpen(false)}
@@ -397,14 +437,78 @@ function Card({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+type EditableProps = {
+  label: string;
+  value: string;
+  placeholder: string;
+  disabled?: boolean;
+  type?: string;
+  maxLength?: number;
+  autoComplete?: string;
+  list?: string;
+  /** Uppercase as typed (state). */
+  upper?: boolean;
+  /** Digits only (agency code). */
+  digits?: boolean;
+  onSave: (value: string) => Promise<boolean>;
+};
+
+/**
+ * A detail that reads like text and edits like a field. It saves when you
+ * leave it or press Enter; Escape puts back what was there. If the save
+ * fails the old value comes back, so the page never shows something that
+ * isn't on file.
+ */
+function Editable({ label, value, placeholder, disabled, type = "text", maxLength, autoComplete, list, upper, digits, onSave }: EditableProps) {
+  const [draft, setDraft] = useState(value);
+  const [busy, setBusy] = useState(false);
+  // Follow the saved value (after a save, or when moving to a teammate's page).
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setDraft(value);
+  }
+
+  async function commit() {
+    const next = draft.trim();
+    if (next === value.trim()) {
+      setDraft(value);
+      return;
+    }
+    setBusy(true);
+    const ok = await onSave(next);
+    setBusy(false);
+    if (!ok) setDraft(value);
+  }
+
   return (
-    <div className="grid grid-cols-[76px_1fr] items-start gap-2">
-      <span className="pt-px text-[10px] font-medium uppercase tracking-[0.08em] text-ink-subtle">
-        {label}
-      </span>
-      <span className="min-w-0 break-words text-[11px] text-ink">{children}</span>
-    </div>
+    <label className="block">
+      <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-[0.08em] text-ink-subtle">{label}</span>
+      <input
+        type={type}
+        value={draft}
+        placeholder={placeholder}
+        disabled={disabled || busy}
+        maxLength={maxLength}
+        autoComplete={autoComplete ?? "off"}
+        list={list}
+        onChange={(e) => {
+          let v = e.target.value;
+          if (digits) v = v.replace(/[^\d]/g, "");
+          if (upper) v = v.toUpperCase();
+          setDraft(v);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(value);
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+          }
+        }}
+        className="-mx-2 block w-[calc(100%+1rem)] rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-ink placeholder:text-ink-subtle transition hover:border-line hover:bg-surface focus:border-brand-400 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200 disabled:cursor-default disabled:hover:border-transparent disabled:hover:bg-transparent"
+      />
+    </label>
   );
 }
 

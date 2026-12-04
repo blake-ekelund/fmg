@@ -56,10 +56,19 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const row = { ...normalize(body), updated_at: new Date().toISOString() };
-  if (!row.name) {
-    return NextResponse.json({ error: "Name is required" }, { status: 400 });
+  // Only the fields that were sent change. The rep page saves one field at a
+  // time and Sage sends just what was asked for; a missing field must never
+  // blank what's on file.
+  const all = normalize(body) as Record<string, unknown>;
+  const sent = Object.keys(all).filter((k) => k in (body as Record<string, unknown>));
+  if (sent.length === 0) {
+    return NextResponse.json({ error: "Nothing to change was sent." }, { status: 400 });
   }
+  if (sent.includes("name") && !all.name) {
+    return NextResponse.json({ error: "A rep needs a name. Type the name back in." }, { status: 400 });
+  }
+  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  for (const k of sent) row[k] = all[k];
 
   const { data, error } = await supabaseServer
     .from("sales_reps")

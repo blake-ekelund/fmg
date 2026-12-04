@@ -112,7 +112,7 @@ export default function LayoutShell({
         className="flex min-h-screen flex-col pt-16 md:pt-0 md:ml-[var(--sidebar-w)]"
         style={
           {
-            "--sidebar-w": `${marginLeft}px`,
+            "--sidebar-w": `calc(${marginLeft}px * var(--ui-scale, 1))`,
             transition: "margin-left 200ms ease",
           } as React.CSSProperties
         }

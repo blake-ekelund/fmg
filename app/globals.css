@@ -102,6 +102,25 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* ─── UI scale ───────────────────────────────────────────────────────────
+   One knob for the size of the whole app. 0.8 is what the app looks like at
+   80% browser zoom: more on screen, calmer proportions. Everything follows
+   it because every size in the stylesheet is rem (Tailwind's are already;
+   postcss-px-to-rem.cjs converts the hand-written px ones at build time).
+   Phones stay at full size: they are already tight on text size.
+   To make everything bigger or smaller, change the one number below. */
+:root {
+  --ui-scale: 1;
+}
+@media (min-width: 768px) {
+  :root {
+    --ui-scale: 0.8;
+  }
+}
+html {
+  font-size: calc(100% * var(--ui-scale));
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

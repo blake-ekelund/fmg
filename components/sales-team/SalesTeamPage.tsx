@@ -746,8 +746,7 @@ export default function SalesTeamPage() {
       {withoutAddress > 0 && (
         <p className="text-[10px] text-ink-subtle">
           {withoutAddress} rep{withoutAddress === 1 ? "" : "s"} in this view{" "}
-          {withoutAddress === 1 ? "is" : "are"} missing a full mailing address. Open the rep and
-          click Edit to add it.
+          {withoutAddress === 1 ? "is" : "are"} missing a full mailing address. Open the rep and type it in; it saves by itself.
         </p>
       )}
       {listError && <p className="text-xs text-red-700">{listError}</p>}

@@ -2120,6 +2120,69 @@ const updateDiscountCode: HelpTool = {
   },
 };
 
+const updateSalesRep: HelpTool = {
+  page: "/sales-team",
+  status: "Updating the rep…",
+  def: {
+    name: "update_sales_rep",
+    description:
+      "Change a sales rep's details in the Rep Directory: mailing address (street, city, state, zip), email, phone, territory, agency or samples tier. Only the fields you pass change. To LOOK UP a rep's address or contact details use query_data (dataset sales_reps) instead. Before calling, say back exactly what will change (\"Change Tana Erickson's address to 123 Main St, Chanhassen, MN 55317?\") and call this ONLY after the user says yes. When they give an address in one line, split it into street, city, state (2 letters) and zip yourself. You cannot add or delete a rep; that's Add rep on the Rep Directory and Delete rep on the rep's page.",
+    input_schema: {
+      type: "object",
+      properties: {
+        rep: { type: "string", description: "The rep's name as in the directory, e.g. \"Tana Erickson\". Part of the name is fine if it's unique." },
+        agency_hint: { type: "string", description: "Agency name, only to tell apart two reps with the same name." },
+        address: { type: "string", description: "Street line, e.g. \"8941 Audubon Rd\" (include suite or unit)." },
+        city: { type: "string" },
+        state: { type: "string", description: "Two-letter state, e.g. MN." },
+        zip: { type: "string" },
+        email: { type: "string" },
+        phone: { type: "string" },
+        territory: { type: "string" },
+        agency: { type: "string" },
+        samples: { type: "string", description: "Samples tier, e.g. A or B." },
+      },
+      required: ["rep"],
+    },
+  },
+  async run(input, ctx) {
+    const fail = (error: string) => ({ result: { updated: false, error } });
+    const name = str(input.rep, 120);
+    if (!name) return fail("Which rep? Ask for the name.");
+    const { data, error } = await supabaseServer
+      .from("sales_reps")
+      .select("id, name, agency")
+      .ilike("name", `%${name.replace(/[%_,()]/g, " ").trim().replace(/s+/g, "%")}%`)
+      .order("name")
+      .limit(10);
+    if (error) return fail(error.message);
+    let rows = (data ?? []) as { id: string; name: string; agency: string }[];
+    const exact = rows.filter((r) => r.name.toLowerCase() === name.toLowerCase());
+    if (exact.length) rows = exact;
+    const hint = str(input.agency_hint, 80).toLowerCase();
+    if (rows.length > 1 && hint) {
+      const narrowed = rows.filter((r) => (r.agency ?? "").toLowerCase().includes(hint));
+      if (narrowed.length) rows = narrowed;
+    }
+    if (!rows.length) return fail(`No rep named "${name}" in the Rep Directory. Check the spelling, or look them up with query_data (sales_reps).`);
+    if (rows.length > 1)
+      return fail(`More than one rep matches "${name}": ${rows.map((r) => `${r.name} (${r.agency || "no agency"})`).join("; ")}. Ask which one.`);
+
+    const patch: Record<string, string> = {};
+    for (const key of ["address", "city", "state", "zip", "email", "phone", "territory", "agency", "samples"] as const) {
+      if (typeof input[key] === "string") patch[key] = str(input[key], 200);
+    }
+    if (patch.state) patch.state = patch.state.toUpperCase();
+    if (!Object.keys(patch).length) return fail("Nothing to change. Ask what should be different.");
+
+    const { rep } = await callApi<{ rep: Record<string, unknown> }>(ctx, "PATCH", `/api/sales-reps/${rows[0].id}`, patch);
+    return {
+      result: { updated: true, changed: Object.keys(patch), rep },
+      action: { label: `Open ${rows[0].name}`, href: `/sales-team/${rows[0].id}` },
+    };
+  },
+};
+
 const reportProblem: HelpTool = {
   page: "*",
   status: "Sending this to Blake…",
@@ -2150,6 +2213,7 @@ const STATIC_TOOLS: HelpTool[] = [
   getProductCopy,
   updateProductCopy,
   updateDiscountCode,
+  updateSalesRep,
   reportProblem,
   inventoryJournal,
   purchasingPlan,

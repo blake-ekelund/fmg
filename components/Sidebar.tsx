@@ -145,7 +145,8 @@ export default function Sidebar({
     <aside
       className="glass hidden md:fixed md:inset-y-0 md:left-0 md:flex flex-col z-40 select-none border-r border-brand-900/10"
       style={{
-        width: sidebarWidth,
+        // Follows the UI scale in globals.css, like every stylesheet size.
+        width: `calc(${sidebarWidth}px * var(--ui-scale, 1))`,
         transition: dragRef.current ? "none" : "width 200ms ease",
       }}
     >

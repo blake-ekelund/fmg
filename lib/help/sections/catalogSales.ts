@@ -521,7 +521,7 @@ The directory of the outside sales reps who sell FMG brands, grouped by agency. 
 ### Get mailing addresses for a mailing
 1. Tick the reps you are mailing to, or tick nobody to get every rep shown (use the search and agency filter to narrow it).
 2. Click **Mailing list**. An Excel file downloads with name, agency, street address, city, state, zip, territory, email and phone, ready for a mail merge or labels.
-3. A note under the table says how many reps are missing a full address. To fix one, open the rep, click **Edit**, and fill in street address, city, state and zip.
+3. A note under the table says how many reps are missing a full address. To fix one, open the rep and type the street, city, state and zip straight into the **Mailing address** card. It saves by itself. Or ask Sage: "change Tana Erickson's address to …".
 
 ### Email a group of reps
 1. Tick the checkbox next to each rep, or the header checkbox to select every rep in the current filter (all pages). Reps with no email can't be selected.
@@ -554,7 +554,7 @@ Type a state, city or territory in the search, or sort by **Location** or **Terr
     title: "Rep details",
     section: "Team",
     summary:
-      "One rep's contact details, agency assignment and agency teammates, with buttons to email, invite to the portal, or edit/delete the rep.",
+      "One rep's contact details, mailing address, agency assignment and agency teammates. Click any detail to change it; it saves by itself.",
     body: `## What it's for
 The profile page for a single sales rep, opened by clicking a rep in the Rep Directory.
 
@@ -563,20 +563,26 @@ The profile page for a single sales rep, opened by clicking a rep in the Rep Dir
 - Header with name, agency (and code), territory and location, plus action buttons:
   - **Email** (only if the rep has an email)
   - **Invite to portal** (only if the rep has an email and is in the editable roster) — changes to **Invited** when done
-  - **Edit**
-- **Contact** card: Email, Phone, Address (shown as a mailing block for sample/catalog shipments).
+  - **Delete rep**
+- A line under the header that shows **Saving…**, **Saved**, or what went wrong.
+- **Contact** card: Name, Email, Phone.
+- **Mailing address** card: Street, City, State, Zip. A note shows when the address is not complete.
 - **Assignment** card: Agency, Agency code, Territory, Samples tier.
 - **Agency team** card: other reps at the same agency — click one to jump to their page.
 - "Coming soon" placeholders for Sales performance, Accounts and Activity (not built yet).
 
 ## How to…
 ### Update a rep's details
-1. Click **Edit**.
-2. Change any field (Name is required).
-3. Click **Save changes**. Changes are not saved until you click it.
+1. Click the detail you want to change (name, email, phone, any part of the address, agency, territory, samples tier) and type.
+2. Click away or press Enter. It saves by itself and the line under the header says **Saved**. There is no Edit or Save button.
+3. Press Escape while typing to put back what was there. A rep must keep a name.
+
+### Change a rep's address by asking Sage
+1. Ask Sage, e.g. "What is Jill Rowley's mailing address?" or "Change Jill Rowley's address to 912 E 4th Ave, Mitchell, SD 57301".
+2. For a change, Sage says back what it will change and waits for your yes.
 
 ### Delete a rep
-1. Click **Edit**, then **Delete** at the bottom-left.
+1. Click **Delete rep** at the top right.
 2. Confirm the browser prompt. This removes the rep from the roster and **cannot be undone**.
 
 ### Email this rep
@@ -689,7 +695,7 @@ Lets owners and admins see what an outside rep sees when they log in to the rep 
 Click **Reload preview** after updating data (e.g. a customer's rep or an asset) to see the latest.
 
 ## Good to know
-- Reps without an agency code can't be previewed ("A rep needs an agency code before their portal view can be scoped"). Add one on the rep's page via **Edit**.
+- Reps without an agency code can't be previewed ("A rep needs an agency code before their portal view can be scoped"). Type one into **Agency code** on the rep's page.
 - Reps sign in at /portal and only ever see their own agency's customers.
 - To give a rep access, use **Invite** in the Rep Directory.`,
   },
