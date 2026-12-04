@@ -7,6 +7,7 @@ import PageMeta from "@/components/PageMeta";
 import SlideOver from "@/components/ui/SlideOver";
 import MarketplaceWriteTest from "@/components/products/MarketplaceWriteTest";
 import MarketplacePushPanel from "@/components/products/MarketplacePushPanel";
+import MarketplacePhotos from "@/components/products/MarketplacePhotos";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { CheckState, CompareRow, FieldCheck, SiteListing } from "@/lib/marketplaceCompare";
 
@@ -201,6 +202,7 @@ function DetailPanel({ row, onClose }: { row: CompareRow; onClose: () => void })
         {SITE_KEYS.map((s) => (
           <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
         ))}
+        {(r.markettime || r.faire) && <MarketplacePhotos sku={r.sku} />}
       </div>
     </div>
   );

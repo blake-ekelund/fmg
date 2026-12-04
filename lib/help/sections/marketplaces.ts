@@ -39,6 +39,13 @@ Click a row to open it. Each site gets a table of fields with FMG's value beside
 - Faire's short description holds 75 characters. When FMG's is longer it is shown for reference with its length.
 - Where one SKU sits on several Faire listings (a product and its refill), the published main listing is the one compared, and the others are named.
 
+## Photos
+Under the two sites' tables, **Photos** shows FMG's photos for the product, then the images each site's listing shows now. Click any photo to open it full size.
+- The sites keep their own copies of every image, so a photo in FMG and the same picture on a site can't be matched automatically. Compare them by eye.
+- **MarketTime** holds one main image and up to 6 extra ones.
+- **Faire** shows the first photo as the main one. On a listing that holds several products (a scent or size choice), the photos are shared by all of them.
+- This part only reads. Photos are still changed on MarketTime and Faire themselves for now.
+
 ## Pushing FMG to a listing
 Open a product and click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
 - The preview reads the listing that second and shows three fields: **Description**, **Wholesale price** and **Retail price**. Each says **Will change**, **Already matches**, **Can't be pushed** or **Nothing to push**, with the site's value beside what FMG will send.

@@ -637,3 +637,16 @@ export async function patchFaireVariantPrices(variantId: string, prices: unknown
   const bad = json.bulk_validation_errors?.[variantId];
   if (bad) throw new Error(`Faire wouldn't take the price: ${bad.error_code ?? ""} ${bad.message ?? ""}`.trim());
 }
+
+/** DELETE /products/{id}/images/{image_id}: take one image off a product. Returns the HTTP status. */
+export async function deleteFaireProductImage(productId: string, imageId: string): Promise<number> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const res = await fetch(`${BASE}/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`, {
+    method: "DELETE",
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Faire DELETE image failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  return res.status;
+}
