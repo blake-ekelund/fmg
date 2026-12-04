@@ -232,7 +232,8 @@ Both stores use the same rule.
 - **Wholesale** may sell down to 18: it reads sold out under 18.
 - **The In stock switch** on the product in [Products](/products) overrides the count. Switch it off and the product is sold out on both stores whatever the count says.
 - **No count at all** (a product Point B and Fishbowl don't count): the switch alone decides, so it stays in stock until someone switches it off.
-- Neither store checks the quantity in the bag against stock. With 20 on hand, an order for 50 goes through.
+- **Checkout checks the quantity against stock on both stores.** A retail order can take up to on hand minus 18 (25 on hand = 7), and a wholesale order can take everything on hand, with cases counted in units. Ask for more and checkout says "We only have 7 of … available right now. Lower the quantity to check out." A product with no count isn't limited.
+- The product page and the bag don't cap the quantity picker, so the shopper finds out at checkout.
 - There is no "low stock" or "only 3 left" message on either store.
 
 ## Sassy: what the shopper sees
