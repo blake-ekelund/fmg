@@ -781,7 +781,7 @@ export default function HelpAssistant() {
     );
   }
 
-  async function runImport(i: number, j: number, what: "apply" | "undo") {
+  async function runImport(i: number, j: number, what: "apply" | "undo" | "restore") {
     const a = messages[i]?.actions?.[j];
     if (!a || !("import" in a) || importing) return;
     setImporting(`${i}:${j}:${what}`);
@@ -1029,6 +1029,7 @@ export default function HelpAssistant() {
                         onBackup={() => downloadReview(i, j, "backup")}
                         onApply={() => runImport(i, j, "apply")}
                         onUndo={() => runImport(i, j, "undo")}
+                        onRestore={() => runImport(i, j, "restore")}
                         onCancel={() => settleImport(i, j, { cancelled: true })}
                       />
                     ) : (
@@ -1268,6 +1269,7 @@ function ImportCardView({
   onBackup,
   onApply,
   onUndo,
+  onRestore,
   onCancel,
 }: {
   c: ImportCard;
@@ -1276,8 +1278,11 @@ function ImportCardView({
   onBackup: () => void;
   onApply: () => void;
   onUndo: () => void;
+  onRestore: () => void;
   onCancel: () => void;
 }) {
+  // Restore overwrites later edits, so it asks once before it runs.
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const n = c.counts.change + c.counts.create;
   const plural = (k: number) => `${k} ${c.noun}${k === 1 ? "" : "s"}`;
   const lines = [
@@ -1341,6 +1346,12 @@ function ImportCardView({
                 Backup from before
               </button>
             )}
+            {c.backup && c.status !== "proposed" && !confirmRestore && (
+              <button onClick={() => setConfirmRestore(true)} disabled={!!working} className={btn} title="Put every record back exactly as it was before this import">
+                {working === "restore" ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />}
+                Restore from backup
+              </button>
+            )}
             {c.status === "applied" && (
               <button onClick={onUndo} disabled={!!working} className={btn}>
                 {working === "undo" ? <Loader2 size={12} className="animate-spin" /> : <Undo2 size={12} />}
@@ -1353,6 +1364,26 @@ function ImportCardView({
               </button>
             )}
           </div>
+          {confirmRestore && (
+            <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+              This puts every {c.noun} from this import back exactly as it was before, including anything edited since. A copy of what is there now is kept.
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={() => {
+                    setConfirmRestore(false);
+                    onRestore();
+                  }}
+                  disabled={!!working}
+                  className="rounded-lg bg-amber-700 px-3 py-1.5 font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"
+                >
+                  Yes, restore
+                </button>
+                <button onClick={() => setConfirmRestore(false)} className={btn}>
+                  Keep as is
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

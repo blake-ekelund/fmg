@@ -38,6 +38,8 @@ export type ImportAdapter = {
   load: () => Promise<ExistingRecord[]>;
   /** Every column of these records, from every table an import of this kind writes to. Read before Apply changes anything. */
   backup: (ids: string[]) => Promise<Map<string, RecordBackup>>;
+  /** A backup copy read as this type's fields, so a restore can write it back with update(). */
+  valuesOf: (copy: RecordBackup) => Record<string, string>;
   update: (id: string, patch: Record<string, string>) => Promise<void>;
   create?: (values: Record<string, string>) => Promise<string>;
   remove?: (id: string) => Promise<void>;
@@ -114,6 +116,7 @@ const reps: ImportAdapter = {
     }));
   },
   backup: (ids) => backupOf(ids, [["sales_reps", "id"]]),
+  valuesOf: (copy) => Object.fromEntries(REP_COLS.split(", ").filter((k) => k !== "id").map((k) => [k, text(copy.sales_reps?.[k])])),
   async update(id, patch) {
     const { error } = await supabaseServer
       .from("sales_reps")
@@ -201,6 +204,10 @@ const products: ImportAdapter = {
     });
   },
   backup: (ids) => backupOf(ids, [["inventory_products", "part"], ["media_kit_products", "part"]]),
+  valuesOf: (copy) => ({
+    ...Object.fromEntries(PRODUCT_COLS.map((k) => [k, text(copy.inventory_products?.[k])])),
+    ...Object.fromEntries(COPY_COLS.map((k) => [k, text(copy.media_kit_products?.[k])])),
+  }),
   async update(id, patch) {
     const inv: Record<string, unknown> = {};
     const copy: Record<string, unknown> = {};
@@ -269,6 +276,7 @@ const accounts: ImportAdapter = {
     }));
   },
   backup: (ids) => backupOf(ids, [["storefront_profiles", "id"]]),
+  valuesOf: (copy) => Object.fromEntries(ACCOUNT_COLS.map((k) => [k, text(copy.storefront_profiles?.[k])])),
   async update(id, patch) {
     const row = Object.fromEntries(Object.entries(patch).filter(([k]) => (ACCOUNT_COLS as readonly string[]).includes(k)).map(([k, v]) => [k, v === "" ? null : v]));
     if (!Object.keys(row).length) return;
@@ -370,6 +378,11 @@ const keyDates: ImportAdapter = {
     });
   },
   backup: (ids) => backupOf(ids, [["key_dates", "id"]]),
+  // The stored month and day, not the day a moving holiday next falls on.
+  valuesOf: (copy) => {
+    const row = copy.key_dates ?? {};
+    return keyDateValues({ ...row, checklist: Array.isArray(row.checklist) ? row.checklist : [] } as unknown as KeyDateRule);
+  },
   async update(id, patch) {
     const rule = (await loadKeyDates())?.rules.find((r) => r.id === id);
     if (!rule) throw new Error("it no longer exists");

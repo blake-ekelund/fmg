@@ -397,7 +397,7 @@ Laid out like Products: one toolbar row, then a table.
 2. Say what it is, e.g. "assign these reps and Fishbowl account numbers". Sage reads the columns and matches each line to an account by its login email, or its business name.
 3. Sage shows a card with the counts and asks about any line it wasn't sure of.
 4. Click **Review file** to see what's on file beside the new value for every line. To fix something, change it in the "(new)" column (or put No under **Apply?**) and attach the file back to Sage.
-5. Click **Apply N changes**. Nothing changes before that click, and **Undo this import** on the card puts it back. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it.
+5. Click **Apply N changes**. Nothing changes before that click, and **Undo this import** on the card puts it back. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it. If Undo isn't enough, **Restore from backup** puts every record from that import back exactly as it was, including anything edited since.
 
 Good to know: a blank cell never erases what's on file. It can set the rep, rep group and Fishbowl account number. It cannot approve or deny an account, change payment terms, or add accounts: those are done on this page. These are Sassy and NI storefront accounts only; Fishbowl customers cannot be changed from the portal.
 

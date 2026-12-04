@@ -63,6 +63,8 @@ export type ImportRow = {
    * written. Undo doesn't need it; it's the safety copy.
    */
   backup?: RecordBackup;
+  /** What a restore from the backup overwrote, saved before it wrote. */
+  replaced?: RecordBackup;
 };
 
 export type RecordBackup = Record<string, Record<string, unknown>>;

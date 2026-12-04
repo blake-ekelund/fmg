@@ -243,4 +243,88 @@ export async function undoBatch(batch: ImportBatch): Promise<ImportBatch> {
   return data as unknown as ImportBatch;
 }
 
+/**
+ * Put every record this import changed back exactly as the backup has it,
+ * even where someone has edited it since (that is the difference from Undo).
+ * Only the fields an import of this kind can write are restored; the rest of
+ * the record was never touched by the import. What is there now is saved
+ * first, and records the import added are removed.
+ */
+export async function restoreBatch(batch: ImportBatch): Promise<ImportBatch> {
+  const adapter = adapterFor(batch.kind)!;
+  if (batch.status === "proposed") throw new Error("This import was never applied, so there is nothing to restore.");
+  const rows = [...batch.rows];
+  const added = batch.status === "applied" ? rows.map((r) => r.applied?.created_id).filter((id): id is string => !!id) : [];
+  const backed = [...new Set(rows.filter((r) => r.id && r.backup).map((r) => r.id!))];
+  if (!backed.length && !added.length) throw new Error("This import has no backup copy to restore from.");
+
+  let now: Awaited<ReturnType<typeof adapter.backup>>;
+  try {
+    now = await adapter.backup([...backed, ...added]);
+  } catch (e) {
+    throw new Error(`The records couldn't be read, so nothing was changed. Please try again. (${e instanceof Error ? e.message : "read failed"})`);
+  }
+  // Keep what is about to be overwritten (the first time only: a second
+  // restore would otherwise replace it with already-restored values).
+  let keep = false;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const cur = r.id && r.backup && !r.replaced ? now.get(r.id) : undefined;
+    if (cur) {
+      rows[i] = { ...r, replaced: cur };
+      keep = true;
+    }
+  }
+  if (keep) {
+    const saved = await supabaseServer.from("import_batches").update({ rows }).eq("id", batch.id).select("id").maybeSingle();
+    if (saved.error || !saved.data) throw new Error(`A copy of the current records couldn't be saved, so nothing was changed. Please try again.${saved.error ? ` (${saved.error.message})` : ""}`);
+  }
+
+  const writable = adapter.fields.filter((f) => !f.matchOnly).map((f) => f.key);
+  let restored = 0;
+  let already = 0;
+  let gone = 0;
+  let removed = 0;
+  const failed: string[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    try {
+      if (r.id && r.backup && !seen.has(r.id)) {
+        seen.add(r.id);
+        const cur = now.get(r.id);
+        if (!cur) {
+          gone++;
+          continue;
+        }
+        const want = adapter.valuesOf(r.backup);
+        const have = adapter.valuesOf(cur);
+        const patch = Object.fromEntries(writable.filter((k) => k in want && want[k] !== (have[k] ?? "")).map((k) => [k, want[k]]));
+        if (Object.keys(patch).length) {
+          await adapter.update(r.id, patch);
+          restored++;
+        } else already++;
+      } else if (r.applied?.created_id && added.includes(r.applied.created_id) && adapter.remove && now.has(r.applied.created_id)) {
+        await adapter.remove(r.applied.created_id);
+        removed++;
+      }
+    } catch (e) {
+      failed.push(`${r.label} (${e instanceof Error ? e.message : "failed"})`);
+    }
+  }
+  const s = (n: number) => `${n} ${adapter.noun}${n === 1 ? "" : "s"}`;
+  const parts = [`${s(restored)} put back as ${restored === 1 ? "it was" : "they were"} before the import`];
+  if (already) parts.push(`${already} already matched the backup`);
+  if (removed) parts.push(`${removed} added by the import removed`);
+  if (gone) parts.push(`${gone} no longer exist`);
+  if (failed.length) parts.push(`${failed.length} did not restore: ${failed.slice(0, 5).join("; ")}${failed.length > 5 ? "…" : ""}`);
+  const { data, error } = await supabaseServer
+    .from("import_batches")
+    .update({ status: "undone", undone_at: new Date().toISOString(), result: `Restored from backup: ${parts.join(", ")}` })
+    .eq("id", batch.id)
+    .select(COLS)
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "The restore could not be recorded.");
+  return data as unknown as ImportBatch;
+}
+
 export { describeCounts };
