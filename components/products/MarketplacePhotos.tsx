@@ -91,7 +91,7 @@ function SiteRow({ name, site }: { name: string; site: SitePhotos }) {
   );
 }
 
-export default function MarketplacePhotos({ sku }: { sku: string }) {
+export default function MarketplacePhotos({ sku, onMedia = false }: { sku: string; onMedia?: boolean }) {
   const [photos, setPhotos] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ tone: "ok" | "check"; text: string } | null>(null);
@@ -160,9 +160,11 @@ export default function MarketplacePhotos({ sku }: { sku: string }) {
 
   return (
     <section>
-      <h3 className="text-sm font-semibold text-gray-900">Photos</h3>
+      <h3 className="text-sm font-semibold text-gray-900">{onMedia ? "On MarketTime and Faire" : "Photos"}</h3>
       <p className="mt-0.5 text-xs text-gray-500">
-        FMG&apos;s photos beside what each site shows now. The sites keep their own copies, so compare them by eye. Click a photo to open it full size.
+        {onMedia
+          ? "Sassy and Natural Inspirations show the photos above as they are. MarketTime and Faire keep their own copies, which change only when a photo is pushed from here. Compare them by eye; click a photo to open it full size."
+          : "FMG's photos beside what each site shows now. The sites keep their own copies, so compare them by eye. Click a photo to open it full size."}
       </p>
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {done && (
@@ -174,7 +176,7 @@ export default function MarketplacePhotos({ sku }: { sku: string }) {
         <div className="mt-3 space-y-4">
           <div>
             <div className="flex flex-wrap items-baseline gap-2">
-              <h4 className="text-sm font-medium text-gray-900">FMG</h4>
+              <h4 className="text-sm font-medium text-gray-900">{onMedia ? "This product's photos" : "FMG"}</h4>
               <span className="text-xs text-gray-500">{photos.fmg.length === 1 ? "1 photo" : `${photos.fmg.length} photos`}</span>
             </div>
             {photos.fmg.length ? <ul className="mt-1.5 flex flex-wrap gap-2">{photos.fmg.map(fmgTile)}</ul> : <p className="mt-1 text-sm text-gray-500">FMG has no photos for this product.</p>}

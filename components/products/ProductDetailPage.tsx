@@ -41,8 +41,8 @@ import type { Section as MediaSection } from "@/components/marketing/media-kit/c
 import ProductPhotos from "./ProductPhotos";
 import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
-import SitePreviewSection from "./SitePreviewSection";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
+import MarketplacePhotos from "./MarketplacePhotos";
 import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { fetchDemandProfiles } from "@/lib/demandClient";
 import { describeDemand, monthsOfCover, type DemandProfile } from "@/lib/seasonalDemand";
@@ -72,7 +72,7 @@ type SalesRow = {
   units_fulfilled: number;
 };
 
-type Section = "details" | "inventory" | "bom" | "media" | "sales" | "site" | "marketplaces";
+type Section = "details" | "inventory" | "bom" | "media" | "sales" | "marketplaces";
 
 type TabIndicator = {
   color: string;
@@ -673,7 +673,6 @@ export default function ProductDetailPage({
       bom: null,
       sales: salesIndicator,
       media: mediaIndicator,
-      site: null,
       marketplaces: null,
     };
   }, [form, monthsOfSupply, demandAvg, trend, trendCfg, mediaText, missingPhotoCount]);
@@ -706,7 +705,6 @@ export default function ProductDetailPage({
     { value: "bom", label: "BOM" },
     { value: "sales", label: "Sales" },
     { value: "media", label: "Media" },
-    ...(isNewProduct ? [] : [{ value: "site" as const, label: "Site preview" }]),
     // MarketTime and Faire: compare, push with preview and undo, photos.
     ...(isNewProduct ? [] : [{ value: "marketplaces" as const, label: "Marketplaces" }]),
   ];
@@ -1057,6 +1055,7 @@ export default function ProductDetailPage({
 
           {/* ─── MEDIA ─── */}
           {section === "media" && (
+            <>
             <ProductPhotos
               part={part}
               productName={form.display_name || part}
@@ -1070,18 +1069,24 @@ export default function ProductDetailPage({
               onChanged={loadMedia}
               readOnly={!canEdit}
             />
+            {/* The same photos beside what MarketTime and Faire show, with the push buttons.
+                Re-read whenever this product's photos change. */}
+            {!isNewProduct && (
+              <div className="rounded-xl border border-gray-200 bg-white p-5">
+                <MarketplacePhotos key={mediaAssets.map((a) => a.id).join(",")} sku={form.part} onMedia />
+              </div>
+            )}
+            </>
           )}
 
           {/* ─── BILL OF MATERIALS ─── */}
           {section === "bom" && <BomSection part={part} />}
 
-          {/* ─── SITE PREVIEW (the storefront page, embedded) ─── */}
-          {section === "site" && <SitePreviewSection part={form.part} />}
 
           {/* ─── MARKETPLACES (MarketTime and Faire: compare, push, photos) ─── */}
           {section === "marketplaces" && (
             <div className="rounded-xl border border-gray-200 bg-white p-5">
-              <ProductMarketplaces sku={form.part} />
+              <ProductMarketplaces sku={form.part} photos={false} />
             </div>
           )}
 

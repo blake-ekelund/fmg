@@ -46,14 +46,14 @@ Click a row to open that product's page on its **Marketplaces** tab (or open the
 - Where one SKU sits on several Faire listings (a product and its refill), the published main listing is the one compared, and the others are named.
 
 ## Photos
-Under the two sites' tables, **Photos** shows FMG's photos for the product, then the images each site's listing shows now. Click any photo to open it full size.
+A product's photos are all in one place: its **Media** tab. The top of the tab is the product's own photos, which Sassy and Natural Inspirations show as they are. Under it, **On MarketTime and Faire** shows those photos again, then the images each site's listing shows now. Click any photo to open it full size.
 - The sites keep their own copies of every image, so a photo in FMG and the same picture on a site can't be matched automatically. Compare them by eye.
 - **MarketTime** holds one main image and up to 6 extra ones.
 - **Faire** shows the first photo as the main one. On a listing that holds several products (a scent or size choice), the photos are shared by all of them.
 - Text and price pushes never touch photos.
 
 ## Pushing a photo
-Owners and admins see two small buttons under each FMG photo, for the sites the product is listed on. Click one, then confirm.
+On the **Media** tab, under **On MarketTime and Faire**, owners and admins see two small buttons under each of the product's photos, for the sites it is listed on. Click one, then confirm.
 - **MarketTime main** makes that photo the listing's main image. The image it replaces is saved in FMG first.
 - **Add to Faire** adds that photo to the end of the Faire listing's photos. Nothing already there is moved or removed.
 - Each push is read back from the site and listed under **Earlier photo pushes**, where **Undo** reverses it: MarketTime gets its earlier main image back, and Faire has the added photo taken off.

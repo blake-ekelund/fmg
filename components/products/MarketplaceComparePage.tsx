@@ -159,11 +159,11 @@ function SiteSection({
 /**
  * One product beside its MarketTime and Faire listings: every field, the push
  * with preview and undo, and the photos. This is the Marketplaces tab of the
- * product page; the list's side panel shows it too, for site listings that
- * have no FMG product. `start` is the list's copy (text cut short), shown
+ * product page (its photos live on the Media tab there, so `photos` is off);
+ * the list's side panel shows it too, for site listings that have no FMG product. `start` is the list's copy (text cut short), shown
  * until the full one arrives.
  */
-export function ProductMarketplaces({ sku, start }: { sku: string; start?: CompareRow }) {
+export function ProductMarketplaces({ sku, start, photos = true }: { sku: string; start?: CompareRow; photos?: boolean }) {
   const [full, setFull] = useState<CompareRow | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,7 +210,13 @@ export function ProductMarketplaces({ sku, start }: { sku: string; start?: Compa
       {SITE_KEYS.map((s) => (
         <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
       ))}
-      {(r.markettime || r.faire) && <MarketplacePhotos sku={r.sku} />}
+      {(r.markettime || r.faire) &&
+        (photos ? (
+          <MarketplacePhotos sku={r.sku} />
+        ) : (
+          // The product page keeps every photo, the sites' included, on its Media tab.
+          <p className="text-sm text-gray-600">Photos for MarketTime and Faire are on this product&apos;s Media tab.</p>
+        ))}
     </div>
   );
 }
