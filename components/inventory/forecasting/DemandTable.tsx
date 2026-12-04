@@ -64,6 +64,9 @@ function shadeFor(v: number, avg: number): string {
 
 export default function DemandTable({
   rows,
+  page,
+  pageSize,
+  onPage,
   startMonth,
   saving,
   showBrand,
@@ -72,7 +75,12 @@ export default function DemandTable({
   onReset,
   onRowClick,
 }: {
+  /** Every row that passes the filters; the table shows one page of them
+      (after its own sort) and totals all of them. */
   rows: ForecastRow[];
+  page: number;
+  pageSize: number;
+  onPage: (p: number) => void;
   /** yyyy-mm of the first column (this month). */
   startMonth: string;
   /** "part|i" keys currently saving ("part|*" = whole SKU). */
@@ -94,6 +102,7 @@ export default function DemandTable({
   /* Own sort (null = the order the toolbar's filters handed us). */
   const [sort, setSort] = useState<{ key: DemandSort; dir: "asc" | "desc" } | null>(null);
   function toggleSort(key: DemandSort) {
+    onPage(0); // a new order is a new list
     setSort((s) =>
       s?.key === key
         ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
@@ -128,6 +137,11 @@ export default function DemandTable({
     for (const { profile } of prepared) profile.monthly.forEach((v, i) => (t[i] += Math.round(v)));
     return t;
   }, [prepared]);
+
+  const shown = useMemo(
+    () => prepared.slice(page * pageSize, (page + 1) * pageSize),
+    [prepared, page, pageSize],
+  );
 
   /** Enter moves down a row in the same month, spreadsheet-style. */
   function focusBelow(rowIdx: number, monthIdx: number, step: 1 | -1) {
@@ -167,7 +181,7 @@ export default function DemandTable({
           </tr>
         </thead>
         <tbody>
-          {prepared.map(({ row: r, profile: p, status, total }, rowIdx) => {
+          {shown.map(({ row: r, profile: p, status, total }, rowIdx) => {
             const overriddenMonths = p.overridden?.filter(Boolean).length ?? 0;
             const brand = brandSettings[r.brand];
             return (

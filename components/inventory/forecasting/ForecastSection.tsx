@@ -34,6 +34,7 @@ import { useBrand } from "@/components/BrandContext";
 import { useBrandSettings } from "@/lib/brand-settings";
 import { useIsMobile } from "@/lib/useIsMobile";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { Pager } from "@/components/listPage";
 import ViewOnlyBadge, { ReadOnlyFieldsContext, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 
 /* Status filtering is a *set* of statuses, with the empty set meaning "all".
@@ -54,6 +55,10 @@ const STATUS_OPTIONS: {
   { value: "healthy", label: "Healthy", dotClass: "bg-green-500" },
   { value: "no demand", label: "No demand", dotClass: "bg-gray-400" },
 ];
+
+/** Rows per page. The whole catalogue in one table made the page slow to
+    draw and long to scroll; filters, sorting and totals still cover every row. */
+const PAGE_SIZE = 50;
 
 function shortMonth(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "short" });
@@ -541,6 +546,28 @@ export default function ForecastSection({
     return sorted;
   }, [rows, passesFilters, effectiveSortKey, effectiveSortDir]);
 
+  /* ─── Pagination ───
+     The page is stored with the list it belongs to (filters, sort, view,
+     brand), so changing any of them lands back on page 1 without an effect.
+     Editing a row doesn't change the key, so you stay where you are. */
+  const listKey = [
+    search.trim().toLowerCase(),
+    [...statusFilter].sort().join(","),
+    overstockOnly,
+    effectiveSortKey,
+    effectiveSortDir,
+    effectiveView,
+    brand,
+  ].join("|");
+  const [pageState, setPageState] = useState({ key: listKey, page: 0 });
+  const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
+  const page = Math.min(pageState.key === listKey ? pageState.page : 0, pageCount - 1);
+  const setPage = (p: number) => setPageState({ key: listKey, page: p });
+  const pageRows = useMemo(
+    () => visibleRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE),
+    [visibleRows, page],
+  );
+
   /* ─── Render ─── */
 
   const showBrand = brand === "all";
@@ -692,6 +719,9 @@ export default function ForecastSection({
       {effectiveView === "demand" ? (
         <DemandTable
           rows={visibleRows}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPage={setPage}
           startMonth={demandStart}
           saving={demandSaving}
           showBrand={showBrand}
@@ -702,7 +732,7 @@ export default function ForecastSection({
         />
       ) : (
       <ForecastTable
-        rows={visibleRows}
+        rows={pageRows}
         periods={periods}
         showBrand={showBrand}
         brandSettings={byBrand}
@@ -718,6 +748,17 @@ export default function ForecastSection({
       />
       )}
       </ReadOnlyFieldsContext.Provider>
+
+      <Pager
+        page={page}
+        pageCount={pageCount}
+        total={visibleRows.length}
+        pageSize={PAGE_SIZE}
+        onPage={(p) => {
+          setPage(p);
+          window.scrollTo({ top: 0 });
+        }}
+      />
 
       {visibleRows.length === 0 && rows.length > 0 && (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-400">
