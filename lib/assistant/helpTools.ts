@@ -28,6 +28,7 @@ import { canEditCatalog } from "@/lib/catalogAccess";
 import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
 import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
+import type { UsageTally } from "./sageUsage";
 import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/lib/reports/types";
 
 /**
@@ -58,6 +59,10 @@ export type ToolContext = {
   conversationId?: string | null;
   /** Text files the user attached in this chat (resent each turn by the widget). */
   attachments?: { name: string; text: string }[];
+  /** The page the user is on, for tools that act on "this product" / "this page". */
+  pathname?: string;
+  /** Usage tally the agent loop fills in (lib/assistant/sageUsage.ts). */
+  usage?: UsageTally;
 };
 
 /** Something Sage made — shown in the chat as a button to open it. */
@@ -99,7 +104,7 @@ type HelpTool = {
 /* Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-async function callApi<T>(ctx: ToolContext, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function callApi<T>(ctx: ToolContext, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<T> {
   const res = await fetch(new URL(path, ctx.origin), {
     method,
     headers: { "Content-Type": "application/json", Authorization: ctx.authorization },
@@ -1954,7 +1959,198 @@ const updatePlanItems: HelpTool = {
   },
 };
 
+/* ------------------------------------------------------------------ */
+/* Changes to things that already exist (confirmed in chat first)     */
+/* ------------------------------------------------------------------ */
+
+const COPY_FIELD_NAMES = ["shortDescription", "longDescription", "benefits", "ingredients", "howToUse"] as const;
+const COPY_FIELD_LABELS: Record<(typeof COPY_FIELD_NAMES)[number], string> = {
+  shortDescription: "Short description",
+  longDescription: "Long description",
+  benefits: "Benefits",
+  ingredients: "Ingredients",
+  howToUse: "How to use",
+};
+
+/** The part number in a /products/<part> path, when the user is on a product page. */
+const partFromPath = (pathname?: string) => {
+  const m = /^\/products\/([^/?#]+)/.exec(pathname ?? "");
+  return m ? decodeURIComponent(m[1]) : "";
+};
+
+const getProductCopy: HelpTool = {
+  page: "/products",
+  status: "Reading the product's copy…",
+  def: {
+    name: "get_product_copy",
+    description:
+      "Read a product's storefront copy — the text shoppers see on its page (short description, long description, benefits, ingredients, how to use). Pass the part number; when the user is on a product page (/products/<part>) and says \"this product\", omit it. Look the part up with query_data (dataset products) when they give a name. Always read the current copy before proposing a change to it.",
+    input_schema: { type: "object", properties: { part: { type: "string", description: "Fishbowl part number, e.g. NI-HC-LAV-4" } } },
+  },
+  async run(input, ctx) {
+    const part = str(input.part, 80) || partFromPath(ctx.pathname);
+    if (!part) return { result: { error: "Which product? Ask for its name or part number, then look the part up." } };
+    const out = await callApi<{ part: string; name: string; copy: Record<string, string> }>(
+      ctx,
+      "GET",
+      `/api/products/copy?part=${encodeURIComponent(part)}`,
+    );
+    return {
+      result: { part: out.part, name: out.name, copy: out.copy, can_change: canEditCatalog(ctx.role) },
+      action: { label: `Open ${out.name}`, href: `/products/${encodeURIComponent(out.part)}` },
+    };
+  },
+};
+
+const updateProductCopy: HelpTool = {
+  page: "/products",
+  status: "Saving the product's copy…",
+  changesCatalog: true,
+  def: {
+    name: "update_product_copy",
+    description:
+      "Change one or more of a product's storefront copy fields — the same text the product page's Details tab edits. This is LIVE: the stores show the new text within about a minute. So: read the current copy with get_product_copy, show the user the exact new text for each field you'd change, and call this ONLY after they have said yes to that text. Send only the fields that change. Plain text, or simple formatting with <p>, <strong>, <em>, <ul>, <li>. You cannot change a product's name, price, photos or stock here.",
+    input_schema: {
+      type: "object",
+      properties: {
+        part: { type: "string", description: "Fishbowl part number." },
+        changes: {
+          type: "object",
+          description: "field → the full new text for that field (it replaces what's there).",
+          properties: Object.fromEntries(COPY_FIELD_NAMES.map((f) => [f, { type: "string", description: COPY_FIELD_LABELS[f] }])),
+        },
+      },
+      required: ["part", "changes"],
+    },
+  },
+  async run(input, ctx) {
+    const part = str(input.part, 80) || partFromPath(ctx.pathname);
+    if (!part) return { result: { saved: false, error: "Which product? A part number is needed." } };
+    const changes = (input.changes && typeof input.changes === "object" ? input.changes : {}) as Record<string, unknown>;
+    const fields = COPY_FIELD_NAMES.filter((f) => typeof changes[f] === "string");
+    if (!fields.length) return { result: { saved: false, error: "Nothing to change — say which field and the new text." } };
+
+    // The product must exist: the copy table would happily save text for a typo'd part.
+    const { data: product } = await supabaseServer.from("inventory_products").select("part, display_name").eq("part", part).maybeSingle();
+    const found = product as { part: string; display_name: string | null } | null;
+    if (!found) return { result: { saved: false, error: `No product with part number ${part}. Look it up with query_data first.` } };
+
+    const saved: string[] = [];
+    const failed: string[] = [];
+    for (const field of fields) {
+      try {
+        await callApi(ctx, "PATCH", "/api/products/copy", { part, field, value: String(changes[field]).slice(0, 20000) });
+        saved.push(COPY_FIELD_LABELS[field]);
+      } catch (e) {
+        failed.push(`${COPY_FIELD_LABELS[field]}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return {
+      result: {
+        saved: saved.length > 0,
+        product: found.display_name || part,
+        fields_saved: saved,
+        ...(failed.length ? { fields_failed: failed } : {}),
+        tell_the_user: "The stores pick up the new text within about a minute.",
+      },
+      action: { label: `Open ${found.display_name || part}`, href: `/products/${encodeURIComponent(part)}` },
+    };
+  },
+};
+
+const updateDiscountCode: HelpTool = {
+  page: "/storefronts/discounts",
+  status: "Updating the discount code…",
+  changesCatalog: true,
+  def: {
+    name: "update_discount_code",
+    description:
+      "Change an existing discount code: pause it, turn it back on, move its start or end date, or change its internal note. Takes effect at checkout straight away, so say back exactly what will change (\"Pause HOLIDAY26 on Sassy?\") and call this ONLY after the user says yes. Find the code first with query_data (dataset discounts) if you're not sure it exists. You cannot change what a code gives, its products or its limits, and you cannot delete one — those are the pencil and trash icons on the Discounts page.",
+    input_schema: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "The code as shoppers type it, e.g. HOLIDAY26." },
+        active: { type: "boolean", description: "false = pause it, true = turn it back on." },
+        starts: { type: "string", description: "YYYY-MM-DD (start of that day, Central), or \"none\" to clear." },
+        ends: { type: "string", description: "YYYY-MM-DD (end of that day, Central), or \"none\" for no end date." },
+        note: { type: "string", description: "New internal note." },
+      },
+      required: ["code"],
+    },
+  },
+  async run(input, ctx) {
+    const fail = (error: string) => ({ result: { updated: false, error } });
+    const code = str(input.code, 60).toUpperCase().replace(/\s+/g, "");
+    if (!code) return fail("Which code? Ask for it.");
+    const { data, error } = await supabaseServer.from("storefront_discounts").select("id, code, brand, active, starts_at, ends_at").eq("code", code);
+    if (error) return fail(error.message);
+    const rows = (data ?? []) as { id: string; code: string; brand: string; active: boolean; starts_at: string | null; ends_at: string | null }[];
+    if (!rows.length) return fail(`There's no code ${code}. Check the spelling against the Discounts page.`);
+    if (rows.length > 1) return fail(`More than one code is named ${code} (${rows.map((r) => r.brand).join(", ")}). That one needs changing on the Discounts page.`);
+    const row = rows[0];
+
+    const patch: Record<string, unknown> = { id: row.id };
+    if (typeof input.active === "boolean") patch.active = input.active;
+    for (const [key, col, end] of [["starts", "starts_at", false], ["ends", "ends_at", true]] as const) {
+      const v = str(input[key], 10).toLowerCase();
+      if (!v) continue;
+      if (v === "none") patch[col] = null;
+      else {
+        const iso = centralDayIso(v, end);
+        if (!iso) return fail("Dates must be YYYY-MM-DD.");
+        patch[col] = iso;
+      }
+    }
+    if (typeof input.note === "string") patch.note = str(input.note, 300);
+    if (Object.keys(patch).length === 1) return fail("Nothing to change — say whether to pause it, turn it on, or which date to move.");
+    const startsAt = (patch.starts_at ?? row.starts_at) as string | null;
+    const endsAt = (patch.ends_at ?? row.ends_at) as string | null;
+    if (startsAt && endsAt && endsAt < startsAt) return fail("The end date can't be before the start date.");
+
+    const { discount } = await callApi<{ discount: { code: string; brand: string; active: boolean; starts_at: string | null; ends_at: string | null; note: string | null } }>(
+      ctx,
+      "PATCH",
+      "/api/storefront-discounts",
+      patch,
+    );
+    return {
+      result: { updated: true, code: discount.code, store: discount.brand, active: discount.active, starts_at: discount.starts_at, ends_at: discount.ends_at, note: discount.note },
+      action: { label: `Open ${discount.code} in Discounts`, href: `/storefronts/discounts?v=${Date.now().toString(36)}` },
+    };
+  },
+};
+
+const reportProblem: HelpTool = {
+  page: "*",
+  status: "Sending this to Blake…",
+  def: {
+    name: "report_problem",
+    description:
+      "Send a problem to Blake (who builds the portal) as a high-priority task, the same as Help → Report a bug. Use it when something on the site looks broken or wrong and you can't fix or explain it, or when the user asks for something the portal can't do and wants it added. Offer it first (\"Want me to send this to Blake?\") and call it only after they say yes. Write the title and details yourself from the conversation so the user doesn't have to retype anything: what they were trying to do, what happened instead, any error text, and what you already checked.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "One line, e.g. \"Discount code SAVE10 shows as invalid at Sassy checkout\"." },
+        details: { type: "string", description: "What they were doing, what happened, exact error wording, what you checked." },
+        kind: { type: "string", enum: ["bug", "request"], description: "bug = something is broken; request = something they wish the portal did." },
+      },
+      required: ["title", "details"],
+    },
+  },
+  async run(input, ctx) {
+    const title = str(input.title, 130);
+    if (!title) return { result: { sent: false, error: "A one-line title is needed." } };
+    const details = `${input.kind === "request" ? "Request (via Sage)" : "Reported via Sage"}\n\n${str(input.details, 3500)}`;
+    await callApi<{ ok: boolean; taskId: string }>(ctx, "POST", "/api/bug-report", { title, details, page: ctx.pathname ?? "" });
+    return { result: { sent: true, tell_the_user: "Blake has it as a high-priority task and will follow up." } };
+  },
+};
+
 const STATIC_TOOLS: HelpTool[] = [
+  getProductCopy,
+  updateProductCopy,
+  updateDiscountCode,
+  reportProblem,
   inventoryJournal,
   purchasingPlan,
   recipeLookup,

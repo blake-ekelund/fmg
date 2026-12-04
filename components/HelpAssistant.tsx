@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, CalendarClock, Check, Download, History, Loader2, Paperclip, Send, Sparkles, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, Download, History, Loader2, Paperclip, Send, Sparkles, SquarePen, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useUser } from "@/components/UserContext";
 import { isAppPath, renderMarkdown } from "@/lib/help/markdown";
@@ -58,6 +58,9 @@ type ChatMessage = {
   next?: string[];
   /** Names of files attached with this message (their text lives in filesRef). */
   files?: string[];
+  /** Usage-log id for this answer (lets the person mark it helpful or not). */
+  usageId?: string;
+  rating?: 1 | -1;
 };
 
 /* Attachments: text files only (e.g. an Amazon settlement report), kept for
@@ -96,7 +99,11 @@ function when(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-type HelpEvent ={ t: "text"; v: string } | { t: "status"; v: string } | ({ t: "action" } & ChatAction);
+type HelpEvent =
+  | { t: "text"; v: string }
+  | { t: "status"; v: string }
+  | { t: "meta"; usageId: string }
+  | ({ t: "action" } & ChatAction);
 
 /* What the server sees of past turns: what Sage made rides along as text so
    follow-ups ("change its subject line") know which one. */
@@ -149,11 +156,44 @@ export function deleteSageConversation(conversationId: string) {
   window.dispatchEvent(new CustomEvent<string>(DELETE_EVENT, { detail: conversationId }));
 }
 
-const SUGGESTIONS = [
+/* Starter questions, by what the person does all day. The last one is always
+   about the page they're on, so there's something to click anywhere. */
+const SUGGESTIONS_BY_ROLE: Record<string, string[]> = {
+  owner: [
+    "How are sales this month compared with last year?",
+    "What needs my approval today?",
+    "Which wholesale customers are at risk of leaving?",
+  ],
+  admin: [
+    "How are sales this month compared with last year?",
+    "Which products are running low on stock?",
+    "Create a discount code",
+  ],
+  marketing: [
+    "Draft an NI holiday gift email for D2C shoppers",
+    "Create a discount code",
+    "Rewrite a product description",
+  ],
+  operations: [
+    "Find a customer's order",
+    "Is a product in stock?",
+    "Which discount codes are live right now?",
+  ],
+  sales: [
+    "Which of my customers haven't ordered this year?",
+    "What are our best sellers this quarter?",
+    "Look up a customer",
+  ],
+};
+const DEFAULT_SUGGESTIONS = [
   "Which products are running low on stock?",
   "Pull a report of wholesale customers who haven't ordered in 2026",
   "Draft an NI holiday gift email for D2C shoppers",
+];
+const suggestionsFor = (role: string | null | undefined) => [
+  ...(SUGGESTIONS_BY_ROLE[role ?? ""] ?? DEFAULT_SUGGESTIONS),
   "What can I do on this page?",
+  "Something isn't working",
 ];
 
 async function authHeader(): Promise<Record<string, string>> {
@@ -164,7 +204,10 @@ async function authHeader(): Promise<Record<string, string>> {
 
 export default function HelpAssistant() {
   const pathname = usePathname();
-  const userId = useUser().profile?.id ?? null;
+  const { profile } = useUser();
+  const userId = profile?.id ?? null;
+  const firstName = profile?.first_name?.trim() || "";
+  const suggestions = suggestionsFor(profile?.access);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -447,6 +490,24 @@ export default function HelpAssistant() {
     }
   }
 
+  /** Thumbs up / down on an answer — feeds the usage log Blake reads. */
+  function rate(index: number, rating: 1 | -1) {
+    const id = messages[index]?.usageId;
+    if (!id) return;
+    setMessages((ms) => ms.map((m, i) => (i === index ? { ...m, rating } : m)));
+    void (async () => {
+      try {
+        await fetch("/api/help/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(await authHeader()) },
+          body: JSON.stringify({ id, rating }),
+        });
+      } catch {
+        // A lost rating isn't worth interrupting anyone for.
+      }
+    })();
+  }
+
   async function send(text: string) {
     const attaching = pendingFiles;
     const names = attaching.map((f) => f.name);
@@ -463,7 +524,9 @@ export default function HelpAssistant() {
     setMessages([...next, { role: "assistant", content: "" }]);
     setBusy(true);
     let reply = "";
+    let usageId: string | undefined;
     const actions: ChatAction[] = [];
+    const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}) });
     try {
       const res = await fetch("/api/help/assistant", {
         method: "POST",
@@ -499,6 +562,8 @@ export default function HelpAssistant() {
           if (ev.t === "text") {
             reply += ev.v;
             setStatus(null);
+          } else if (ev.t === "meta") {
+            usageId = ev.usageId;
           } else if (ev.t === "status") {
             setStatus(ev.v);
           } else if (ev.t === "action") {
@@ -516,13 +581,13 @@ export default function HelpAssistant() {
             setStatus(null);
           }
         }
-        setMessages([...next, assistantMessage(reply, [...actions])]);
+        setMessages([...next, built()]);
       }
       if (!reply.trim() && !actions.length) throw new Error("Sage didn't send a reply. Try again.");
       announceDone(true, Date.now() - startedAt);
     } catch (e) {
       // Keep anything Sage already made — the draft exists even if the reply broke off.
-      const kept: ChatMessage[] = reply || actions.length ? [...next, assistantMessage(reply, actions)] : next;
+      const kept: ChatMessage[] = reply || actions.length ? [...next, built()] : next;
       setMessages(kept);
       const msg = e instanceof Error ? e.message : "Something went wrong.";
       setError(msg);
@@ -638,18 +703,24 @@ export default function HelpAssistant() {
         aria-label={busy ? "Sage is working — open" : hasUnread ? "Sage is done — open" : "Open Sage"}
         aria-hidden={open}
         tabIndex={open ? -1 : 0}
-        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium shadow-lg ring-1 transition-all duration-200 ease-out motion-reduce:transition-none ${
+        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2.5 rounded-full py-2 pl-2 pr-5 text-[15px] font-semibold shadow-[0_14px_34px_-12px_rgb(16_41_58/0.55)] ring-1 backdrop-blur-md transition-all duration-200 ease-out hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
           open ? "pointer-events-none translate-y-2 scale-90 opacity-0" : "translate-y-0 scale-100 opacity-100"
         } ${
           hasUnread && !busy
-            ? "bg-accent-500 text-brand-900 ring-accent-600/20 hover:bg-accent-400"
-            : "bg-brand-700 text-white ring-brand-900/10 hover:bg-brand-600"
+            ? "bg-accent-400/95 text-brand-900 ring-white/60 hover:bg-accent-300"
+            : "bg-brand-700/95 text-white ring-white/25 hover:bg-brand-600"
         }`}
       >
         {hasUnread && !busy && (
           <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-accent-600 ring-2 ring-surface" />
         )}
-        {busy ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}
+        <span
+          className={`flex h-9 w-9 items-center justify-center rounded-full ${
+            hasUnread && !busy ? "bg-brand-900/10" : "bg-white/15 text-accent-300"
+          }`}
+        >
+          {busy ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
+        </span>
         <span>{busy ? "Sage is working…" : hasUnread ? "Sage is done" : "Ask Sage"}</span>
       </button>
 
@@ -661,14 +732,14 @@ export default function HelpAssistant() {
           open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className="flex h-[80vh] w-full flex-col overflow-hidden border border-line bg-surface shadow-overlay sm:h-[600px] sm:w-[420px] sm:rounded-2xl">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <div className="flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl">
+          <div className="flex items-center justify-between border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-brand-700">
-                <Sparkles size={16} />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-accent-300">
+                <Sparkles size={17} />
               </span>
               <div className="leading-tight">
-                <div className="text-sm font-semibold text-ink">Sage</div>
+                <div className="text-[15px] font-semibold text-ink">Sage</div>
                 <button
                   onClick={() => router.push("/help")}
                   className="text-xs text-ink-muted underline-offset-2 hover:text-brand-700 hover:underline"
@@ -758,16 +829,18 @@ export default function HelpAssistant() {
           >
             {messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-sm text-ink-secondary">
-                  Hi, I&apos;m Sage. Ask me how to do anything in the portal — or ask me to do it: draft an email
-                  template, pull a report, check inventory, add or update a task, or write a social or blog post.
+                <p className="text-[15px] leading-relaxed text-ink-secondary">
+                  <span className="font-semibold text-ink">Hi{firstName ? ` ${firstName}` : ""}, I&apos;m Sage.</span> Ask me
+                  anything about the site in your own words: where something is, how to do it, or why it isn&apos;t
+                  working. I can also do it for you — look up an order, pull a report, make a discount code, fix a
+                  product description, or draft an email.
                 </p>
                 <div className="flex flex-col gap-2">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button
                       key={s}
                       onClick={() => send(s)}
-                      className="rounded-xl border border-line bg-surface px-3 py-2 text-left text-sm text-ink-secondary transition hover:border-line-strong hover:bg-surface-muted hover:text-ink"
+                      className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left text-sm text-ink-secondary shadow-card transition hover:border-brand-700/30 hover:bg-brand-50 hover:text-brand-700"
                     >
                       {s}
                     </button>
@@ -835,6 +908,33 @@ export default function HelpAssistant() {
                           {n}
                         </button>
                       ))}
+                    </div>
+                  ) : null}
+                  {m.usageId && !(busy && i === messages.length - 1) ? (
+                    <div className="flex items-center gap-1 pt-0.5 text-xs text-ink-muted">
+                      {m.rating ? (
+                        <span>{m.rating === 1 ? "Thanks — glad that helped." : "Thanks — Blake will see this one missed."}</span>
+                      ) : (
+                        <>
+                          <span className="mr-1">Did this help?</span>
+                          <button
+                            onClick={() => rate(i, 1)}
+                            aria-label="Yes, this helped"
+                            title="Yes, this helped"
+                            className="rounded-lg p-1.5 transition hover:bg-positive-soft hover:text-positive"
+                          >
+                            <ThumbsUp size={15} />
+                          </button>
+                          <button
+                            onClick={() => rate(i, -1)}
+                            aria-label="No, this didn't help"
+                            title="No, this didn't help"
+                            className="rounded-lg p-1.5 transition hover:bg-critical-soft hover:text-critical"
+                          >
+                            <ThumbsDown size={15} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   ) : null}
                 </div>

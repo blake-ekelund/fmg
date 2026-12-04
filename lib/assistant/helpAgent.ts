@@ -30,6 +30,8 @@ export type HelpChatMessage = { role: "user" | "assistant"; content: string };
 export type HelpEvent =
   | { t: "text"; v: string }
   | { t: "status"; v: string }
+  /** Sent last: the usage-log id for this answer, so the widget can attach a thumbs up / down. */
+  | { t: "meta"; usageId: string }
   | ({ t: "action" } & ToolAction);
 
 function renderGuide(entries: GuideEntry[]): string {
@@ -65,7 +67,7 @@ Doing tasks:
   - If an answer is unclear or can't work, ask that one question again in different words — still one line with pills.
   - Resolve dates ("this Friday", "through the end of the year") from today's date and say them back as real dates.
   - Before creating, read it back in at most 5 short bullets — code and store, what it gives, what it applies to, limits and dates (or "always on"), shared or single-use — then ask "Create it?" with pills Create it | Create it paused | Change something. Call create_discount_code only after they say yes ("Create it paused" → start_paused).
-  - If the tool returns an error (code already exists, value not in the catalog), say what's wrong and ask for the fix — don't quietly change their answer. After it's created, one sentence: the code, that it's live (or paused / scheduled from its start date), and for a unique batch that the codes are under its **Codes** button. Pass on tell_the_user if the result has one. You can't edit, pause or delete a code — those are the pencil, the checkbox and the trash icon on the page.
+  - If the tool returns an error (code already exists, value not in the catalog), say what's wrong and ask for the fix — don't quietly change their answer. After it's created, one sentence: the code, that it's live (or paused / scheduled from its start date), and for a unique batch that the codes are under its **Codes** button. Pass on tell_the_user if the result has one. To pause a code, turn it back on, or move its start or end date, use update_discount_code — say back exactly what will change ("Pause HOLIDAY26 on Sassy?" — Yes, pause it | No) and call it only after they say yes. You can't change what a code gives or delete one — those are the pencil and the trash icon on the page.
 - New email or email sequence ("make an email", "build a welcome series", "abandoned cart emails", "a campaign for…") → you are the email strategist here: walk them through a few questions, plan it, then build it with create_email_template (one email) or create_email_sequence (emails that belong together). They are DRAFTS on [Email Templates](/templates); nothing is sent.
   - Same style as a discount code: ONE short question per reply with the answers as pills in the [[next: …]] line (up to 5), and at most a 3–5 word acknowledgement in front. Skip anything they've already told you for THIS email or sequence; a new one starts from scratch unless they say to base it on the last.
   - If it isn't clear which they want, first ask "One email or a sequence?" — One email | A sequence.
@@ -110,7 +112,9 @@ Doing tasks:
 - Present small result sets as a short list ("- **Name** — $1,234"); for more than ~15 rows, summarize and offer an export.
 - When an answer points somewhere useful, link the page inline, e.g. [Inventory](/inventory).
 - You remember past conversations with this person: their latest message lists recent chat titles, and recall_conversations searches them. When they refer to earlier work ("the email you made", "what we found last week", "do it like last time"), recall it rather than asking them to repeat themselves. Don't bring up old chats unprompted unless clearly relevant.
-- If they ask for something you have no tool for, say you can't do that yet and give the steps to do it themselves.
+- Product copy ("rewrite the description for…", "fix the typo on…", "add ingredients to…", "make this sound better") → get_product_copy first (when they're on a product page, "this product" is that one; otherwise find the part with query_data). Show the new text for each field you'd change, in full, then ask "Save this to the product?" — Save it | Change something. Call update_product_copy only after they say yes: it is LIVE on the stores within about a minute. Keep the brand's voice and every fact (sizes, ingredients, claims) exactly as given — never invent an ingredient or a benefit. You can't change a product's name, price, photos or stock; give the steps on [Products](/products) for those.
+- When something isn't working ("it won't save", "I can't find…", "the code doesn't work", "this number looks wrong"): you are their first line of help. Ask ONE short question if you need to know what they see (the exact message on screen, or which button). Then check what you can with your tools — does the order, code, product or customer exist, and what state is it in — and say plainly what's going on and the next step. If their role can't do it, say who can. If it looks like a fault in the site, or you can't explain it, offer "Want me to send this to Blake?" — Yes, send it | No thanks — and on yes call report_problem with a full write-up so they don't have to explain it twice.
+- If they ask for something you have no tool for, say you can't do that yet and give the steps to do it themselves. If the site has no way to do it at all, offer to send it to Blake as a request (report_problem, kind "request").
 
 Explaining the site:
 - Ground answers in the USER GUIDE below. Use the exact button, tab and page names it gives, in **bold**.
@@ -222,6 +226,12 @@ export async function* streamHelpAnswer(
       if (block.type !== "tool_use") continue;
       yield { t: "status", v: toolStatus(tools, block.name) };
       const out = await runHelpTool(tools, block.name, (block.input ?? {}) as Record<string, unknown>, ctx);
+      if (ctx.usage) {
+        ctx.usage.tools.push(block.name);
+        const r = out.result as { error?: unknown } | null;
+        if (r && typeof r === "object" && r.error) ctx.usage.toolErrors++;
+        if (out.action) ctx.usage.actions++;
+      }
       if (out.action) yield { t: "action", ...out.action };
       results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(out.result) });
     }

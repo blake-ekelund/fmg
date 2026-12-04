@@ -7,6 +7,8 @@ import {
   type HelpEvent,
 } from "@/lib/assistant/helpAgent";
 import type { UserRole } from "@/components/UserContext";
+import { guideForPath } from "@/lib/help";
+import { logSageUsage, newTally } from "@/lib/assistant/sageUsage";
 
 export const runtime = "nodejs";
 // Creating drafts calls the AI generators (up to ~2 min for a blog post).
@@ -89,19 +91,46 @@ export async function POST(request: Request) {
     authorization: request.headers.get("authorization") ?? "",
     conversationId: typeof body.conversationId === "string" ? body.conversationId : null,
     attachments: readAttachments(body.attachments),
+    pathname,
+    usage: newTally(),
   };
+  const startedAt = Date.now();
+  const question = messages[messages.length - 1].content;
+  const turn = messages.filter((m) => m.role === "user").length;
   const encoder = new TextEncoder();
   const send = (e: HelpEvent) => encoder.encode(JSON.stringify(e) + "\n");
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let answer = "";
+      let failed = false;
       try {
         for await (const event of streamHelpAnswer(ctx, pathname, messages)) {
+          if (event.t === "text") answer += event.v;
           controller.enqueue(send(event));
         }
       } catch (e) {
+        failed = true;
         console.error("[help/assistant]", e);
         controller.enqueue(send({ t: "text", v: "\n\nSorry — I hit a snag. Please try again in a moment." }));
       } finally {
+        // Usage log (what was asked, from where, what Sage did). Never the answer text.
+        const usageId = await logSageUsage({
+          userId: user.id,
+          role: ctx.role,
+          pathname,
+          pageTitle: guideForPath(pathname)?.title ?? null,
+          question,
+          turn,
+          tally: ctx.usage,
+          answer,
+          failed,
+          startedAt,
+        });
+        try {
+          if (usageId) controller.enqueue(send({ t: "meta", usageId }));
+        } catch {
+          // The reader went away; the row is saved either way.
+        }
         controller.close();
       }
     },

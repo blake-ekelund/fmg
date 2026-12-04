@@ -24,6 +24,7 @@ import UpcomingCalendar from "./UpcomingCalendar";
 import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
+import AskSageCard from "./AskSageCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
 import { PEOPLE, homePerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
 import { setViewAs } from "@/lib/viewAs";
@@ -345,7 +346,15 @@ export default function DashboardPage() {
             {numbersOpen ? <div className="space-y-6 pt-4">{fullLayout}</div> : null}
           </motion.div>
         ) : view === "brooke" ? (
-          <motion.div variants={itemVariants}>
+          <motion.div variants={itemVariants} className="space-y-4">
+            <AskSageCard
+              prompts={[
+                "Draft an email for this week",
+                "Create a discount code",
+                "Rewrite a product description",
+                "Plan next month's marketing",
+              ]}
+            />
             <CreativeView
               overview={overview}
               loading={overviewLoading}
@@ -353,7 +362,15 @@ export default function DashboardPage() {
             />
           </motion.div>
         ) : view === "karen" ? (
-          <motion.div variants={itemVariants}>
+          <motion.div variants={itemVariants} className="space-y-4">
+            <AskSageCard
+              prompts={[
+                "Find a customer's order",
+                "Is a product in stock?",
+                "Which discount codes are live?",
+                "Something isn't working",
+              ]}
+            />
             <CustomerCareView
               overview={overview}
               loading={overviewLoading}

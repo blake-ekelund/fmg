@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-04-ask-sage",
+    date: "2026-12-04",
+    title: "Ask Sage first: it can now fix product descriptions, pause codes and send problems to Blake",
+    body:
+      "Your dashboard has an Ask Sage box with one-click questions. Sage can now rewrite a product's description, pause or re-date a discount code, and explain Bundles and Faire Payouts. If something isn't working, tell Sage and it will check, then offer to send it to Blake. Use the thumbs under an answer to say if it helped.",
+    href: "/dashboard",
+    linkLabel: "Open the dashboard",
+  },
+  {
     id: "2026-12-03-new-look",
     date: "2026-12-03",
     title: "A lighter look, bigger text and an easier menu",

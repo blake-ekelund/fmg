@@ -245,6 +245,167 @@ Click **Order ingredients** on the Inventory page — Purchasing opens with the 
 - Ingredient stock counts Kapra, the FMG location and Point B (live); Amazon stock isn't counted.
 - Prices come from the most recent purchase order for each ingredient (hover a cost to see which PO date), else Fishbowl's vendor price, else average cost — unless you've typed a price. Order quantities follow the minimums and multiples you set; without one, they're the exact shortfall.`,
   },
+
+  /* ───────────────────────────── Bundles list ────────────────────────────── */
+  {
+    path: "/storefronts/bundles",
+    title: "Bundles",
+    section: "Catalog",
+    summary:
+      "Groups of products that save shoppers a percentage when bought together on the website — listed by set and scent, with status and % off editable right in the table.",
+    body: `## What it's for
+A bundle is a fixed group of products (for example a wash and a lotion) that takes a percentage off when a shopper buys them together. Bundles are for the retail website only — wholesale never sees them. Nothing is added to Products or Fishbowl: the store spots the group in the shopper's bag, and the order arrives as its ordinary products.
+
+Most bundles belong to a **set** (for example "Sink Set") with one bundle per scent. A bundle that comes only one way is a **single bundle**.
+
+Visible to owner, admin, full-access users, sales, marketing and customer care. **Customer care is view-only here**: they see a **View only** badge, the **New set** and **Single bundle** buttons are hidden, and Status and % off can't be changed. Ask Blake or Brooke if something needs updating.
+
+## What's on the page
+- **Search box** ("Search bundles or products") — matches the bundle name, its set, its page address and the products in it.
+- **Status dropdown** — **Every status**, **Draft**, **Coming soon**, **On sale**, or **Needs something** (bundles missing something or with unpublished changes).
+- **Single bundle** and **New set** buttons (top right).
+- **Table**, grouped by set. Click a set's name to fold it shut or open. Bundles not in a set are grouped under **Single bundles**. Next to each set name is a count such as "3 on sale, 1 draft", plus **Rename** and **Add a scent** (or **Delete empty set** when the set has no bundles left).
+- **Columns**:
+  - **Bundle** — photo, scent (or name) and the products in it. Click to open the bundle.
+  - **Status** — a dropdown: **Draft** (not on the store), **Coming soon** (page is on the store but can't be bought) or **On sale**.
+  - **% off** — the saving. "Its own" underneath means this scent's percentage differs from the rest of its set.
+  - **Price** — what the bundle costs with the saving, with the separate price crossed out. A "+" means the price depends on which products the shopper picks.
+  - **Stock for** — about how many more bundles the stock allows. Amber means 50 or fewer. Red "Sold out: …" names the product that has run out. "Without …" means it is selling without a sold-out piece. "Not counted" means stock isn't tracked for it.
+  - **Needs** — what is still missing: photos, short description, description, a real product, moments finished. **Unpublished changes** means edits are saved but shoppers can't see them yet.
+  - At the end of the row: an arrow icon that opens the bundle's page on the store (not shown for drafts) and a pencil that opens the editor.
+- The brand switch in the top bar (**All / NI / Sassy**) filters the list. Only the Natural Inspirations store shows bundles today, so choosing Sassy shows an empty list.
+
+## How to…
+### Put a bundle on sale (or take it off)
+1. Find the bundle's row and open its **Status** dropdown.
+2. Choose **On sale**, **Coming soon** or **Draft**.
+3. **It changes on the store straight away — there is no confirmation on this page.** Choosing **Draft** takes its page off the store.
+
+A bundle can only go **On sale** when it has at least two pieces, a percentage off, and every piece is a real product. If not, a red message says what is missing and nothing changes.
+
+### Change the percentage off
+1. Click the number in the **% off** column and type the new one.
+2. Press Enter or click somewhere else. It saves and shoppers see the new price straight away. Press Esc to cancel.
+
+### Change several bundles at once
+1. Tick the box on each row, the box on a set's heading for every scent in that set, or the box in the table heading for everything shown.
+2. In the bar that appears ("3 chosen"), pick **Set status…**, or type a number and click **Apply** for **% off**.
+3. It is all or nothing: if one of the chosen bundles can't go on sale, none of them change and the message names the one that stopped it.
+4. **Clear** unticks everything.
+
+When you set the percentage for every scent of a set, it becomes the set's shared percentage. Change only some scents and those are marked "Its own".
+
+### Make a new set
+1. Click **New set**.
+2. Type the **Name** (for example "Shower Duo") and the **Percent off**.
+3. Under **Products in the set**, choose a product type from **Choose a product…** and click **Add**. Repeat for each product, and set **Qty** if the set holds more than one of something.
+4. Under **Scents**, tick the scents to make (or **Choose all**). Only scents that come in every product of the set can be ticked.
+5. Click **Make drafts**. One draft bundle is made for each scent. Nothing is on the store until you change the status.
+
+### Add a scent to a set
+1. On the set's heading row click **Add a scent**.
+2. Tick the scents and click **Add**. Each starts as a draft with the set's products and shared settings.
+
+### Make a single bundle
+1. Click **Single bundle**, type a name and click **Create draft**.
+2. The editor opens so you can add its products, words and photos.
+
+### Rename a set
+Click **Rename** on the set's heading, type the name and click **Save**. This is the name shoppers see in the menu; each scent keeps its own name and page address.
+
+### Delete a bundle or a set
+A bundle is deleted from inside its editor (**Delete bundle** at the bottom of the **Details** tab). A set can only be deleted once it has no bundles: its heading then shows **Delete empty set**, which deletes it straight away.
+
+## Good to know
+- Changing **Status** or **% off** on this page goes live at once. Other edits made inside a bundle wait as **Unpublished changes** until someone clicks **Publish** in the editor — changing the status here does not publish them.
+- New sets and single bundles are made for the Natural Inspirations store.
+- Stock is shared with ordinary sales of the same products, after 18 of each are kept in reserve, so "Stock for" is a ceiling, not a promise.
+- Which sets are folded shut is remembered on your computer.`,
+  },
+
+  /* ──────────────────────────── Bundle editor ────────────────────────────── */
+  {
+    path: "/storefronts/bundles/[id]",
+    title: "Bundle editor",
+    section: "Catalog",
+    summary:
+      "Edit one bundle beside a live preview of its store page: what's included, the saving, words, photos and moments — edits save by themselves and reach shoppers when you click Publish.",
+    body: `## What it's for
+Everything about one bundle (one scent of a set, or a single bundle). The left side has the settings; the right side shows the bundle's real page on the store, including changes you haven't published yet. Open it by clicking a bundle on the Bundles page.
+
+Customer care can open this page to look, but it is **view-only** for them: a **View only** badge replaces the Publish button and every field is locked.
+
+## Saving and publishing
+- Edits **save by themselves** about a second after you stop typing. The top bar says **Saving…**, then **Saved, not published**.
+- Saved edits are **not on the store yet**. Click **Publish** (top right) to put them live. The bar then says **Published**; **Up to date** means there is nothing waiting.
+- While the bundle's status is **Draft**, the button reads **Save to draft** instead. It keeps your changes on the bundle, but a draft is never on the store.
+- **Discard** (appears when changes are waiting) throws away everything not yet published, after asking.
+- If the bundle belongs to a set and you changed a setting the set shares, a note says "Publishing also updates the settings shared with this set's other scents."
+
+## What's on the page
+- **Top bar**: a back arrow to all bundles; the set name with a **scent dropdown** to jump to another scent of the same set; the **Status** dropdown; the page's store address (click to open it; not shown for drafts); the save message; **Discard**; **Publish**.
+- **Four tabs**: **Details**, **Words**, **Photos**, **Moments**.
+- **Live preview** on the right, with **Desktop** / **Phone** buttons and a reload arrow. Click something in the preview (the name, the price, a photo, a moment) to jump to the field that edits it.
+
+### Details tab
+- A line about stock: about how many more the stock allows and which product limits it, or a red/amber box when a piece is sold out.
+- **What's included** — **Products in this bundle**: type a product, scent or part number and tick as many as you like, then **Done**. Each piece in the list has up/down arrows to reorder, a photo square (click to choose the photo shown for that piece), the name shown on the bundle page (click to change it), a quantity box and an **×** to remove it. A bundle holds up to 24 pieces.
+- **Add something that isn't one exact product** (click to open): **Any scent of a product** lets the shopper pick the scent; **A piece that isn't a product yet (coming soon only)** adds a named placeholder — the bundle cannot go on sale while it has one. When the bundle has an any-scent piece, a tick box **Every piece has to be the same scent** appears.
+- **Saving** — the **% off** box (1 to 90), showing the price separately and together. **Keep selling when a piece sells out**: the page says what's sold out and the rest (at least two pieces) still saves the same percentage. An amber "Can't go on sale yet: …" line says what is missing.
+- **Where it shows** — **Set** (or "None, a single bundle"), **Scent, as shoppers choose it**, **Page address**, **Feature it in the Gifts + Bundles menu**, **Launch note, while coming soon** (for example "Coming 12/2026"), and **Offer a "Remind me" email signup while coming soon**.
+- **Delete bundle** at the bottom.
+
+### Words tab
+- **Name** and **Short description, beside the photos**.
+- **The story**: a **Heading** and the **Words** under it.
+- **Benefits**: each has a **Title** and a line of text, with arrows to reorder and **×** to remove. **Add a benefit** adds another (up to 12).
+
+### Photos tab
+- **Image Library** picks a photo already in the library; **Upload photos** adds new ones (you can also drop files onto the grid). **Add from the products in this bundle** offers the products' own photos — click one to add or remove it.
+- Drag photos to reorder, or use the arrows that appear on a photo. The first one showing is marked **First** and leads the page. A bundle holds up to 12 photos and its page shows 8 at a time (later ones are marked "Past the first 8").
+- Under each photo, choose when it shows: **Always shows**, **While coming soon**, **Once on sale** or **Between dates** (then fill in **From** and/or **Until**). A photo that isn't showing today is faded and marked **Not showing now**.
+- The **×** on a photo removes it from this bundle only; it stays in the Image Library.
+- With no photos chosen, the page shows the products' own photos.
+
+### Moments tab
+A moment is a photo that opens to show the pieces that belong to it, like "In the shower" or "At the sink". One moment on its own shows as a wide photo.
+- **Add a moment** (up to 6). Give it a title, click its photo square to choose a photo, and add pieces with **Add a piece…** or by dragging a piece onto it.
+- **Position the photo** opens the framing box: drag the photo, use **Zoom**, and switch **Desktop** / **Phone** to frame each separately (**Same as desktop** removes the phone framing). **Change photo** swaps it.
+- **Height** (**Short / Standard / Tall**) and **Opens on** (which moment is open when the page loads) apply to the whole group.
+- A moment without a title, a photo or at least one piece stays off the page; an amber line says what it needs.
+
+## How to…
+### Change what's in a bundle
+1. On **Details**, click in **Products in this bundle**, type to find the product and tick it. Untick to remove.
+2. Set the quantity in the small box on its row if the bundle holds more than one.
+3. Click **Publish** when you're ready for shoppers to see it.
+
+### Put the bundle on the store
+1. Open the **Status** dropdown in the top bar and choose **Coming soon** or **On sale**.
+2. Confirm the question. **This goes live straight away, and any unpublished changes go out with it.**
+3. **On sale** is greyed out until the bundle has at least two pieces, a percentage off, and no placeholder pieces.
+
+Choosing **Draft** asks "Take … off the store?" and removes its page from the store.
+
+### Change one scent without changing the rest of its set
+Settings a set shares (the % off, benefits, the tick boxes, the launch note, moments) show a small line underneath:
+1. "Shared by N scents." — click **This scent only** to give this scent its own value, then change it.
+2. "This scent only." — click **Use the set's** to go back to the shared value, or **Use this on all N scents** to push this scent's value to every scent.
+3. Click **Publish**. Shared changes reach the other scents when you publish.
+
+Each scent always keeps its own photos, even when moments are shared.
+
+### Delete a bundle
+1. On **Details**, scroll to the bottom and click **Delete bundle**.
+2. Click **Delete** to confirm. This removes the bundle and its store page and **cannot be undone**.
+
+## Good to know
+- The saving comes off by itself whenever a shopper's bag holds these pieces. A discount code never comes off an item already in a bundle, only off the rest of the bag. Store credit and free shipping always stack.
+- When a piece sells out, shoppers see the bundle as sold out and can ask to be emailed; it goes back on sale by itself when the stock returns.
+- Changing the **Page address** of a bundle that's on the store breaks links to the old address once it's published.
+- If you leave the page with a change still saving, the browser warns you.
+- A red "Your last change isn't saved" message means the save failed — check your connection and make the change again.`,
+  },
   /* ──────────────────────────── Sales Analysis ───────────────────────────── */
   {
     path: "/sales",

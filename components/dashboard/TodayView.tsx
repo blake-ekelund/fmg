@@ -13,6 +13,23 @@ import type { useDashboardOverview } from "./hooks/useDashboardOverview";
 import { AccountingPanel, SupportTicketsPanel } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import MarketingPlanCard from "./MarketingPlanCard";
+import AskSageCard from "./AskSageCard";
+
+/** A question for Sage about each line that needs her, so the first click is easy. */
+const SAGE_ASK: Record<TodayArea, string> = {
+  sales: "Why are sales down this year?",
+  marketing: "What marketing is waiting on me?",
+  approvals: "What is waiting for my approval?",
+  accounting: "What accounting entries are due?",
+  inventory: "What should we reorder first?",
+  service: "Which customers are waiting on us?",
+};
+const SAGE_ALWAYS = [
+  "How is the business doing this month?",
+  "Who are our top customers this year?",
+  "Show me how to do something",
+  "Something isn't working",
+];
 
 type Actions = Pick<
   ReturnType<typeof useDashboardOverview>,
@@ -75,6 +92,7 @@ export default function TodayView({
   onShowEverything: () => void;
 }) {
   const [open, setOpen] = useState<TodayArea | null>(null);
+  const { profile } = useUser();
   const planToApprove = usePlanToApprove();
   const acct = overview.accounting;
 
@@ -165,6 +183,16 @@ export default function TodayView({
           <span className="rounded-full bg-emerald-50 px-3.5 py-1.5 text-sm font-semibold text-emerald-800">All caught up</span>
         )}
       </div>
+
+      {loading ? null : (
+        <AskSageCard
+          name={profile?.first_name?.trim() || undefined}
+          prompts={[
+            ...lines.filter((l) => l.state !== "ok").slice(0, 2).map((l) => SAGE_ASK[l.area]),
+            ...SAGE_ALWAYS,
+          ].slice(0, 4)}
+        />
+      )}
 
       <div className="divide-y divide-gray-100 overflow-hidden glass-card rounded-2xl">
         {lines.map((l) => {

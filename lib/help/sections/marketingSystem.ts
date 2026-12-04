@@ -388,15 +388,203 @@ Uploading the same settlement again replaces its row; it never duplicates.
 ## Reading the table
 - Columns: **Sales**, **Shipping**, **Amazon Fees** (commission, FBA fulfillment, shipping chargebacks), **Cost of Advertising**, **Promo Rebates** (shipping promotions), **FBA Fees** (inbound transportation plus storage/removal/placement), **Refunded Sales**, **Other** (item promotions, inventory reimbursements, anything new), **Total** = what Amazon deposited.
 - Newest period first, 10 per page. Click any column header to sort by it; click again to flip the order.
-- Click a row to see which settlement lines feed each column, whether it ties to Amazon's deposit, and **Delete entry**.
+- Click a row to open that settlement's own page: which settlement lines feed each column, whether it ties to Amazon's deposit, the Fishbowl check, sales by SKU, and **Delete**.
 
 ## Exporting
 - **Copy for Excel** copies every entry (in the current sort) to paste into a spreadsheet.
 - **Download CSV** saves the same thing as a file.
-- To remove an entry, click its row and use **Delete entry** (asks first). Entries are deleted one at a time; re-upload the report to bring one back.
+- To remove an entry, click its row and use **Delete** on its page (asks first). Entries are deleted one at a time; re-upload the report to bring one back.
 
 ## Asking Sage
 Sage can answer questions about saved entries — e.g. "what was our Amazon deposit on Oct 10?", "which period had the highest ad spend?", "total Amazon fees in Q3". Each entry covers a settlement period (start → end date) and was deposited a couple of days after it ends.`,
+  },
+  {
+    path: "/accounting/amazon-payments/[settlementId]",
+    title: "Amazon Payment (one settlement)",
+    section: "Accounting",
+    summary:
+      "One Amazon settlement's journal entry, the check against its Fishbowl sales order, sales by SKU, and the original file — with buttons to create the Fishbowl estimate, re-upload the file or delete the entry.",
+    body: `## What it's for
+The page for a single settlement, opened by clicking its row on Amazon Payments. Use it to check the entry ties to Amazon's deposit, see whether the matching order is in Fishbowl and agrees with Amazon, and get the numbers by product. Owner and admin only.
+
+## What's on the page
+- **Amazon Payments** back link, and three buttons: **Upload file again**, **Original file** and **Delete**.
+- A summary: the period, the **Deposit** and its date, **Sales**, **Units**, and either a green "Columns tie to Amazon's deposit" or a red warning that the columns don't add up to what Amazon reported (check the file is complete). Underneath: the settlement number, how many lines, the file name and who uploaded it.
+- **Journal entry** — the one row of columns (Sales, Shipping, Amazon Fees and so on) with the **Total**.
+- **Fishbowl** — one of three boxes:
+  - Amber **Not in Fishbowl yet.** with a **Create Fishbowl estimate** button.
+  - Green: the Fishbowl sales order number, and that its total and every SKU's quantity and amount match.
+  - Red: the order doesn't match. A short explanation and a table (**SKU**, **Fishbowl**, **Amazon**, **Why**) show where, with an **Investigate with Sage** button.
+- **Amazon Data by SKU** — one row per product: SKU, Description, Qty and the entry's columns, with **Total by SKU** and a "No SKU" line for amounts that belong to no product (advertising, FBA fees). A red "FB" tag beside a quantity is the number keyed on the Fishbowl order when it differs. **Download CSV** saves this table.
+- **By line type** (click to open) — every kind of settlement line that feeds each column.
+
+## How to…
+### Create the Fishbowl estimate
+1. In the **Fishbowl** box click **Create Fishbowl estimate**.
+2. Read the confirmation (customer AMAZON - CUSTOMER, the Customer PO made from the settlement dates, Amazon Warehouse, and the sales total) and click OK.
+3. **This creates a real estimate in Fishbowl** — never a sales order. Someone then reviews and converts it in Fishbowl. It can take up to a minute.
+4. The box turns green with the new number. The check against the file appears after the next Fishbowl sync (three times a day).
+
+The button is greyed out when the original file wasn't kept — use **Upload file again** first.
+
+### Find out why Fishbowl doesn't match
+1. Read the **Why** column in the red table.
+2. Click **Investigate with Sage** — Sage opens with the question already asked and explains what most likely happened and what to change in Fishbowl.
+
+### Fill in missing quantities or the original file
+1. If an amber bar says quantities are blank or the original file wasn't kept, click **Upload file again**.
+2. Pick the same settlement's Flat File V2. The numbers stay the same; Qty and the file are filled in.
+3. A file for a different settlement is refused — upload that one on the Amazon Payments list instead.
+
+### Download the file Amazon gave us
+Click **Original file**.
+
+### Delete the entry
+1. Click **Delete** and confirm.
+2. The journal entry **and its original file** are deleted. To bring it back, upload the settlement report again on Amazon Payments.
+
+## Good to know
+- Deleting here does not change anything in Fishbowl or QuickBooks.
+- Clicking **Create Fishbowl estimate** twice doesn't make two: if one already exists it says "Already in Fishbowl as SO …".`,
+  },
+
+  /* ─────────────────────────── Faire Payouts ─────────────────────────── */
+  {
+    path: "/accounting/faire-payouts",
+    title: "Faire Payouts",
+    section: "Accounting",
+    summary:
+      "What Faire paid each day, ready to book: select payouts, create a numbered journal entry (.xlsx), and tick them off once they're entered in QuickBooks.",
+    body: `## What it's for
+Faire pays us for wholesale orders after taking its commission and fees. This page lists each day's payout — every order Faire paid that day (Central time) — so it can be booked and checked against the bank deposit. Owner and admin only.
+
+Nothing on this page sends anything to QuickBooks. You enter the journal entry in QuickBooks yourself, then tick it here so everyone can see it's done.
+
+## What's on the page
+- **Not in QBO (N)** / **All (N)** — switch between payouts still to enter and every payout.
+- "Synced from Faire …" — when the numbers were last pulled. They refresh every hour on their own.
+- **Journal entries** — opens the list of journal entries already made.
+- **Refresh from Faire** — pulls the latest paid orders now.
+- **Table columns**: **Payout** (the date, with the retailers underneath), **Orders**, **Units**, **Sales**, **Shipping Reimb.**, **Received** (Sales + Shipping Reimb.), **Faire Costs** (everything Faire took out), **Net Payout** (what was deposited) and **QuickBooks**.
+- The **QuickBooks** column shows the journal entry number (for example FAIRE-JE-0001 — click to open it) when the payout is in one, and either a **Mark entered** button or a green **Entered in QBO**.
+- 25 payouts per page, with arrows under the table.
+- Click a row to open that day's payout.
+
+## How to…
+### Create a journal entry
+1. Tick the box beside each payout the entry should cover (the box in the heading ticks the whole page). A dark bar shows how many are selected and their net total.
+2. Click **Create journal entry (.xlsx)**.
+3. One entry covering those payouts is saved with the next number, its spreadsheet downloads, and the entry's page opens.
+4. Enter it in QuickBooks, then click **Mark entered in QBO**.
+
+The button is greyed out if any ticked payout is already in a journal entry — untick it, or delete that entry first.
+
+### Mark payouts entered in QuickBooks
+- One payout: click **Mark entered** on its row.
+- Several: tick them and click **Mark entered in QBO** in the dark bar.
+- It records your name and the date, and the payout drops off the **Not in QBO** view.
+
+### Undo a tick
+Click the green **Entered in QBO** on the row (hover it to see who ticked it and when), or tick the payouts and click **Mark not entered**.
+
+### Check a payout against the bank
+Compare **Net Payout** with the deposit, then click the row to see the orders behind it.
+
+## Good to know
+- The first sync brings in about 13 months of payouts.
+- "No payouts yet — click Refresh from Faire" appears before the first sync; "Every payout is entered in QBO" means the **Not in QBO** view is empty.
+- **Clear** in the dark bar unticks everything.`,
+  },
+  {
+    path: "/accounting/faire-payouts/journal-entries",
+    title: "Faire Journal Entries",
+    section: "Accounting",
+    summary:
+      "Every journal entry made from Faire payouts, newest first, with its number, net deposit and whether it's been entered in QuickBooks.",
+    body: `## What it's for
+The record of what was booked for Faire. Each row is one journal entry made on Faire Payouts. Reach it with the **Journal entries** button on Faire Payouts. Owner and admin only.
+
+## What's on the page
+- **Faire Payouts** back link.
+- **Table columns**: **Entry** (the number, e.g. FAIRE-JE-0001), **Date** (the latest payout it covers), **Memo** (the payout dates and how many payouts and orders), **Payouts** (how many it covers), **Net Deposit**, **Created** (who and when) and **QuickBooks** — green **Entered in QBO** or amber **Not entered**.
+- Click a row to open the entry.
+
+## How to…
+### Find what still needs entering in QuickBooks
+Look down the **QuickBooks** column for **Not entered**, and click the row to open it.
+
+### Make a new entry
+Entries aren't made here. Go back to **Faire Payouts**, tick the payouts and click **Create journal entry (.xlsx)**.
+
+## Good to know
+- This list can't be searched, sorted or edited. Ticking, downloading and deleting happen on the entry's own page.`,
+  },
+  {
+    path: "/accounting/faire-payouts/journal-entries/[id]",
+    title: "Faire journal entry",
+    section: "Accounting",
+    summary:
+      "One Faire journal entry: its debit and credit lines by account, the payouts and orders behind it, the .xlsx download, the Entered in QBO tick and Delete.",
+    body: `## What it's for
+The documentation for one journal entry — what to key into QuickBooks and the orders that back it up. Opened from Faire Journal Entries, from the entry number on Faire Payouts, or automatically right after you create one. Owner and admin only.
+
+## What's on the page
+- **Faire Journal Entries** back link, and three buttons: **Download .xlsx**, **Mark entered in QBO** (or green **Entered in QBO**) and **Delete**.
+- A summary: the entry number, its **Date**, the **Net deposit**, the memo, who created it and when, and whether it's entered in QBO.
+- **Journal entry** table — **Account**, **Description**, **Debit**, **Credit**. The deposit is a debit to the bank account; sales and shipping reimbursed are credits; commission, processing fees, discounts and shipping subsidy are debits. The yellow **Total** row says "balanced" when debits equal credits.
+- **Detail** table — every order in the entry: **Payout** (click the date to open that payout), **Order**, **Retailer**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
+
+## How to…
+### Enter it in QuickBooks
+1. Click **Download .xlsx** if you want the spreadsheet again (it has a "Journal Entry" sheet and a "Detail" sheet).
+2. Key the lines into QuickBooks using the account numbers shown.
+3. Click **Mark entered in QBO**. The payouts it covers are ticked too.
+
+### Undo the tick
+Click the green **Entered in QBO**. The entry and its payouts go back to not entered.
+
+### Delete an entry made by mistake
+1. Click **Delete** and confirm.
+2. The entry is removed **for good** and its payouts can go into a new entry. Ticks already on those payouts stay as they are.
+3. If it was already entered in QuickBooks, delete it there too — this page doesn't touch QuickBooks.
+
+## Good to know
+- An amber line in the accounts column reading "Faire adjustments — choose an account" means Faire paid differently from its itemised costs on some orders. Pick the account for that line yourself when you enter it.
+- The orders are shown as they were when the entry was made; a later Faire sync doesn't change a saved entry.
+- The account numbers are suggestions from the chart of accounts; confirm them with the CPA, the Sales line especially.`,
+  },
+  {
+    path: "/accounting/faire-payouts/[date]",
+    title: "Faire payout (one day)",
+    section: "Accounting",
+    summary:
+      "One day's Faire payout: what Faire paid in, the costs it took out, the net deposit, every order behind it and what sold by SKU.",
+    body: `## What it's for
+Shows exactly what makes up one day's Faire deposit, so it can be checked against the bank and the Faire portal. Opened by clicking a row on Faire Payouts. Owner and admin only.
+
+## What's on the page
+- **Faire Payouts** back link, and three buttons: **Journal entry**, **Orders** and **Mark entered in QBO** (or green **Entered in QBO**).
+- A summary: "Paid" and the date, the **Net payout**, how many orders and units, and whether it's entered in QBO (and by whom).
+- **Journal entry** — **Sales** and **Shipping Reimbursed** add up to **Total received**; under **Faire costs** are **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy** and **Other**, adding up to **Total costs**; the yellow line is the **Net payout**.
+- **Orders** — one row per order: **Order**, **Retailer**, the same columns as above, and **Net**, with a **Payout total** row.
+- **Products sold** — **SKU**, **Product**, **Qty** and **Sales**. Testers carry a small "tester" tag.
+
+## How to…
+### Download the numbers
+- **Journal entry** downloads this payout's totals as a CSV file.
+- **Orders** downloads the order-by-order table as a CSV file.
+
+### Mark it entered in QuickBooks
+Click **Mark entered in QBO**. To undo, click the green **Entered in QBO**.
+
+### Make a numbered journal entry for it
+That is done from the Faire Payouts list: tick the payout (alone or with others) and click **Create journal entry (.xlsx)**.
+
+## Good to know
+- A payout is every order Faire paid that day, by Central time.
+- An amber note appears when **Other** isn't zero — it's what Faire paid differently from its itemised costs (adjustments it doesn't break out).
+- If Faire reported damaged or missing items, the amount is shown for information only; it isn't deducted from this payout.
+- Ticking here doesn't send anything to QuickBooks.`,
   },
 
   /* ─────────────────────────── QuickBooks Connection ─────────────────────────── */
