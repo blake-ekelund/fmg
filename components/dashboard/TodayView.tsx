@@ -8,7 +8,7 @@ import { getAllowedPaths } from "@/components/navConfig";
 import { useUser } from "@/components/UserContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { DashboardOverview } from "@/lib/dashboardOverview";
-import { needsCount, todayLines, todaySummary, type TodayArea, type TodayInput, type TodayLine } from "@/lib/todayLines";
+import { needsCount, todayLines, type TodayArea, type TodayInput, type TodayLine } from "@/lib/todayLines";
 import type { useDashboardOverview } from "./hooks/useDashboardOverview";
 import { AccountingPanel, SupportTicketsPanel } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
@@ -173,17 +173,6 @@ export default function TodayView({
 
   return (
     <div className="w-full space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm leading-relaxed text-gray-700 sm:max-w-[70%]">{loading ? "Getting your day ready…" : todaySummary(lines)}</p>
-        {loading ? null : left ? (
-          <span className="rounded-full bg-amber-50 px-3.5 py-1.5 text-sm font-semibold text-amber-800">
-            {left === 1 ? "1 thing needs you" : `${left} things need you`}
-          </span>
-        ) : (
-          <span className="rounded-full bg-emerald-50 px-3.5 py-1.5 text-sm font-semibold text-emerald-800">All caught up</span>
-        )}
-      </div>
-
       {loading ? null : (
         <AskSageCard
           name={profile?.first_name?.trim() || undefined}
