@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import clsx from "clsx";
 import { useUser } from "@/components/UserContext";
@@ -26,11 +26,10 @@ import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
 import AskSageCard from "./AskSageCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
-import { PEOPLE, homePerson, visiblePeople, type DashboardPerson } from "@/lib/dashboardPeople";
-import { setViewAs } from "@/lib/viewAs";
+import { PEOPLE, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
-import { ChevronDown, Eye } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import InventoryCategory from "./categories/InventoryCategory";
 import AssetLibraryCategory from "./categories/AssetLibraryCategory";
 import WorkflowCategory from "./categories/WorkflowCategory";
@@ -92,17 +91,16 @@ export default function DashboardPage() {
   // Switching sets "view as" for the whole app (lib/viewAs.ts), so the
   // sidebar and pages follow; `profile` already carries their role then.
   const { viewingAs: appViewingAs } = useUser();
-  const tabs = PEOPLE.filter((p) => visiblePeople(profile).includes(p.key));
   const view: DashboardPerson = appViewingAs ?? homePerson(profile);
   const asPerson = appViewingAs;
   const shownName = PEOPLE.find((p) => p.key === view)?.name;
   // Julie's Today can open the full numbers underneath it.
   const [numbersOpen, setNumbersOpen] = useState(false);
-  const setView = (v: DashboardPerson) => {
-    setViewAs(v === homePerson(profile) ? null : v);
+  // Whose view it is changes from the sidebar (Blake's Dashboard dropdown).
+  useEffect(() => {
     setNumbersOpen(false);
     window.scrollTo({ top: 0 });
-  };
+  }, [view]);
 
   /* Every source is fetched once here and handed down, so the pulse tiles and
      the action list are guaranteed to be reading the same rows. */
@@ -284,42 +282,6 @@ export default function DashboardPage() {
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               Some of this page couldn&apos;t load ({overview.errors.join(", ")}) — the rest is current.
             </div>
-          </motion.div>
-        )}
-
-        {/* One tab per person */}
-        {tabs.length > 1 && (
-          <motion.div variants={itemVariants} className="flex flex-col items-center gap-2">
-            <div
-              role="tablist"
-              aria-label="Whose dashboard"
-              className="flex max-w-full overflow-x-auto rounded-xl bg-gray-100 p-1"
-            >
-              {tabs.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === p.key}
-                  onClick={() => setView(p.key)}
-                  className={clsx(
-                    "min-h-10 shrink-0 rounded-lg px-4 text-sm font-medium transition sm:px-5",
-                    view === p.key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
-                  )}
-                >
-                  {p.name}
-                  <span className="ml-1.5 hidden font-normal text-gray-400 sm:inline">{p.job}</span>
-                </button>
-              ))}
-            </div>
-            {asPerson ? (
-              <p className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-xs text-amber-900">
-                <Eye size={13} className="shrink-0" />
-                You&apos;re viewing the app as {shownName}: this page, the sidebar and the menus show what {shownName} can see. Anything you approve or change is still done as you.
-              </p>
-            ) : (
-              <p className="text-center text-xs text-gray-500">{PEOPLE.find((p) => p.key === view)?.owns}</p>
-            )}
           </motion.div>
         )}
 

@@ -56,7 +56,7 @@ function Tile({
   loading: boolean;
 }) {
   if (loading) {
-    return <div className="h-[104px] rounded-xl bg-gray-50 animate-pulse" />;
+    return <div className="h-[128px] rounded-3xl bg-white/50 animate-pulse" />;
   }
 
   const tone = toneFor(delta ?? null, higherIsBetter);
@@ -66,22 +66,18 @@ function Tile({
   return (
     <Link
       href={href}
-      className="block glass-card rounded-2xl px-4 py-3.5 transition-colors hover:border-gray-300 hover:bg-gray-50/60"
+      className="block glass-card px-5 py-4"
     >
-      <div className="text-xs font-medium uppercase tracking-wide text-gray-400">
-        {label}
-      </div>
-      <div className="mt-1.5 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums text-gray-900">
-          {value}
-        </span>
+      <div className="text-sm font-medium text-ink-muted">{label}</div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <span className="text-[2rem] font-semibold leading-none tracking-tight tabular-nums text-ink">{value}</span>
         {deltaLabel && (
           <span
             className={clsx(
-              "inline-flex items-center gap-0.5 text-xs font-medium",
-              tone === "good" && "text-emerald-600",
-              tone === "bad" && "text-rose-600",
-              tone === "flat" && "text-gray-400"
+              "inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold",
+              tone === "good" && "bg-emerald-50 text-emerald-700",
+              tone === "bad" && "bg-rose-50 text-rose-700",
+              tone === "flat" && "bg-gray-100 text-gray-600"
             )}
           >
             <Arrow size={13} />
@@ -89,7 +85,7 @@ function Tile({
           </span>
         )}
       </div>
-      <div className="mt-1 line-clamp-2 text-xs leading-snug text-gray-500" title={typeof sub === "string" ? sub : undefined}>{sub}</div>
+      <div className="mt-2 line-clamp-2 text-xs leading-snug text-gray-500" title={typeof sub === "string" ? sub : undefined}>{sub}</div>
     </Link>
   );
 }

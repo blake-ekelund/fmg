@@ -763,6 +763,35 @@ A technical, read-only view of how Point B order data maps to Fishbowl. Owner an
 A banner at the top says whether Point B's charge types all match the contract, or flags new charge types to review. "Isn't in Point B yet" means the order may not have shipped.`,
   },
 
+  /* ─────────────────────────── Sage Usage ─────────────────────────── */
+  {
+    path: "/sage-usage",
+    title: "Sage Usage",
+    section: "System",
+    summary: "Every question the team asked Sage, and where Sage fell short.",
+    body: `## What it's for
+A log of what people ask Sage: who asked, which page they were on, what Sage did, and how it ended. Use it to see who relies on Sage and what Sage still can't do. Owner and admin only. Sage's answers are not saved, only the questions.
+
+## The page
+- A search box, then three menus: **Everyone** (pick one person), **Every question** (pick which questions to show) and the period (**Last 7 days**, **Last 30 days**, **Last 90 days**, **Last 12 months**).
+- A one-sentence summary: how many questions, from how many people, how many Sage couldn't help with, and who asked the most.
+- The table, newest first: **When**, **Who**, **Page**, **Question**, **What Sage did**, **How it ended** and **Rating**. Rows worth reading are tinted.
+- **Download** saves what's showing as a spreadsheet file.
+
+## How it ended
+- **Answered**: Sage gave an answer.
+- **Couldn't help**: Sage said it couldn't do it or wasn't sure. This is judged from Sage's wording, so it is a pointer, not an exact count.
+- **Broke**: Sage hit an error.
+
+## How to…
+1. **Find what Sage is missing:** choose **Needs a look** in the second menu. It shows questions Sage couldn't help with, ones that broke, and ones the person marked not helpful.
+2. **See one person's questions:** pick their name in the first menu.
+3. **See the thumbs:** people rate an answer with the thumbs under it in Sage. Choose **Marked not helpful** or **Marked helpful**.
+
+## Good to know
+A "Follow-up" note under a question means it was not the first question in that chat. You can also ask Sage about this log, for example "what did the team ask Sage this week?".`,
+  },
+
   /* ─────────────────────────── Technical Roadmap ─────────────────────────── */
   {
     path: "/technical-roadmap",

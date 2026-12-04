@@ -1,0 +1,395 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import clsx from "clsx";
+import { Download, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import PageMeta from "@/components/PageMeta";
+import { supabaseBrowser } from "@/lib/supabase/browser";
+
+/**
+ * Sage Usage (owner / admin): every question the team asked Sage, newest
+ * first, with who asked, where they were, what Sage did and how it ended.
+ * The point is to find where Sage falls short, so the default questions to
+ * read are the ones under "Needs a look".
+ *
+ * Reads /api/help/usage. Answers are never stored, so none are shown.
+ */
+
+type Row = {
+  id: string;
+  created_at: string;
+  user_name: string | null;
+  role: string | null;
+  pathname: string | null;
+  page_title: string | null;
+  question: string;
+  turn: number;
+  tools_used: string;
+  tool_count: number;
+  tool_error_count: number;
+  action_count: number;
+  outcome: "answered" | "could_not_help" | "error";
+  duration_seconds: number;
+  rating: 1 | -1 | null;
+};
+
+const PERIODS = [
+  { days: 7, label: "Last 7 days" },
+  { days: 30, label: "Last 30 days" },
+  { days: 90, label: "Last 90 days" },
+  { days: 365, label: "Last 12 months" },
+];
+
+type Show = "all" | "attention" | "answered" | "could_not_help" | "error" | "up" | "down";
+const SHOW: { value: Show; label: string }[] = [
+  { value: "all", label: "Every question" },
+  { value: "attention", label: "Needs a look" },
+  { value: "could_not_help", label: "Sage couldn't help" },
+  { value: "error", label: "Something broke" },
+  { value: "down", label: "Marked not helpful" },
+  { value: "up", label: "Marked helpful" },
+  { value: "answered", label: "Answered" },
+];
+
+/** Sage's internal action names, in plain words. */
+const TOOL_WORDS: Record<string, string> = {
+  query_data: "Looked up data",
+  export_report: "Made a spreadsheet",
+  create_report: "Built a report",
+  update_report: "Changed a report",
+  find_reports: "Found a report",
+  create_task: "Added a task",
+  update_task: "Updated a task",
+  create_email_template: "Drafted an email",
+  create_email_sequence: "Drafted an email series",
+  find_images: "Searched images",
+  create_social_post: "Drafted a social post",
+  create_blog_post: "Drafted a blog post",
+  propose_publishing: "Offered to schedule a post",
+  discount_product_options: "Checked the catalog",
+  create_discount_code: "Created a discount code",
+  update_discount_code: "Changed a discount code",
+  get_product_copy: "Read a product's copy",
+  update_product_copy: "Changed a product's copy",
+  report_problem: "Sent a problem to Blake",
+  get_inventory: "Checked inventory",
+  sales_summary: "Pulled sales numbers",
+  customer_lookup: "Looked up a customer",
+  list_sales_reps: "Checked the rep directory",
+  get_key_dates: "Checked key dates",
+  marketing_plan_context: "Gathered marketing facts",
+  get_marketing_plan: "Read the marketing plan",
+  save_marketing_plan: "Saved a marketing plan",
+  update_plan_items: "Updated the marketing plan",
+  inventory_journal: "Worked out the inventory journal",
+  purchasing_plan: "Built a purchasing plan",
+  recipe_lookup: "Looked up a recipe",
+  set_ordering_rule: "Saved an ordering rule",
+  import_amazon_settlement: "Imported an Amazon settlement",
+  investigate_amazon_fishbowl: "Checked Amazon against Fishbowl",
+  recall_conversations: "Looked through past chats",
+};
+
+function whatSageDid(r: Row): string {
+  const names = r.tools_used.split(",").map((t) => t.trim()).filter(Boolean);
+  if (!names.length) return "Answered from the user guide";
+  const words = [...new Set(names.map((n) => TOOL_WORDS[n] ?? n.replace(/_/g, " ")))];
+  return words.join(", ");
+}
+
+const needsLook = (r: Row) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0;
+
+function when(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+export default function SageUsagePage() {
+  const [days, setDays] = useState(30);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [ready, setReady] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [person, setPerson] = useState("all");
+  const [show, setShow] = useState<Show>("all");
+  const [limit, setLimit] = useState(100);
+
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    setError(null);
+    (async () => {
+      try {
+        const { data } = await supabaseBrowser().auth.getSession();
+        const token = data.session?.access_token;
+        const res = await fetch(`/api/help/usage?days=${days}`, {
+          cache: "no-store",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; error?: string } | null;
+        if (!live) return;
+        if (!res.ok || !json) throw new Error(json?.error ?? "The usage log couldn't load. Refresh the page to try again.");
+        setReady(json.ready !== false);
+        setRows(json.rows ?? []);
+      } catch (e) {
+        if (!live) return;
+        setRows([]);
+        setError(e instanceof Error ? e.message : "The usage log couldn't load. Refresh the page to try again.");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [days]);
+
+  useEffect(() => setLimit(100), [query, person, show, days]);
+
+  const all = useMemo(() => rows ?? [], [rows]);
+  const people = useMemo(
+    () => [...new Set(all.map((r) => r.user_name || "Unknown"))].sort((a, b) => a.localeCompare(b)),
+    [all],
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return all.filter((r) => {
+      if (person !== "all" && (r.user_name || "Unknown") !== person) return false;
+      if (show === "attention" && !needsLook(r)) return false;
+      if ((show === "answered" || show === "could_not_help" || show === "error") && r.outcome !== show) return false;
+      if (show === "up" && r.rating !== 1) return false;
+      if (show === "down" && r.rating !== -1) return false;
+      if (!q) return true;
+      return [r.question, r.user_name, r.page_title, r.pathname, whatSageDid(r)].some((v) => (v ?? "").toLowerCase().includes(q));
+    });
+  }, [all, query, person, show]);
+
+  /* One sentence instead of a row of tiles: the same facts, read once. */
+  const summary = useMemo(() => {
+    if (!all.length) return null;
+    const askers = new Set(all.map((r) => r.user_name || "Unknown")).size;
+    const missed = all.filter((r) => r.outcome === "could_not_help").length;
+    const broke = all.filter((r) => r.outcome === "error").length;
+    const down = all.filter((r) => r.rating === -1).length;
+    const up = all.filter((r) => r.rating === 1).length;
+    const byPerson = new Map<string, number>();
+    for (const r of all) byPerson.set(r.user_name || "Unknown", (byPerson.get(r.user_name || "Unknown") ?? 0) + 1);
+    const top = [...byPerson.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `${n} ${c}`);
+    return {
+      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.`,
+      who: top.join(" · "),
+    };
+  }, [all]);
+
+  function download() {
+    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "How it ended", "Seconds", "Rating"];
+    const lines = filtered.map((r) =>
+      [
+        new Date(r.created_at).toLocaleString("en-US"),
+        r.user_name ?? "",
+        r.role ?? "",
+        r.page_title || r.pathname || "",
+        r.question,
+        r.turn > 1 ? "yes" : "no",
+        whatSageDid(r),
+        r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke",
+        r.duration_seconds,
+        r.rating === 1 ? "Helpful" : r.rating === -1 ? "Not helpful" : "",
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+    const blob = new Blob([[head.map(csvCell).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sage-usage-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  const loading = rows === null;
+  const shown = filtered.slice(0, limit);
+  const select =
+    "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300";
+
+  return (
+    <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
+      <PageMeta title="Sage Usage" description="What the team asks Sage, and where Sage falls short." />
+
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[240px] max-w-[460px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search questions, people or pages…"
+            aria-label="Search the usage log"
+            className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          />
+        </div>
+        <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Who asked" className={select}>
+          <option value="all">Everyone</option>
+          {people.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+        <select value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label="Which questions" className={select}>
+          {SHOW.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className={select}>
+          {PERIODS.map((p) => (
+            <option key={p.days} value={p.days}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={download}
+            disabled={!filtered.length}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
+          >
+            <Download size={14} /> Download
+          </button>
+        </div>
+      </div>
+
+      {summary && (
+        <p className="text-sm text-gray-700">
+          {summary.line} <span className="text-gray-500">Most questions: {summary.who}.</span>
+        </p>
+      )}
+
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {!ready && !error && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          The usage log isn&apos;t set up in the database yet, so nothing is being recorded. Ask Blake to apply the Sage
+          usage migration, then come back.
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-gray-100 text-left text-[11px] uppercase tracking-wider text-gray-500">
+              <th className="px-3 py-2.5 font-semibold">When</th>
+              <th className="px-3 py-2.5 font-semibold">Who</th>
+              <th className="px-3 py-2.5 font-semibold">Page</th>
+              <th className="px-3 py-2.5 font-semibold">Question</th>
+              <th className="px-3 py-2.5 font-semibold">What Sage did</th>
+              <th className="px-3 py-2.5 font-semibold">How it ended</th>
+              <th className="px-3 py-2.5 text-center font-semibold">Rating</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading &&
+              [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <tr key={i} className="border-b border-gray-50">
+                  {[60, 50, 70, 240, 150, 80, 30].map((w, j) => (
+                    <td key={j} className="px-3 py-3">
+                      <div className="h-3 animate-pulse rounded bg-gray-100" style={{ width: w }} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            {!loading &&
+              shown.map((r) => (
+                <tr key={r.id} className={clsx("border-b border-gray-50 align-top", needsLook(r) && "bg-amber-50/40")}>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-gray-600">{when(r.created_at)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <div className="font-medium text-gray-900">{r.user_name || "Unknown"}</div>
+                    {r.role && <div className="text-xs capitalize text-gray-500">{r.role}</div>}
+                  </td>
+                  <td className="max-w-[180px] px-3 py-2.5 text-gray-600">
+                    <div className="truncate" title={r.pathname ?? ""}>
+                      {r.page_title || r.pathname || "—"}
+                    </div>
+                  </td>
+                  <td className="min-w-[280px] max-w-[520px] px-3 py-2.5 text-gray-900">
+                    <div className="line-clamp-3 whitespace-pre-wrap" title={r.question}>
+                      {r.question}
+                    </div>
+                    {r.turn > 1 && <div className="mt-0.5 text-xs text-gray-500">Follow-up (question {r.turn} in the chat)</div>}
+                  </td>
+                  <td className="max-w-[240px] px-3 py-2.5 text-gray-600">
+                    {whatSageDid(r)}
+                    {r.tool_error_count > 0 && (
+                      <div className="mt-0.5 text-xs font-medium text-amber-700">
+                        {r.tool_error_count === 1 ? "1 step failed" : `${r.tool_error_count} steps failed`}
+                      </div>
+                    )}
+                    <div className="mt-0.5 text-xs text-gray-400">{Math.round(Number(r.duration_seconds))} sec</div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <span
+                      className={clsx(
+                        "inline-flex rounded-md px-2 py-0.5 text-xs font-medium",
+                        r.outcome === "answered" && "bg-emerald-50 text-emerald-700",
+                        r.outcome === "could_not_help" && "bg-amber-100 text-amber-800",
+                        r.outcome === "error" && "bg-red-50 text-red-700",
+                      )}
+                    >
+                      {r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke"}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 text-center">
+                    {r.rating === 1 ? (
+                      <ThumbsUp size={15} className="inline text-emerald-600" aria-label="Helpful" />
+                    ) : r.rating === -1 ? (
+                      <ThumbsDown size={15} className="inline text-red-600" aria-label="Not helpful" />
+                    ) : (
+                      <span className="text-gray-300">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+
+        {!loading && !filtered.length && (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="mb-3 rounded-full bg-gray-100 p-3">
+              <Search size={18} className="text-gray-400" />
+            </div>
+            <p className="text-sm font-medium text-gray-900">
+              {all.length ? "No questions match those filters" : "No questions in this period yet"}
+            </p>
+            <p className="mt-1 max-w-sm text-sm text-gray-500">
+              {all.length
+                ? "Clear the search or choose Every question."
+                : "Questions appear here as soon as someone asks Sage something."}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {!loading && filtered.length > 0 && (
+        <div className="flex items-center justify-between text-sm text-gray-500">
+          <span>
+            Showing {shown.length.toLocaleString()} of {filtered.length.toLocaleString()}
+            {filtered.length !== all.length ? ` (${all.length.toLocaleString()} in this period)` : ""}
+          </span>
+          {filtered.length > shown.length && (
+            <button type="button" onClick={() => setLimit((n) => n + 100)} className="font-medium text-gray-700 hover:text-gray-900">
+              Show 100 more
+            </button>
+          )}
+        </div>
+      )}
+
+      <p className="text-xs text-gray-500">
+        &ldquo;Couldn&apos;t help&rdquo; is judged from Sage&apos;s wording, so treat it as a pointer rather than an exact count.
+        Sage&apos;s answers are not saved.
+      </p>
+    </div>
+  );
+}

@@ -15,6 +15,8 @@ import { getNavForRole, isNavItemActive, type NavSection } from "./navConfig";
 import Logo from "./ui/Logo";
 import { useUser } from "./UserContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { PEOPLE, canSwitchDashboards, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
+import { setViewAs } from "@/lib/viewAs";
 
 /* ---------------------------
    Constants
@@ -39,7 +41,17 @@ export default function Sidebar({
   const router = useRouter();
   const pathname = usePathname();
   const supabase = supabaseBrowser();
-  const { profile } = useUser();
+  const { profile, realProfile, viewingAs } = useUser();
+  /* Blake's dashboard switcher lives here: Dashboard opens to a list of
+     people, and picking one shows the whole app as they see it. */
+  const canSwitch = canSwitchDashboards(profile?.id);
+  const myPerson = homePerson(realProfile ?? profile);
+  const shownPerson: DashboardPerson = viewingAs ?? myPerson;
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  function showAs(person: DashboardPerson) {
+    setViewAs(person === myPerson ? null : person);
+    router.push("/dashboard");
+  }
   const sections = getNavForRole(profile?.access ?? null);
   const dragRef = useRef<boolean>(false);
   const startXRef = useRef(0);
@@ -179,6 +191,88 @@ export default function Sidebar({
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
+                  if (item.href === "/dashboard" && canSwitch) {
+                    const people = PEOPLE.map((p) => {
+                      const on = active && shownPerson === p.key;
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() => showAs(p.key)}
+                          aria-current={on ? "page" : undefined}
+                          className={clsx(
+                            "flex min-h-9 w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-[14px] leading-tight transition-colors",
+                            on ? ROW_ACTIVE : ROW_IDLE
+                          )}
+                        >
+                          <span className="truncate">{p.name}</span>
+                          <span className={clsx("truncate text-[12.5px]", on ? "text-white/70" : "text-ink-subtle")}>
+                            {p.job}
+                          </span>
+                        </button>
+                      );
+                    });
+                    const who = PEOPLE.find((p) => p.key === shownPerson)?.name;
+                    if (collapsed) {
+                      return (
+                        <div key={item.href} className="relative group">
+                          <Link
+                            href={item.href}
+                            aria-label={item.label}
+                            className={clsx(ROW, "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}
+                          >
+                            <Icon size={18} strokeWidth={active ? 2.1 : 1.75} />
+                          </Link>
+                          <div className="absolute left-full top-0 z-50 hidden pl-3 group-hover:block group-focus-within:block">
+                            <div className="min-w-[220px] rounded-2xl border border-line bg-surface p-2 shadow-overlay">
+                              <div className="px-2.5 pb-1.5 pt-1 text-[13px] font-semibold text-ink">Dashboard for</div>
+                              {people}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+                    const isOpen = peopleOpen;
+                    return (
+                      <div key={item.href}>
+                        <div className={clsx(ROW, "gap-0 p-0", active ? "font-semibold text-brand-700" : "text-ink-secondary")}>
+                          <Link
+                            href={item.href}
+                            aria-current={active ? "page" : undefined}
+                            className="flex min-h-10 min-w-0 flex-1 items-center gap-3 rounded-l-xl px-3 py-2 hover:bg-brand-900/[0.06] hover:text-ink"
+                          >
+                            <Icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
+                            <span className="truncate">{item.label}</span>
+                            {viewingAs && who ? (
+                              <span className="truncate rounded-full bg-accent-100 px-2 py-0.5 text-[12px] font-semibold text-accent-700">
+                                as {who}
+                              </span>
+                            ) : null}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setPeopleOpen((v) => !v)}
+                            aria-expanded={isOpen}
+                            aria-label="Choose whose dashboard to show"
+                            title="Choose whose dashboard to show"
+                            className="flex min-h-10 w-10 shrink-0 items-center justify-center rounded-r-xl text-ink-subtle hover:bg-brand-900/[0.06] hover:text-ink"
+                          >
+                            <ChevronRight size={16} className={clsx("transition-transform duration-150", isOpen && "rotate-90")} />
+                          </button>
+                        </div>
+                        <div
+                          className={clsx(
+                            "grid transition-[grid-template-rows,opacity] duration-200 ease-out",
+                            isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                          )}
+                        >
+                          <div className="overflow-hidden" inert={!isOpen}>
+                            <div className="ml-[21px] space-y-0.5 border-l border-brand-900/10 py-1 pl-2.5">{people}</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <Link
                       key={item.href}

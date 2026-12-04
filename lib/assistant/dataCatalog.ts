@@ -558,7 +558,7 @@ const DATASETS: Record<string, Dataset> = {
     description:
       "One row per question someone asked Sage (owners and admins only). Use it to see who uses Sage, what they ask, from which page, and where Sage fell short: outcome could_not_help = Sage said it couldn't do it or wasn't sure; error = it broke; rating -1 = the person marked the answer not helpful. Answers themselves are not stored.",
     source: "sage_usage_events",
-    page: "/integrations",
+    page: "/sage-usage",
     columns: {
       created_at: "when it was asked",
       user_name: "who asked",

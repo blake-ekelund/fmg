@@ -39,6 +39,7 @@ import {
   ListTree,
   BarChart3,
   CalendarClock,
+  Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -441,6 +442,14 @@ export const navSections: readonly NavSection[] = [
         label: "Technical Roadmap",
         href: "/technical-roadmap",
         icon: Route,
+        roles: ["owner", "admin"],
+      },
+      {
+        // Every question the team asked Sage: who, where, what Sage did and
+        // how it ended (table sage_usage_events). Answers are never stored.
+        label: "Sage Usage",
+        href: "/sage-usage",
+        icon: Sparkles,
         roles: ["owner", "admin"],
       },
     ],
