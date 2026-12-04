@@ -8,8 +8,11 @@ export const runtime = "nodejs";
  * GET /api/help/usage?days=30 — the Sage usage log for the Sage Usage page.
  *
  * One row per question asked of Sage (table sage_usage_events). Owners and
- * admins only: it shows what everyone on the team typed. Answers are never
- * stored, so none come back here.
+ * admins only: it shows what everyone on the team typed.
+ *
+ * GET /api/help/usage?chat=<row id> — the whole chat that question was part
+ * of, oldest first, with Sage's answers (kept since migration 20261204070000;
+ * older rows have none, and a row with no chat key comes back on its own).
  */
 
 const COLUMNS =
@@ -23,6 +26,9 @@ export async function GET(request: Request) {
   if (user.access !== "owner" && user.access !== "admin") {
     return NextResponse.json({ error: "Only an owner or admin can see how the team uses Sage." }, { status: 403 });
   }
+
+  const chatOf = new URL(request.url).searchParams.get("chat");
+  if (chatOf) return chat(chatOf);
 
   const asked = Number(new URL(request.url).searchParams.get("days"));
   const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
@@ -50,4 +56,25 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({ ready: true, days, rows, truncated: rows.length >= MAX_ROWS });
+}
+
+async function chat(rowId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(rowId)) return NextResponse.json({ error: "Unknown question." }, { status: 400 });
+  const { data: row, error } = await supabaseServer
+    .from("sage_usage_events")
+    .select("id, user_id, chat_id")
+    .eq("id", rowId)
+    .maybeSingle();
+  // Columns not there yet: the page says answers aren't being kept.
+  if (error) return NextResponse.json({ ready: false, turns: [] });
+  if (!row) return NextResponse.json({ error: "That question is no longer in the log." }, { status: 404 });
+
+  const r = row as { id: string; user_id: string | null; chat_id: string | null };
+  let q = supabaseServer.from("sage_usage_events").select(COLUMNS + ", answer");
+  // A chat is one person's: the key alone never pulls in someone else's rows.
+  if (r.chat_id && r.user_id) q = q.eq("chat_id", r.chat_id).eq("user_id", r.user_id);
+  else q = q.eq("id", r.id);
+  const { data, error: e2 } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(200);
+  if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
+  return NextResponse.json({ ready: true, turns: data ?? [] });
 }

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { Download, Search, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Download, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import SlideOver from "@/components/ui/SlideOver";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -12,7 +13,9 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
  * The point is to find where Sage falls short, so the default questions to
  * read are the ones under "Needs a look".
  *
- * Reads /api/help/usage. Answers are never stored, so none are shown.
+ * Reads /api/help/usage. Click a question to open the whole chat it was part
+ * of, with Sage's answers (kept from the day that was switched on; earlier
+ * questions have no answer to show).
  */
 
 type Row = {
@@ -32,6 +35,9 @@ type Row = {
   duration_seconds: number;
   rating: 1 | -1 | null;
 };
+
+/** One question of a chat, with what Sage said back. */
+type Turn = Row & { answer: string | null };
 
 const PERIODS = [
   { days: 7, label: "Last 7 days" },
@@ -103,6 +109,132 @@ function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+const OUTCOME_WORDS = { answered: "Answered", could_not_help: "Couldn't help", error: "Broke" } as const;
+
+function OutcomePill({ outcome }: { outcome: Row["outcome"] }) {
+  return (
+    <span
+      className={clsx(
+        "inline-flex rounded-md px-2 py-0.5 text-xs font-medium",
+        outcome === "answered" && "bg-emerald-50 text-emerald-700",
+        outcome === "could_not_help" && "bg-amber-100 text-amber-800",
+        outcome === "error" && "bg-red-50 text-red-700",
+      )}
+    >
+      {OUTCOME_WORDS[outcome] ?? outcome}
+    </span>
+  );
+}
+
+/** The whole chat behind one row of the log, oldest question first. */
+function ChatPanel({ row, onClose }: { row: Row; onClose: () => void }) {
+  const [turns, setTurns] = useState<Turn[] | null>(null);
+  const [ready, setReady] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setTurns(null);
+    setError(null);
+    (async () => {
+      try {
+        const { data } = await supabaseBrowser().auth.getSession();
+        const token = data.session?.access_token;
+        const res = await fetch("/api/help/usage?chat=" + encodeURIComponent(row.id), {
+          cache: "no-store",
+          headers: token ? { Authorization: "Bearer " + token } : {},
+        });
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; turns?: Turn[]; error?: string } | null;
+        if (!live) return;
+        if (!res.ok || !json) throw new Error(json?.error ?? "The chat couldn't load. Close this and try again.");
+        setReady(json.ready !== false);
+        setTurns(json.turns ?? []);
+      } catch (e) {
+        if (!live) return;
+        setTurns([]);
+        setError(e instanceof Error ? e.message : "The chat couldn't load. Close this and try again.");
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [row.id]);
+
+  // Before answers were kept (or with the chat key missing) there is only the row itself.
+  const list: Turn[] = turns?.length ? turns : [{ ...row, answer: null }];
+  const alone = !!turns && list.length === 1 && row.turn > 1;
+
+  return (
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-gray-900">{row.user_name || "Unknown"}&apos;s chat with Sage</h2>
+          <p className="mt-0.5 truncate text-sm text-gray-500">
+            {when(list[0].created_at)} · {row.page_title || row.pathname || "Unknown page"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+        {!ready && !error && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Sage&apos;s answers aren&apos;t being kept yet. Ask Blake to apply the Sage chat migration; chats from then on
+            will open here in full.
+          </div>
+        )}
+        {alone && ready && !error && (
+          <p className="text-sm text-gray-500">
+            This was question {row.turn} of a chat from before whole chats were kept, so only this question can be shown.
+          </p>
+        )}
+        {turns === null && <div className="h-24 animate-pulse rounded-xl bg-gray-100" />}
+        {turns !== null &&
+          list.map((t) => (
+            <div key={t.id} className={clsx("space-y-2", t.id === row.id && list.length > 1 && "rounded-xl bg-amber-50/60 p-3 -mx-3")}>
+              <div className="flex justify-end">
+                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gray-900 px-3.5 py-2 text-sm text-white">
+                  {t.question}
+                </div>
+              </div>
+              <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-900">
+                {t.answer ? (
+                  <div className="whitespace-pre-wrap break-words">{t.answer}</div>
+                ) : (
+                  <div className="text-gray-500">
+                    {t.answer === "" ? "Sage sent no text back." : "Sage's answer to this question wasn't saved."}
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                <OutcomePill outcome={t.outcome} />
+                <span>{whatSageDid(t)}</span>
+                {t.tool_error_count > 0 && (
+                  <span className="font-medium text-amber-700">
+                    {t.tool_error_count === 1 ? "1 step failed" : t.tool_error_count + " steps failed"}
+                  </span>
+                )}
+                <span>
+                  {when(t.created_at)} · {Math.round(Number(t.duration_seconds))} sec
+                </span>
+                {t.rating === 1 && <ThumbsUp size={13} className="text-emerald-600" aria-label="Helpful" />}
+                {t.rating === -1 && <ThumbsDown size={13} className="text-red-600" aria-label="Not helpful" />}
+              </div>
+            </div>
+          ))}
+      </div>
+    </div>
+  );
+}
+
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export default function SageUsagePage() {
@@ -114,6 +246,9 @@ export default function SageUsagePage() {
   const [person, setPerson] = useState("all");
   const [show, setShow] = useState<Show>("all");
   const [limit, setLimit] = useState(100);
+  // The row whose chat is open; kept while the panel slides shut.
+  const [openRow, setOpenRow] = useState<Row | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -303,7 +438,17 @@ export default function SageUsagePage() {
               ))}
             {!loading &&
               shown.map((r) => (
-                <tr key={r.id} className={clsx("border-b border-gray-50 align-top", needsLook(r) && "bg-amber-50/40")}>
+                <tr
+                  key={r.id}
+                  onClick={() => {
+                    setOpenRow(r);
+                    setChatOpen(true);
+                  }}
+                  className={clsx(
+                    "cursor-pointer border-b border-gray-50 align-top transition hover:bg-gray-50",
+                    needsLook(r) && "bg-amber-50/40 hover:bg-amber-50",
+                  )}
+                >
                   <td className="whitespace-nowrap px-3 py-2.5 text-gray-600">{when(r.created_at)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5">
                     <div className="font-medium text-gray-900">{r.user_name || "Unknown"}</div>
@@ -315,9 +460,9 @@ export default function SageUsagePage() {
                     </div>
                   </td>
                   <td className="min-w-[280px] max-w-[520px] px-3 py-2.5 text-gray-900">
-                    <div className="line-clamp-3 whitespace-pre-wrap" title={r.question}>
+                    <button type="button" className="line-clamp-3 whitespace-pre-wrap text-left" title="Open the full chat">
                       {r.question}
-                    </div>
+                    </button>
                     {r.turn > 1 && <div className="mt-0.5 text-xs text-gray-500">Follow-up (question {r.turn} in the chat)</div>}
                   </td>
                   <td className="max-w-[240px] px-3 py-2.5 text-gray-600">
@@ -330,16 +475,7 @@ export default function SageUsagePage() {
                     <div className="mt-0.5 text-xs text-gray-400">{Math.round(Number(r.duration_seconds))} sec</div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
-                    <span
-                      className={clsx(
-                        "inline-flex rounded-md px-2 py-0.5 text-xs font-medium",
-                        r.outcome === "answered" && "bg-emerald-50 text-emerald-700",
-                        r.outcome === "could_not_help" && "bg-amber-100 text-amber-800",
-                        r.outcome === "error" && "bg-red-50 text-red-700",
-                      )}
-                    >
-                      {r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke"}
-                    </span>
+                    <OutcomePill outcome={r.outcome} />
                   </td>
                   <td className="px-3 py-2.5 text-center">
                     {r.rating === 1 ? (
@@ -388,8 +524,12 @@ export default function SageUsagePage() {
 
       <p className="text-xs text-gray-500">
         &ldquo;Couldn&apos;t help&rdquo; is judged from Sage&apos;s wording, so treat it as a pointer rather than an exact count.
-        Sage&apos;s answers are not saved.
+        Click a question to read the whole chat. Answers are kept from December 4, 2026; earlier questions have none.
       </p>
+
+      <SlideOver open={chatOpen} onClose={() => setChatOpen(false)}>
+        {openRow && <ChatPanel row={openRow} onClose={() => setChatOpen(false)} />}
+      </SlideOver>
     </div>
   );
 }

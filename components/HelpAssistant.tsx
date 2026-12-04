@@ -163,6 +163,14 @@ export function openHelpAssistant(question?: string, opts: { fresh?: boolean } =
   window.dispatchEvent(new CustomEvent<OpenDetail>(OPEN_EVENT, { detail }));
 }
 
+function newChatKey(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
+}
+
 type OpenDetail = string | { conversationId: string } | { question: string; fresh: true } | null;
 
 /** Fired when Sage creates or changes a saved report, so an open Reports page reloads. */
@@ -264,6 +272,9 @@ export default function HelpAssistant() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   conversationIdRef.current = conversationId;
+  // One key per chat, sent with every question so the usage log can show a
+  // chat's questions together. A new chat gets a new key.
+  const chatKeyRef = useRef<string>(newChatKey());
   const [view, setView] = useState<"chat" | "history">("chat");
   const [history, setHistory] = useState<{ ready: boolean; items: HistoryItem[]; error?: string } | null>(null);
   // A reply landed while the panel was closed — the launcher says so.
@@ -344,6 +355,7 @@ export default function HelpAssistant() {
     clearFiles();
     setConversationId(null);
     conversationIdRef.current = null;
+    chatKeyRef.current = newChatKey();
     setView("chat");
     setHistory(null);
     setError(null);
@@ -353,11 +365,13 @@ export default function HelpAssistant() {
         ? (JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as {
             messages: ChatMessage[];
             conversationId: string | null;
+            chatKey?: string;
           } | null)
         : null;
       if (saved) {
         setMessages(saved.messages ?? []);
         setConversationId(saved.conversationId ?? null);
+        if (saved.chatKey && saved.messages?.length) chatKeyRef.current = saved.chatKey;
       }
     } catch {
       /* storage unavailable — start fresh */
@@ -368,7 +382,7 @@ export default function HelpAssistant() {
     // Only write once this user's copy has been restored (never under another key).
     if (busy || !storageKey || restoredFor !== storageKey) return;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ messages: messages.slice(-60), conversationId }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ messages: messages.slice(-60), conversationId, chatKey: chatKeyRef.current }));
     } catch {
       /* ignore */
     }
@@ -567,6 +581,7 @@ export default function HelpAssistant() {
           messages: next.map(forApi),
           pathname,
           conversationId: conversationIdRef.current,
+          chatId: chatKeyRef.current,
           attachments: [...filesRef.current].map(([name, text]) => ({ name, text })),
         }),
       });
@@ -814,6 +829,7 @@ export default function HelpAssistant() {
     setError(null);
     conversationIdRef.current = null;
     setConversationId(null);
+    chatKeyRef.current = newChatKey();
     setView("chat");
     inputRef.current?.focus();
   }
@@ -1166,6 +1182,8 @@ export default function HelpAssistant() {
             </div>
             <p className="mt-2 text-center text-[11px] text-ink-subtle">
               Sage never sends email · it schedules or posts only when you click Yes
+              <br />
+              Owners and admins can read what you ask Sage and what it answers
             </p>
           </div>
         </div>

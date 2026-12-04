@@ -18,7 +18,7 @@ export const maxDuration = 300;
  * POST /api/help/assistant — one turn of Sage, the in-app assistant.
  *
  * Body: { messages: { role, content }[], pathname: string, conversationId?: string,
- *         attachments?: { name, text }[] }
+ *         chatId?: string, attachments?: { name, text }[] }
  * Returns: NDJSON stream of HelpEvent — {t:"text"|"status", v} and
  * {t:"action", label, href} for each draft Sage creates.
  *
@@ -62,6 +62,7 @@ export async function POST(request: Request) {
     messages?: unknown;
     pathname?: unknown;
     conversationId?: unknown;
+    chatId?: unknown;
     attachments?: unknown;
   };
   const pathname =
@@ -97,6 +98,8 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   const question = messages[messages.length - 1].content;
   const turn = messages.filter((m) => m.role === "user").length;
+  // Made by the widget, one per chat: groups this chat's questions in the usage log.
+  const chatId = typeof body.chatId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.chatId) ? body.chatId : null;
   const encoder = new TextEncoder();
   const send = (e: HelpEvent) => encoder.encode(JSON.stringify(e) + "\n");
   const stream = new ReadableStream<Uint8Array>({
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
         console.error("[help/assistant]", e);
         controller.enqueue(send({ t: "text", v: "\n\nSorry — I hit a snag. Please try again in a moment." }));
       } finally {
-        // Usage log (what was asked, from where, what Sage did). Never the answer text.
+        // Usage log: what was asked, from where, what Sage did and what it said.
         const usageId = await logSageUsage({
           userId: user.id,
           role: ctx.role,
@@ -121,6 +124,7 @@ export async function POST(request: Request) {
           pageTitle: guideForPath(pathname)?.title ?? null,
           question,
           turn,
+          chatId,
           tally: ctx.usage,
           answer,
           failed,

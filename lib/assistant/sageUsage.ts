@@ -4,7 +4,9 @@ import { supabaseServer } from "@/lib/supabaseServer";
  * Usage log for Sage: one row per question (table sage_usage_events, migration
  * 20261204030000). It records what was asked, from which page, what Sage did
  * and how it ended, so the owner can see where the team leans on Sage and
- * where it falls short. It is not chat history: answers are never stored.
+ * where it falls short. Each row also keeps Sage's answer and the chat it
+ * belongs to (migration 20261204070000), so an owner can open the whole
+ * exchange from the Sage Usage page. Nobody else can read them.
  *
  * Everything here fails quietly. Until the migration is applied the inserts
  * error and Sage carries on exactly as before.
@@ -27,6 +29,8 @@ export function outcomeOf(answer: string, failed: boolean): SageOutcome {
   return COULD_NOT.test(answer) ? "could_not_help" : "answered";
 }
 
+const MAX_ANSWER = 20_000;
+
 export async function logSageUsage(row: {
   userId: string;
   role: string;
@@ -34,6 +38,8 @@ export async function logSageUsage(row: {
   pageTitle: string | null;
   question: string;
   turn: number;
+  /** Shared by every question in the same chat (made by the widget). */
+  chatId: string | null;
   tally: UsageTally;
   answer: string;
   failed: boolean;
@@ -42,9 +48,7 @@ export async function logSageUsage(row: {
   try {
     const { data: who } = await supabaseServer.from("profiles").select("first_name, email").eq("id", row.userId).maybeSingle();
     const p = who as { first_name: string | null; email: string | null } | null;
-    const { data, error } = await supabaseServer
-      .from("sage_usage_events")
-      .insert({
+    const base = {
         user_id: row.userId,
         user_name: p?.first_name?.trim() || p?.email || null,
         role: row.role,
@@ -59,9 +63,13 @@ export async function logSageUsage(row: {
         outcome: outcomeOf(row.answer, row.failed),
         answer_chars: row.answer.length,
         duration_seconds: Math.round((Date.now() - row.startedAt) / 100) / 10,
-      })
-      .select("id")
-      .single();
+    };
+    const insert = (values: Record<string, unknown>) =>
+      supabaseServer.from("sage_usage_events").insert(values).select("id").single();
+    let { data, error } = await insert({ ...base, chat_id: row.chatId, answer: row.answer.slice(0, MAX_ANSWER) });
+    // The answer / chat columns aren't there until their migration is applied:
+    // keep logging the question the old way rather than losing the row.
+    if (error) ({ data, error } = await insert(base));
     if (error || !data) return null;
     return data.id as string;
   } catch {

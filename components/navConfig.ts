@@ -446,7 +446,7 @@ export const navSections: readonly NavSection[] = [
       },
       {
         // Every question the team asked Sage: who, where, what Sage did and
-        // how it ended (table sage_usage_events). Answers are never stored.
+        // how it ended (table sage_usage_events). Click a row for the full chat.
         label: "Sage Usage",
         href: "/sage-usage",
         icon: Sparkles,

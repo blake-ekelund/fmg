@@ -770,7 +770,7 @@ A banner at the top says whether Point B's charge types all match the contract, 
     section: "System",
     summary: "Every question the team asked Sage, and where Sage fell short.",
     body: `## What it's for
-A log of what people ask Sage: who asked, which page they were on, what Sage did, and how it ended. Use it to see who relies on Sage and what Sage still can't do. Owner and admin only. Sage's answers are not saved, only the questions.
+A log of what people ask Sage: who asked, which page they were on, what Sage did, and how it ended. Use it to see who relies on Sage and what Sage still can't do. Owner and admin only. Click a question to open the whole chat it was part of, with Sage's answers. Answers are kept from December 4, 2026; earlier questions show without one.
 
 ## The page
 - A search box, then three menus: **Everyone** (pick one person), **Every question** (pick which questions to show) and the period (**Last 7 days**, **Last 30 days**, **Last 90 days**, **Last 12 months**).
