@@ -3,6 +3,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { buildPushPlan, pushToListing, readPushLog, undoPush } from "@/lib/marketplacePush";
+import { pushImage } from "@/lib/marketplaceImagePush";
 import { PUSH_FIELDS, type PushField, type PushSite } from "@/lib/marketplacePushRules";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export const maxDuration = 120;
  * GET  /api/marketplace/push?sku=X&site=markettime|faire   the preview: what a push would change (reads only)
  * GET  /api/marketplace/push?log=1[&sku=X]                 recent pushes
  * POST /api/marketplace/push  { action: "push", sku, site, fields: [...], seen: { field: value } }
+ * POST /api/marketplace/push  { action: "image", sku, site, assetId }   one FMG photo (lib/marketplaceImagePush.ts)
  * POST /api/marketplace/push  { action: "undo", id }
  *
  * Pushes one product's description and prices from FMG to its existing
@@ -56,6 +58,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     action?: string;
     id?: string;
+    assetId?: string;
     sku?: string;
     site?: string;
     fields?: unknown;
@@ -67,7 +70,13 @@ export async function POST(request: Request) {
       if (!body.id || !/^[0-9a-f-]{36}$/i.test(body.id)) return NextResponse.json({ error: "Send the id of the push to undo." }, { status: 400 });
       return NextResponse.json(await undoPush(body.id, who));
     }
-    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push or undo." }, { status: 400 });
+    if (body?.action === "image") {
+      if (!body.sku || !isSite(body.site) || !body.assetId || !/^[0-9a-f-]{36}$/i.test(body.assetId)) {
+        return NextResponse.json({ error: "Send a sku, a site and the photo to push." }, { status: 400 });
+      }
+      return NextResponse.json(await pushImage({ site: body.site, sku: body.sku, assetId: body.assetId, user: who }));
+    }
+    if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image or undo." }, { status: 400 });
     const fields = (Array.isArray(body.fields) ? body.fields : []).filter((f): f is PushField => PUSH_FIELDS.includes(f as PushField));
     if (!body.sku || !isSite(body.site)) return NextResponse.json({ error: "Send a sku and a site (markettime or faire)." }, { status: 400 });
     return NextResponse.json(await pushToListing({ site: body.site, sku: body.sku, fields, seen: body.seen ?? {}, user: who }));

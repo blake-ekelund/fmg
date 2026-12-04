@@ -1,7 +1,7 @@
 /**
  * Phase 4 of the marketplace-listings project, the read-only half: one
  * product's photos in FMG set beside the images its MarketTime and Faire
- * listings hold now. Nothing here writes.
+ * listings hold now. Nothing here writes (lib/marketplaceImagePush.ts does).
  *
  * Photos can't be matched automatically. Both sites re-host and re-encode what
  * they are given (MarketTime on its own S3, Faire on its CDN), so a file in
@@ -26,7 +26,15 @@ export const MARKETTIME_EXTRA_IMAGES = 6;
 
 export type FmgPhoto = { id: string; type: string; url: string; fileName: string };
 export type SitePhoto = { url: string; label: string; width?: number; height?: number };
-export type SitePhotos = { listed: boolean; title: string; photos: SitePhoto[]; note?: string; error?: string };
+export type SitePhotos = {
+  listed: boolean;
+  title: string;
+  photos: SitePhoto[];
+  /** An FMG photo can be pushed to this listing (lib/marketplaceImagePush.ts). */
+  pushable?: boolean;
+  note?: string;
+  error?: string;
+};
 export type ProductPhotos = { sku: string; fmg: FmgPhoto[]; markettime: SitePhotos; faire: SitePhotos };
 
 const TYPE_ORDER = ["front", "benefits", "lifestyle", "ingredients", "fragrance", "other"];
@@ -74,7 +82,8 @@ async function markettimePhotos(key: string): Promise<SitePhotos> {
     listed: true,
     title: String(item.name ?? ""),
     photos,
-    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones.`,
+    pushable: true,
+    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones. From FMG you can set the main image.`,
   };
 }
 
@@ -99,10 +108,11 @@ async function fairePhotos(key: string): Promise<SitePhotos> {
     listed: true,
     title: String(hit.product.name ?? ""),
     photos: [...product, ...own].filter((p) => p.url),
+    pushable: shared <= 1,
     note:
       shared > 1
-        ? `This Faire listing holds ${shared} products, and its photos are shared by all of them.`
-        : "Faire shows the first photo as the main one.",
+        ? `This Faire listing holds ${shared} products, and its photos are shared by all of them, so photos aren't added to it from here.`
+        : "Faire shows the first photo as the main one. From FMG you can add a photo to the end.",
   };
 }
 

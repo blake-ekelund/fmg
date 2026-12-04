@@ -290,7 +290,7 @@ export async function readPushLog(opts: { sku?: string; limit?: number } = {}): 
   return { rows: (data ?? []) as unknown as PushLogRow[], ready: true };
 }
 
-async function startLog(row: Rec): Promise<string> {
+export async function startLog(row: Rec): Promise<string> {
   const { data, error } = await supabaseServer.from(LOG).insert(row).select("id").single();
   if (error || !data) {
     throw new Error("The push log isn't set up yet, so nothing was sent. (Migration 20261204100000_marketplace_push_log.sql needs to be applied.)");
@@ -298,7 +298,7 @@ async function startLog(row: Rec): Promise<string> {
   return (data as { id: string }).id;
 }
 
-async function finishLog(id: string, patch: Rec): Promise<PushLogRow | null> {
+export async function finishLog(id: string, patch: Rec): Promise<PushLogRow | null> {
   const { data } = await supabaseServer.from(LOG).update(patch).eq("id", id).select(LOG_COLUMNS).single();
   return (data as unknown as PushLogRow) ?? null;
 }
@@ -369,6 +369,11 @@ export async function undoPush(logId: string, user: { id: string; name: string }
   const row = data as unknown as PushLogRow & { listing_ref: ListingRef };
   if (row.undone_at) throw new Error("That push was already undone.");
   if (row.status === "failed") throw new Error("That push never reached the site, so there is nothing to undo.");
+  // A photo push is undone its own way (lib/marketplaceImagePush.ts).
+  if ((row.changes as { kind?: string }[]).some((c) => c.kind === "image")) {
+    const { undoImagePush } = await import("@/lib/marketplaceImagePush");
+    return undoImagePush(row, user);
+  }
   const target = await readTarget(row.site, row.listing_ref);
   const drifted = row.changes.filter((c) => !landed(c, c.to, valueOf(target.now, c.field)));
   if (drifted.length) {

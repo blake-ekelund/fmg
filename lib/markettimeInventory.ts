@@ -186,3 +186,17 @@ export async function pushMarketTimeQty(changes: QtyChange[]): Promise<{ sent: n
   await Promise.all([worker(), worker(), worker(), worker()]);
   return { sent, failed };
 }
+
+/**
+ * PUT /bulk-import/itemImage: give MarketTime a URL to download as an item's
+ * image. imageNumber 0 is the main image, and that is the only slot proven to
+ * work: a live test (scripts/marketplace-image-test.ts) had imageNumber 1
+ * accepted with no error and never shown.
+ */
+export async function putMarketTimeItemImage(itemNumber: string, imagePath: string, imageNumber = 0): Promise<void> {
+  const id = markettimeIdentity();
+  if (!id) throw new Error("MarketTime isn't configured (API key or manufacturer id missing).");
+  const json = await call("PUT", "/bulk-import/itemImage", [{ itemNumber, manufacturerID: id.who, imagePath, imageNumber }]);
+  const errors = (json.response as { validationErrors?: unknown[] } | undefined)?.validationErrors ?? [];
+  if (errors.length) throw new Error(`MarketTime wouldn't take the image: ${JSON.stringify(errors).slice(0, 300)}`);
+}

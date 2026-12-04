@@ -44,7 +44,21 @@ Under the two sites' tables, **Photos** shows FMG's photos for the product, then
 - The sites keep their own copies of every image, so a photo in FMG and the same picture on a site can't be matched automatically. Compare them by eye.
 - **MarketTime** holds one main image and up to 6 extra ones.
 - **Faire** shows the first photo as the main one. On a listing that holds several products (a scent or size choice), the photos are shared by all of them.
-- This part only reads. Photos are still changed on MarketTime and Faire themselves for now.
+- Text and price pushes never touch photos.
+
+## Pushing a photo
+Owners and admins see two small buttons under each FMG photo, for the sites the product is listed on. Click one, then confirm.
+- **MarketTime main** makes that photo the listing's main image. The image it replaces is saved in FMG first.
+- **Add to Faire** adds that photo to the end of the Faire listing's photos. Nothing already there is moved or removed.
+- Each push is read back from the site and listed under **Earlier photo pushes**, where **Undo** reverses it: MarketTime gets its earlier main image back, and Faire has the added photo taken off.
+- Undo is refused if the site's image has been changed since, so it never overwrites newer work.
+
+What it doesn't do, on purpose:
+- It never deletes or reorders a photo that FMG didn't add.
+- **MarketTime extra images** aren't offered. MarketTime accepted one in testing and never showed it.
+- **Faire listings that hold several products** share one set of photos, so a single product's photo isn't added to them from here.
+- If MarketTime had no image before a push, undo can't remove the new one; take it off on MarketTime.
+- Neither site publishes image rules. FMG sends JPEG or PNG files up to 20 MB; if a site refuses a photo, its own message is shown and nothing changes.
 
 ## Pushing FMG to a listing
 Open a product and click **Preview a push to MarketTime** (or Faire) under that site's table. Nothing is sent by previewing.
