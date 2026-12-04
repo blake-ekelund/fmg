@@ -576,3 +576,38 @@ export async function listFaireProductsRaw(): Promise<Record<string, unknown>[]>
   }
   return out;
 }
+
+/** One Faire product, as Faire returns it. */
+export async function getFaireProductRaw(productId: string): Promise<Record<string, unknown>> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const res = await fetch(`${BASE}/products/${encodeURIComponent(productId)}`, {
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Faire GET /products/{id} failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/**
+ * PATCH /products/{id}: change only the fields sent (name, description,
+ * short_description …). The first use is scripts/marketplace-write-test.ts,
+ * which proves on a draft product that nothing else moves.
+ */
+export async function patchFaireProduct(productId: string, changes: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const res = await fetch(`${BASE}/products/${encodeURIComponent(productId)}`, {
+    method: "PATCH",
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+    cache: "no-store",
+  });
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Error(`Faire PATCH /products/{id} failed (${res.status}): ${text.slice(0, 300)}`);
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}

@@ -115,21 +115,50 @@ function todayEastern(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 }
 
-/** Set one item's available quantity, sending the rest of its record back unchanged. */
-export async function setMarketTimeQty(item: MtItem, qty: number): Promise<void> {
-  const body: Record<string, unknown> = { ...item, qtyAvailable: qty, qtyAvailableUpdated: todayEastern() };
+/**
+ * Change some fields of one item. MarketTime has no partial update, so the
+ * record goes back exactly as it was read with only `changes` applied.
+ * `item` must be a fresh read: anything edited on MarketTime since would be
+ * overwritten with the older copy.
+ */
+export async function putMarketTimeItem(item: MtItem, changes: Record<string, unknown>): Promise<void> {
+  const body: Record<string, unknown> = { ...item, ...changes };
   for (const k of READ_ONLY) delete body[k];
   await call("PUT", `/items/${item.recordID}`, body);
+}
+
+/** Set one item's available quantity, sending the rest of its record back unchanged. */
+export async function setMarketTimeQty(item: MtItem, qty: number): Promise<void> {
+  await putMarketTimeItem(item, { qtyAvailable: qty, qtyAvailableUpdated: todayEastern() });
+}
+
+/** Every item, deleted and discontinued ones included (the write test picks a discontinued one). */
+export async function listAllMarketTimeItems(): Promise<MtItem[]> {
+  const out: MtItem[] = [];
+  for (let offset = 0; offset < 20_000; ) {
+    const json = await call("GET", `/items?offset=${offset}&recordSize=${PAGE}&sort=itemNumber&sortType=1`);
+    const rows = Array.isArray(json.response) ? json.response : [];
+    if (!rows.length) break;
+    out.push(...rows.filter(isItem));
+    offset += rows.length;
+    const total = Number(json.total);
+    if (Number.isFinite(total) && offset >= total) break;
+  }
+  return out;
 }
 
 /**
  * Fields that differ between two reads of the same item, other than the ones a
  * quantity push is meant to change. Empty = the push touched nothing else.
  */
-export function unexpectedChanges(before: MtItem, after: MtItem): { field: string; before: unknown; after: unknown }[] {
+export function unexpectedChanges(
+  before: MtItem,
+  after: MtItem,
+  alsoExpected: string[] = [],
+): { field: string; before: unknown; after: unknown }[] {
   const out: { field: string; before: unknown; after: unknown }[] = [];
   for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (EXPECTED_TO_CHANGE.has(k)) continue;
+    if (EXPECTED_TO_CHANGE.has(k) || alsoExpected.includes(k)) continue;
     if (JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)) {
       out.push({ field: k, before: before[k] ?? null, after: after[k] ?? null });
     }
