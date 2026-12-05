@@ -75,15 +75,15 @@ export default function PlatformsSection() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">Platforms & Logins</h2>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <h2 className="text-sm font-semibold text-ink">Platforms & Logins</h2>
+          <p className="text-xs text-ink-muted mt-0.5">
             Store login credentials and links for tools your team uses.
           </p>
         </div>
 
         <button
           onClick={openAdd}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:shadow-sm transition"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-900/10 bg-white/75 px-3.5 py-2 text-xs font-medium text-ink-secondary hover:bg-white hover:shadow-sm transition"
         >
           <Plus size={14} />
           Add Platform
@@ -92,14 +92,14 @@ export default function PlatformsSection() {
 
       {/* Platform cards */}
       {loading ? (
-        <div className="py-8 text-center text-sm text-gray-400">Loading platforms…</div>
+        <div className="py-8 text-center text-sm text-ink-subtle">Loading platforms…</div>
       ) : rows.length === 0 ? (
         <div className="py-12 text-center">
-          <Globe size={24} className="mx-auto text-gray-300 mb-2" />
-          <div className="text-sm text-gray-400">No platforms added yet</div>
+          <Globe size={24} className="mx-auto text-ink-subtle mb-2" />
+          <div className="text-sm text-ink-subtle">No platforms added yet</div>
           <button
             onClick={openAdd}
-            className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900 transition"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink transition"
           >
             <Plus size={12} /> Add your first platform
           </button>
@@ -131,14 +131,14 @@ export default function PlatformsSection() {
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setDeleteTarget(null)} />
           <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6 space-y-4">
-            <h3 className="text-sm font-semibold text-gray-900">Delete platform?</h3>
-            <p className="text-xs text-gray-500">
-              <span className="font-medium text-gray-700">{deleteTarget.name}</span> and its stored credentials will be permanently removed.
+            <h3 className="text-sm font-semibold text-ink">Delete platform?</h3>
+            <p className="text-xs text-ink-muted">
+              <span className="font-medium text-ink-secondary">{deleteTarget.name}</span> and its stored credentials will be permanently removed.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-700 transition"
+                className="px-4 py-2 rounded-lg text-sm font-medium text-ink-muted hover:text-ink transition"
               >
                 Cancel
               </button>
@@ -177,17 +177,17 @@ function PlatformCard({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 group hover:shadow-sm transition">
+    <div className="glass-card p-4 group">
       {/* Top row */}
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 text-gray-500 shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-900/6 text-ink-muted shrink-0">
             <Globe size={16} />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-gray-900 truncate">{item.name}</div>
+            <div className="text-sm font-semibold text-ink truncate">{item.name}</div>
             {item.purpose && (
-              <div className="text-[11px] text-gray-500 truncate">{item.purpose}</div>
+              <div className="text-[11px] text-ink-muted truncate">{item.purpose}</div>
             )}
           </div>
         </div>
@@ -198,7 +198,7 @@ function PlatformCard({
               href={item.login_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition"
+              className="rounded-md p-1.5 text-ink-subtle hover:text-ink hover:bg-brand-50/80 transition"
               title="Open site"
             >
               <ExternalLink size={13} />
@@ -206,13 +206,13 @@ function PlatformCard({
           )}
           <button
             onClick={onEdit}
-            className="rounded-md p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition opacity-0 group-hover:opacity-100"
+            className="rounded-md p-1.5 text-ink-subtle hover:text-ink hover:bg-brand-50/80 transition opacity-0 group-hover:opacity-100"
           >
             <Pencil size={13} />
           </button>
           <button
             onClick={onDelete}
-            className="rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition opacity-0 group-hover:opacity-100"
+            className="rounded-md p-1.5 text-ink-subtle hover:text-red-500 hover:bg-red-50 transition opacity-0 group-hover:opacity-100"
           >
             <Trash2 size={13} />
           </button>
@@ -222,14 +222,14 @@ function PlatformCard({
       {/* Credentials */}
       <div className="space-y-2">
         {item.login && (
-          <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
+          <div className="flex items-center justify-between rounded-lg bg-brand-50/50 px-3 py-2">
             <div>
-              <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Login</div>
-              <div className="text-xs font-medium text-gray-700">{item.login}</div>
+              <div className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Login</div>
+              <div className="text-xs font-medium text-ink-secondary">{item.login}</div>
             </div>
             <button
               onClick={() => copyToClipboard(item.login!, "login")}
-              className="text-gray-400 hover:text-gray-600 transition"
+              className="text-ink-subtle hover:text-ink transition"
               title="Copy"
             >
               {copied === "login" ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
@@ -238,24 +238,24 @@ function PlatformCard({
         )}
 
         {item.password && (
-          <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
+          <div className="flex items-center justify-between rounded-lg bg-brand-50/50 px-3 py-2">
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Password</div>
-              <div className="text-xs font-medium text-gray-700 font-mono">
+              <div className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Password</div>
+              <div className="text-xs font-medium text-ink-secondary font-mono">
                 {showPassword ? item.password : "••••••••••"}
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => setShowPassword(!showPassword)}
-                className="text-gray-400 hover:text-gray-600 transition"
+                className="text-ink-subtle hover:text-ink transition"
                 title={showPassword ? "Hide" : "Show"}
               >
                 {showPassword ? <EyeOff size={12} /> : <Eye size={12} />}
               </button>
               <button
                 onClick={() => copyToClipboard(item.password!, "password")}
-                className="text-gray-400 hover:text-gray-600 transition"
+                className="text-ink-subtle hover:text-ink transition"
                 title="Copy"
               >
                 {copied === "password" ? <Check size={12} className="text-green-500" /> : <Copy size={12} />}
@@ -265,14 +265,14 @@ function PlatformCard({
         )}
 
         {item.notes && (
-          <div className="rounded-lg bg-gray-50 px-3 py-2">
-            <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Notes</div>
-            <div className="text-xs text-gray-600 whitespace-pre-wrap mt-0.5">{item.notes}</div>
+          <div className="rounded-lg bg-brand-50/50 px-3 py-2">
+            <div className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Notes</div>
+            <div className="text-xs text-ink-secondary whitespace-pre-wrap mt-0.5">{item.notes}</div>
           </div>
         )}
 
         {item.access_method && item.access_method !== "credentials" && (
-          <div className="text-[10px] text-gray-400">
+          <div className="text-[10px] text-ink-subtle">
             Access: {item.access_method}
           </div>
         )}
@@ -335,11 +335,11 @@ function PlatformModal({
 
       <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
-          <span className="text-sm font-semibold text-gray-900">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-brand-900/6 shrink-0">
+          <span className="text-sm font-semibold text-ink">
             {isEditing ? "Edit Platform" : "Add Platform"}
           </span>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition">
+          <button onClick={onClose} className="text-ink-subtle hover:text-ink transition">
             <X size={18} />
           </button>
         </div>
@@ -347,7 +347,7 @@ function PlatformModal({
         <form onSubmit={handleSave} className="px-6 py-5 space-y-4 overflow-y-auto flex-1">
           {/* Name */}
           <div>
-            <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
+            <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
               Platform Name
             </label>
             <input
@@ -355,52 +355,52 @@ function PlatformModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Shopify, QuickBooks, Supabase"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
           </div>
 
           {/* Purpose */}
           <div>
-            <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
-              Purpose <span className="normal-case text-gray-300">(optional)</span>
+            <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
+              Purpose <span className="normal-case text-ink-subtle">(optional)</span>
             </label>
             <input
               value={purpose}
               onChange={(e) => setPurpose(e.target.value)}
               placeholder="e.g. E-commerce, Accounting"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
           </div>
 
           {/* URL */}
           <div>
-            <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
-              Login URL <span className="normal-case text-gray-300">(optional)</span>
+            <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
+              Login URL <span className="normal-case text-ink-subtle">(optional)</span>
             </label>
             <input
               value={loginUrl}
               onChange={(e) => setLoginUrl(e.target.value)}
               placeholder="https://app.example.com/login"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
           </div>
 
           {/* Login + Password row */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
+              <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
                 Login / Email
               </label>
               <input
                 value={login}
                 onChange={(e) => setLogin(e.target.value)}
                 placeholder="username or email"
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
               />
             </div>
 
             <div>
-              <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
+              <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
                 Password
               </label>
               <div className="relative">
@@ -409,12 +409,12 @@ function PlatformModal({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 pr-9 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                  className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 pr-9 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw(!showPw)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-subtle hover:text-ink"
                 >
                   {showPw ? <EyeOff size={13} /> : <Eye size={13} />}
                 </button>
@@ -424,15 +424,15 @@ function PlatformModal({
 
           {/* Notes */}
           <div>
-            <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
-              Notes <span className="normal-case text-gray-300">(optional)</span>
+            <label className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider mb-1.5 block">
+              Notes <span className="normal-case text-ink-subtle">(optional)</span>
             </label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="API keys, 2FA details, shared account info…"
               rows={2}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 resize-none"
+              className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 resize-none"
             />
           </div>
 
@@ -441,14 +441,14 @@ function PlatformModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-700 transition"
+              className="px-4 py-2 rounded-lg text-sm font-medium text-ink-muted hover:text-ink transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="px-5 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40"
+              className="px-5 py-2 rounded-lg bg-brand-700 text-white text-sm font-medium hover:bg-brand-800 transition disabled:opacity-40"
             >
               {saving ? "Saving…" : isEditing ? "Update" : "Add Platform"}
             </button>

@@ -178,12 +178,12 @@ export default function SettingsPage() {
   const company = visibleSections.filter((s) => s.group === "company");
 
   return (
-    <div className="px-4 md:px-8 py-6 md:py-8">
+    <div className="px-4 md:px-8 py-4 md:py-5">
       <PageMeta
         title="Settings"
         description={isAdmin ? "Your profile and email setup, plus company-wide settings." : "Your profile, email signature, and email connection."}
       />
-      <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 md:gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-4 md:gap-6">
         {/* Side nav */}
         <nav className="md:sticky md:top-20 md:self-start">
           {/* Mobile: horizontal scrolling pill row */}
@@ -201,7 +201,7 @@ export default function SettingsPage() {
           </div>
 
           {/* Desktop: grouped vertical nav */}
-          <div className="hidden md:block space-y-5">
+          <div className="glass-card hidden space-y-5 p-3 md:block">
             <NavGroup label="Personal">
               {personal.map((s) => (
                 <SectionLink
@@ -245,7 +245,7 @@ function NavGroup({
 }) {
   return (
     <div>
-      <div className="px-2 mb-1.5 text-[10px] font-medium uppercase tracking-wider text-gray-400">
+      <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">
         {label}
       </div>
       <div className="space-y-0.5">{children}</div>
@@ -270,8 +270,8 @@ function SectionLink({
         className={clsx(
           "shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition",
           active
-            ? "bg-gray-900 text-white border-gray-900"
-            : "bg-white text-gray-600 border-gray-200 hover:text-gray-900",
+            ? "bg-brand-700 text-white border-brand-700 shadow-sm"
+            : "bg-white/70 text-ink-secondary border-white/90 shadow-sm hover:text-ink",
         )}
       >
         {section.icon}
@@ -284,13 +284,13 @@ function SectionLink({
       href={`/settings?section=${section.key}`}
       scroll={false}
       className={clsx(
-        "flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+        "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
         active
-          ? "bg-gray-100 text-gray-900 font-medium"
-          : "text-gray-500 hover:bg-gray-50 hover:text-gray-900",
+          ? "bg-brand-700 text-white font-medium shadow-sm"
+          : "text-ink-secondary hover:bg-white/80 hover:text-ink",
       )}
     >
-      <span className={active ? "text-gray-900" : "text-gray-400"}>
+      <span className={active ? "text-white" : "text-ink-subtle"}>
         {section.icon}
       </span>
       <span className="truncate">{section.label}</span>
@@ -374,7 +374,7 @@ function SystemSenderCard() {
     >
       <Banner banner={error ? { kind: "error", text: error } : null} />
 
-      <p className="mb-4 text-xs leading-relaxed text-gray-500">
+      <p className="mb-4 text-xs leading-relaxed text-ink-muted">
         Emails you send yourself always go from your own connected mailbox — this
         doesn&apos;t change that. It only covers mail the system sends on its own,
         where there&apos;s no signed-in user to send as.
@@ -384,15 +384,15 @@ function SystemSenderCard() {
         <ListSkeleton
           rows={2}
           avatar={false}
-          className="rounded-lg border border-gray-200"
+          className="rounded-lg border border-brand-900/10"
           label="Loading mailboxes…"
         />
       ) : !state || state.mailboxes.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center">
-          <div className="text-xs font-medium text-gray-600">
+        <div className="rounded-lg border border-dashed border-brand-900/10 px-4 py-6 text-center">
+          <div className="text-xs font-medium text-ink-secondary">
             No connected mailboxes
           </div>
-          <p className="mt-1 text-[11px] text-gray-400">
+          <p className="mt-1 text-[11px] text-ink-subtle">
             Someone needs to connect Outlook under Email connection before
             automated mail can send.
           </p>
@@ -407,7 +407,7 @@ function SystemSenderCard() {
             </div>
           )}
 
-          <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+          <ul className="divide-y divide-brand-900/6 rounded-lg border border-brand-900/10">
             {state.mailboxes.map((m) => {
               const isDesignated = state.designated_user_id === m.user_id;
               const isEffective = state.effective_user_id === m.user_id;
@@ -417,22 +417,22 @@ function SystemSenderCard() {
                     onClick={() => choose(m.user_id)}
                     disabled={saving}
                     className={clsx(
-                      "flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50 disabled:opacity-60",
-                      isDesignated && "bg-gray-50",
+                      "flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white disabled:opacity-60",
+                      isDesignated && "bg-brand-50/50",
                     )}
                   >
                     <span
                       className={clsx(
                         "h-3.5 w-3.5 shrink-0 rounded-full border",
-                        isDesignated ? "border-[5px] border-gray-900" : "border-gray-300",
+                        isDesignated ? "border-[5px] border-brand-700" : "border-brand-900/10",
                       )}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-medium text-gray-800">
+                      <span className="block truncate text-xs font-medium text-ink">
                         {m.display_name || m.email}
                       </span>
                       {m.display_name && (
-                        <span className="block truncate text-[11px] text-gray-500">
+                        <span className="block truncate text-[11px] text-ink-muted">
                           {m.email}
                         </span>
                       )}
@@ -454,14 +454,14 @@ function SystemSenderCard() {
           </ul>
 
           <div className="mt-3 flex items-center justify-between gap-3">
-            <span className="text-[11px] text-gray-400">
+            <span className="text-[11px] text-ink-subtle">
               {savedAt && Date.now() - savedAt < 4000 ? "Saved." : " "}
             </span>
             {state.designated_user_id && (
               <button
                 onClick={() => choose(null)}
                 disabled={saving}
-                className="text-[11px] font-medium text-gray-500 transition hover:text-gray-900 disabled:opacity-50"
+                className="text-[11px] font-medium text-ink-muted transition hover:text-ink disabled:opacity-50"
               >
                 Clear selection
               </button>
@@ -486,32 +486,27 @@ function CardShell({
   children: React.ReactNode;
   iconTone?: "gray" | "blue" | "amber" | "violet";
 }) {
-  const toneClasses =
-    iconTone === "blue"
-      ? "bg-blue-50 text-blue-600"
-      : iconTone === "amber"
-        ? "bg-amber-50 text-amber-600"
-        : iconTone === "violet"
-          ? "bg-violet-50 text-violet-600"
-          : "bg-gray-100 text-gray-600";
+  // Every card wears the brand colour now; the tone is kept so callers don't change.
+  void iconTone;
+  const toneClasses = "bg-gradient-to-br from-brand-100 to-brand-50 text-brand-700";
   return (
-    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-100">
+    <div className="glass-card max-w-4xl overflow-hidden">
+      <div className="flex items-center gap-3.5 border-b border-brand-900/6 px-6 py-4">
         <div
           className={
-            "h-8 w-8 rounded-lg flex items-center justify-center " + toneClasses
+            "h-10 w-10 shrink-0 rounded-xl flex items-center justify-center " + toneClasses
           }
         >
           {icon}
         </div>
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+          <h2 className="font-display text-[1.6rem] leading-tight text-ink">{title}</h2>
           {subtitle && (
-            <p className="text-[11px] text-gray-500">{subtitle}</p>
+            <p className="text-xs text-ink-muted">{subtitle}</p>
           )}
         </div>
       </div>
-      <div className="px-5 py-5">{children}</div>
+      <div className="px-6 py-6">{children}</div>
     </div>
   );
 }
@@ -527,10 +522,10 @@ function Field({
 }) {
   return (
     <div>
-      <label className="text-xs font-medium text-gray-700 mb-1 block">
+      <label className="text-xs font-medium text-ink-secondary mb-1 block">
         {label}
         {hint && (
-          <span className="ml-1.5 font-normal text-gray-400">— {hint}</span>
+          <span className="ml-1.5 font-normal text-ink-subtle">— {hint}</span>
         )}
       </label>
       {children}
@@ -647,10 +642,10 @@ function ProfileCard() {
               <img
                 src={profile.avatar_url}
                 alt="Your profile photo"
-                className="h-16 w-16 rounded-full object-cover ring-1 ring-gray-200"
+                className="h-16 w-16 rounded-full object-cover ring-1 ring-brand-900/10"
               />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-900 text-lg font-semibold text-white">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-700 text-lg font-semibold text-white">
                 {initial}
               </div>
             )}
@@ -669,7 +664,7 @@ function ProfileCard() {
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={avatarBusy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-xs font-medium text-ink-secondary transition hover:bg-white hover:border-brand-900/20 disabled:opacity-50"
               >
                 {avatarBusy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
                 {profile?.avatar_url ? "Change" : "Upload"}
@@ -679,7 +674,7 @@ function ProfileCard() {
                   type="button"
                   onClick={() => setAvatar(null)}
                   disabled={avatarBusy}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-red-600 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-muted transition hover:bg-brand-50/80 hover:text-red-600 disabled:opacity-50"
                 >
                   <Trash2 size={13} />
                   Remove
@@ -694,7 +689,7 @@ function ProfileCard() {
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
             placeholder="Your first name"
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
         </Field>
 
@@ -702,12 +697,12 @@ function ProfileCard() {
           <input
             value={profile?.email ?? ""}
             readOnly
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-500 cursor-not-allowed"
+            className="w-full rounded-lg border border-brand-900/10 bg-brand-50/50 px-3 py-2 text-sm text-ink-muted cursor-not-allowed"
           />
         </Field>
 
         <Field label="Role">
-          <div className="inline-flex items-center rounded-md bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 capitalize">
+          <div className="inline-flex items-center rounded-md bg-brand-900/6 px-2.5 py-1 text-xs font-medium text-ink-secondary capitalize">
             {profile?.access ?? "—"}
           </div>
         </Field>
@@ -802,7 +797,7 @@ function EmailSignatureCard() {
                 onChange={(e) => setSignature(e.target.value)}
                 rows={5}
                 placeholder={`Best,\n${profile?.first_name ?? "Your name"}\nFragrance Marketing Group`}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 resize-y font-mono"
+                className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 resize-y font-mono"
               />
             </Field>
 
@@ -954,31 +949,31 @@ function OutlookCard() {
       <div className="space-y-4">
         <Banner banner={banner} />
 
-        <div className="flex items-start justify-between gap-4 rounded-lg border border-gray-100 px-4 py-3">
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-brand-900/6 px-4 py-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 shrink-0">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700 shrink-0">
               <Mail size={18} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <div className="text-sm font-semibold text-gray-900">
+                <div className="text-sm font-semibold text-ink">
                   Microsoft Outlook
                 </div>
                 <StatusPill status={outlook} />
               </div>
-              <p className="text-xs text-gray-500 mt-0.5 max-w-md">
+              <p className="text-xs text-ink-muted mt-0.5 max-w-md">
                 Lets the portal send on your behalf, so customers reply
                 straight to you in Outlook. The portal only sends — it never
                 reads your mailbox.
               </p>
               {outlook.state === "connected" && (
-                <div className="mt-2 text-xs text-gray-600">
+                <div className="mt-2 text-xs text-ink-secondary">
                   Connected as{" "}
-                  <span className="font-medium text-gray-900">
+                  <span className="font-medium text-ink">
                     {outlook.email}
                   </span>
                   {outlook.connectedAt && (
-                    <span className="text-gray-400">
+                    <span className="text-ink-subtle">
                       {" "}
                       · since{" "}
                       {new Date(outlook.connectedAt).toLocaleDateString()}
@@ -997,7 +992,7 @@ function OutlookCard() {
 
           <div className="flex items-center gap-2 shrink-0">
             {outlook.state === "loading" && (
-              <div className="inline-flex items-center gap-2 text-xs text-gray-400">
+              <div className="inline-flex items-center gap-2 text-xs text-ink-subtle">
                 <Loader2 size={14} className="animate-spin" />
                 Checking…
               </div>
@@ -1006,7 +1001,7 @@ function OutlookCard() {
               <button
                 onClick={connect}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-3.5 py-2 text-xs font-medium hover:bg-gray-800 transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 text-white px-3.5 py-2 text-xs font-medium hover:bg-brand-800 transition disabled:opacity-50"
               >
                 {busy ? "Starting…" : "Connect Outlook"}
                 <ExternalLink size={12} />
@@ -1026,7 +1021,7 @@ function OutlookCard() {
                 <button
                   onClick={() => setConfirmDisconnect(true)}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-900/10 bg-white/75 px-3.5 py-2 text-xs font-medium text-ink-secondary hover:bg-white hover:border-brand-900/20 transition disabled:opacity-50"
                 >
                   Disconnect
                 </button>
@@ -1068,32 +1063,32 @@ function DisconnectModal({
         className="absolute inset-0 bg-black/30 backdrop-blur-[2px]"
         onClick={onCancel}
       />
-      <div className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white shadow-xl">
-        <div className="px-6 py-4 border-b border-gray-100">
-          <h2 className="text-base font-semibold text-gray-900">
+      <div className="relative w-full max-w-md rounded-2xl border border-white bg-white shadow-xl">
+        <div className="px-6 py-4 border-b border-brand-900/6">
+          <h2 className="font-display text-2xl leading-tight text-ink">
             Disconnect Outlook?
           </h2>
         </div>
 
         <div className="px-6 py-5 space-y-3">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-ink-secondary">
             You&apos;re about to disconnect:
           </p>
-          <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-900 inline-flex items-center gap-2">
-            <Mail size={14} className="text-gray-400" />
+          <div className="rounded-lg border border-brand-900/10 bg-brand-50/50 px-4 py-2 text-sm font-medium text-ink inline-flex items-center gap-2">
+            <Mail size={14} className="text-ink-subtle" />
             {email ?? "your Outlook mailbox"}
           </div>
-          <ul className="text-xs text-gray-500 space-y-1 pl-1 mt-2">
+          <ul className="text-xs text-ink-muted space-y-1 pl-1 mt-2">
             <li>· You won&apos;t be able to send portal emails until you reconnect.</li>
             <li>· Emails you already sent stay on the customer record.</li>
             <li>· Your Outlook mailbox is untouched.</li>
           </ul>
         </div>
 
-        <div className="px-6 py-3 border-t border-gray-100 flex justify-end gap-2">
+        <div className="px-6 py-3 border-t border-brand-900/6 flex justify-end gap-2">
           <button
             onClick={onCancel}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 transition"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary hover:bg-brand-50/80 transition"
           >
             Cancel
           </button>
@@ -1113,7 +1108,7 @@ function StatusPill({ status }: { status: OutlookStatus }) {
   if (status.state === "loading") return null;
   if (status.state === "disconnected") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500">
+      <span className="inline-flex items-center gap-1 rounded-full bg-brand-900/6 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
         Not connected
       </span>
     );
@@ -1290,13 +1285,13 @@ function BrandRowEditor({
 }) {
   const swatch = row.primary_color || "#e5e7eb";
   return (
-    <div className="rounded-lg border border-gray-100 px-4 py-3 space-y-3">
+    <div className="rounded-lg border border-brand-900/6 px-4 py-3 space-y-3">
       <div className="flex items-center gap-2">
         <div
-          className="h-5 w-5 rounded-full border border-gray-200 shrink-0"
+          className="h-5 w-5 rounded-full border border-brand-900/10 shrink-0"
           style={{ background: swatch }}
         />
-        <div className="text-sm font-semibold text-gray-900">{row.brand}</div>
+        <div className="text-sm font-semibold text-ink">{row.brand}</div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1305,7 +1300,7 @@ function BrandRowEditor({
             value={row.display_name}
             onChange={(e) => onChange("display_name", e.target.value)}
             placeholder={row.brand}
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
         </Field>
 
@@ -1315,13 +1310,13 @@ function BrandRowEditor({
               type="color"
               value={row.primary_color || "#000000"}
               onChange={(e) => onChange("primary_color", e.target.value)}
-              className="h-9 w-12 rounded-md border border-gray-200 cursor-pointer p-0.5 bg-white shrink-0"
+              className="h-9 w-12 rounded-md border border-brand-900/10 cursor-pointer p-0.5 bg-white shrink-0"
             />
             <input
               value={row.primary_color}
               onChange={(e) => onChange("primary_color", e.target.value)}
               placeholder="#ff6b35"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 font-mono"
+              className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 font-mono"
             />
           </div>
         </Field>
@@ -1331,7 +1326,7 @@ function BrandRowEditor({
             value={row.sender_name}
             onChange={(e) => onChange("sender_name", e.target.value)}
             placeholder="Marketing Team"
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
         </Field>
       </div>
@@ -1382,7 +1377,7 @@ function ChangePasswordCard() {
             onChange={(e) => setPw(e.target.value)}
             autoComplete="new-password"
             placeholder="••••••••"
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
           {tooShort && <p className="mt-1 text-[11px] text-red-600">Use at least 8 characters.</p>}
         </Field>
@@ -1394,7 +1389,7 @@ function ChangePasswordCard() {
             onChange={(e) => setConfirm(e.target.value)}
             autoComplete="new-password"
             placeholder="••••••••"
-            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
           {mismatch && <p className="mt-1 text-[11px] text-red-600">The passwords don&apos;t match.</p>}
         </Field>
@@ -1403,7 +1398,7 @@ function ChangePasswordCard() {
           <button
             onClick={save}
             disabled={!canSave}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-4 py-2 text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed"
+            className="glass-btn glass-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {saving ? <Loader2 size={13} className="animate-spin" /> : <Lock size={13} />}
             {saving ? "Updating…" : "Update password"}
@@ -1483,23 +1478,23 @@ function NotificationPrefsCard() {
           <ListSkeleton
             rows={NOTIF_ROWS.length}
             avatar={false}
-            className="rounded-lg border border-gray-200"
+            className="rounded-lg border border-brand-900/10"
             label="Loading notification settings…"
           />
         ) : (
           <>
-            <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+            <ul className="divide-y divide-brand-900/6 rounded-lg border border-brand-900/10">
               {NOTIF_ROWS.map((r) => (
                 <li key={r.key} className="flex items-center justify-between gap-4 px-4 py-3">
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-gray-800">{r.label}</div>
-                    <div className="text-[11px] text-gray-500">{r.desc}</div>
+                    <div className="text-sm font-medium text-ink">{r.label}</div>
+                    <div className="text-[11px] text-ink-muted">{r.desc}</div>
                   </div>
                   <Toggle on={prefs[r.key]} onClick={() => toggle(r.key)} label={r.label} />
                 </li>
               ))}
             </ul>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-ink-subtle">
               {savedAt && Date.now() - savedAt < 4000 ? "Saved." : "Changes save automatically."}
             </p>
           </>
@@ -1519,7 +1514,7 @@ function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; labe
       onClick={onClick}
       className={clsx(
         "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition",
-        on ? "bg-gray-900" : "bg-gray-200",
+        on ? "bg-brand-700" : "bg-brand-900/15",
       )}
     >
       <span
@@ -1547,7 +1542,7 @@ function SaveButton({
     <button
       onClick={onClick}
       disabled={disabled || saving}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-4 py-2 text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed"
+      className="glass-btn glass-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
     >
       {saving ? (
         <Loader2 size={13} className="animate-spin" />

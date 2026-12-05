@@ -9,9 +9,9 @@ export default function PlatformsTable({
   loading: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+    <div className="glass-card overflow-hidden">
       <table className="w-full text-sm">
-        <thead className="bg-gray-50 text-gray-500">
+        <thead className="glass-table-head text-ink-muted">
           <tr>
             <th className="px-4 py-3 text-left font-medium">
               Name
@@ -37,7 +37,7 @@ export default function PlatformsTable({
             <tr>
               <td
                 colSpan={6}
-                className="px-4 py-6 text-center text-gray-500"
+                className="px-4 py-6 text-center text-ink-muted"
               >
                 Loading platforms…
               </td>
@@ -48,7 +48,7 @@ export default function PlatformsTable({
             <tr>
               <td
                 colSpan={6}
-                className="px-4 py-6 text-center text-gray-500"
+                className="px-4 py-6 text-center text-ink-muted"
               >
                 No platforms added yet
               </td>
@@ -58,7 +58,7 @@ export default function PlatformsTable({
           {rows.map((r) => (
             <tr
               key={r.id}
-              className="border-t border-gray-100 hover:bg-gray-50"
+              className="border-t border-brand-900/6 hover:bg-white"
             >
               <td className="px-4 py-3 font-medium">
                 {r.name}
@@ -87,7 +87,7 @@ export default function PlatformsTable({
                 )}
               </td>
               <td className="px-4 py-3 text-right">
-                <button className="text-gray-400 hover:text-black">
+                <button className="text-ink-subtle hover:text-black">
                   <MoreHorizontal size={16} />
                 </button>
               </td>
