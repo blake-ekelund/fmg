@@ -831,7 +831,14 @@ This is the answer when someone asks for "the Fishbowl SQL page", "where can I s
 - Read-only. Only queries that start with SELECT or WITH run, so nothing in Fishbowl can be changed from here.
 - Edits to the SQL in the box aren't saved. Clicking a saved query puts its original SQL back.
 - To change the dates on the inventory valuation, edit them in the SQL (each date appears a few times).
-- Sage can't run Fishbowl SQL itself; it points here.`,
+- Sage can't run Fishbowl SQL itself; it points here.
+
+## Where "Channel" comes from
+The portal's **Channel** (WEB, GIFT, SALON/SPA, PHARMACY and so on, on sales orders, Sales Hub and the wholesale customer list) is Fishbowl's **QuickBooks Class**. Fishbowl has no field called Channel; the portal renames the class.
+- The SQL, in the **Sales orders** saved query: \`QBCLASS.name AS Channel\`, joined with \`LEFT JOIN QBCLASS ON customer.qbClassId = QBCLASS.id\`.
+- It is the class set on the **customer**, not on the order. Every order for a customer shows the same Channel, and changing the customer's class in Fishbowl changes it on all their orders at the next sync.
+- To check: click **Sales orders** to read those lines, or click **Acct: QB classes** then **Run query** to list every class name; they match the Channel values in the portal.
+- A different thing: "channel" on a storefront order or a product (d2c / wholesale) is the portal's own retail-or-wholesale flag, not this.`,
   },
 
   /* ─────────────────────────── Sage Usage ─────────────────────────── */
