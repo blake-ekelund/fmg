@@ -24,7 +24,7 @@ import UpcomingCalendar from "./UpcomingCalendar";
 import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
-import AskSageCard from "./AskSageCard";
+import SageAsk from "./SageAsk";
 import SageMissesCard from "./SageMissesCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
 import { PEOPLE, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
@@ -137,6 +137,17 @@ export default function DashboardPage() {
   } = useDashboardOverview(brand, asPerson);
 
   const fragrance = useFragrance();
+  // Sage's one-click questions, by whose view it is. Julie's come from her
+  // Today list (TodayView reports them); Blake's own view has no Sage box.
+  const [todayPrompts, setTodayPrompts] = useState<string[]>([]);
+  const sagePrompts: string[] | null =
+    view === "julie"
+      ? todayPrompts
+      : view === "brooke"
+        ? ["Draft an email for this week", "Create a discount code", "Rewrite a product description", "Plan next month's marketing"]
+        : view === "karen"
+          ? ["Find a customer's order", "Is a product in stock?", "Which discount codes are live?", "Something isn't working"]
+          : null;
 
   const greeting = getGreeting();
   const todayStr = formatToday();
@@ -283,7 +294,10 @@ export default function DashboardPage() {
             hue={fragrance.hue}
             picked={fragrance.picked}
             onPick={fragrance.pick}
-          />
+          >
+            {/* One card: the greeting, then Sage's question box for the views that have one. */}
+            {sagePrompts ? <SageAsk prompts={sagePrompts} /> : null}
+          </DashboardHero>
         </motion.div>
 
         {overviewError && (
@@ -316,6 +330,7 @@ export default function DashboardPage() {
               }}
               runningLow={invKpis.at_risk}
               onShowEverything={() => setNumbersOpen((v) => !v)}
+              onSagePrompts={setTodayPrompts}
             />
             <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
               <TeamWorkload />
@@ -325,14 +340,6 @@ export default function DashboardPage() {
           </motion.div>
         ) : view === "brooke" ? (
           <motion.div variants={itemVariants} className="space-y-4">
-            <AskSageCard
-              prompts={[
-                "Draft an email for this week",
-                "Create a discount code",
-                "Rewrite a product description",
-                "Plan next month's marketing",
-              ]}
-            />
             <CreativeView
               overview={overview}
               loading={overviewLoading}
@@ -341,14 +348,6 @@ export default function DashboardPage() {
           </motion.div>
         ) : view === "karen" ? (
           <motion.div variants={itemVariants} className="space-y-4">
-            <AskSageCard
-              prompts={[
-                "Find a customer's order",
-                "Is a product in stock?",
-                "Which discount codes are live?",
-                "Something isn't working",
-              ]}
-            />
             <CustomerCareView
               overview={overview}
               loading={overviewLoading}

@@ -14,7 +14,6 @@ import type { useDashboardOverview } from "./hooks/useDashboardOverview";
 import { AccountingPanel, SupportTicketsPanel } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import MarketingPlanCard from "./MarketingPlanCard";
-import AskSageCard from "./AskSageCard";
 
 /** A question for Sage about each line that needs her, so the first click is easy. */
 const SAGE_ASK: Record<TodayArea, string> = {
@@ -84,6 +83,7 @@ export default function TodayView({
   sales,
   runningLow,
   onShowEverything,
+  onSagePrompts,
 }: {
   overview: DashboardOverview;
   loading: boolean;
@@ -91,9 +91,10 @@ export default function TodayView({
   sales: TodayInput["sales"];
   runningLow: number;
   onShowEverything: () => void;
+  /** Hands the questions that fit today up to the header card's Sage box. */
+  onSagePrompts?: (prompts: string[]) => void;
 }) {
   const [open, setOpen] = useState<TodayArea | null>(null);
-  const { profile } = useUser();
   const planToApprove = usePlanToApprove();
   const acct = overview.accounting;
 
@@ -172,18 +173,17 @@ export default function TodayView({
     }
   };
 
+  // The Sage box lives in the header card; tell it what to offer today.
+  const sagePrompts = loading
+    ? ""
+    : [...lines.filter((l) => l.state !== "ok").slice(0, 2).map((l) => SAGE_ASK[l.area]), ...SAGE_ALWAYS].slice(0, 4).join("\n");
+  useEffect(() => {
+    if (sagePrompts) onSagePrompts?.(sagePrompts.split("\n"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sagePrompts]);
+
   return (
     <div className="w-full space-y-5">
-      {loading ? null : (
-        <AskSageCard
-          name={profile?.first_name?.trim() || undefined}
-          prompts={[
-            ...lines.filter((l) => l.state !== "ok").slice(0, 2).map((l) => SAGE_ASK[l.area]),
-            ...SAGE_ALWAYS,
-          ].slice(0, 4)}
-        />
-      )}
-
       <div className="divide-y divide-brand-900/[0.07] overflow-hidden glass-card rounded-2xl">
         {lines.map((l) => {
           // A line that has just been cleared folds shut on its own.

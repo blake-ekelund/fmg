@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import FragranceArt from "./FragranceArt";
 
 /**
@@ -30,31 +30,37 @@ const STORE = "fmg.dashboard.fragrance";
 /* Fired on a pick, so the header, the page and the shell (FragranceTheme) agree. */
 const PICKED_EVENT = "fmg:fragrance";
 
+const readPicked = () => {
+  try {
+    return window.localStorage.getItem(STORE);
+  } catch {
+    return null; // private mode: the day's colour is fine
+  }
+};
+const onPickedChange = (changed: () => void) => {
+  window.addEventListener(PICKED_EVENT, changed);
+  window.addEventListener("storage", changed);
+  return () => {
+    window.removeEventListener(PICKED_EVENT, changed);
+    window.removeEventListener("storage", changed);
+  };
+};
+const never = () => () => {};
+
 /** The fragrance in use, and how to pick another (null = back to the day's). */
 export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: string | null) => void } {
-  const [picked, setPicked] = useState<string | null>(null);
-  const [day, setDay] = useState(0);
-  // Read after mount: the server doesn't know the browser's day or choice.
-  useEffect(() => {
-    setDay(new Date().getDay() % HUES.length);
-    try {
-      setPicked(window.localStorage.getItem(STORE));
-    } catch {
-      /* private mode: the day's colour is fine */
-    }
-    const onPicked = (e: Event) => setPicked((e as CustomEvent<string | null>).detail);
-    window.addEventListener(PICKED_EVENT, onPicked);
-    return () => window.removeEventListener(PICKED_EVENT, onPicked);
-  }, []);
+  // Both come from the browser, which the server can't know: it renders the
+  // first fragrance and the browser corrects it on arrival.
+  const picked = useSyncExternalStore(onPickedChange, readPicked, () => null);
+  const day = useSyncExternalStore(never, () => new Date().getDay() % HUES.length, () => 0);
   const pick = (name: string | null) => {
-    setPicked(name);
     try {
       if (name) window.localStorage.setItem(STORE, name);
       else window.localStorage.removeItem(STORE);
     } catch {
-      /* not remembered, still applied */
+      /* can't be remembered here */
     }
-    window.dispatchEvent(new CustomEvent<string | null>(PICKED_EVENT, { detail: name }));
+    window.dispatchEvent(new Event(PICKED_EVENT));
   };
   return { hue: HUES.find((h) => h.name === picked) ?? HUES[day], picked, pick };
 }
@@ -70,6 +76,7 @@ export default function DashboardHero({
   hue,
   picked,
   onPick,
+  children,
 }: {
   greeting: string;
   name?: string | null;
@@ -77,18 +84,17 @@ export default function DashboardHero({
   hue: Hue;
   picked: string | null;
   onPick: (name: string | null) => void;
+  /** Goes under the greeting, inside the same card (the Sage question box). */
+  children?: React.ReactNode;
 }) {
   return (
     <header className="dash-ni-hero">
       {/* Keyed on the fragrance, so a new pick grows in afresh. */}
       <FragranceArt key={hue.name} hue={hue} />
       <div className="dash-ni-hero-body">
-        <div>
+        {/* The date and the fragrance chips share a line, to keep the card short. */}
+        <div className="dash-ni-hero-top">
           <p className="dash-ni-eyebrow">{date}</p>
-          <h1 className="dash-ni-title">
-            {greeting}
-            {name ? `, ${name}` : ""}
-          </h1>
           <div className="dash-ni-swatches" role="group" aria-label="Dashboard fragrance">
             {HUES.map((h) => (
               <button
@@ -110,6 +116,11 @@ export default function DashboardHero({
             )}
           </div>
         </div>
+        <h1 className="dash-ni-title">
+          {greeting}
+          {name ? `, ${name}` : ""}
+        </h1>
+        {children}
       </div>
     </header>
   );

@@ -631,10 +631,18 @@ article.prose::after {
 }
 .dash-ni-hero-body {
   position: relative;
+  padding: 26px 32px 24px;
+}
+.dash-ni-hero-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
-  padding: 34px 32px 26px;
+  gap: 8px 22px;
+}
+/* Sage's question box, under the greeting in the same card. */
+.dash-ni-ask {
+  margin-top: 18px;
+  animation: ni-rise 600ms ease-out 380ms both;
 }
 .dash-ni-eyebrow {
   font-size: 13px;
@@ -786,7 +794,6 @@ article.prose::after {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
 }
 .dash-ni-swatches > button[aria-pressed] {
   width: 18px;
@@ -941,19 +948,25 @@ html[data-fragrance] header.glass h1 {
 }
 
 /* The footer under every page: the line we stand by, then the copyright.
-   Its height also keeps the floating Ask Sage button off a page's last row. */
+   The space under each page (main's bottom padding) plus this row keeps the
+   floating Ask Sage button off a page's last row. */
+/* One row, exactly as tall as the foot of the sidebar (its 10px padding around
+   a 40px row, under a 1px rule), so the two rules meet in one line. */
 .app-footer {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 28px 24px 34px;
+  justify-content: center;
+  gap: 2px 18px;
+  box-sizing: border-box;
+  min-height: calc(3.75rem + 1px);
+  padding: 0.5rem 6rem;
   text-align: center;
   border-top: 1px solid color-mix(in srgb, var(--color-brand-900) 8%, transparent);
 }
 .app-footer-tagline {
   font-family: var(--font-display), "Iowan Old Style", Georgia, serif;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1.2;
   color: var(--color-ink-secondary);
 }
@@ -965,5 +978,6 @@ html[data-fragrance] header.glass h1 {
 main:has(.app-full-height) + .app-footer {
   display: none;
 }
+
 
 

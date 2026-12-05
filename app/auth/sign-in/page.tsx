@@ -179,8 +179,18 @@ export default function SignInPage() {
             </form>
           </div>
 
+          {/* What we stand for */}
+          <p
+            className="mt-8 text-center text-[1.35rem] leading-snug text-ink-secondary"
+            style={{ fontFamily: 'var(--font-display), "Iowan Old Style", Georgia, serif' }}
+          >
+            Beautifully indulgent.
+            <br />
+            Authentically natural.
+          </p>
+
           {/* External link */}
-          <div className="mt-8 text-center">
+          <div className="mt-4 text-center">
             <a
               href="https://naturalinspirations.com"
               target="_blank"
