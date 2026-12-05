@@ -10,6 +10,7 @@ export type SalesMatrixRow = {
   productnum: string;
   display_name: string | null;
   fragrance: string | null;
+  brand: string | null;
   revenue: number;
 };
 
@@ -96,6 +97,7 @@ export function useSalesTTM(
               productnum,
               display_name,
               fragrance,
+              brand,
               revenue
             `
             )

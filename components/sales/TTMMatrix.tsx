@@ -17,8 +17,39 @@ type Row = {
   productnum: string;
   display_name: string | null;
   fragrance: string | null;
+  brand?: string | null;
   revenue: number;
 };
+
+type Line = { label: string; byMonth: Record<string, number> };
+
+/**
+ * What "Other" is made of in fragrance mode, so opening it reads as three or
+ * four understandable groups instead of forty scent tags. Sassy carries its
+ * own scent names, NI lip products carry flavour codes (COC, MIN…) and
+ * displays carry "Base" / "Complete" — none of which are the eight named
+ * fragrances, which is why they land here.
+ */
+const OTHER_GROUPS = ["Sassy", "Natural Inspirations lip", "Displays", "Everything else"] as const;
+
+function otherGroup(r: Row): (typeof OTHER_GROUPS)[number] {
+  const num = r.productnum ?? "";
+  if (/^5\d\d-/.test(num)) return "Displays";
+  if ((r.brand ?? "").toLowerCase() === "sassy") return "Sassy";
+  if (/^22\d-/.test(num)) return "Natural Inspirations lip";
+  return "Everything else";
+}
+
+/** Sum rows into one line per label, biggest first. */
+function linesBy(rows: Row[], months: string[], label: (r: Row) => string): Line[] {
+  const acc: Record<string, Line> = {};
+  for (const r of rows) {
+    const k = label(r);
+    if (!acc[k]) acc[k] = { label: k, byMonth: {} };
+    acc[k].byMonth[r.month] = (acc[k].byMonth[r.month] ?? 0) + r.revenue;
+  }
+  return Object.values(acc).sort((a, b) => rowTTM(months, b.byMonth) - rowTTM(months, a.byMonth));
+}
 
 /* ---------- COMPONENT ---------- */
 
@@ -130,6 +161,28 @@ export function Trailing12MonthMatrix({
 
   const ttmTotal = totalsByMonth.reduce((a, b) => a + b, 0);
 
+  /* ---------- WHAT'S INSIDE "OTHER" ---------- */
+
+  const OTHER_KEY = "__OTHER_ROW__";
+  const otherOpen = expandedKey === OTHER_KEY;
+  // Products mode: every product past the top 15. Fragrance mode: every sale
+  // whose tag isn't one of the eight named fragrances.
+  const otherRows = otherOpen
+    ? rows.filter((r) => (mode === "products" ? !topKeys.has(primaryKey(r)) : primaryKey(r) === OTHER_LABEL))
+    : [];
+  const otherSections: { title: string | null; total: Line | null; lines: Line[] }[] = !otherOpen
+    ? []
+    : mode === "products"
+      ? [{ title: null, total: null, lines: linesBy(otherRows, months, (r) => r.display_name ?? "Unknown") }]
+      : OTHER_GROUPS.map((g) => {
+          const inGroup = otherRows.filter((r) => otherGroup(r) === g);
+          return {
+            title: g as string,
+            total: linesBy(inGroup, months, () => g)[0] ?? null,
+            lines: linesBy(inGroup, months, (r) => r.fragrance ?? "No fragrance set"),
+          };
+        }).filter((sec) => sec.lines.length > 0);
+
   /* ---------- RENDER ---------- */
 
   return (
@@ -220,9 +273,15 @@ export function Trailing12MonthMatrix({
 
           {/* ---------- OTHER (ALWAYS SECOND TO LAST) ---------- */}
           {otherRow && (
-            <tr className="bg-gray-50 border-b border-gray-200">
+            <tr
+              className="bg-gray-50 border-b border-gray-200 cursor-pointer hover:bg-gray-100 transition-colors"
+              onClick={() => setExpandedKey(otherOpen ? null : OTHER_KEY)}
+            >
               <td className="sticky left-0 z-10 bg-gray-50 px-3 py-2.5 font-medium text-gray-700" style={{ width: 260 }}>
-                Other
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-400 text-[10px]">{otherOpen ? "▾" : "▸"}</span>
+                  <span>Other</span>
+                </div>
               </td>
 
               {months.map((m) => (
@@ -234,6 +293,42 @@ export function Trailing12MonthMatrix({
               <td className="px-3 py-2.5 text-right tabular-nums font-medium text-gray-700">{fmt(rowTTM(months, otherRow.byMonth))}</td>
             </tr>
           )}
+
+          {otherSections.map((sec) => (
+            <Fragment key={sec.title ?? "all"}>
+              {sec.title && sec.total && (
+                <tr className="bg-gray-50/60 border-b border-gray-100">
+                  <td className="sticky left-0 z-10 bg-gray-50 pl-9 pr-3 py-2 text-[11px] font-semibold text-gray-700" style={{ width: 260 }}>
+                    {sec.title}
+                  </td>
+                  {months.map((m) => (
+                    <td key={m} className="px-3 py-2 text-right text-[11px] font-medium tabular-nums text-gray-700">
+                      {sec.total!.byMonth[m] ? fmt(sec.total!.byMonth[m]) : "—"}
+                    </td>
+                  ))}
+                  <td className="px-3 py-2 text-right text-[11px] font-semibold tabular-nums text-gray-700">
+                    {fmt(rowTTM(months, sec.total.byMonth))}
+                  </td>
+                </tr>
+              )}
+              {sec.lines.map((d) => (
+                <tr key={`${sec.title ?? "all"}-${d.label}`} className="bg-gray-50/60 border-b border-gray-50">
+                  <td
+                    className={`sticky left-0 z-10 bg-gray-50 ${sec.title ? "pl-14" : "pl-9"} pr-3 py-1.5 text-[11px] text-gray-500`}
+                    style={{ width: 260 }}
+                  >
+                    {d.label}
+                  </td>
+                  {months.map((m) => (
+                    <td key={m} className="px-3 py-1.5 text-right text-[11px] tabular-nums text-gray-500">
+                      {d.byMonth[m] ? fmt(d.byMonth[m]) : "—"}
+                    </td>
+                  ))}
+                  <td className="px-3 py-1.5 text-right text-[11px] tabular-nums text-gray-600">{fmt(rowTTM(months, d.byMonth))}</td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
 
           {/* ---------- TOTAL SALES (ALWAYS LAST) ---------- */}
           <tr className="sticky bottom-0 z-20 bg-gray-900 text-white">
