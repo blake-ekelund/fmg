@@ -19,12 +19,9 @@ import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import {
   Pager,
-  SearchBox,
   SkeletonRows,
   TableHead,
   listPageCls,
-  primaryBtnCls,
-  selectCls,
 } from "@/components/listPage";
 import { useBrand } from "@/components/BrandContext";
 import { SAGE_DISCOUNT_EVENT } from "@/components/HelpAssistant";
@@ -314,15 +311,15 @@ export default function DiscountsPage() {
       <th
         scope="col"
         aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
-        className={clsx("px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-gray-400", numeric ? "text-right" : "text-left")}
+        className={clsx("px-4 py-2.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted", numeric ? "text-right" : "text-left")}
       >
         <button
           type="button"
           onClick={() => onSort(key)}
           className={clsx(
-            "inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-gray-600",
+            "inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-ink",
             numeric && "flex-row-reverse",
-            active && "text-gray-700",
+            active && "text-ink",
           )}
         >
           {label}
@@ -372,11 +369,30 @@ export default function DiscountsPage() {
       {/* One toolbar row, like Products. Status counts follow the store
           toggle in the top bar; usage totals live in the table footer. */}
       <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search codes…" />
+        <div className="relative min-w-[200px] max-w-[420px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search codes…"
+            aria-label="Search codes"
+            className="glass-input w-full pl-9 pr-8 placeholder:text-ink-subtle"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded p-1 text-ink-subtle hover:text-ink"
+            >
+              <X size={12} />
+            </button>
+          ) : null}
+        </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as Status | "all")}
-          className={selectCls}
+          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
           aria-label="Status"
         >
           {STATUS_TABS.map((t) => (
@@ -387,8 +403,8 @@ export default function DiscountsPage() {
         </select>
         <div className="ml-auto shrink-0">
           {canEdit ? (
-            <button type="button" onClick={() => setWizard({ editingId: null })} className={primaryBtnCls}>
-              <Plus size={14} /> New code
+            <button type="button" onClick={() => setWizard({ editingId: null })} className="glass-btn glass-btn-primary">
+              <Plus size={15} className="icon-turn" /> New code
             </button>
           ) : (
             <ViewOnlyBadge />
@@ -397,7 +413,7 @@ export default function DiscountsPage() {
       </div>
 
       {loading ? (
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <div className="glass-card overflow-x-auto">
           <table className="w-full text-xs">
             <TableHead
               cols={["Code", "Discount", "Status", "Dates", "Uses", "Spent", "Discount given", ""].map((label) => ({ label }))}
@@ -406,7 +422,7 @@ export default function DiscountsPage() {
           </table>
         </div>
       ) : discounts.length === 0 && !needsMigration ? (
-        <div className="rounded-xl border border-dashed border-line px-5 py-12 text-center">
+        <div className="glass-card px-5 py-12 text-center">
           <TicketPercent size={24} className="mx-auto text-ink-subtle" />
           <p className="mt-2 text-sm font-medium text-ink">No discount codes yet</p>
           <p className="mx-auto mt-1 max-w-sm text-xs text-ink-muted">
@@ -416,16 +432,16 @@ export default function DiscountsPage() {
             <button
               type="button"
               onClick={() => setWizard({ editingId: null })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700"
+              className="glass-btn glass-btn-primary"
             >
-              <Plus size={13} /> New code
+              <Plus size={15} className="icon-turn" /> New code
             </button>
           </div>
         </div>
       ) : discounts.length > 0 ? (
         <div className="space-y-3">
           {filtered.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-line px-5 py-12 text-center">
+            <div className="glass-card px-5 py-12 text-center">
               <Search size={22} className="mx-auto text-ink-subtle" />
               <p className="mt-2 text-sm font-medium text-ink">
                 {isFiltering ? "No codes match" : "No codes for this store"}
@@ -446,9 +462,9 @@ export default function DiscountsPage() {
           ) : (
             <>
               {/* Table — desktop. Click a row for the code's detail. */}
-              <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white md:block">
+              <div className="glass-card hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[820px] text-xs">
-                  <thead className="border-b border-gray-100">
+                  <thead className="glass-table-head">
                     <tr>
                       <SortHeader label="Code" sortKey="code" />
                       <SortHeader label="Discount" sortKey="value" />
@@ -460,7 +476,7 @@ export default function DiscountsPage() {
                       <th className="px-4 py-2.5" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="glass-rows">
                     {paged.map((d) => {
                       const status = statusOf(d);
                       const m = metricFor(d);
@@ -475,8 +491,8 @@ export default function DiscountsPage() {
                           key={d.id}
                           onClick={() => setDetailId(d.id)}
                           className={clsx(
-                            "cursor-pointer transition hover:bg-surface-muted",
-                            detailId === d.id && "bg-brand-50/50",
+                            "cursor-pointer transition-colors hover:bg-white/60",
+                            detailId === d.id && "bg-brand-50/60",
                           )}
                         >
                           <td className="px-4 py-3 align-top">
@@ -488,13 +504,13 @@ export default function DiscountsPage() {
                                 aria-label={`Open ${d.code}`}
                                 className={clsx(
                                   "rounded-md px-2 py-1 font-mono text-xs font-semibold tracking-wide",
-                                  quiet ? "bg-surface-sunken text-ink-secondary" : "bg-brand-900 text-white",
+                                  quiet ? "bg-brand-700/8 text-ink-secondary" : "bg-brand-700 text-white",
                                 )}
                               >
                                 {d.code}
                               </button>
                               {d.unique_codes ? (
-                                <span className="rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                                <span className="rounded-full border border-brand-900/8 bg-white/60 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
                                   Single-use
                                 </span>
                               ) : null}
@@ -541,7 +557,7 @@ export default function DiscountsPage() {
                                   {m.uses}
                                   <span className="text-ink-subtle">/{batch?.total ?? 0}</span>
                                 </div>
-                                <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-sunken">
+                                <div className="mt-1 h-1 overflow-hidden rounded-full bg-brand-700/10">
                                   <div
                                     className="h-full rounded-full bg-brand-700"
                                     style={{ width: `${batch?.total ? Math.round((m.uses / batch.total) * 100) : 0}%` }}
@@ -577,7 +593,7 @@ export default function DiscountsPage() {
                                     "mr-1 flex h-5 w-5 items-center justify-center rounded-md border transition",
                                     d.active
                                       ? "border-brand-700 bg-brand-700 text-white"
-                                      : "border-line-strong bg-surface text-transparent hover:border-ink-subtle",
+                                      : "border-brand-900/20 bg-white/70 text-transparent hover:border-brand-900/40",
                                   )}
                                 >
                                   <Check size={13} strokeWidth={3} />
@@ -604,7 +620,7 @@ export default function DiscountsPage() {
                       );
                     })}
                   </tbody>
-                  <tfoot className="border-t border-gray-100 bg-gray-50/60">
+                  <tfoot className="glass-table-foot">
                     <tr className="text-xs font-medium text-ink-secondary">
                       <td className="px-4 py-2.5" colSpan={4}>
                         {isFiltering ? "Shown" : "Totals"} · {filtered.length} {filtered.length === 1 ? "code" : "codes"}
@@ -625,18 +641,18 @@ export default function DiscountsPage() {
                   const m = metricFor(d);
                   const batch = batches[d.id];
                   return (
-                    <li key={d.id} className="rounded-xl border border-line bg-surface shadow-card">
+                    <li key={d.id} className="glass-card">
                       <div className="flex items-start gap-2 p-3">
                         <button type="button" onClick={() => setDetailId(d.id)} className="min-w-0 flex-1 text-left">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <code className="rounded-md bg-brand-900 px-2 py-1 font-mono text-xs font-semibold tracking-wide text-white">
+                            <code className="rounded-md bg-brand-700 px-2 py-1 font-mono text-xs font-semibold tracking-wide text-white">
                               {d.code}
                             </code>
                             <span className={clsx("rounded-full border px-2 py-0.5 text-[10px] font-medium", STATUS_CHIP[status])}>
                               {STATUS_LABEL[status]}
                             </span>
                             {d.unique_codes ? (
-                              <span className="rounded-full border border-line bg-surface-sunken px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                              <span className="rounded-full border border-brand-900/8 bg-white/60 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
                                 Single-use
                               </span>
                             ) : null}
@@ -689,7 +705,7 @@ export default function DiscountsPage() {
                               "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition",
                               d.active
                                 ? "border-brand-700 bg-brand-700 text-white"
-                                : "border-line-strong bg-surface text-transparent",
+                                : "border-brand-900/20 bg-white/70 text-transparent",
                             )}
                           >
                             <Check size={14} strokeWidth={3} />
@@ -786,7 +802,7 @@ function RowIcon({
       title={title}
       className={clsx(
         "rounded-lg p-1.5 text-ink-subtle transition",
-        danger ? "hover:bg-critical-soft hover:text-critical" : "hover:bg-surface-muted hover:text-ink",
+        danger ? "hover:bg-critical-soft hover:text-critical" : "hover:bg-brand-50/80 hover:text-ink",
       )}
     >
       {children}

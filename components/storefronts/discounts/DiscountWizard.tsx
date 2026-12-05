@@ -688,7 +688,7 @@ export default function DiscountWizard({
               <Question title={editing ? "Save these changes?" : "Create this code?"}>
                 <dl className="divide-y divide-line rounded-lg border border-line">
                   <ReviewRow label="Code" onEdit={() => go("code")}>
-                    <code className="rounded-md bg-brand-900 px-2 py-0.5 font-mono text-xs font-semibold tracking-wide text-white">
+                    <code className="rounded-md bg-brand-700 px-2 py-0.5 font-mono text-xs font-semibold tracking-wide text-white">
                       {code || "—"}
                     </code>
                     <span className="ml-2 text-ink-secondary">{BRAND_LABEL[brand]}</span>
@@ -784,7 +784,7 @@ export default function DiscountWizard({
                 type="button"
                 onClick={submit}
                 disabled={saving || !!firstBroken}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {saving ? <Loader2 size={13} className="animate-spin" /> : null}
                 {editing ? "Save changes" : uniqueCodes ? "Create batch" : "Create code"}
@@ -795,7 +795,7 @@ export default function DiscountWizard({
                 onClick={next}
                 disabled={!!currentError || saving}
                 title={currentError ?? undefined}
-                className="inline-flex items-center gap-1 rounded-lg bg-brand-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next <ChevronRight size={14} />
               </button>

@@ -131,7 +131,7 @@ export default function DiscountDetail({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <code className="rounded-md bg-brand-900 px-2.5 py-1 font-mono text-sm font-semibold tracking-wide text-white">
+                <code className="rounded-md bg-brand-700 px-2.5 py-1 font-mono text-sm font-semibold tracking-wide text-white">
                   {d.code}
                 </code>
                 {!d.unique_codes ? (

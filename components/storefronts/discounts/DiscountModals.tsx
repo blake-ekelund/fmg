@@ -53,18 +53,18 @@ export function DeleteDiscountModal({
             <Trash2 size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-gray-900">
+            <h3 className="text-sm font-semibold text-ink">
               Delete {isBatch ? "code batch" : "discount code"}?
             </h3>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="rounded-md bg-gray-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
+              <code className="rounded-md bg-brand-700 px-2 py-0.5 font-mono text-xs font-semibold text-white">
                 {discount.code}
               </code>
-              <span className="text-xs text-gray-500">
+              <span className="text-xs text-ink-muted">
                 {discountLabel(discount)} · {discount.brand === "both" ? "Both brands" : discount.brand}
               </span>
             </div>
-            <p className="mt-3 text-sm text-gray-600">
+            <p className="mt-3 text-sm text-ink-secondary">
               Shoppers will no longer be able to use{" "}
               {isBatch ? "any code in this batch" : "this code"}. This can&apos;t be undone.
             </p>
@@ -90,12 +90,12 @@ export function DeleteDiscountModal({
             ) : null}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3">
+        <div className="flex justify-end gap-2 border-t border-brand-900/6 px-5 py-3">
           <button
             type="button"
             onClick={onCancel}
             disabled={deleting}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-100 disabled:opacity-40"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-ink-secondary transition hover:bg-brand-50/80 disabled:opacity-40"
           >
             Cancel
           </button>
@@ -229,29 +229,29 @@ export function CodesModal({
       >
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-gray-900">
+            <h3 className="text-sm font-semibold text-ink">
               Codes · <span className="font-mono">{discount.code}</span>
             </h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-ink-subtle">
               {codes.length} generated · {redeemed} redeemed · {available.length} available
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+            className="rounded-lg p-1.5 text-ink-subtle transition hover:bg-brand-50/80 hover:text-ink"
             aria-label="Close"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-brand-900/6 px-5 py-3">
           <button
             type="button"
             onClick={copyAvailable}
             disabled={available.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-900/10 px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-brand-50/60 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Copy size={13} /> {copied ? "Copied!" : "Copy available"}
           </button>
@@ -259,7 +259,7 @@ export function CodesModal({
             type="button"
             onClick={downloadCsv}
             disabled={codes.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-900/10 px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-brand-50/60 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download size={13} /> Download CSV
           </button>
@@ -269,13 +269,13 @@ export function CodesModal({
               onChange={(e) => setGenCount(e.target.value.replace(/[^\d]/g, ""))}
               placeholder="50"
               inputMode="numeric"
-              className="w-20 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="w-20 rounded-lg border border-brand-900/10 px-2.5 py-1.5 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
             <button
               type="button"
               onClick={generate}
               disabled={busy || !genCount}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {busy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
               Generate
@@ -293,14 +293,14 @@ export function CodesModal({
               <span className="sr-only">Loading codes…</span>
               <div aria-hidden className="grid animate-pulse grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="flex items-center rounded-lg border border-gray-100 px-2.5 py-2">
+                  <div key={i} className="flex items-center rounded-lg border border-brand-900/6 px-2.5 py-2">
                     <Bone className="h-3" width={i % 2 ? "55%" : "65%"} />
                   </div>
                 ))}
               </div>
             </div>
           ) : codes.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">
+            <p className="py-8 text-center text-sm text-ink-subtle">
               No codes yet — generate a batch above.
             </p>
           ) : (
@@ -311,13 +311,13 @@ export function CodesModal({
                   className={clsx(
                     "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-xs",
                     c.redeemed_at
-                      ? "border-gray-100 bg-gray-50 text-gray-400 line-through"
-                      : "border-gray-200 text-gray-700"
+                      ? "border-brand-900/6 bg-brand-50/50 text-ink-subtle line-through"
+                      : "border-brand-900/10 text-ink-secondary"
                   )}
                 >
                   <span className="truncate">{c.code}</span>
                   {c.redeemed_at ? (
-                    <span className="shrink-0 not-italic no-underline text-[10px] text-gray-400">
+                    <span className="shrink-0 not-italic no-underline text-[10px] text-ink-subtle">
                       used
                     </span>
                   ) : null}
