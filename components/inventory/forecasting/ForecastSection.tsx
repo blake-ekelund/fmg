@@ -20,6 +20,7 @@ import {
   type DemandProfile,
 } from "@/lib/seasonalDemand";
 import StatusFilterDropdown from "./StatusFilterDropdown";
+import { useSwapIn } from "@/components/ui/useSwapIn";
 import {
   ForecastRow as Row,
   Period,
@@ -571,6 +572,10 @@ export default function ForecastSection({
   /* ─── Render ─── */
 
   const showBrand = brand === "all";
+  // The table eases in when the view or the statuses shown change.
+  const swapRef = useSwapIn(
+    [effectiveView, [...statusFilter].sort().join(","), overstockOnly].join("|"),
+  );
 
   return (
     <div className="space-y-3">
@@ -703,6 +708,7 @@ export default function ForecastSection({
       </div>
 
       {/* Table */}
+      <div ref={swapRef} className="space-y-3">
       <ReadOnlyFieldsContext.Provider value={!canEdit}>
       {effectiveView === "demand" ? (
         <DemandTable
@@ -753,6 +759,7 @@ export default function ForecastSection({
           No products match your filters.
         </div>
       )}
+      </div>
     </div>
   );
 }
