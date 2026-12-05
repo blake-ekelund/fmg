@@ -138,7 +138,7 @@ export default function DashboardPage() {
 
   const fragrance = useFragrance();
   // Sage's one-click questions, by whose view it is. Julie's come from her
-  // Today list (TodayView reports them); Blake's own view has no Sage box.
+  // Today list (TodayView reports them); Blake's are the owner's questions.
   const [todayPrompts, setTodayPrompts] = useState<string[]>([]);
   const sagePrompts: string[] | null =
     view === "julie"
@@ -147,7 +147,9 @@ export default function DashboardPage() {
         ? ["Draft an email for this week", "Create a discount code", "Rewrite a product description", "Plan next month's marketing"]
         : view === "karen"
           ? ["Find a customer's order", "Is a product in stock?", "Which discount codes are live?", "Something isn't working"]
-          : null;
+          : view === "blake"
+            ? ["How are sales this month vs last year?", "Which products are running low?", "Which wholesale accounts are overdue to reorder?", "What did the team ask Sage this week?"]
+            : null;
 
   const greeting = getGreeting();
   const todayStr = formatToday();
