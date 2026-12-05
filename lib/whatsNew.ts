@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-faire-keep-saves-photo",
+    date: "2026-12-05",
+    title: "Keeping a Faire photo saves it to the product",
+    body:
+      "On a product's Media tab, a photo that is only on Faire and ticked Keep is now also saved to the product's own photos when you update Faire, so the store shows it too. It is Faire's copy of the picture; upload the original instead if you have it.",
+  },
+  {
     id: "2026-12-05-key-date-pages",
     date: "2026-12-05",
     title: "Key Dates: a page for each date, and filters",

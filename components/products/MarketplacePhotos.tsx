@@ -14,7 +14,8 @@ import type { PushLogRow, PushOutcome } from "@/lib/marketplacePush";
  *   Faire       one button sets the listing's whole photo list: the ticked
  *               product photos first, in order, then any photos already on
  *               Faire that are ticked "Keep". Everything else on the listing is
- *               removed (lib/marketplaceImageSet.ts).
+ *               removed (lib/marketplaceImageSet.ts). A kept photo is also
+ *               saved to this product's photos, so the stores show it too.
  *   MarketTime  takes one main image from FMG (lib/marketplaceImagePush.ts).
  *               Its extra images can't be added or removed from here.
  * Nothing changes until an owner or admin confirms. Every change is logged and
@@ -235,7 +236,7 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
 
                 {faire.own.length > 0 && (
                   <>
-                    <Label>Only on Faire · tick the ones to keep; they go after the photos above</Label>
+                    <Label>Only on Faire · tick the ones to keep; they go after the photos above and are saved to this product&apos;s photos</Label>
                     <ul className="mt-1.5 flex flex-wrap gap-2">
                       {faire.own.map((p) => {
                         const on = keep.includes(p.id);
@@ -247,7 +248,7 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
                             checked={on}
                             disabled={!canPush || busy !== null}
                             onToggle={canPush ? () => setKeep((cur) => toggle(cur, p.id)) : undefined}
-                            sub={on ? "Keep" : "Will be removed"}
+                            sub={on ? "Keep and save here" : "Will be removed"}
                             tone={on ? "ok" : "warn"}
                           />
                         );
@@ -271,6 +272,7 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
                           Faire will show {count(faire.total, "photo")}: {faire.add ? `${faire.add} added, ` : ""}
                           {faire.remove ? `${faire.remove} removed, ` : ""}
                           {faire.total - faire.add} already there. Removed photos are saved first, so this can be undone.
+                          {faire.kept.length ? ` ${count(faire.kept.length, "kept photo")} will also be saved to this product's photos and show on the store.` : ""}
                         </span>
                         <button
                           type="button"

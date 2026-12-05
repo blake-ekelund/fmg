@@ -9,7 +9,15 @@
  * FMG's photos are the assumed set. A photo FMG put on the listing earlier is
  * recognised from the push log and reused, not uploaded twice. Photos FMG
  * didn't put there can't be matched to FMG's files (Faire re-encodes what it
- * is given), so they are either kept as they are or removed.
+ * is given), so they are either kept or removed.
+ *
+ * A KEPT photo is also saved onto the product (Blake, 2026-12-05): Faire's copy
+ * is downloaded and added to the product's photos through the same store as
+ * every upload (lib/images/registry.ts: fingerprinted, optimized, described by
+ * Sage), as an "other" photo, so it sorts after the ones already there. The log
+ * remembers which Faire image it is, so from then on it is one of the
+ * product's own photos here and is never offered or sent twice. It is Faire's
+ * re-encoded copy, not the original file. Undoing the set leaves it on the product.
  *
  * Order of work, so a failure never leaves the listing short:
  *   - every photo about to be removed is first copied into FMG's storage;
@@ -29,15 +37,19 @@ import { deleteFaireProductImage, faireInventoryConfigured, getFaireProductRaw, 
 import { loadFmgPhotos } from "@/lib/marketplacePhotos";
 import { finishLog, startLog, type ListingRef, type PushLogRow, type PushOutcome } from "@/lib/marketplacePush";
 import { IMAGE_MAX_BYTES, download, faireImages, faireUntil, outcome, saveCopy, type FaireImage, type ImageChange } from "@/lib/marketplaceImagePush";
+import { PRODUCT_BUCKET, describeAndSave, linkToProduct, productInfo, productNaming, storeImage } from "@/lib/images/registry";
 
 type Rec = Record<string, unknown>;
 
 /** One photo of the listing as it stood before a set. `copy` is FMG's saved copy of a removed one. */
 type Before = { id: string; url: string; sequence: number; tags: string[]; copy?: string };
-/** One photo of the listing after a set, in order. `fmg` is the FMG photo it came from. */
-type After = { id: string; fmg?: string };
+/**
+ * One photo of the listing after a set, in order. `fmg` is the FMG photo it
+ * came from, or, with `saved`, the product photo made from it when it was kept.
+ */
+type After = { id: string; fmg?: string; saved?: true };
 
-export type PhotoSetChange = ImageChange & { set: true; before: Before[]; after: After[]; added: number; kept: number; removed: number };
+export type PhotoSetChange = ImageChange & { set: true; before: Before[]; after: After[]; added: number; kept: number; removed: number; saved?: number };
 
 /** A slot in the list we want: an image already on the listing, or a URL for Faire to fetch. */
 type Wanted = { id?: string; url?: string; fmg?: string; tags?: string[] };
@@ -58,10 +70,13 @@ export async function knownFaireMatches(sku: string): Promise<Map<string, string
     .order("created_at", { ascending: true })
     .limit(200);
   for (const row of (data ?? []) as { changes: unknown; status: string; undo_of: string | null; undone_at: string | null }[]) {
-    if (row.undo_of || row.undone_at || (row.status !== "ok" && row.status !== "check")) continue;
+    if (row.undo_of || (row.status !== "ok" && row.status !== "check")) continue;
     for (const c of (Array.isArray(row.changes) ? row.changes : []) as Partial<PhotoSetChange>[]) {
       if (c.kind !== "image") continue;
-      if (c.set) for (const a of c.after ?? []) if (a.fmg) out.set(a.id, a.fmg);
+      // A kept photo saved onto the product stays on both sides when the set is
+      // undone, so that match holds either way.
+      if (c.set) for (const a of c.after ?? []) if (a.fmg && (a.saved || !row.undone_at)) out.set(a.id, a.fmg);
+      if (row.undone_at) continue;
       if (!c.set && c.siteImageId && c.to) out.set(c.siteImageId, c.to);
     }
   }
@@ -169,11 +184,29 @@ async function checkedUrl(url: string): Promise<void> {
   if (file.buf.length > IMAGE_MAX_BYTES) throw new Error(`One of these photos is ${Math.round(file.buf.length / 1024 / 1024)} MB. The most we send is 20 MB.`);
 }
 
+/**
+ * Save Faire's copy of a kept photo onto the product. Returns the product
+ * photo's public URL, the same one loadFmgPhotos gives for it.
+ */
+async function saveOntoProduct(part: string, image: FaireImage, userId: string): Promise<{ url: string; describe: () => Promise<unknown> }> {
+  const p = await productInfo(part);
+  if (!p) throw new Error(`${part} isn't a product in FMG.`);
+  const file = await download(image.url);
+  if (!file.type.startsWith("image/")) throw new Error(`Faire sent ${file.type || "an unknown type"}, not a picture.`);
+  const { baseName, ctx } = productNaming(p, "other");
+  const stored = await storeImage({ bytes: file.buf, contentType: file.type, bucket: PRODUCT_BUCKET, dir: `inventory_products/${part}/other`, baseName });
+  await linkToProduct(part, stored.path, "other", userId);
+  return { url: stored.url, describe: () => (stored.deduped ? Promise.resolve() : describeAndSave(PRODUCT_BUCKET, stored.path, stored.data, ctx)) };
+}
+
 export async function setFairePhotos(input: {
   sku: string;
   /** FMG photos (media_kit_assets ids) to show. They go first, in FMG's order. */
   use: string[];
-  /** Ids of photos already on the listing to keep. They go after FMG's, in the order they are in now. */
+  /**
+   * Ids of photos already on the listing to keep. They go after FMG's, in the
+   * order they are in now, and each is saved onto the product (see the top).
+   */
   keep: string[];
   user: { id: string; name: string };
   /** scripts/marketplace-image-set-test.ts only: a listing by its site id, and photo URLs standing in for FMG's. */
@@ -250,7 +283,30 @@ export async function setFairePhotos(input: {
   try {
     const r = await arrange(productId, before, wanted);
     const after: After[] = r.ids.map((id, n) => ({ id: id ?? "", ...(wanted[n].fmg ? { fmg: wanted[n].fmg } : {}) })).filter((a) => a.id);
-    await finishLog(logId, { changes: [{ ...change, after }] });
+    // Faire is done. Now the kept photos FMG doesn't have yet go onto the
+    // product. A failure here leaves Faire right and is reported, not thrown.
+    const describes: (() => Promise<unknown>)[] = [];
+    let failed = 0;
+    if (!t) {
+      for (const a of after) {
+        const image = a.fmg ? undefined : before.find((i) => i.id === a.id);
+        if (!image) continue;
+        try {
+          const made = await saveOntoProduct(sku, image, input.user.id);
+          a.fmg = made.url;
+          a.saved = true;
+          describes.push(made.describe);
+        } catch (e) {
+          failed++;
+          console.error("[marketplace] kept Faire photo not saved onto the product", sku, image.id, e instanceof Error ? e.message : e);
+        }
+      }
+    }
+    const saved = after.filter((a) => a.saved).length;
+    await finishLog(logId, { changes: [{ ...change, after, ...(saved ? { saved, label: `${change.label.slice(0, -1)}, ${saved} saved to the product)` } : {}) }] });
+    // Titles and alt text, after everything that matters is recorded.
+    await Promise.all(describes.map((d) => d().catch(() => undefined)));
+    if (failed) r.notes.push(`Faire is updated, but ${failed} kept photo${failed === 1 ? "" : "s"} couldn't be saved to this product's photos. Untick and tick Keep, then update Faire again to retry.`);
     return await outcome(logId, r.notes);
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);

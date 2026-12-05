@@ -60,7 +60,7 @@ A product's photos are all in one place: its **Media** tab. The top of the tab i
 ## Setting Faire's photos
 The **Faire** box has two rows.
 - **This product's photos** are ticked to start and will be shown first, in the order they are in. Untick one to leave it out. Under each: **On Faire** (FMG already put it there, so it is reused), **Will be added**, or **Left out**.
-- **Only on Faire** are photos on the listing that FMG didn't put there. They start unticked, which means **Will be removed**. Tick one to **Keep** it; kept photos go after the product's photos.
+- **Only on Faire** are photos on the listing that FMG didn't put there. They start unticked, which means **Will be removed**. Tick one to **Keep** it; kept photos go after the product's photos. A kept photo is also saved to the product's own photos (as an "Other" photo, at the end), so the Sassy or Natural Inspirations store shows it too and it counts as one of the product's photos from then on. It is Faire's copy of the picture, which may be smaller than the original file; if you have the original, upload that to the product instead. Reload the page to see it in the product's photo grid.
 - **Update Faire's photos** says what it will do (how many added and removed). Click it, then **Update Faire**. It adds the new photos and sets the order first, checks Faire shows them, and only then removes the others. It can take a minute.
 - The first photo becomes Faire's main photo.
 - When the listing already matches, the box says so and there is nothing to click.
