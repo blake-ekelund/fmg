@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
-import { fishbowlConfigured, runDataQuery } from "@/lib/fishbowl";
+import { fishbowlConfigured, withFishbowl } from "@/lib/fishbowl";
 import { resolveCarrier } from "@/lib/tracking";
 import { notifyStorefrontShipped } from "@/lib/storefrontShipped";
 import { markFaireOrderShipped } from "@/lib/faire";
@@ -39,7 +39,13 @@ export const maxDuration = 300;
  *   ?dry=1 — report what would be updated, touch nothing.
  */
 
-const LOOKBACK_DAYS = 60;
+// How long an order is watched, counted from when it was placed. It was 60,
+// which dropped orders placed in August that shipped in late October (prebooks
+// and future-ship orders) before their tracking existed.
+const LOOKBACK_DAYS = 180;
+
+/** Orders per Fishbowl query — see the batching note at the query. */
+const BATCH = 25;
 
 /** Fishbowl datetimes have a malformed tz offset ("...000-05") that
  *  new Date() rejects — take the leading YYYY-MM-DD (same fix as the sales
@@ -119,23 +125,38 @@ export async function GET(request: Request) {
   // One Fishbowl session: any shipped cartons for those SOs? Storefront orders
   // match exactly on SO num / Customer PO; marketplace orders match on their
   // bare ref appearing anywhere in customerPO (LIKE — tolerates the `#` prefix).
-  const keys = Array.from(
-    new Set(waiting.flatMap((w) => [sqlQuote(w.soNum), sqlQuote(w.poRef)])),
-  ).join(",");
-  const likeClause = Array.from(new Set(waiting.flatMap((w) => w.bareRefs)))
-    .map((ref) => `so.customerPO LIKE '%${ref}%'`) // ref is [A-Z0-9] only → injection-safe
-    .join(" OR ");
-  const cartons = await runDataQuery(
-    `SELECT so.num AS orderNum, so.customerPO AS poNum, carrier.name AS carrier,
-            shipcarton.trackingNum AS trackingNum, ship.dateShipped AS dateShipped
-     FROM shipcarton
-     JOIN ship ON shipcarton.shipId = ship.id
-     JOIN so ON ship.soId = so.id
-     LEFT JOIN carrier ON ship.carrierId = carrier.id
-     WHERE shipcarton.trackingNum IS NOT NULL AND shipcarton.trackingNum <> ''
-       AND ship.dateShipped IS NOT NULL
-       AND (so.num IN (${keys}) OR so.customerPO IN (${keys})${likeClause ? ` OR ${likeClause}` : ""})`,
-  );
+  //
+  // Asked in BATCHES. The SQL travels in the URL (/api/data-query?query=…), so
+  // one query for the whole waiting list has a ceiling: on 2026-11-03 a
+  // MarketTime import took the list to 153 orders, the URL to ~25,000
+  // characters, and every run failed from then on — no order got tracking for
+  // a month. 25 orders is ~4,000 characters. Still one login / one seat.
+  const cartons = await withFishbowl(async (query) => {
+    const out: Record<string, unknown>[] = [];
+    for (let i = 0; i < waiting.length; i += BATCH) {
+      const batch = waiting.slice(i, i + BATCH);
+      const keys = Array.from(
+        new Set(batch.flatMap((w) => [sqlQuote(w.soNum), sqlQuote(w.poRef)])),
+      ).join(",");
+      const likeClause = Array.from(new Set(batch.flatMap((w) => w.bareRefs)))
+        .map((ref) => `so.customerPO LIKE '%${ref}%'`) // ref is [A-Z0-9] only → injection-safe
+        .join(" OR ");
+      out.push(
+        ...(await query(
+          `SELECT so.num AS orderNum, so.customerPO AS poNum, carrier.name AS carrier,
+                  shipcarton.trackingNum AS trackingNum, ship.dateShipped AS dateShipped
+           FROM shipcarton
+           JOIN ship ON shipcarton.shipId = ship.id
+           JOIN so ON ship.soId = so.id
+           LEFT JOIN carrier ON ship.carrierId = carrier.id
+           WHERE shipcarton.trackingNum IS NOT NULL AND shipcarton.trackingNum <> ''
+             AND ship.dateShipped IS NOT NULL
+             AND (so.num IN (${keys}) OR so.customerPO IN (${keys})${likeClause ? ` OR ${likeClause}` : ""})`,
+        )),
+      );
+    }
+    return out;
+  });
 
   // First shipped carton per SO wins (multi-carton orders share a shipment;
   // the customer email links one number). Index by both SO num and PO ref for
