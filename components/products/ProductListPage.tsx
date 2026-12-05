@@ -26,6 +26,7 @@ import CreateProductModal from "./CreateProductModal";
 import { REQUIRED_PHOTO_TAGS } from "./photoTags";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { Pager } from "@/components/listPage";
+import type { CompareRow, SiteListing } from "@/lib/marketplaceCompare";
 import type { Brand } from "@/types/brand";
 
 /* ─── Sales lookup type ─── */
@@ -45,7 +46,28 @@ const TREND_OPTIONS: Trend[] = ["growing", "new", "stable", "declining"];
 
 /* ─── Sort types ─── */
 
-type SortKey = "part" | "display_name" | "brand" | "fragrance" | "size" | "product_type" | "trend" | "forecast" | "media";
+type SortKey = "part" | "display_name" | "brand" | "fragrance" | "size" | "product_type" | "trend" | "forecast" | "media" | "updated" | "faire" | "markettime";
+
+/* Where a product stands on MarketTime and Faire, from /api/marketplace/compare
+   (the same read as the Marketplaces view). null = still reading. */
+type SiteKey = "faire" | "markettime";
+type SyncLookup = Record<string, { faire: SiteListing | null; markettime: SiteListing | null }>;
+type SyncState = { rows: SyncLookup | null; down: Partial<Record<SiteKey, string>>; error: string | null };
+type SyncFilter = "all" | "differs" | "faire" | "markettime";
+const SYNC_FILTERS: SyncFilter[] = ["all", "differs", "faire", "markettime"];
+const SITE_NAME: Record<SiteKey, string> = { faire: "Faire", markettime: "MarketTime" };
+
+/** Sort rank: differences first, then matches, then not listed. */
+function syncRank(l: SiteListing | null | undefined): number {
+  if (!l) return 2;
+  return l.differences > 0 ? 0 : 1;
+}
+
+function dayLabel(iso: string | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+}
 type SortDir = "asc" | "desc";
 
 /* Media kit completeness: which parts have copy + which photo types */
@@ -96,7 +118,7 @@ const FILTERS_STORAGE_KEY = "products:list-filters";
 /** Rows per page. */
 const PAGE_SIZE = 50;
 
-const SORT_KEYS: SortKey[] = ["part", "display_name", "brand", "fragrance", "size", "product_type", "trend", "forecast", "media"];
+const SORT_KEYS: SortKey[] = ["part", "display_name", "brand", "fragrance", "size", "product_type", "trend", "forecast", "media", "updated", "faire", "markettime"];
 
 function parseList<T extends string>(raw: string | null, allowed: readonly T[]): Set<T> {
   if (!raw) return new Set();
@@ -120,6 +142,8 @@ export default function ProductListPage() {
   const [trendSel, setTrendSel] = useState<Set<Trend>>(new Set());
   // Media kinds the product must be missing (any of). Empty == filter off.
   const [mediaSel, setMediaSel] = useState<Set<MediaKind>>(new Set());
+  // Products whose MarketTime or Faire listing differs from FMG.
+  const [syncFilter, setSyncFilter] = useState<SyncFilter>("all");
 
   const [sortKey, setSortKey] = useState<SortKey>("part");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -148,6 +172,8 @@ export default function ProductListPage() {
     if (st === "current" || st === "archived" || st === "all") setStatus(st);
     setTrendSel(parseList(sp.get("trend"), TREND_OPTIONS));
     setMediaSel(parseList(sp.get("media"), ALL_MEDIA_KINDS));
+    const sy = sp.get("sync") as SyncFilter | null;
+    if (sy && SYNC_FILTERS.includes(sy)) setSyncFilter(sy);
     const sk = sp.get("sort") as SortKey | null;
     if (sk && SORT_KEYS.includes(sk)) setSortKey(sk);
     if (sp.get("dir") === "desc") setSortDir("desc");
@@ -164,6 +190,7 @@ export default function ProductListPage() {
     if (status !== "current") sp.set("status", status);
     if (trendSel.size) sp.set("trend", [...trendSel].join(","));
     if (mediaSel.size) sp.set("media", [...mediaSel].join(","));
+    if (syncFilter !== "all") sp.set("sync", syncFilter);
     if (sortKey !== "part") sp.set("sort", sortKey);
     if (sortDir !== "asc") sp.set("dir", sortDir);
     if (page > 0) sp.set("page", String(page + 1));
@@ -175,7 +202,7 @@ export default function ProductListPage() {
     if (next !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, "", next);
     }
-  }, [urlReady, query, status, trendSel, mediaSel, sortKey, sortDir, page]);
+  }, [urlReady, query, status, trendSel, mediaSel, syncFilter, sortKey, sortDir, page]);
 
   /* Any change to what's listed, or its order, starts again at page 1. */
   useEffect(() => {
@@ -185,13 +212,53 @@ export default function ProductListPage() {
       return;
     }
     setPage(0);
-  }, [urlReady, query, status, trendSel, mediaSel, sortKey, sortDir, brand]);
+  }, [urlReady, query, status, trendSel, mediaSel, syncFilter, sortKey, sortDir, brand]);
 
   /* Sales data for trend calculation */
   const [salesLookup, setSalesLookup] = useState<SalesLookup>({});
 
   /* Media kit completeness */
   const [mediaLookup, setMediaLookup] = useState<MediaLookup>({});
+
+  /* When each product's copy or photos last changed (its own fields carry updated_at). */
+  const [mediaUpdated, setMediaUpdated] = useState<Record<string, string>>({});
+
+  /* MarketTime and Faire beside FMG. Read after the table is up: it asks both sites. */
+  const [sync, setSync] = useState<SyncState>({ rows: null, down: {}, error: null });
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        const res = await fetch("/api/marketplace/compare", { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const json = (await res.json().catch(() => null)) as {
+          rows?: CompareRow[];
+          errors?: { site: "MarketTime" | "Faire"; error: string }[];
+          error?: string;
+        } | null;
+        if (!res.ok || !json?.rows) throw new Error(json?.error ?? "MarketTime and Faire couldn't be read. Reload the page to try again.");
+        const rows: SyncLookup = {};
+        for (const r of json.rows) rows[r.sku.toUpperCase()] = { faire: r.faire, markettime: r.markettime };
+        const down: SyncState["down"] = {};
+        for (const e of json.errors ?? []) down[e.site === "Faire" ? "faire" : "markettime"] = e.error;
+        if (live) setSync({ rows, down, error: null });
+      } catch (e) {
+        if (live) setSync({ rows: {}, down: {}, error: e instanceof Error ? e.message : "MarketTime and Faire couldn't be read. Reload the page to try again." });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const listingOf = (part: string, site: SiteKey): SiteListing | null => sync.rows?.[part.toUpperCase()]?.[site] ?? null;
+  const updatedOf = (p: Product): string | undefined => {
+    const own = (p as Product & { updated_at?: string | null }).updated_at ?? undefined;
+    const media = mediaUpdated[p.part];
+    return own && media ? (own > media ? own : media) : own ?? media;
+  };
 
   /* ─── Data fetching ─── */
 
@@ -268,26 +335,46 @@ export default function ProductListPage() {
       const [copyRes, assetsRes] = await Promise.all([
         supabase
           .from("media_kit_products")
-          .select("part, short_description, long_description, benefits"),
-        supabase
-          .from("media_kit_assets")
-          .select("part, asset_type"),
+          .select("part, short_description, long_description, benefits, updated_at"),
+        // Every photo row, a page at a time: one request stops at 1,000.
+        (async () => {
+          type AssetRow = { part: string; asset_type: string; updated_at: string | null; uploaded_at: string | null };
+          const all: AssetRow[] = [];
+          for (let from = 0; from < 40_000; from += 1000) {
+            const { data } = await supabase
+              .from("media_kit_assets")
+              .select("part, asset_type, updated_at, uploaded_at")
+              .order("id", { ascending: true })
+              .range(from, from + 999);
+            all.push(...((data ?? []) as AssetRow[]));
+            if ((data ?? []).length < 1000) break;
+          }
+          return { data: all };
+        })(),
       ]);
 
       const lookup: MediaLookup = {};
+      const updated: Record<string, string> = {};
+      const stamp = (part: string, at: string | null | undefined) => {
+        if (at && (!updated[part] || at > updated[part])) updated[part] = at;
+      };
 
-      (copyRes.data ?? []).forEach((r: { part: string; short_description: string | null; long_description: string | null; benefits: string | null }) => {
+      (copyRes.data ?? []).forEach((r: { part: string; short_description: string | null; long_description: string | null; benefits: string | null; updated_at: string | null }) => {
         const hasCopy = !!(r.short_description || r.long_description || r.benefits);
         if (!lookup[r.part]) lookup[r.part] = { hasCopy: false, assetTypes: new Set() };
         lookup[r.part].hasCopy = hasCopy;
+        stamp(r.part, r.updated_at);
       });
 
-      (assetsRes.data ?? []).forEach((r: { part: string; asset_type: string }) => {
+      assetsRes.data.forEach((r) => {
         if (!lookup[r.part]) lookup[r.part] = { hasCopy: false, assetTypes: new Set() };
         lookup[r.part].assetTypes.add(r.asset_type);
+        stamp(r.part, r.updated_at);
+        stamp(r.part, r.uploaded_at);
       });
 
       setMediaLookup(lookup);
+      setMediaUpdated(updated);
     }
     loadMedia();
   }, []);
@@ -348,6 +435,11 @@ export default function ProductListPage() {
       p: Product,
       except: "status" | "trend" | "needsMedia" | null,
     ): boolean => {
+      // Like search, the sync choice applies to every count.
+      if (syncFilter !== "all") {
+        const off = (site: SiteKey) => (listingOf(p.part, site)?.differences ?? 0) > 0;
+        if (syncFilter === "differs" ? !off("faire") && !off("markettime") : !off(syncFilter)) return false;
+      }
       // Search always applies (it's not one of the pill dimensions).
       if (q) {
         const matches =
@@ -370,7 +462,7 @@ export default function ProductListPage() {
       return true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, status, trendSel, mediaSel, salesLookup, mediaLookup]);
+  }, [query, status, trendSel, mediaSel, syncFilter, sync, salesLookup, mediaLookup]);
 
   /* ─── Pill counts (cross-filtered) ───────────────────────────────────
      Each pill's count = how many rows would show if you clicked it,
@@ -466,13 +558,20 @@ export default function ProductListPage() {
           cmp = scoreA - scoreB;
           break;
         }
+        case "updated":
+          cmp = (updatedOf(a) ?? "").localeCompare(updatedOf(b) ?? "");
+          break;
+        case "faire":
+        case "markettime":
+          cmp = syncRank(listingOf(a.part, sortKey)) - syncRank(listingOf(b.part, sortKey)) || a.part.localeCompare(b.part);
+          break;
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
 
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brandScoped, query, status, trendSel, mediaSel, salesLookup, sortKey, sortDir, mediaLookup]);
+  }, [brandScoped, query, status, trendSel, mediaSel, syncFilter, sync, mediaUpdated, salesLookup, sortKey, sortDir, mediaLookup]);
 
   /* ─── Pagination ─── */
 
@@ -487,7 +586,7 @@ export default function ProductListPage() {
 
   /* ─── Column definitions ─── */
 
-  const COLUMNS: { key: SortKey; label: string; align?: "center" }[] = [
+  const COLUMNS: { key: SortKey | "amazon" | "sassy" | "ni"; label: string; align?: "center"; title?: string; fixed?: true }[] = [
     { key: "part", label: "SKU" },
     { key: "display_name", label: "Name" },
     { key: "brand", label: "Brand" },
@@ -496,6 +595,12 @@ export default function ProductListPage() {
     { key: "product_type", label: "Type" },
     { key: "trend", label: "Trend", align: "center" },
     { key: "media", label: "Media", align: "center" },
+    { key: "updated", label: "Updated", title: "When the product, its copy or its photos last changed in FMG" },
+    { key: "faire", label: "Faire", align: "center", title: "Does the Faire listing match FMG?" },
+    { key: "markettime", label: "MT", align: "center", title: "Does the MarketTime listing match FMG?" },
+    { key: "amazon", label: "Amazon", align: "center", title: "Coming soon", fixed: true },
+    { key: "sassy", label: "Sassy", align: "center", title: "The Sassy store reads FMG directly, so it always matches", fixed: true },
+    { key: "ni", label: "NI", align: "center", title: "The Natural Inspirations store reads FMG directly, so it always matches", fixed: true },
     { key: "forecast", label: "Forecast", align: "center" },
   ];
 
@@ -552,6 +657,19 @@ export default function ProductListPage() {
           onChange={setMediaSel}
         />
 
+        {/* MarketTime / Faire listings that differ from FMG */}
+        <select
+          value={syncFilter}
+          onChange={(e) => setSyncFilter(e.target.value as SyncFilter)}
+          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
+          title="Show products whose MarketTime or Faire listing differs from FMG"
+        >
+          <option value="all">All sync states</option>
+          <option value="differs">Differs on any site</option>
+          <option value="faire">Differs on Faire</option>
+          <option value="markettime">Differs on MarketTime</option>
+        </select>
+
         {/* Add product (pushed right) */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {canEdit ? null : <ViewOnlyBadge />}
@@ -566,6 +684,10 @@ export default function ProductListPage() {
         </div>
       </div>
 
+      {sync.error ? (
+        <div className="rounded-xl border border-warning/20 bg-warning-soft px-4 py-2.5 text-sm text-warning">{sync.error}</div>
+      ) : null}
+
       {/* Table */}
       <div className="glass-card overflow-x-auto">
         <table className="w-full text-xs">
@@ -574,18 +696,22 @@ export default function ProductListPage() {
               {COLUMNS.map((col) => (
                 <th
                   key={col.key}
-                  onClick={() => handleSort(col.key)}
+                  title={col.title}
+                  onClick={col.fixed ? undefined : () => handleSort(col.key as SortKey)}
                   className={clsx(
-                    "px-3 py-2.5 font-semibold select-none cursor-pointer hover:text-ink transition-colors group",
+                    "px-3 py-2.5 font-semibold select-none whitespace-nowrap",
+                    !col.fixed && "cursor-pointer hover:text-ink transition-colors group",
                     col.align === "center" ? "text-center" : "text-left"
                   )}
                 >
                   <span className="inline-flex items-center gap-1">
                     {col.label}
-                    <SortIcon
-                      active={sortKey === col.key}
-                      dir={sortKey === col.key ? sortDir : undefined}
-                    />
+                    {col.fixed ? null : (
+                      <SortIcon
+                        active={sortKey === col.key}
+                        dir={sortKey === col.key ? sortDir : undefined}
+                      />
+                    )}
                   </span>
                 </th>
               ))}
@@ -661,6 +787,27 @@ export default function ProductListPage() {
                   <td className="px-3 py-2.5 text-center">
                     <MediaBadge status={mediaLookup[p.part]} />
                   </td>
+                  <td
+                    className="px-3 py-2.5 whitespace-nowrap tabular-nums text-gray-600"
+                    title={updatedOf(p) ? new Date(updatedOf(p)!).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : undefined}
+                  >
+                    {dayLabel(updatedOf(p))}
+                  </td>
+                  {(["faire", "markettime"] as const).map((site) => (
+                    <td key={site} className="px-3 py-2.5 text-center">
+                      <SyncBadge site={site} loading={!sync.rows} down={sync.down[site] ?? sync.error} listing={listingOf(p.part, site)} />
+                    </td>
+                  ))}
+                  <td className="px-3 py-2.5 text-center">
+                    <span className="text-[11px] text-gray-400" title="Amazon matching is coming soon">
+                      Soon
+                    </span>
+                  </td>
+                  {(["Sassy", "NI"] as const).map((store) => (
+                    <td key={store} className="px-3 py-2.5 text-center">
+                      <StoreBadge store={store} product={p} />
+                    </td>
+                  ))}
                   <td
                     className="px-3 py-2.5 text-center"
                     onClick={(e) => e.stopPropagation()}
@@ -1009,6 +1156,73 @@ function SortIcon({
     <ChevronUp size={12} className="text-gray-600" />
   ) : (
     <ChevronDown size={12} className="text-gray-600" />
+  );
+}
+
+/* ─── Sync badges ─── */
+
+/** One product on MarketTime or Faire: matches FMG, differs, or isn't listed. */
+function SyncBadge({ site, loading, down, listing }: { site: SiteKey; loading: boolean; down?: string | null; listing: SiteListing | null }) {
+  const name = SITE_NAME[site];
+  if (loading) return <span className="inline-block h-3 w-10 animate-pulse rounded bg-brand-900/8" title={`Reading ${name}…`} />;
+  if (down) {
+    return (
+      <span className="text-[11px] text-gray-400" title={`${name} couldn't be read: ${down}`}>
+        ?
+      </span>
+    );
+  }
+  if (!listing) {
+    return (
+      <span className="text-xs text-gray-300" title={`Not listed on ${name}`}>
+        —
+      </span>
+    );
+  }
+  if (listing.differences === 0) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-600" title={`${name} matches FMG`}>
+        <Check size={11} /> Match
+      </span>
+    );
+  }
+  const fields = listing.checks.filter((c) => c.state === "different" || c.state === "missing").map((c) => c.label.replace(/ \(vs our case pack\)/, ""));
+  return (
+    <span
+      className="inline-flex items-center whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-600"
+      title={`${name} differs from FMG: ${fields.join(", ")}`}
+    >
+      {listing.differences} differ
+    </span>
+  );
+}
+
+/** Our own stores read FMG directly, so a product that's on one always matches. */
+function StoreBadge({ store, product }: { store: "Sassy" | "NI"; product: Product }) {
+  const name = store === "NI" ? "Natural Inspirations" : "Sassy";
+  if (product.brand !== store) {
+    return (
+      <span className="text-xs text-gray-300" title={`Not a ${name} product`}>
+        —
+      </span>
+    );
+  }
+  const channel = (product as Product & { storefront_channel?: string | null }).storefront_channel ?? "off";
+  if (channel === "off") {
+    return (
+      <span className="inline-flex rounded-md bg-brand-900/6 px-2 py-0.5 text-[11px] font-medium text-ink-muted" title={`Not shown on the ${name} store`}>
+        Off
+      </span>
+    );
+  }
+  const who = channel === "both" ? "shoppers and wholesale" : channel === "d2c" ? "shoppers only" : "wholesale only";
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-600"
+      title={`On the ${name} store for ${who}. The store reads FMG directly, so it always matches.`}
+    >
+      <Check size={11} /> Match
+    </span>
   );
 }
 

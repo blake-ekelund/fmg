@@ -487,7 +487,8 @@ export default function ProductDetailPage({
     // Persist inventory + copy in parallel.
     const [invRes, copyRes] = await Promise.all([
       productDirty
-        ? supabase.from("inventory_products").update(form).eq("part", part)
+        ? // Stamp the change: the Products list shows when each product was last updated.
+          supabase.from("inventory_products").update({ ...form, updated_at: new Date().toISOString() }).eq("part", part)
         : Promise.resolve({ error: null }),
       copyDirty ? persistCopy() : Promise.resolve({ error: null }),
     ]);

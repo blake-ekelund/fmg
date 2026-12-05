@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-products-sync-columns",
+    date: "2026-12-05",
+    title: "See which sites match, on the Products list",
+    body:
+      "The Products list now shows when each product was last updated, and whether its Faire and MarketTime listings match FMG. Hover a \"differ\" badge to see which fields are off, sort by either column, or use the new sync filter to list only the products that need a push. Sassy and Natural Inspirations read FMG directly, so they always match. Amazon is coming.",
+  },
+  {
     id: "2026-12-05-product-photos-from-library",
     date: "2026-12-05",
     title: "Add product photos from the Image Library",
