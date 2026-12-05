@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-key-date-pages",
+    date: "2026-12-05",
+    title: "Key Dates: a page for each date, and filters",
+    body:
+      "Key Dates now looks like the Task List, with a search box and Group, Owner and Status filters. Click a key date to open it on its own page, with this year's start, due and day and everything about its rule. Changes wait until you click Save changes.",
+    href: "/key-dates",
+    linkLabel: "Open Key Dates",
+  },
+  {
     id: "2026-12-04-replace-photo",
     date: "2026-12-04",
     title: "Replace a photo without retyping its details",

@@ -43,7 +43,7 @@ export default function KeyDatesCard() {
       <ul className="divide-y divide-gray-50">
         {due.slice(0, SHOWN).map((k) => (
           <li key={k.id}>
-            <Link href="/key-dates" className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50">
+            <Link href={`/key-dates/${k.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-gray-900">{k.name}</span>
                 <span className="block truncate text-xs text-gray-500">

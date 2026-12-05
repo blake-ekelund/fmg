@@ -178,6 +178,8 @@ Each key date is entered once and repeats every year. The page works out **Start
 
 Every staff role can see the page and mark a date done. Only an owner or admin can add, change or delete one.
 
+The list has a search box and Group, Owner and Status filters. Click a key date to open it on its own page: this year's start, due and day on the left, the rule (owner, group, the day, how long the work takes) on the right. Changes there wait until you click **Save changes**. **New key date** opens a blank page.
+
 ## What happens on its own
 - On the **Start by** date, a High priority task goes on the owner's Task List with the due date and checklist. Finishing that task marks the key date done, and the other way around.
 - On weekdays at 7 AM Central the owner is emailed when the work starts and 30, 14, 7, 3, 1 and 0 days before it's due. With no owner, the emails go to the owner accounts, and every weekday once it's late.
