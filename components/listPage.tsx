@@ -199,7 +199,7 @@ export function Pager({
   const from = page * pageSize + 1;
   const to = Math.min((page + 1) * pageSize, total);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-gray-400">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-ink-muted">
       <span>
         Showing {pageCount > 1 ? `${from}–${to}` : total} of {total}
       </span>
@@ -210,7 +210,7 @@ export function Pager({
             type="button"
             disabled={page === 0}
             onClick={() => onPage(page - 1)}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-lg border border-white/90 bg-white/70 px-2.5 py-1 font-medium text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
           >
             Previous
           </button>
@@ -221,7 +221,7 @@ export function Pager({
             type="button"
             disabled={page >= pageCount - 1}
             onClick={() => onPage(page + 1)}
-            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-lg border border-white/90 bg-white/70 px-2.5 py-1 font-medium text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
           >
             Next
           </button>

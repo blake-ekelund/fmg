@@ -510,18 +510,18 @@ export default function ProductListPage() {
       <PageMeta title="Products" description="Every SKU with status, sales trend, and media coverage." />
       <ProductsViewTabs active="all" />
       {/* Single-row toolbar — filters + new product on one line */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         {/* Search */}
         <div className="relative min-w-[240px] max-w-[460px] flex-1">
           <Search
-            size={13}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+            size={14}
+            className="absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle pointer-events-none"
           />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search SKU, name, fragrance…"
-            className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
           />
         </div>
 
@@ -529,7 +529,7 @@ export default function ProductListPage() {
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value as StatusFilter)}
-          className="shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
+          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
           title="Filter by product status"
         >
           <option value="current">Current ({counts.current})</option>
@@ -558,25 +558,25 @@ export default function ProductListPage() {
           <button
             hidden={!canEdit}
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-3 py-1.5 text-sm font-medium hover:bg-gray-800 transition"
+            className="glass-btn glass-btn-primary"
           >
-            <Plus size={14} />
+            <Plus size={16} className="icon-turn" />
             New product
           </button>
         </div>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-gray-100 text-[10px] uppercase tracking-wider text-gray-400">
+            <tr className="glass-table-head text-[10px] uppercase tracking-wider text-ink-muted">
               {COLUMNS.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => handleSort(col.key)}
                   className={clsx(
-                    "px-2 py-2 font-medium select-none cursor-pointer hover:text-gray-600 transition-colors group",
+                    "px-3 py-2.5 font-semibold select-none cursor-pointer hover:text-ink transition-colors group",
                     col.align === "center" ? "text-center" : "text-left"
                   )}
                 >
@@ -593,8 +593,8 @@ export default function ProductListPage() {
           </thead>
 
           {loading && <TableSkeleton cols={COLUMNS.length} />}
-          <tbody>
-            {pageRows.map((p, idx) => {
+          <tbody className="glass-rows">
+            {pageRows.map((p) => {
               const trend = getTrend(p.part);
               const cfg = TREND_CONFIG[trend];
               const TrendIcon = cfg.icon;
@@ -608,8 +608,7 @@ export default function ProductListPage() {
                 <tr
                   key={p.part}
                   className={clsx(
-                    "transition-colors hover:bg-gray-50 cursor-pointer",
-                    idx !== pageRows.length - 1 && "border-b border-gray-50"
+                    "transition-colors hover:bg-white/60 cursor-pointer",
                   )}
                   onClick={() =>
                     router.push(
@@ -617,13 +616,13 @@ export default function ProductListPage() {
                     )
                   }
                 >
-                  <td className="px-2 py-2 font-mono text-xs text-gray-600 whitespace-nowrap">
+                  <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">
                     {p.part}
                   </td>
-                  <td className="px-2 py-2 font-medium text-gray-900 max-w-[220px] truncate">
+                  <td className="px-3 py-2.5 font-medium text-gray-900 max-w-[220px] truncate">
                     {p.display_name}
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="px-3 py-2.5">
                     <span
                       className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium"
                       style={brandStyle}
@@ -632,18 +631,18 @@ export default function ProductListPage() {
                       {p.brand}
                     </span>
                   </td>
-                  <td className="px-2 py-2 text-gray-600 whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">
                     {p.fragrance || "—"}
                   </td>
-                  <td className="px-2 py-2 text-gray-600 whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">
                     {p.size || "—"}
                   </td>
-                  <td className="px-2 py-2">
-                    <span className="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                  <td className="px-3 py-2.5">
+                    <span className="inline-flex rounded-md bg-brand-900/6 px-2 py-0.5 text-xs font-medium text-ink-secondary">
                       {p.product_type}
                     </span>
                   </td>
-                  <td className="px-2 py-2 text-center">
+                  <td className="px-3 py-2.5 text-center">
                     {trend !== "unknown" ? (
                       <span
                         className={clsx(
@@ -659,11 +658,11 @@ export default function ProductListPage() {
                       <span className="text-gray-300 text-xs">—</span>
                     )}
                   </td>
-                  <td className="px-2 py-2 text-center">
+                  <td className="px-3 py-2.5 text-center">
                     <MediaBadge status={mediaLookup[p.part]} />
                   </td>
                   <td
-                    className="px-2 py-2 text-center"
+                    className="px-3 py-2.5 text-center"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
@@ -698,7 +697,7 @@ export default function ProductListPage() {
 
         {!loading && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="rounded-full bg-gray-100 p-3 mb-3">
+            <div className="rounded-full bg-white/70 p-3 mb-3">
               <Search size={18} className="text-gray-400" />
             </div>
             <p className="text-sm font-medium text-gray-900">
@@ -792,33 +791,29 @@ function TrendMultiSelect({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="true"
-        className={clsx(
-          "inline-flex min-w-[130px] items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-xs font-medium transition",
-          selected.size > 0
-            ? "border-gray-900 text-gray-900"
-            : "border-gray-200 text-gray-600",
-        )}
+        className="glass-btn min-w-[130px]"
+        data-active={selected.size > 0}
         title="Filter by trend"
       >
         <span className="truncate">{label}</span>
         <ChevronDown
-          size={12}
+          size={14}
           className={clsx(
-            "ml-auto shrink-0 transition-transform duration-150",
+            "ml-auto shrink-0 opacity-60",
             open && "rotate-180",
           )}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-30 mt-1 min-w-[190px] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="glass-menu absolute left-0 z-30 mt-2 min-w-[200px] overflow-hidden">
           <button
             type="button"
             onClick={() => onChange(new Set())}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {selected.size === 0 && <Check size={14} className="text-gray-900" />}
+              {selected.size === 0 && <Check size={14} className="text-brand-700" />}
             </span>
             <span
               className={clsx(
@@ -831,7 +826,7 @@ function TrendMultiSelect({
             <span className="text-xs tabular-nums text-gray-400">{totalCount}</span>
           </button>
 
-          <div className="border-t border-gray-100">
+          <div className="border-t border-brand-900/8">
             {TREND_OPTIONS.map((t) => {
               const cfg = TREND_CONFIG[t];
               const TrendIcon = cfg.icon;
@@ -842,10 +837,10 @@ function TrendMultiSelect({
                   type="button"
                   onClick={() => toggle(t)}
                   aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-gray-900" />}
+                    {on && <Check size={14} className="text-brand-700" />}
                   </span>
                   <TrendIcon size={13} className={clsx("shrink-0", cfg.color)} />
                   <span
@@ -925,33 +920,29 @@ function NeedsMediaMultiSelect({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="true"
-        className={clsx(
-          "inline-flex min-w-[130px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-          active
-            ? "bg-amber-50 text-amber-700 border-amber-200"
-            : "bg-white text-gray-500 border-gray-200 hover:border-gray-300",
-        )}
+        className="glass-btn min-w-[130px]"
+        data-active={active}
         title="Show products missing specific media"
       >
         <span className="truncate">{label}</span>
         <ChevronDown
-          size={12}
+          size={14}
           className={clsx(
-            "ml-auto shrink-0 transition-transform duration-150",
+            "ml-auto shrink-0 opacity-60",
             open && "rotate-180",
           )}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-30 mt-1 min-w-[220px] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="glass-menu absolute left-0 z-30 mt-2 min-w-[220px] overflow-hidden">
           <button
             type="button"
             onClick={() => onChange(allOn ? new Set() : new Set(ALL_MEDIA_KINDS))}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {allOn && <Check size={14} className="text-gray-900" />}
+              {allOn && <Check size={14} className="text-brand-700" />}
             </span>
             <span className={clsx("flex-1", allOn ? "font-medium text-gray-900" : "text-gray-600")}>
               Missing anything
@@ -959,7 +950,7 @@ function NeedsMediaMultiSelect({
             <span className="text-xs tabular-nums text-gray-400">{counts.any}</span>
           </button>
 
-          <div className="border-t border-gray-100">
+          <div className="border-t border-brand-900/8">
             {MEDIA_KINDS.map(({ kind, label: kLabel }) => {
               const on = selected.has(kind);
               return (
@@ -968,10 +959,10 @@ function NeedsMediaMultiSelect({
                   type="button"
                   onClick={() => toggle(kind)}
                   aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-gray-900" />}
+                    {on && <Check size={14} className="text-brand-700" />}
                   </span>
                   <span className={clsx("flex-1", on ? "font-medium text-gray-900" : "text-gray-600")}>
                     {kLabel}
@@ -986,7 +977,7 @@ function NeedsMediaMultiSelect({
             <button
               type="button"
               onClick={() => onChange(new Set())}
-              className="w-full border-t border-gray-100 px-3 py-2 text-left text-xs text-gray-500 hover:bg-gray-50"
+              className="w-full border-t border-brand-900/8 px-3 py-2 text-left text-xs text-ink-muted hover:bg-brand-50/80"
             >
               Clear
             </button>

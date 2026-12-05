@@ -12,7 +12,7 @@ const VIEWS = [
 
 export default function ProductsViewTabs({ active }: { active: (typeof VIEWS)[number]["key"] }) {
   return (
-    <nav aria-label="Products views" className="flex gap-6 border-b border-gray-200">
+    <nav aria-label="Products views" className="flex gap-6 border-b border-brand-900/10">
       {VIEWS.map((v) => (
         <Link
           key={v.key}
@@ -20,7 +20,7 @@ export default function ProductsViewTabs({ active }: { active: (typeof VIEWS)[nu
           aria-current={v.key === active ? "page" : undefined}
           className={clsx(
             "-mb-px border-b-2 pb-2 text-sm font-medium transition",
-            v.key === active ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900",
+            v.key === active ? "border-brand-700 text-brand-800" : "border-transparent text-ink-muted hover:border-brand-900/20 hover:text-ink",
           )}
         >
           {v.label}
