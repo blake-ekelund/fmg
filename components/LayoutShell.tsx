@@ -9,6 +9,7 @@ import TopBar from "@/components/TopBar";
 import Toaster from "@/components/ui/Toaster";
 import HelpAssistant from "@/components/HelpAssistant";
 import FragranceTheme from "@/components/FragranceTheme";
+import PageMain from "@/components/PageMain";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
@@ -126,7 +127,7 @@ export default function LayoutShell({
             every page's last row — pagination, totals, Save bars. Pages that
             fill the viewport exactly mark their root .app-full-height and
             opt out. */}
-        <main className="flex-1 pb-20 has-[.app-full-height]:pb-0">{children}</main>
+        <PageMain>{children}</PageMain>
       </div>
       <HelpAssistant />
       <Toaster />

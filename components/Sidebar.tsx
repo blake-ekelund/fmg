@@ -6,7 +6,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   LogOut,
-  Settings,
   ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
@@ -138,8 +137,6 @@ export default function Sidebar({
 
   const sidebarWidth = collapsed ? COLLAPSED_WIDTH : width;
 
-  const firstName = profile?.first_name || profile?.email || "";
-  const initial = (firstName.trim()[0] ?? "?").toUpperCase();
 
   return (
     <aside
@@ -395,46 +392,16 @@ export default function Sidebar({
         })}
       </nav>
 
-      {/* Who's signed in + the two things people look for down here */}
+      {/* What we stand for, then Log out. Settings and who is signed in live in
+          the top bar's menu. */}
       <div className="shrink-0 border-t border-brand-900/[0.08] p-2.5">
-        {!collapsed && profile && (
-          <div className="mb-1 flex items-center gap-2.5 px-2 py-1.5">
-            {profile.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={profile.avatar_url}
-                alt=""
-                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-brand-900/10"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[14px] font-semibold text-white">
-                {initial}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="truncate text-[14px] font-semibold leading-tight text-ink">
-                {firstName}
-              </div>
-              {profile.first_name && (
-                <div className="truncate text-[12.5px] leading-snug text-ink-muted">
-                  {profile.email}
-                </div>
-              )}
-            </div>
-          </div>
+        {!collapsed && (
+          <p className="sidebar-tagline">
+            Beautifully indulgent.
+            <br />
+            Authentically natural.
+          </p>
         )}
-        <Link
-          href="/settings"
-          title={collapsed ? "Settings" : undefined}
-          className={clsx(
-            ROW,
-            collapsed && "justify-center px-0",
-            isActive("/settings") ? ROW_ACTIVE : ROW_IDLE
-          )}
-        >
-          <Settings size={18} className="shrink-0" strokeWidth={1.75} />
-          {!collapsed && <span>Settings</span>}
-        </Link>
         <button
           onClick={handleLogout}
           title={collapsed ? "Log out" : undefined}
