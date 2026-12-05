@@ -77,7 +77,7 @@ export default function MarketplaceWriteTest() {
   }
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4">
+    <section className="glass-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-gray-900">Listings FMG can change today</h2>
@@ -95,7 +95,7 @@ export default function MarketplaceWriteTest() {
               setBusy("read");
               setReads((n) => n + 1);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="glass-btn"
           >
             <RefreshCw size={14} className={clsx(busy === "read" && "animate-spin")} />
             Check again
@@ -112,7 +112,7 @@ export default function MarketplaceWriteTest() {
           {listings.map((l) => {
             const text = l.marked ? l.description.slice(0, -MARK.length) : l.description;
             return (
-              <div key={l.site} className="rounded-lg border border-gray-200 p-3">
+              <div key={l.site} className="rounded-xl border border-brand-900/8 bg-white/55 p-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-semibold text-gray-900">{SITE[l.site]}</h3>
                   {!l.error && (
@@ -130,7 +130,7 @@ export default function MarketplaceWriteTest() {
                       type="button"
                       disabled={busy !== null}
                       onClick={() => void change(l.site, l.marked ? "remove" : "add")}
-                      className="ml-auto rounded-lg bg-gray-900 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                      className="glass-btn glass-btn-primary ml-auto"
                     >
                       {busy === l.site ? "Writing…" : l.marked ? "Remove test marker" : "Add test marker"}
                     </button>
@@ -145,7 +145,7 @@ export default function MarketplaceWriteTest() {
                       {l.ref} · {l.status}
                     </p>
                     <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Description on {SITE[l.site]} now</p>
-                    <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                    <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-brand-900/5 px-3 py-2 text-sm text-ink-secondary">
                       {text}
                       {l.marked && <mark className="rounded bg-amber-200 px-1 font-medium text-amber-900">{MARK.trim()}</mark>}
                     </p>

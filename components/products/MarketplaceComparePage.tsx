@@ -60,7 +60,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 function SitePill({ listing }: { listing: SiteListing | null }) {
-  if (!listing) return <span className="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">Not listed</span>;
+  if (!listing) return <span className="inline-flex rounded-md bg-brand-900/6 px-2 py-0.5 text-xs font-medium text-ink-muted">Not listed</span>;
   if (!listing.differences) return <span className="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Matches</span>;
   return (
     <span className="inline-flex rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
@@ -74,7 +74,7 @@ function SiteCell({ listing, inFmg }: { listing: SiteListing | null; inFmg: bool
   return (
     <td className="max-w-[260px] px-3 py-2.5 align-top">
       {listing && !inFmg ? (
-        <span className="inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Listed</span>
+        <span className="inline-flex rounded-md bg-brand-900/6 px-2 py-0.5 text-xs font-medium text-ink-secondary">Listed</span>
       ) : (
         <SitePill listing={listing} />
       )}
@@ -353,7 +353,7 @@ export default function MarketplaceComparePage() {
   const loading = rows === null;
   const shown = filtered.slice(0, limit);
   const select =
-    "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300";
+    "glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary";
 
   return (
     <div className="space-y-3 px-4 py-4 md:px-8 md:py-5">
@@ -362,9 +362,9 @@ export default function MarketplaceComparePage() {
 
       <MarketplaceWriteTest />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[240px] max-w-[460px] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
           <input
             value={query}
             onChange={(e) => {
@@ -373,7 +373,7 @@ export default function MarketplaceComparePage() {
             }}
             placeholder="Search by SKU or product…"
             aria-label="Search products"
-            className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
           />
         </div>
         <select value={site} onChange={(e) => {
@@ -394,7 +394,7 @@ export default function MarketplaceComparePage() {
             </option>
           ))}
         </select>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -403,22 +403,24 @@ export default function MarketplaceComparePage() {
               setReads((n) => n + 1);
             }}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-40"
+            className="glass-btn"
           >
-            <RefreshCw size={14} className={clsx(loading && "animate-spin")} /> Refresh
+            <RefreshCw size={15} className={clsx(loading && "animate-spin")} />
+            Refresh
           </button>
           <button
             type="button"
             onClick={download}
             disabled={!filtered.length}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
+            className="glass-btn glass-btn-primary"
           >
-            <Download size={14} /> Download
+            <Download size={15} />
+            Download
           </button>
         </div>
       </div>
 
-      {summary && <p className="text-sm text-gray-700">{summary}</p>}
+      {summary && <p className="text-sm text-ink-secondary">{summary}</p>}
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {errors.map((e) => (
@@ -427,10 +429,10 @@ export default function MarketplaceComparePage() {
         </div>
       ))}
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-gray-100 text-left text-[11px] uppercase tracking-wider text-gray-500">
+            <tr className="glass-table-head text-left text-[11px] uppercase tracking-wider text-ink-muted">
               <th className="px-3 py-2.5 font-semibold">SKU</th>
               <th className="px-3 py-2.5 font-semibold">Product</th>
               {sites.map((s) => (
@@ -440,13 +442,13 @@ export default function MarketplaceComparePage() {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="glass-rows">
             {loading &&
               [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-                <tr key={i} className="border-b border-gray-50">
+                <tr key={i}>
                   {[70, 240, 110, 110].slice(0, 2 + sites.length).map((w, j) => (
                     <td key={j} className="px-3 py-3">
-                      <div className="h-3 animate-pulse rounded bg-gray-100" style={{ width: w }} />
+                      <div className="h-3 animate-pulse rounded bg-brand-900/8" style={{ width: w }} />
                     </td>
                   ))}
                 </tr>
@@ -464,7 +466,7 @@ export default function MarketplaceComparePage() {
                     setOpenRow(r);
                     setPanelOpen(true);
                   }}
-                  className="cursor-pointer border-b border-gray-50 transition hover:bg-gray-50"
+                  className="cursor-pointer transition hover:bg-white/60"
                 >
                   <td className="whitespace-nowrap px-3 py-2.5 align-top font-medium text-gray-900">{r.sku}</td>
                   <td className="min-w-[220px] max-w-[420px] px-3 py-2.5 align-top text-gray-900">
@@ -483,7 +485,7 @@ export default function MarketplaceComparePage() {
 
         {!loading && !filtered.length && (
           <div className="flex flex-col items-center justify-center py-12 text-center">
-            <div className="mb-3 rounded-full bg-gray-100 p-3">
+            <div className="mb-3 rounded-full bg-white/70 p-3">
               <Search size={18} className="text-gray-400" />
             </div>
             <p className="text-sm font-medium text-gray-900">{all.length ? "No products match those filters" : "Nothing to show yet"}</p>
@@ -495,20 +497,20 @@ export default function MarketplaceComparePage() {
       </div>
 
       {!loading && filtered.length > 0 && (
-        <div className="flex items-center justify-between text-sm text-gray-500">
+        <div className="flex items-center justify-between text-xs text-ink-muted">
           <span>
             Showing {shown.length.toLocaleString()} of {filtered.length.toLocaleString()}
             {filtered.length !== all.length ? ` (${all.length.toLocaleString()} in all)` : ""}
           </span>
           {filtered.length > shown.length && (
-            <button type="button" onClick={() => setLimit((n) => n + 100)} className="font-medium text-gray-700 hover:text-gray-900">
+            <button type="button" onClick={() => setLimit((n) => n + 100)} className="glass-btn">
               Show 100 more
             </button>
           )}
         </div>
       )}
 
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-ink-muted">
         This page only reads. Nothing here changes a listing on MarketTime or Faire. Names and photo counts are shown for
         reference and never counted as differences.
         {loadedAt ? ` Read from the sites at ${new Date(loadedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}; Refresh reads them again.` : ""}
