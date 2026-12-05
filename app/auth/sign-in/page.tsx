@@ -191,16 +191,19 @@ export default function SignInPage() {
             Beautifully indulgent.
           </p>
 
-          {/* External link */}
-          <div className="mt-4 text-center">
-            <a
-              href="https://naturalinspirations.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-ink-subtle hover:text-brand-700 transition"
-            >
-              naturalinspirations.com &rarr;
-            </a>
+          {/* Our two stores */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
+            {["naturalinspirations.com", "sassyandco.com"].map((site) => (
+              <a
+                key={site}
+                href={`https://${site}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm text-ink-subtle hover:text-brand-700 transition"
+              >
+                {site} &rarr;
+              </a>
+            ))}
           </div>
         </div>
       </main>

@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useRouter } from "next/navigation";
 import { LogoMark } from "@/components/ui/Logo";
+import { Lock } from "lucide-react";
+import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
+import { AuthArt, AuthRoot } from "@/components/auth/AuthFragrance";
 
 export default function ResetPasswordPage() {
   const supabase = supabaseBrowser();
@@ -26,6 +29,7 @@ export default function ResetPasswordPage() {
   // supabase.co). Exchange it for a session on load so updateUser() works. The
   // legacy hash flow (session already in the URL) still works untouched.
   useEffect(() => {
+    document.title = "Set a new password · FMG Portal";
     const params = new URLSearchParams(window.location.search);
     const tokenHash = params.get("token_hash");
     const type = params.get("type");
@@ -82,100 +86,139 @@ export default function ResetPasswordPage() {
     if (e.key === "Enter" && !loading && !verifying && ready) updatePassword();
   }
 
+  const inputClass =
+    "w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-3 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition";
+
   return (
-    <div className="relative min-h-screen flex items-center justify-center px-4 overflow-hidden bg-brand-950">
-      {/* Brand-tinted ambient wash */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-32 -left-32 h-[460px] w-[460px] rounded-full bg-brand-500/25 blur-3xl animate-[float_8s_ease-in-out_infinite]" />
-        <div className="absolute top-1/2 -right-24 h-[380px] w-[380px] rounded-full bg-accent-500/12 blur-3xl animate-[float_10s_ease-in-out_2s_infinite_reverse]" />
-        <div className="absolute -bottom-20 left-1/3 h-[320px] w-[320px] rounded-full bg-brand-400/15 blur-3xl animate-[float_12s_ease-in-out_4s_infinite]" />
-      </div>
+    <AuthRoot>
+      {/* LEFT — catalog lifestyle photography + FMG lockup */}
+      <AuthBrandPanel />
 
-      <div className="relative z-10 w-full max-w-sm">
-        {/* Brand header */}
-        <div className="flex flex-col items-center text-center mb-8">
-          <LogoMark size={52} className="mb-5 rounded-[15px] ring-1 ring-white/15 shadow-raised" />
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            Fragrance Marketing Group
-          </h1>
-          <p className="mt-2 text-sm text-white/50">Set a new password</p>
+      {/* RIGHT — set a new password */}
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden auth-wash px-5 py-12 lg:min-h-0">
+        {/* Soft brand wash on the mobile view (no left panel there) */}
+        <div className="pointer-events-none absolute inset-0 lg:hidden">
+          <div className="absolute -top-24 right-0 h-[320px] w-[320px] rounded-full bg-brand-500/10 blur-3xl" />
+          <div className="absolute bottom-0 -left-16 h-[280px] w-[280px] rounded-full bg-accent-500/8 blur-3xl" />
         </div>
 
-        <div className="bg-white/95 backdrop-blur-xl border border-white/10 rounded-2xl p-6 space-y-4 shadow-overlay">
-          {success ? (
-            <div className="space-y-2 text-center py-2">
-              <p className="text-sm font-medium text-ink">
-                Your password has been updated.
-              </p>
-              <p className="text-xs text-ink-muted">Redirecting you to sign in…</p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <label htmlFor="password" className="block text-xs font-medium text-ink-secondary">
-                  New password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
-                  placeholder="At least 8 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="confirm" className="block text-xs font-medium text-ink-secondary">
-                  Confirm password
-                </label>
-                <input
-                  id="confirm"
-                  type="password"
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
-                  placeholder="Re-enter your password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                />
-              </div>
-
-              {error && (
-                <p className="rounded-lg bg-critical-soft px-3 py-2 text-sm text-critical">
-                  {error}
+        <div className="relative z-10 w-full max-w-[30rem]">
+          {/* Form card */}
+          <div className="glass-card relative overflow-hidden">
+            {/* The fragrance's drawing behind the heading, as on sign-in */}
+            <div className="dash-ni-hero auth-card-art">
+              <AuthArt />
+              <div className="relative px-10 pb-9 pt-10">
+                <div className="mb-6 flex items-center gap-3">
+                  <LogoMark size={40} className="rounded-[10px] ring-1 ring-line shadow-raised" />
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">
+                    Password Reset
+                  </span>
+                </div>
+                {/* Kept narrow so the words stay clear of the drawing on the right */}
+                <h1 className="font-display max-w-[17rem] text-[3.25rem] leading-none text-ink">
+                  Set a new password
+                </h1>
+                <p className="mt-2.5 max-w-[17rem] text-base text-ink-muted">
+                  {success ? "All set." : "Choose one with at least 8 characters."}
                 </p>
-              )}
-
-              <button
-                type="button"
-                onClick={updatePassword}
-                disabled={loading || verifying || !ready}
-                className="w-full rounded-lg bg-brand-700 py-2.5 text-sm font-medium text-white hover:bg-brand-800 hover:shadow-raised active:scale-[0.98] transition-all disabled:opacity-50"
-              >
-                {verifying ? "Verifying link…" : loading ? "Updating…" : "Update password"}
-              </button>
-
-              <div className="text-center">
-                <a
-                  href="/auth/sign-in"
-                  className="text-sm text-ink-muted hover:text-brand-700 transition"
-                >
-                  Back to sign in
-                </a>
               </div>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
 
-      {/* Keyframe for floating blobs */}
-      <style>{`
-        @keyframes float {
-          0%, 100% { transform: translateY(0) scale(1); }
-          50% { transform: translateY(-30px) scale(1.05); }
-        }
-      `}</style>
-    </div>
+            <div className="space-y-5 px-10 pb-10 pt-8">
+              {success ? (
+                <div className="space-y-2 rounded-xl border border-line bg-surface-muted p-4 text-center">
+                  <p className="text-sm font-medium text-ink">Your password has been updated.</p>
+                  <p className="text-xs text-ink-muted">Redirecting you to sign in…</p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <label htmlFor="password" className="block text-sm font-medium text-ink-secondary">
+                      New password
+                    </label>
+                    <div className="relative">
+                      <Lock size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+                      <input
+                        id="password"
+                        type="password"
+                        autoComplete="new-password"
+                        className={inputClass}
+                        placeholder="At least 8 characters"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="confirm" className="block text-sm font-medium text-ink-secondary">
+                      Confirm password
+                    </label>
+                    <div className="relative">
+                      <Lock size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+                      <input
+                        id="confirm"
+                        type="password"
+                        autoComplete="new-password"
+                        className={inputClass}
+                        placeholder="Re-enter your password"
+                        value={confirm}
+                        onChange={(e) => setConfirm(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                      />
+                    </div>
+                  </div>
+
+                  {error && (
+                    <p role="alert" className="rounded-lg bg-critical-soft px-3 py-2 text-sm text-critical">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={updatePassword}
+                    disabled={loading || verifying || !ready}
+                    className="mt-1 w-full rounded-lg bg-brand-700 py-3 text-base font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
+                  >
+                    {verifying ? "Verifying link…" : loading ? "Updating…" : "Update password"}
+                  </button>
+
+                  <div className="pt-1 text-center">
+                    <a href="/auth/sign-in" className="text-sm text-ink-muted hover:text-brand-700 transition">
+                      Back to sign in
+                    </a>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* What we stand for */}
+          <p className="font-display mt-9 text-center text-[1.6rem] leading-snug text-ink-secondary">
+            Authentically natural.
+            <br />
+            Beautifully indulgent.
+          </p>
+
+          {/* Our two stores */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
+            {["naturalinspirations.com", "sassyandco.com"].map((site) => (
+              <a
+                key={site}
+                href={`https://${site}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm text-ink-subtle hover:text-brand-700 transition"
+              >
+                {site} &rarr;
+              </a>
+            ))}
+          </div>
+        </div>
+      </main>
+    </AuthRoot>
   );
 }
