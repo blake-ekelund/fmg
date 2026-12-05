@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-05",
     title: "Key Dates: a page for each date, and filters",
     body:
-      "Key Dates now looks like the Task List, with a search box and Group, Owner and Status filters. Click a key date to open it on its own page, with this year's start, due and day and everything about its rule. Changes wait until you click Save changes.",
+      "Key Dates now looks like the Task List, with a search box and Group, Owner and Status filters. Click a key date to open it on its own page, with this year's start, due and day and everything about its rule. Changes save on their own, like a task.",
     href: "/key-dates",
     linkLabel: "Open Key Dates",
   },

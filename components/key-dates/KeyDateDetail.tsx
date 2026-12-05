@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Check, Loader2, RotateCcw, Trash2 } from "lucide-react";
@@ -14,8 +14,12 @@ import { STATE_CHIP, deleteKeyDate, fetchKeyDates, saveKeyDate, setKeyDateDay, s
 /**
  * One key date on its own page (/key-dates/[id], or /key-dates/new): what it
  * is and where it stands on the left, its rule on the right. Laid out like a
- * task's page. Unlike a task, changes wait for Save: a rule change moves the
- * start and due dates, so it shouldn't land halfway through typing.
+ * task's page, and like a task every change saves itself.
+ *
+ * Saving a rule can put a task on the owner's list (the server adds one as soon
+ * as the start date has come), so a number or a date is saved when you leave
+ * its box, never halfway through typing it: "6" on the way to "60" days of lead
+ * time must not reach the server. Words save a second after you stop typing.
  */
 
 const FIELD =
@@ -113,21 +117,26 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
 
   const [f, setF] = useState<Form>(() => toForm(item, today));
   const [day, setDay] = useState(cur?.day ?? "");
+  /** Everything on the page that can be saved, as one value to compare. */
+  const sig = JSON.stringify([f, day]);
+  // Compared with what was last sent, not with what came back: the server
+  // tidies some values (blank checklist lines), which must not read as a change.
+  const [savedSig, setSavedSig] = useState(sig);
+  const [failedSig, setFailedSig] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "done" | "delete" | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** Bumped when a box loses focus, so a held number or date gets saved. */
+  const [tick, setTick] = useState(0);
 
-  const set = (patch: Partial<Form>) => {
-    setF((x) => ({ ...x, ...patch }));
-    setSaved(false);
-  };
+  const set = (patch: Partial<Form>) => setF((x) => ({ ...x, ...patch }));
   const event = f.kind === "event";
   const num = (v: string, hi: number) => Math.max(0, Math.min(hi, Math.floor(Number(v) || 0)));
-  const dayChanged = !!cur && !!day && day !== cur.day;
-  const dirty = JSON.stringify(f) !== JSON.stringify(toForm(item, today)) || dayChanged;
+  const dirty = sig !== savedSig;
+  const valid = !!f.name.trim() && f.first_year >= 2026;
 
-  // Leaving with typed changes asks first.
+  // Leaving with a change still on its way asks first.
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -135,14 +144,13 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  async function run(kind: "save" | "done" | "delete", work: () => Promise<KeyDatesPayload>, then?: () => void) {
+  async function run(kind: "done" | "delete", work: () => Promise<KeyDatesPayload>, then?: () => void) {
     setBusy(kind);
     setError(null);
     try {
       const p = await work();
       if (then) then();
       else onData(p);
-      if (kind === "save") setSaved(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save. Try again.");
     } finally {
@@ -150,18 +158,58 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
     }
   }
 
-  const save = () =>
-    run(
-      "save",
-      async () => {
-        let p = await saveKeyDate(item?.id ?? null, { ...f, checklist: f.checklist.split("\n") });
-        // Only when they changed this year's day itself.
-        if (item && cur && dayChanged) p = await setKeyDateDay(item.id, cur.year, day);
-        return p;
-      },
-      // A new one has no page of its own until the list is read again.
-      item ? undefined : () => router.push("/key-dates"),
-    );
+  async function save() {
+    const sent = sig;
+    setBusy("save");
+    setError(null);
+    try {
+      let p = await saveKeyDate(item?.id ?? null, { ...f, checklist: f.checklist.split("\n") });
+      // Only when they changed this year's day itself.
+      if (item && cur && day && day !== cur.day) p = await setKeyDateDay(item.id, cur.year, day);
+      if (!item) {
+        // A new one: carry on on its own page, where it saves itself from here.
+        const made = p.items.find((k) => !data.items.some((o) => o.id === k.id));
+        gone.current = true;
+        router.replace(made ? `/key-dates/${made.id}` : "/key-dates");
+        return;
+      }
+      onData(p);
+      setSavedSig(sent);
+      setFailedSig(null);
+      setJustSaved(true);
+    } catch (e) {
+      setFailedSig(sent);
+      setError(`Your last change didn't save (${e instanceof Error ? e.message : "no connection"}). Change it again to retry.`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /* ─── Saving on its own ─── */
+  const autosave = !!item && canEdit && dirty && valid && !busy && sig !== failedSig;
+  const saveRef = useRef(save);
+  const pending = useRef(false);
+  /** Deleted, or moved to its new page: nothing more to save from here. */
+  const gone = useRef(false);
+  useEffect(() => {
+    saveRef.current = save;
+    pending.current = autosave;
+  });
+  useEffect(() => {
+    if (!autosave) return;
+    // Still typing a number or a date: wait until they leave the box.
+    const el = document.activeElement as HTMLInputElement | null;
+    if (el?.tagName === "INPUT" && (el.type === "number" || el.type === "date")) return;
+    const t = setTimeout(() => void saveRef.current(), 1000);
+    return () => clearTimeout(t);
+  }, [autosave, sig, tick]);
+  // Leaving the page inside that second still saves.
+  useEffect(
+    () => () => {
+      if (pending.current && !gone.current) void saveRef.current();
+    },
+    [],
+  );
 
   // What the rule works out to, so a lead time can be checked before saving.
   const preview = occurrence({ ...f, id: "", sort: 0, checklist: [] }, Math.max(f.first_year, cur?.year ?? f.first_year));
@@ -182,17 +230,21 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
             <>
               <Loader2 size={12} className="animate-spin" /> Saving…
             </>
-          ) : saved && !dirty ? (
+          ) : !item ? null : dirty && !valid ? (
+            f.name.trim() ? "The year needs to be 2026 or later" : "It needs a name to save"
+          ) : dirty ? (
+            sig === failedSig ? "Not saved" : "Not saved yet"
+          ) : justSaved ? (
             <>
               <Check size={12} className="text-green-600" /> Saved
             </>
-          ) : dirty ? (
-            "Changes not saved yet"
-          ) : null}
+          ) : (
+            "Changes save on their own"
+          )}
         </span>
-        {canEdit ? (
-          <button type="button" disabled={!!busy || !dirty || !f.name.trim()} onClick={() => void save()} className="glass-btn glass-btn-primary">
-            {busy === "save" ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} {item ? "Save changes" : "Add key date"}
+        {canEdit && !item ? (
+          <button type="button" disabled={!!busy || !valid} onClick={() => void save()} className="glass-btn glass-btn-primary">
+            {busy === "save" ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Add key date
           </button>
         ) : null}
       </div>
@@ -204,7 +256,7 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
         </div>
       ) : null}
 
-      <fieldset disabled={!canEdit} className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <fieldset disabled={!canEdit} onBlur={() => setTick((t) => t + 1)} className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ─── The date ─── */}
         <div className="glass-card min-w-0 overflow-hidden">
           <div className="border-b border-brand-900/8 px-5 py-5 md:px-8 md:py-6">
@@ -362,10 +414,7 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
                 min={`${cur.year}-01-01`}
                 max={`${cur.year}-12-31`}
                 value={day}
-                onChange={(e) => {
-                  setDay(e.target.value);
-                  setSaved(false);
-                }}
+                onChange={(e) => setDay(e.target.value)}
                 className={FIELD}
               />
               <p className="mt-1 text-xs text-gray-500">Change this when only {cur.year} is different, like a show&apos;s dates.</p>
@@ -416,7 +465,12 @@ function Body({ item, data, onData }: { item: KeyDateView | null; data: KeyDates
                   <button
                     type="button"
                     disabled={!!busy}
-                    onClick={() => void run("delete", () => deleteKeyDate(item.id), () => router.push("/key-dates"))}
+                    onClick={() =>
+                      void run("delete", () => deleteKeyDate(item.id), () => {
+                        gone.current = true;
+                        router.push("/key-dates");
+                      })
+                    }
                     className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
                   >
                     {busy === "delete" ? "Deleting…" : "Delete for good"}
