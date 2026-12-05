@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { buildExport, readExportSpec } from "@/lib/assistant/reportExport";
+import type { UserRole } from "@/components/UserContext";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 /**
  * GET /api/help/usage?days=30 — the Sage usage log for the Sage Usage page.
@@ -14,6 +17,11 @@ export const runtime = "nodejs";
  * of, oldest first, with Sage's answers (kept since migration 20261204070000;
  * older rows have none, and a row with no chat key comes back on its own).
  *
+ * GET /api/help/usage?file=<row id>&n=0 — one of the workbooks Sage made in
+ * that answer, rebuilt now from its saved recipe under the caller's own role
+ * (kept since migration 20261204130000). A sheet that is a lookup shows
+ * today's data; a table Sage typed in is exactly as it was.
+ *
  * PATCH /api/help/usage { id, resolved } — mark a question as resolved (or
  * put it back), so it leaves "Where Sage fell short" and "Needs a look".
  */
@@ -23,6 +31,24 @@ const COLUMNS =
 /** Added by migration 20261204080000; until it is pushed the log still loads, without the Resolve buttons. */
 const RESOLVED = ", resolved_at";
 const NO_RESOLVED = /resolved_at|resolved_by/i;
+/** Added by migration 20261204130000; until it is pushed the log loads without workbooks. */
+const FILES = ", files";
+const NO_FILES = /\bfiles\b/i;
+const SAFE_FILENAME = /^[\w\- ]+\.(xlsx|csv)$/;
+
+type SavedFile = { label?: unknown; filename?: unknown; spec?: unknown };
+/** What the page needs to draw a workbook's button: never the recipe itself. */
+function fileNames(row: Record<string, unknown>): Record<string, unknown> {
+  const { files, ...rest } = row;
+  const list = Array.isArray(files) ? (files as SavedFile[]) : [];
+  return {
+    ...rest,
+    files: list.map((f) => ({
+      label: typeof f?.label === "string" ? f.label : "Workbook",
+      filename: typeof f?.filename === "string" ? f.filename : "report.xlsx",
+    })),
+  };
+}
 const PAGE = 1000;
 const MAX_ROWS = 5000;
 
@@ -35,6 +61,8 @@ export async function GET(request: Request) {
 
   const chatOf = new URL(request.url).searchParams.get("chat");
   if (chatOf) return chat(chatOf);
+  const fileOf = new URL(request.url).searchParams.get("file");
+  if (fileOf) return file(fileOf, Number(new URL(request.url).searchParams.get("n") ?? 0), user.access as UserRole);
 
   const asked = Number(new URL(request.url).searchParams.get("days"));
   const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
@@ -42,6 +70,7 @@ export async function GET(request: Request) {
 
   const rows: Record<string, unknown>[] = [];
   let canResolve = true;
+  let hasFiles = true;
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
     // A stable order (time, then id) so paging can't skip or repeat rows.
     const page = (cols: string) =>
@@ -52,10 +81,14 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + PAGE - 1);
-    let { data, error } = await page(COLUMNS + (canResolve ? RESOLVED : ""));
-    if (error && canResolve && NO_RESOLVED.test(error.message)) {
-      canResolve = false;
-      ({ data, error } = await page(COLUMNS));
+    const cols = () => COLUMNS + (canResolve ? RESOLVED : "") + (hasFiles ? FILES : "");
+    let { data, error } = await page(cols());
+    // A column whose migration isn't applied yet is dropped and the page read again.
+    for (let tries = 0; error && tries < 2; tries++) {
+      if (hasFiles && NO_FILES.test(error.message)) hasFiles = false;
+      else if (canResolve && NO_RESOLVED.test(error.message)) canResolve = false;
+      else break;
+      ({ data, error } = await page(cols()));
     }
     if (error) {
       // Table not there yet: the page explains what to do instead of erroring.
@@ -64,11 +97,11 @@ export async function GET(request: Request) {
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-    rows.push(...((data ?? []) as unknown as Record<string, unknown>[]));
+    rows.push(...((data ?? []) as unknown as Record<string, unknown>[]).map(fileNames));
     if (!data || data.length < PAGE) break;
   }
 
-  return NextResponse.json({ ready: true, days, rows, canResolve, truncated: rows.length >= MAX_ROWS });
+  return NextResponse.json({ ready: true, days, rows, canResolve, hasFiles, truncated: rows.length >= MAX_ROWS });
 }
 
 export async function PATCH(request: Request) {
@@ -112,12 +145,41 @@ async function chat(rowId: string) {
   if (!row) return NextResponse.json({ error: "That question is no longer in the log." }, { status: 404 });
 
   const r = row as { id: string; user_id: string | null; chat_id: string | null };
-  let q = supabaseServer.from("sage_usage_events").select(COLUMNS + ", answer");
-  // (resolved_at is left out here: the panel takes it from the row that was clicked.)
-  // A chat is one person's: the key alone never pulls in someone else's rows.
-  if (r.chat_id && r.user_id) q = q.eq("chat_id", r.chat_id).eq("user_id", r.user_id);
-  else q = q.eq("id", r.id);
-  const { data, error: e2 } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(200);
+  const turns = (cols: string) => {
+    let q = supabaseServer.from("sage_usage_events").select(cols);
+    // (resolved_at is left out here: the panel takes it from the row that was clicked.)
+    // A chat is one person's: the key alone never pulls in someone else's rows.
+    if (r.chat_id && r.user_id) q = q.eq("chat_id", r.chat_id).eq("user_id", r.user_id);
+    else q = q.eq("id", r.id);
+    return q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(200);
+  };
+  let { data, error: e2 } = await turns(COLUMNS + ", answer" + FILES);
+  if (e2 && NO_FILES.test(e2.message)) ({ data, error: e2 } = await turns(COLUMNS + ", answer"));
   if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
-  return NextResponse.json({ ready: true, turns: data ?? [] });
+  return NextResponse.json({ ready: true, turns: ((data ?? []) as unknown as Record<string, unknown>[]).map(fileNames) });
+}
+
+/** One workbook from an answer, rebuilt now under the caller's role. */
+async function file(rowId: string, n: number, role: UserRole) {
+  if (!/^[0-9a-f-]{36}$/i.test(rowId) || !Number.isInteger(n) || n < 0) {
+    return NextResponse.json({ error: "Unknown workbook." }, { status: 400 });
+  }
+  const { data, error } = await supabaseServer.from("sage_usage_events").select("files").eq("id", rowId).maybeSingle();
+  if (error) return NextResponse.json({ error: "Workbooks aren't being kept yet. Blake needs to run the database update first." }, { status: 409 });
+  const list = Array.isArray((data as { files?: unknown } | null)?.files) ? ((data as { files: SavedFile[] }).files) : [];
+  const saved = list[n];
+  if (!saved) return NextResponse.json({ error: "That workbook wasn't kept with this question." }, { status: 404 });
+  try {
+    const spec = readExportSpec(saved.spec);
+    const { body, contentType } = await buildExport(spec, role);
+    const filename =
+      typeof saved.filename === "string" && SAFE_FILENAME.test(saved.filename) && saved.filename.endsWith("." + spec.format)
+        ? saved.filename
+        : "report." + spec.format;
+    return new Response(body as BodyInit, {
+      headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "no-store" },
+    });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "That workbook couldn't be built." }, { status: 400 });
+  }
 }

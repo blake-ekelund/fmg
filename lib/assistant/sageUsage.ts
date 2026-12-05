@@ -31,6 +31,20 @@ export function outcomeOf(answer: string, failed: boolean): SageOutcome {
 
 const MAX_ANSWER = 20_000;
 
+/** A workbook Sage made in an answer (its Download button), kept so it can be opened from Sage Usage. */
+export type UsageFile = { label: string; filename: string; spec: unknown };
+/** A workbook's recipe is small unless Sage typed a big table into it; past this it isn't kept. */
+const MAX_FILES_CHARS = 400_000;
+function keepFiles(files: UsageFile[] | undefined): UsageFile[] | null {
+  const list = (files ?? []).slice(0, 10);
+  if (!list.length) return null;
+  try {
+    return JSON.stringify(list).length <= MAX_FILES_CHARS ? list : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function logSageUsage(row: {
   userId: string;
   role: string;
@@ -42,6 +56,8 @@ export async function logSageUsage(row: {
   chatId: string | null;
   tally: UsageTally;
   answer: string;
+  /** The workbooks Sage offered as Download buttons in this answer. */
+  files?: UsageFile[];
   failed: boolean;
   startedAt: number;
 }): Promise<string | null> {
@@ -66,9 +82,13 @@ export async function logSageUsage(row: {
     };
     const insert = (values: Record<string, unknown>) =>
       supabaseServer.from("sage_usage_events").insert(values).select("id").single();
-    let { data, error } = await insert({ ...base, chat_id: row.chatId, answer: row.answer.slice(0, MAX_ANSWER) });
-    // The answer / chat columns aren't there until their migration is applied:
-    // keep logging the question the old way rather than losing the row.
+    const withChat = { ...base, chat_id: row.chatId, answer: row.answer.slice(0, MAX_ANSWER) };
+    const files = keepFiles(row.files);
+    let { data, error } = await insert(files ? { ...withChat, files } : withChat);
+    // The files column (20261204130000) and the answer / chat columns aren't
+    // there until their migrations are applied: keep logging the question the
+    // older way rather than losing the row.
+    if (error && files) ({ data, error } = await insert(withChat));
     if (error) ({ data, error } = await insert(base));
     if (error || !data) return null;
     return data.id as string;

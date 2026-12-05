@@ -817,6 +817,7 @@ A log of what people ask Sage: who asked, which page they were on, what Sage did
 - A one-sentence summary: how many questions, from how many people, how many Sage couldn't help with, and who asked the most.
 - The table, newest first: **When**, **Who**, **Page**, **Question**, **What Sage did**, **How it ended** and **Rating**. Rows worth reading are tinted.
 - **Download** saves what's showing as a spreadsheet file.
+- **Workbooks:** when Sage made someone a spreadsheet, the file shows as a button under **What Sage did** and in the open chat. Click it to download the same workbook. It is built again when you click, so a sheet that looks data up shows today's numbers. Workbooks made before this was switched on can't be shown.
 
 ## How it ended
 - **Answered**: Sage gave an answer.
@@ -827,7 +828,8 @@ A log of what people ask Sage: who asked, which page they were on, what Sage did
 1. **Find what Sage is missing:** choose **Needs a look** in the second menu. It shows questions Sage couldn't help with, ones that broke, and ones the person marked not helpful, until someone marks them resolved.
 2. **See one person's questions:** pick their name in the first menu.
 3. **Clear one you've dealt with:** click **Mark resolved** under **How it ended** on the row, or at the top of the open chat. It leaves **Needs a look** and the dashboard's **Where Sage fell short** card (there, click the check beside the question). Choose **Resolved** in the second menu to see them again, and **Resolved · put back** to undo.
-4. **See the thumbs:** people rate an answer with the thumbs under it in Sage. Choose **Marked not helpful** or **Marked helpful**.
+4. **See the workbooks Sage made:** choose **Made a workbook** in the second menu, then click a file to download it.
+5. **See the thumbs:** people rate an answer with the thumbs under it in Sage. Choose **Marked not helpful** or **Marked helpful**.
 
 ## Good to know
 A "Follow-up" note under a question means it was not the first question in that chat. You can also ask Sage about this log, for example "what did the team ask Sage this week?".`,

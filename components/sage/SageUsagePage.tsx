@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { Check, Download, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, Download, FileSpreadsheet, Loader2, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import SlideOver from "@/components/ui/SlideOver";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -16,6 +16,9 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
  * Reads /api/help/usage. Click a question to open the whole chat it was part
  * of, with Sage's answers (kept from the day that was switched on; earlier
  * questions have no answer to show).
+ *
+ * A workbook Sage made (its Download button in the chat) shows under the
+ * question and in the chat, and can be opened from here.
  */
 
 export type Row = {
@@ -36,6 +39,8 @@ export type Row = {
   rating: 1 | -1 | null;
   /** Set when an owner or admin marked a fell-short question as dealt with. */
   resolved_at?: string | null;
+  /** The workbooks Sage made in this answer (kept from the day that was switched on). */
+  files?: { label: string; filename: string }[];
 };
 
 /** One question of a chat, with what Sage said back. */
@@ -48,11 +53,12 @@ const PERIODS = [
   { days: 365, label: "Last 12 months" },
 ];
 
-type Show = "all" | "attention" | "resolved" | "answered" | "could_not_help" | "error" | "up" | "down";
+type Show = "all" | "attention" | "resolved" | "files" | "answered" | "could_not_help" | "error" | "up" | "down";
 const SHOW: { value: Show; label: string }[] = [
   { value: "all", label: "Every question" },
   { value: "attention", label: "Needs a look" },
   { value: "resolved", label: "Resolved" },
+  { value: "files", label: "Made a workbook" },
   { value: "could_not_help", label: "Sage couldn't help" },
   { value: "error", label: "Something broke" },
   { value: "down", label: "Marked not helpful" },
@@ -124,6 +130,62 @@ export async function saveResolved(id: string, resolved: boolean): Promise<strin
   const json = (await res.json().catch(() => null)) as { resolved_at?: string | null; error?: string } | null;
   if (!res.ok || !json) throw new Error(json?.error ?? "That didn't save. Please try again.");
   return json.resolved_at ?? null;
+}
+
+/** Fetch one of a question's workbooks and save it. It is rebuilt now, as the person clicking. */
+async function openWorkbook(id: string, n: number, filename: string): Promise<void> {
+  const { data } = await supabaseBrowser().auth.getSession();
+  const token = data.session?.access_token;
+  const res = await fetch("/api/help/usage?file=" + encodeURIComponent(id) + "&n=" + n, {
+    cache: "no-store",
+    headers: token ? { Authorization: "Bearer " + token } : {},
+  });
+  if (!res.ok) {
+    const json = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(json?.error ?? "That workbook couldn't be built. Please try again.");
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The workbooks Sage made in one answer, each a button that downloads it. */
+export function Workbooks({ row, className }: { row: Pick<Row, "id" | "files">; className?: string }) {
+  const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!row.files?.length) return null;
+  return (
+    <div className={clsx("flex flex-col items-start gap-1", className)}>
+      {row.files.map((f, n) => (
+        <button
+          key={n}
+          type="button"
+          disabled={busy !== null}
+          title={"Download " + f.filename}
+          onClick={async (e) => {
+            e.stopPropagation();
+            setBusy(n);
+            setError(null);
+            try {
+              await openWorkbook(row.id, n, f.filename);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "That workbook couldn't be built. Please try again.");
+            } finally {
+              setBusy(null);
+            }
+          }}
+          className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-left text-xs font-medium text-gray-800 transition hover:bg-gray-50 disabled:opacity-60"
+        >
+          {busy === n ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <FileSpreadsheet size={13} className="shrink-0 text-emerald-700" />}
+          <span className="truncate">{f.filename}</span>
+        </button>
+      ))}
+      {error && <div className="text-xs text-red-700">{error}</div>}
+    </div>
+  );
 }
 
 export function when(iso: string): string {
@@ -247,6 +309,7 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
                   </div>
                 )}
               </div>
+              <Workbooks row={t} />
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
                 <OutcomePill outcome={t.outcome} />
                 <span>{whatSageDid(t)}</span>
@@ -288,6 +351,7 @@ export default function SageUsagePage() {
   const [openRow, setOpenRow] = useState<Row | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [canResolve, setCanResolve] = useState(false);
+  const [hasFiles, setHasFiles] = useState(true);
 
   /** Shown at once; put back if the save fails. */
   async function resolve(r: Row, resolved: boolean) {
@@ -317,11 +381,12 @@ export default function SageUsagePage() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; error?: string } | null;
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; hasFiles?: boolean; error?: string } | null;
         if (!live) return;
         if (!res.ok || !json) throw new Error(json?.error ?? "The usage log couldn't load. Refresh the page to try again.");
         setReady(json.ready !== false);
         setCanResolve(json.canResolve === true);
+        setHasFiles(json.hasFiles !== false);
         setRows(json.rows ?? []);
       } catch (e) {
         if (!live) return;
@@ -348,11 +413,12 @@ export default function SageUsagePage() {
       if (person !== "all" && (r.user_name || "Unknown") !== person) return false;
       if (show === "attention" && !needsLook(r)) return false;
       if (show === "resolved" && !r.resolved_at) return false;
+      if (show === "files" && !r.files?.length) return false;
       if ((show === "answered" || show === "could_not_help" || show === "error") && r.outcome !== show) return false;
       if (show === "up" && r.rating !== 1) return false;
       if (show === "down" && r.rating !== -1) return false;
       if (!q) return true;
-      return [r.question, r.user_name, r.page_title, r.pathname, whatSageDid(r)].some((v) => (v ?? "").toLowerCase().includes(q));
+      return [r.question, r.user_name, r.page_title, r.pathname, whatSageDid(r), ...(r.files ?? []).map((f) => f.filename)].some((v) => (v ?? "").toLowerCase().includes(q));
     });
   }, [all, query, person, show]);
 
@@ -364,17 +430,18 @@ export default function SageUsagePage() {
     const broke = all.filter((r) => r.outcome === "error").length;
     const down = all.filter((r) => r.rating === -1).length;
     const up = all.filter((r) => r.rating === 1).length;
+    const books = all.reduce((n, r) => n + (r.files?.length ?? 0), 0);
     const byPerson = new Map<string, number>();
     for (const r of all) byPerson.set(r.user_name || "Unknown", (byPerson.get(r.user_name || "Unknown") ?? 0) + 1);
     const top = [...byPerson.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `${n} ${c}`);
     return {
-      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.`,
+      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.${books ? ` Sage made ${books} ${books === 1 ? "workbook" : "workbooks"}.` : ""}`,
       who: top.join(" · "),
     };
   }, [all]);
 
   function download() {
-    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "How it ended", "Seconds", "Rating", "Resolved"];
+    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "Workbooks", "How it ended", "Seconds", "Rating", "Resolved"];
     const lines = filtered.map((r) =>
       [
         new Date(r.created_at).toLocaleString("en-US"),
@@ -384,6 +451,7 @@ export default function SageUsagePage() {
         r.question,
         r.turn > 1 ? "yes" : "no",
         whatSageDid(r),
+        (r.files ?? []).map((f) => f.filename).join("; "),
         r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke",
         r.duration_seconds,
         r.rating === 1 ? "Helpful" : r.rating === -1 ? "Not helpful" : "",
@@ -463,6 +531,12 @@ export default function SageUsagePage() {
       )}
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {ready && !hasFiles && !error && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Workbooks Sage makes aren&apos;t being kept yet. Blake needs to run the database update; workbooks made after
+          that will show here.
+        </div>
+      )}
       {!ready && !error && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           The usage log isn&apos;t set up in the database yet, so nothing is being recorded. Ask Blake to apply the Sage
@@ -530,6 +604,7 @@ export default function SageUsagePage() {
                         {r.tool_error_count === 1 ? "1 step failed" : `${r.tool_error_count} steps failed`}
                       </div>
                     )}
+                    <Workbooks row={r} className="mt-1" />
                     <div className="mt-0.5 text-xs text-gray-400">{Math.round(Number(r.duration_seconds))} sec</div>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5">
@@ -599,6 +674,8 @@ export default function SageUsagePage() {
       <p className="text-xs text-gray-500">
         &ldquo;Couldn&apos;t help&rdquo; is judged from Sage&apos;s wording, so treat it as a pointer rather than an exact count.
         Click a question to read the whole chat. Mark resolved takes a question off Needs a look and off the dashboard card. Answers are kept from December 4, 2026; earlier questions have none.
+        A workbook Sage made shows under what Sage did; click it to download. It is built again when you click, so a sheet
+        that looks data up shows today&apos;s numbers. Workbooks made before this was switched on can&apos;t be shown.
       </p>
 
       <SlideOver open={chatOpen} onClose={() => setChatOpen(false)}>

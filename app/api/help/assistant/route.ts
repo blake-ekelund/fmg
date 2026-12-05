@@ -8,7 +8,7 @@ import {
 } from "@/lib/assistant/helpAgent";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath } from "@/lib/help";
-import { logSageUsage, newTally } from "@/lib/assistant/sageUsage";
+import { logSageUsage, newTally, type UsageFile } from "@/lib/assistant/sageUsage";
 
 export const runtime = "nodejs";
 // Creating drafts calls the AI generators (up to ~2 min for a blog post).
@@ -106,9 +106,14 @@ export async function POST(request: Request) {
     async start(controller) {
       let answer = "";
       let failed = false;
+      // Workbooks Sage offered in this answer, kept for the Sage Usage page.
+      const files: UsageFile[] = [];
       try {
         for await (const event of streamHelpAnswer(ctx, pathname, messages)) {
           if (event.t === "text") answer += event.v;
+          else if (event.t === "action" && "download" in event) {
+            files.push({ label: event.label, filename: event.download.filename, spec: event.download.spec });
+          }
           controller.enqueue(send(event));
         }
       } catch (e) {
@@ -127,6 +132,7 @@ export async function POST(request: Request) {
           chatId,
           tally: ctx.usage,
           answer,
+          files,
           failed,
           startedAt,
         });
