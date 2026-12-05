@@ -150,7 +150,7 @@ export default function Sidebar({
       {/* Header */}
       <div
         className={clsx(
-          "h-14 flex items-center shrink-0",
+          "h-18 flex items-center shrink-0",
           collapsed ? "justify-center px-0" : "justify-between pl-4 pr-2.5"
         )}
       >

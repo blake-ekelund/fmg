@@ -589,7 +589,7 @@ export default function BlogPostEditor({ id }: { id: string }) {
         description="Write the post, set its date, and preview it as it will look on the storefront."
       />
       {/* Toolbar */}
-      <div className="sticky top-16 z-20 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 backdrop-blur md:top-14 md:h-14 md:flex-nowrap md:px-8 md:py-0">
+      <div className="sticky top-16 z-20 flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white/95 px-4 py-2 backdrop-blur md:top-18 md:h-14 md:flex-nowrap md:px-8 md:py-0">
         <div className="flex items-center gap-3">
           <Link
             href="/marketing/blog"

@@ -35,7 +35,7 @@ export default function AppShellSkeleton() {
 
       <div className="flex min-h-screen flex-col md:ml-64">
         {/* Top bar (phones get the taller mobile bar) */}
-        <header className="flex h-16 items-center gap-3 glass border-b border-brand-900/10 px-4 md:h-14 md:px-6">
+        <header className="flex h-16 items-center gap-3 glass border-b border-brand-900/10 px-4 md:h-18 md:px-8">
           <div className="h-8 w-8 rounded-lg bg-brand-900 md:hidden" />
           <div className="animate-pulse space-y-1.5">
             <Bar className="h-3.5 w-40" />

@@ -86,7 +86,7 @@ export default function BuilderHeader(p: Props) {
   return (
     <>
       {/* Bar */}
-      <div className="sticky top-16 z-20 border-b border-gray-200 bg-white/95 backdrop-blur md:top-14">
+      <div className="sticky top-16 z-20 border-b border-gray-200 bg-white/95 backdrop-blur md:top-18">
         <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
           <Link
             href="/marketing/social"

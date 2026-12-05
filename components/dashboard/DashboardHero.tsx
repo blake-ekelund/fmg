@@ -21,7 +21,7 @@ export const HUES: Hue[] = [
   { name: "Eucalyptus", pale: "#e3eedd", mid: "#a9c99a", deep: "#3f7a3a" },
   { name: "Lavender", pale: "#ebe5f6", mid: "#bcaadb", deep: "#6e55a3" },
   { name: "Grapefruit", pale: "#fbe3df", mid: "#ee8a7e", deep: "#b8372e" },
-  { name: "Sea Salt", pale: "#dff1f9", mid: "#86c9e6", deep: "#1e88b8" },
+  { name: "Sea Salt", pale: "#d9f0f9", mid: "#5cc8e6", deep: "#1b8fc4" },
   { name: "Coconut", pale: "#efe4d8", mid: "#c9ab90", deep: "#8a6a52" },
   { name: "Orange", pale: "#fdecd2", mid: "#f4ac4c", deep: "#d9780f" },
 ];
