@@ -123,11 +123,17 @@ export default function LayoutShell({
         <MobileNav />
         <TopBar />
 
-        {/* pb-20 keeps the floating "Ask Sage" launcher (fixed bottom-right) off
+        {/* The footer below keeps the floating "Ask Sage" launcher (fixed bottom-right) off
             every page's last row — pagination, totals, Save bars. Pages that
             fill the viewport exactly mark their root .app-full-height and
             opt out. */}
         <PageMain>{children}</PageMain>
+        {/* What we stand for, and whose portal this is. Hidden under pages that
+            fill the window exactly (.app-full-height), which have no bottom. */}
+        <footer className="app-footer">
+          <p className="app-footer-tagline">Beautifully indulgent. Authentically natural.</p>
+          <p className="app-footer-legal">© {new Date().getFullYear()} Fragrance Marketing Group</p>
+        </footer>
       </div>
       <HelpAssistant />
       <Toaster />

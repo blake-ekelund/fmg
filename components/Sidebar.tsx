@@ -392,16 +392,8 @@ export default function Sidebar({
         })}
       </nav>
 
-      {/* What we stand for, then Log out. Settings and who is signed in live in
-          the top bar's menu. */}
+      {/* Log out. Settings and who is signed in live in the top bar's menu. */}
       <div className="shrink-0 border-t border-brand-900/[0.08] p-2.5">
-        {!collapsed && (
-          <p className="sidebar-tagline">
-            Beautifully indulgent.
-            <br />
-            Authentically natural.
-          </p>
-        )}
         <button
           onClick={handleLogout}
           title={collapsed ? "Log out" : undefined}

@@ -597,11 +597,11 @@ article.prose::after {
   padding: 1.25rem;
 }
 
-/* ─── Blake's dashboard, after the Natural Inspirations gift set boxes ───
+/* ─── The dashboard, after the Natural Inspirations gift set boxes ───
    A serif for titles and figures, small spaced capitals for labels, and the
    portal's frosted-glass cards over a backdrop washed in the chosen fragrance
    (--hue-pale / --hue-mid / --hue-deep, set by DashboardPage). Scoped to .dash-ni, which DashboardPage puts
-   on Blake's own view only; nothing else in the app changes. The header is
+   on every person's dashboard. The header is
    components/dashboard/DashboardHero.tsx. */
 .dash-ni {
   --ni-ink: #111111;
@@ -869,9 +869,9 @@ article.prose::after {
 
 /* ─── The fragrance, across the shell ───
    components/FragranceTheme.tsx puts data-fragrance and the --hue-* colours on
-   <html> for Blake's own view. The backdrop behind all the glass is washed in
+   <html> for everyone on the team. The backdrop behind all the glass is washed in
    the fragrance, so the sidebar and top bar (frosted panels over it) take it
-   on. Nobody else gets the attribute. */
+   on. */
 html[data-fragrance] .app-backdrop {
   background:
     radial-gradient(58rem 40rem at -5% -10%, color-mix(in srgb, var(--hue-mid) 62%, transparent), transparent 62%),
@@ -940,12 +940,30 @@ html[data-fragrance] header.glass h1 {
   }
 }
 
-/* The line we stand by, at the foot of the sidebar. */
-.sidebar-tagline {
-  padding: 6px 10px 10px;
+/* The footer under every page: the line we stand by, then the copyright.
+   Its height also keeps the floating Ask Sage button off a page's last row. */
+.app-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 24px 34px;
+  text-align: center;
+  border-top: 1px solid color-mix(in srgb, var(--color-brand-900) 8%, transparent);
+}
+.app-footer-tagline {
   font-family: var(--font-display), "Iowan Old Style", Georgia, serif;
-  font-size: 19px;
-  line-height: 1.25;
+  font-size: 24px;
+  line-height: 1.2;
   color: var(--color-ink-secondary);
 }
+.app-footer-legal {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-subtle);
+}
+main:has(.app-full-height) + .app-footer {
+  display: none;
+}
+
 

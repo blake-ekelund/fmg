@@ -2,21 +2,20 @@
 
 import { useEffect } from "react";
 import { useUser } from "@/components/UserContext";
-import { canSwitchDashboards } from "@/lib/dashboardPeople";
 import { useFragrance } from "@/components/dashboard/DashboardHero";
 
 /**
- * Carries Blake's dashboard fragrance out to the whole shell: the backdrop
- * behind the glass, the sidebar's active row and the top bar's title follow it
- * (the `html[data-fragrance]` rules in app/globals.css). Renders nothing.
+ * Carries the fragrance out to the whole shell: the backdrop behind the glass,
+ * the sidebar's active row, the top bar's title and Sage follow it (the
+ * `html[data-fragrance]` rules in app/globals.css). Renders nothing.
  *
- * Blake's own view only. While he views as someone else the attribute comes
- * off, so he sees the portal as they do.
+ * For everyone on the team. The fragrance is the day's unless the person
+ * picked one on their dashboard (remembered in their browser).
  */
 export default function FragranceTheme() {
-  const { profile, viewingAs } = useUser();
+  const { profile } = useUser();
   const { hue } = useFragrance();
-  const on = canSwitchDashboards(profile?.id) && !viewingAs;
+  const on = !!profile;
 
   useEffect(() => {
     const root = document.documentElement;

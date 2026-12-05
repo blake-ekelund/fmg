@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import FragranceArt from "./FragranceArt";
 
 /**
- * The header of Blake's dashboard, drawn after the Natural Inspirations gift
+ * The header of the dashboard, drawn after the Natural Inspirations gift
  * set boxes: white ground, a serif line, small spaced capitals, and one colour
  * in tints of itself with soft shapes running off the edge. Each fragrance has
  * its own drawing (FragranceArt), which grows into place on load. The colour is a fragrance: the day picks one unless the
  * viewer has picked their own (remembered in this browser).
  *
- * Only Blake's own view uses it (see DashboardPage); its styles are the
+ * Every dashboard view uses it (see DashboardPage); its styles are the
  * `.dash-ni` rules in app/globals.css.
  */
 

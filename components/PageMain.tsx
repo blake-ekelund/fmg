@@ -30,7 +30,7 @@ export default function PageMain({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   return (
-    <main ref={ref} className="page-enter flex-1 pb-20 has-[.app-full-height]:pb-0">
+    <main ref={ref} className="page-enter flex-1 pb-10 has-[.app-full-height]:pb-0">
       {children}
     </main>
   );

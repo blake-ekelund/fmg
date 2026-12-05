@@ -27,7 +27,7 @@ import TodayView from "./TodayView";
 import AskSageCard from "./AskSageCard";
 import SageMissesCard from "./SageMissesCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
-import { PEOPLE, canSwitchDashboards, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
+import { PEOPLE, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
 import DashboardHero, { hueVars, useFragrance } from "./DashboardHero";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
@@ -135,9 +135,6 @@ export default function DashboardPage() {
     decideResolution,
     markCommissionPaid,
   } = useDashboardOverview(brand, asPerson);
-
-  // Blake's own view wears the packaging look (DashboardHero + .dash-ni).
-  const packagingLook = view === "blake" && !asPerson && canSwitchDashboards(profile?.id);
 
   const fragrance = useFragrance();
 
@@ -268,33 +265,26 @@ export default function DashboardPage() {
   return (
     <>
       <motion.div
-        className={clsx("px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth", packagingLook && "dash-ni")}
-        style={packagingLook ? hueVars(fragrance.hue) : undefined}
+        // Every view wears the packaging look (.dash-ni): the fragrance header,
+        // serif titles and glass over the fragrance backdrop.
+        className="dash-ni px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth"
+        style={hueVars(fragrance.hue)}
         variants={containerVariants}
         initial="hidden"
         animate="show"
       >
-        {/* ═══ Zone A: Header (title + date live in the top bar) ═══ */}
-        {packagingLook ? (
-          <>
-            <PageMeta title="Dashboard" />
-            <motion.div variants={itemVariants}>
-              <DashboardHero
-                greeting={greeting}
-                name={profile?.first_name}
-                date={todayStr}
-                hue={fragrance.hue}
-                picked={fragrance.picked}
-                onPick={fragrance.pick}
-              />
-            </motion.div>
-          </>
-        ) : (
-          <PageMeta
-            title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
-            description={todayStr}
+        {/* ═══ Zone A: Header (greeting, date and the fragrance picker) ═══ */}
+        <PageMeta title="Dashboard" />
+        <motion.div variants={itemVariants}>
+          <DashboardHero
+            greeting={greeting}
+            name={profile?.first_name}
+            date={todayStr}
+            hue={fragrance.hue}
+            picked={fragrance.picked}
+            onPick={fragrance.pick}
           />
-        )}
+        </motion.div>
 
         {overviewError && (
           <motion.div variants={itemVariants}>
