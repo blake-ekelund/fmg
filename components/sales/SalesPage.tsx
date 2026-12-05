@@ -17,6 +17,7 @@ import {
   CHANNEL_LABEL,
   OTHER_LABEL,
   TOP_PRODUCT_LIMIT,
+  productRowKey,
   getTrailingMonths,
   rowTTM,
   fmtMoney,
@@ -97,7 +98,7 @@ export default function SalesPage({
 
   const chartSeries = useMemo(() => {
     const seriesKey = (r: SalesMatrixRow) => {
-      if (mode === "products") return r.display_name ?? "Unknown";
+      if (mode === "products") return productRowKey(r);
       const f = r.fragrance ?? "—";
       return ALLOWED_FRAGRANCES.has(f) ? f : OTHER_LABEL;
     };

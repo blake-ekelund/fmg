@@ -8,6 +8,9 @@ import {
   getTrailingMonths,
   formatMonthLabel,
   rowTTM,
+  productGroup,
+  productRowKey,
+  productShortName,
   fmtMoney as fmt,
   type MatrixMode,
 } from "./constants";
@@ -70,14 +73,18 @@ export function Trailing12MonthMatrix({
   /* ---------- CONFIG BASED ON MODE ---------- */
 
   const primaryKey = (r: Row) => {
-    if (mode === "products") return r.display_name ?? "Unknown";
+    if (mode === "products") return productRowKey(r);
     const f = r.fragrance ?? "—";
     return ALLOWED_FRAGRANCES.has(f) ? f : OTHER_LABEL;
   };
 
+  // A grouped row (Sassy, Lip Butter) opens to its products; any other product
+  // opens to its fragrances.
   const detailKey = (r: Row) =>
     mode === "products"
-      ? r.fragrance ?? "—"
+      ? productGroup(r)
+        ? productShortName(r.display_name)
+        : r.fragrance ?? "—"
       : r.display_name ?? "Unknown";
 
   const headerLabel =

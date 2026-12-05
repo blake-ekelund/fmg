@@ -32,6 +32,40 @@ export const ALLOWED_FRAGRANCES = new Set([
 
 export const OTHER_LABEL = "Other";
 
+/**
+ * Product lines that are sold as one product PER personality or flavour, so
+ * each sale carries its own name ("Hot Mom Club – Mini Hand Creme l Sassy +
+ * Co", "Coconut SPF 30 Lip Butter"). Left alone, by-product view scatters them
+ * into ~80 small rows that all fall past the top 15: in 2026 that hid about
+ * $160K of Sassy and $44K of lip butter inside "Other". Rolled up here, each
+ * is one row that ranks on its real total and opens to its products.
+ *
+ * Natural Inspirations products need none of this — "Mini Hand Creme" is
+ * already one name across its fragrances. Returns null for those.
+ */
+export function productGroup(r: {
+  productnum?: string | null;
+  brand?: string | null;
+}): string | null {
+  if ((r.brand ?? "").toLowerCase() === "sassy") return "Sassy";
+  if (/^220-/.test(r.productnum ?? "")) return "Lip Butter";
+  return null;
+}
+
+/** The by-product row a sale belongs to: its group, else its own name. */
+export function productRowKey(r: {
+  productnum?: string | null;
+  brand?: string | null;
+  display_name: string | null;
+}): string {
+  return productGroup(r) ?? r.display_name ?? "Unknown";
+}
+
+/** A grouped product's own name, without the storefront's title suffix. */
+export function productShortName(name: string | null): string {
+  return (name ?? "Unknown").replace(/\s+[l|]\s+Sassy \+ Co\s*$/i, "").trim() || "Unknown";
+}
+
 /** How many products the "products" mode breaks out before folding to Other. */
 export const TOP_PRODUCT_LIMIT = 15;
 
