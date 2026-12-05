@@ -173,7 +173,7 @@ function TaskPageBody({ id }: { id: string }) {
           <DeleteTaskModal open={deleteOpen} taskName={task.name} onCancel={() => setDeleteOpen(false)} onConfirm={confirmDelete} />
         </>
       ) : load === "loading" ? (
-        <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 md:px-8" aria-busy="true" aria-label="Loading task">
+        <div className="space-y-4 px-4 py-5 md:px-8" aria-busy="true" aria-label="Loading task">
           <div className="h-9 w-28 animate-pulse rounded-xl bg-white/60" />
           <div className="glass-card h-72 animate-pulse" />
         </div>

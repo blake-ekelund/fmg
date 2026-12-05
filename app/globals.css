@@ -1066,35 +1066,38 @@ main:has(.app-full-height) + .app-footer {
 }
 .glass-btn > svg {
   flex-shrink: 0;
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 500ms ease;
 }
-/* The icon comes alive under the pointer: a small spring, once. */
+/* The icon stays gently alive for as long as the pointer rests on the button:
+   slow, small, and looping, so it never snaps. */
 .glass-btn:hover:not(:disabled) > svg {
-  animation: glass-icon-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: glass-icon-sway 2.8s ease-in-out infinite;
 }
 .glass-btn:hover:not(:disabled) > svg.icon-turn {
-  animation: none;
-  transform: rotate(90deg);
+  animation: glass-icon-turn 3.6s ease-in-out infinite;
 }
 .glass-btn:hover:not(:disabled) > svg.icon-slide-left {
-  animation: glass-icon-left 520ms ease;
+  animation: glass-icon-left 2.4s ease-in-out infinite;
 }
 .glass-btn:hover:not(:disabled) > svg.icon-slide-right {
-  animation: glass-icon-right 520ms ease;
+  animation: glass-icon-right 2.4s ease-in-out infinite;
 }
-@keyframes glass-icon-pop {
-  0% { transform: scale(1) rotate(0); }
-  35% { transform: scale(1.22) rotate(-10deg); }
-  65% { transform: scale(0.96) rotate(6deg); }
-  100% { transform: scale(1) rotate(0); }
+@keyframes glass-icon-sway {
+  0%, 100% { transform: scale(1) rotate(0); }
+  30% { transform: scale(1.07) rotate(-5deg); }
+  70% { transform: scale(1.07) rotate(5deg); }
+}
+@keyframes glass-icon-turn {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(90deg); }
 }
 @keyframes glass-icon-left {
   0%, 100% { transform: translateX(0); }
-  45% { transform: translateX(-3px); }
+  50% { transform: translateX(-2px); }
 }
 @keyframes glass-icon-right {
   0%, 100% { transform: translateX(0); }
-  45% { transform: translateX(3px); }
+  50% { transform: translateX(2px); }
 }
 /* The filled one: the action of the row (New task, Post). */
 .glass-btn-primary {
@@ -1153,6 +1156,9 @@ main:has(.app-full-height) + .app-footer {
 }
 .glass-seg > .glass-btn:hover:not(:disabled) {
   transform: none;
+}
+/* Not the chosen one: it keeps its fill, or its white label would vanish. */
+.glass-seg > .glass-btn:hover:not(:disabled):not([aria-pressed="true"]) {
   box-shadow: none;
   background: rgb(255 255 255 / 0.7);
 }
@@ -1216,4 +1222,3 @@ main:has(.app-full-height) + .app-footer {
     transform: none;
   }
 }
-

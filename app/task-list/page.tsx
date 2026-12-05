@@ -19,6 +19,7 @@ import {
   BellRing,
   Users,
   CircleDot,
+  ListFilter,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -37,19 +38,21 @@ import { useUser } from "@/components/UserContext";
 
 type ViewMode = "list" | "calendar";
 
-/** Which slice of the list is showing. "open" (everything not Done) is the default. */
+/** Which slices of the list are showing (any of the picked ones). "open" (everything not Done) is the default. */
 type Scope = "open" | "overdue" | "today" | "week" | "pushed" | "done";
 
-const SCOPES: { value: Scope; label: string; tone?: string }[] = [
+const SCOPES: { value: Scope; label: string }[] = [
   { value: "open", label: "Open" },
-  { value: "overdue", label: "Overdue", tone: "text-red-600" },
+  { value: "overdue", label: "Overdue" },
   { value: "today", label: "Due today" },
   { value: "week", label: "Next 7 days" },
   { value: "pushed", label: "Pushed" },
   { value: "done", label: "Done" },
 ];
 
-/** The Status filter. It narrows within the tab that is showing: Done tasks only appear on the Done tab. */
+const DEFAULT_SCOPE: Scope[] = ["open"];
+
+/** The Status filter. It narrows within what Show has picked: Done tasks only appear when Show includes Done. */
 const STATUS_OPTIONS = [
   { value: "todo", label: "To do", dot: "bg-gray-400" },
   { value: "in_progress", label: "In progress", dot: "bg-sky-500" },
@@ -94,7 +97,7 @@ export default function TaskListPage() {
   const [search, setSearch] = useState("");
   const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string[]>([]);
-  const [scope, setScope] = useState<Scope>("open");
+  const [scope, setScope] = useState<Scope[]>(DEFAULT_SCOPE);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -132,8 +135,9 @@ export default function TaskListPage() {
     const params = new URLSearchParams(window.location.search);
     const f = params.get("filter");
     const o = params.get("owner");
+    const fs = (f ?? "").split(",").filter((x) => SCOPES.some((s) => s.value === x)) as Scope[];
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL on load
-    if (f && SCOPES.some((x) => x.value === f)) setScope(f as Scope);
+    if (fs.length) setScope(fs);
     if (o) setOwnerFilter(o.split(",").map((x) => x.trim()).filter(Boolean));
     const st = params.get("status");
     if (st) setStatusFilter(st.split(",").filter((x) => STATUS_OPTIONS.some((s) => s.value === x)));
@@ -144,7 +148,7 @@ export default function TaskListPage() {
 
   const listUrl = useMemo(() => {
     const params = new URLSearchParams();
-    if (scope !== "open") params.set("filter", scope);
+    if (scope.join(",") !== "open") params.set("filter", scope.join(","));
     if (ownerFilter.length) params.set("owner", ownerFilter.join(","));
     if (statusFilter.length) params.set("status", statusFilter.join(","));
     if (search.trim()) params.set("q", search.trim());
@@ -157,7 +161,7 @@ export default function TaskListPage() {
     if (urlRead) window.history.replaceState(null, "", window.location.pathname + listUrl.slice("/task-list".length));
   }, [urlRead, listUrl]);
 
-  // Search, owner and status first; the scope tabs count and slice what's left.
+  // Search, owner and status first; Show counts and slices what's left.
   const matchingTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const ownerSet = new Set(ownerFilter.map((o) => o.toLowerCase()));
@@ -184,7 +188,7 @@ export default function TaskListPage() {
   }, [matchingTasks, today, weekEnd]);
 
   const filteredTasks = useMemo(
-    () => matchingTasks.filter((t) => inScope(t, scope, today, weekEnd)),
+    () => matchingTasks.filter((t) => scope.some((sc) => inScope(t, sc, today, weekEnd))),
     [matchingTasks, scope, today, weekEnd],
   );
 
@@ -303,6 +307,21 @@ export default function TaskListPage() {
             />
           </div>
 
+          {/* Which tasks to show, with live counts: any of the picked groups */}
+          <GlassMultiSelect
+            icon={<ListFilter size={15} />}
+            label="Show"
+            options={SCOPES.map((sc) => ({
+              value: sc.value,
+              label: sc.label,
+              count: scopeCounts[sc.value],
+              countClass: sc.value === "overdue" && scopeCounts.overdue > 0 ? "bg-red-100 text-red-700" : undefined,
+            }))}
+            selected={scope}
+            onChange={(v) => setScope(v as Scope[])}
+            fallback={DEFAULT_SCOPE}
+          />
+
           {/* Owner and status: pick as many as you like; none means all */}
           <GlassMultiSelect
             icon={<Users size={15} />}
@@ -323,10 +342,11 @@ export default function TaskListPage() {
             selected={statusFilter}
             onChange={setStatusFilter}
           />
-          {(ownerFilter.length > 0 || statusFilter.length > 0 || search.trim()) && (
+          {(scope.join(",") !== "open" || ownerFilter.length > 0 || statusFilter.length > 0 || search.trim()) && (
             <button
               type="button"
               onClick={() => {
+                setScope(DEFAULT_SCOPE);
                 setOwnerFilter([]);
                 setStatusFilter([]);
                 setSearch("");
@@ -356,38 +376,6 @@ export default function TaskListPage() {
           </button>
         </div>
 
-        {/* ─── Scope tabs with live counts ─── */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-brand-900/10">
-          {SCOPES.map((sc) => {
-            const n = scopeCounts[sc.value];
-            const active = scope === sc.value;
-            return (
-              <button
-                key={sc.value}
-                onClick={() => setScope(sc.value)}
-                className={clsx(
-                  "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition",
-                  active ? "border-brand-700 text-brand-800" : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {sc.label}
-                <span
-                  className={clsx(
-                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                    n > 0 && sc.value === "overdue"
-                      ? "bg-red-100 text-red-700"
-                      : active
-                        ? "bg-brand-700 text-white"
-                        : "bg-white/70 text-ink-muted",
-                  )}
-                >
-                  {n}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* ─── Bulk action bar (only while tasks are selected) ─── */}
         {view === "list" && selectedIds.length > 0 && (
           <BulkBar
@@ -397,7 +385,7 @@ export default function TaskListPage() {
             onStatus={(status) => {
               void bulkUpdate({ status, completed: status === "done" });
               // Finished tasks drop out of view — don't leave them silently ticked.
-              if (status === "done" && scope !== "done") setSelected(new Set());
+              if (status === "done" && !scope.includes("done")) setSelected(new Set());
             }}
             onPriority={(priority) => bulkUpdate({ priority })}
             onOwner={(owner) => bulkUpdate({ owner })}
@@ -421,7 +409,7 @@ export default function TaskListPage() {
             onDelete={(t) => setDeleteTask(t)}
             onTogglePush={(t) => setPushed([t.id], !t.pushed_at)}
             onAdd={openNewTask}
-            resetKey={`${scope}|${ownerFilter.join(",")}|${statusFilter.join(",")}|${search}`}
+            resetKey={`${scope.join(",")}|${ownerFilter.join(",")}|${statusFilter.join(",")}|${search}`}
           />
         ) : (
           <TaskCalendar

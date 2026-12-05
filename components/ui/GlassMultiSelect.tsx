@@ -11,12 +11,17 @@ export type GlassOption = {
   hint?: string;
   /** Tailwind background class for a small colour dot before the label. */
   dot?: string;
+  /** A number shown at the end of the row, e.g. how many tasks it holds. */
+  count?: number;
+  /** Tailwind classes for that number when it should stand out. */
+  countClass?: string;
 };
 
 /**
  * A filter that takes several picks at once: a glass button (.glass-btn)
  * that names what is picked and opens a list of tick boxes. Nothing picked
- * means no filter. The parent owns the picks.
+ * means no filter, unless `fallback` names what an empty pick falls back to
+ * (a list that must always show something). The parent owns the picks.
  */
 export default function GlassMultiSelect({
   icon,
@@ -25,6 +30,7 @@ export default function GlassMultiSelect({
   selected,
   onChange,
   align = "left",
+  fallback,
 }: {
   icon?: React.ReactNode;
   /** What is being filtered, e.g. "Owner". Shown when nothing is picked. */
@@ -33,6 +39,8 @@ export default function GlassMultiSelect({
   selected: string[];
   onChange: (values: string[]) => void;
   align?: "left" | "right";
+  /** What is picked when nothing is: clearing, or unticking the last one, returns to this. */
+  fallback?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -59,8 +67,13 @@ export default function GlassMultiSelect({
     if (next.has(value)) next.delete(value);
     else next.add(value);
     // Keep the options' own order, whatever order they were ticked in.
-    onChange(options.filter((o) => next.has(o.value)).map((o) => o.value));
+    const values = options.filter((o) => next.has(o.value)).map((o) => o.value);
+    onChange(values.length === 0 && fallback ? fallback : values);
   };
+  // Changed from how it starts: lights the button and offers Clear.
+  const changed = fallback
+    ? selected.length !== fallback.length || selected.some((v) => !fallback.includes(v))
+    : selected.length > 0;
 
   const summary =
     selected.length === 0
@@ -74,7 +87,7 @@ export default function GlassMultiSelect({
       <button
         type="button"
         className="glass-btn"
-        data-active={selected.length > 0}
+        data-active={changed}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -113,17 +126,27 @@ export default function GlassMultiSelect({
                 {o.dot && <span className={clsx("h-2 w-2 shrink-0 rounded-full", o.dot)} />}
                 <span className="truncate">{o.label}</span>
                 {o.hint && <span className="text-xs text-ink-subtle">{o.hint}</span>}
+                {o.count !== undefined && (
+                  <span
+                    className={clsx(
+                      "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                      o.countClass ?? "bg-brand-900/6 text-ink-muted",
+                    )}
+                  >
+                    {o.count}
+                  </span>
+                )}
               </button>
             );
           })}
           {options.length === 0 && <p className="px-2.5 py-2 text-sm text-ink-subtle">Nothing to pick yet.</p>}
-          {selected.length > 0 && (
+          {changed && (
             <button
               type="button"
-              onClick={() => onChange([])}
+              onClick={() => onChange(fallback ?? [])}
               className="mt-1 w-full rounded-lg border-t border-brand-900/8 px-2.5 py-2 text-left text-xs font-medium text-ink-muted transition hover:bg-brand-50/80 hover:text-ink"
             >
-              Clear
+              {fallback ? "Reset" : "Clear"}
             </button>
           )}
         </div>

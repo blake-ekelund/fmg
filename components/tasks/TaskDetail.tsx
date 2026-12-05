@@ -101,7 +101,7 @@ export function TaskDetail({
   const setStatus = (s: TaskStatus) => onPatch({ status: s, completed: s === "done" });
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-4 md:px-8 md:py-5">
+    <div className="px-4 py-4 md:px-8 md:py-5">
       {/* Where you are, and stepping through the list */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={back} className="glass-btn">
@@ -142,7 +142,7 @@ export function TaskDetail({
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ─── The task ─── */}
         <div className="glass-card min-w-0 overflow-hidden">
           <div className="border-b border-brand-900/8 px-5 py-5 md:px-8 md:py-6">
