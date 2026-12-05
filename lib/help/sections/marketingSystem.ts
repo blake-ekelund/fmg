@@ -781,7 +781,7 @@ It only shows changes. It cannot put anything back: to reverse a change, open th
 Newest first. Each line has **When**, **Who**, **What** (for example "Edited product Hand Crème", with the part of FMG it belongs to) and **Change**, which names the first field that moved with its old and new value and counts the rest.
 - Click a line to open it. An edit lists every field that changed with **Before** and **After**. Something added lists the values it was given; something deleted lists what it held.
 - Under an open line, **Everything that happened to this …** narrows the list to that one record. **Show everything** at the top goes back.
-- **Show older changes** at the bottom loads the next 200.
+- The list shows 50 changes to a page. **Previous** and **Next** at the bottom move between pages, and the count beside them says how many changes match.
 
 ## Filters
 - **Search** looks through the lines already shown: names, people, field names.
@@ -891,6 +891,27 @@ A read-only reference for in-flight integration work, currently the Point B / Sy
 
 ## Good to know
 Nothing here can be edited in the app.`,
+  },
+
+  /* ─────────────────────── Product Creation Roadmap ─────────────────────── */
+  {
+    path: "/product-creation-roadmap",
+    title: "Product Creation Roadmap",
+    section: "System",
+    summary:
+      "The six-phase plan for setting up new products from the portal (Fishbowl Part and Product, plus the GS1 UPC), and where it stands.",
+    body: `## What it's for
+A read-only reference for the project that will let the team create new products from the portal instead of keying them into Fishbowl and GS1 by hand. Owner and admin only.
+
+## What's on the page
+- **Roadmap** — the six phases with a status (In progress, Planned, Investigate) and what each is waiting on.
+- **How it will work when it's done** — fill in an Excel template, attach it to Sage, then Fishbowl → GS1 → Fishbowl.
+- **The rules in short** — the part number pattern (type, kind, fragrance) and which kinds get a Product and a UPC.
+- **Decisions needed from Blake and Julie** — the open questions that finish Phase 1.
+- **Found while reading Fishbowl** — the UPC count to check in GS1, and UPC and SKU mistakes on live products.
+
+## Good to know
+Nothing here can be edited in the app, and products cannot be created from the portal yet.`,
   },
 
   /* ─────────────────────────── Integrations ─────────────────────────── */

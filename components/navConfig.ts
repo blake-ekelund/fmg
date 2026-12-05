@@ -41,6 +41,7 @@ import {
   CalendarClock,
   Sparkles,
   History,
+  PackagePlus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -443,6 +444,14 @@ export const navSections: readonly NavSection[] = [
         label: "Technical Roadmap",
         href: "/technical-roadmap",
         icon: Route,
+        roles: ["owner", "admin"],
+      },
+      {
+        // The six-phase plan for creating products from the portal (Fishbowl
+        // Part + Product, GS1 UPC). Rule sheet: docs/new-product-setup-rules.md.
+        label: "Product Creation Roadmap",
+        href: "/product-creation-roadmap",
+        icon: PackagePlus,
         roles: ["owner", "admin"],
       },
       {

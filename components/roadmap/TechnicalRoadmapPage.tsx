@@ -25,7 +25,7 @@ import PageMeta from "@/components/PageMeta";
  * last refreshed 2026-11-02. The build spec is docs/pointb-connector.md.
  */
 
-type Status = "done" | "paused" | "in-progress" | "planned" | "investigate";
+export type Status = "done" | "paused" | "in-progress" | "planned" | "investigate";
 
 const STATUS_STYLES: Record<Status, { label: string; className: string }> = {
   done: { label: "Done", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
@@ -35,7 +35,7 @@ const STATUS_STYLES: Record<Status, { label: string; className: string }> = {
   investigate: { label: "Investigate", className: "bg-violet-50 text-violet-700 ring-violet-200" },
 };
 
-function StatusPill({ status }: { status: Status }) {
+export function StatusPill({ status }: { status: Status }) {
   const s = STATUS_STYLES[status];
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${s.className}`}>
@@ -44,13 +44,13 @@ function StatusPill({ status }: { status: Status }) {
   );
 }
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`rounded-2xl border border-gray-200 bg-white ${className}`}>{children}</div>
   );
 }
 
-function SectionHeader({ icon: Icon, title, sub }: { icon: LucideIcon; title: string; sub?: string }) {
+export function SectionHeader({ icon: Icon, title, sub }: { icon: LucideIcon; title: string; sub?: string }) {
   return (
     <div className="flex items-start gap-3">
       <div className="h-9 w-9 shrink-0 rounded-lg bg-gray-50 text-gray-500 flex items-center justify-center ring-1 ring-inset ring-gray-100">
@@ -65,7 +65,7 @@ function SectionHeader({ icon: Icon, title, sub }: { icon: LucideIcon; title: st
 }
 
 /* Small monospace chip for technical identifiers (part #s, users, endpoints). */
-function Mono({ children }: { children: React.ReactNode }) {
+export function Mono({ children }: { children: React.ReactNode }) {
   return (
     <code className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-mono text-gray-700">{children}</code>
   );
