@@ -282,14 +282,14 @@ export default function ProductPhotos({
   return (
     <div className="space-y-4">
       {/* Type checklist — doubles as the filter */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <div className="glass-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
             <button
               onClick={() => setFilter("all")}
               className={clsx(
                 "rounded-full px-3 py-1.5 text-xs font-medium transition",
-                filter === "all" ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200",
+                filter === "all" ? "bg-brand-700 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200",
               )}
             >
               All photos <span className="ml-1 tabular-nums opacity-70">{photos.length}</span>
@@ -304,7 +304,7 @@ export default function ProductPhotos({
                   className={clsx(
                     "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition",
                     filter === tag
-                      ? "bg-gray-900 text-white"
+                      ? "bg-brand-700 text-white"
                       : needed
                         ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
                         : "bg-gray-100 text-gray-600 hover:bg-gray-200",
@@ -324,7 +324,7 @@ export default function ProductPhotos({
               <select
                 value={tagForUpload}
                 onChange={(e) => setUploadTag(e.target.value as PhotoTag)}
-                className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                className="rounded-lg border border-brand-900/10 bg-white/75 px-2 py-1.5 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
               >
                 {PHOTO_TAGS.map(({ tag, label }) => (
                   <option key={tag} value={tag}>
@@ -336,7 +336,7 @@ export default function ProductPhotos({
             <button
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-800 disabled:opacity-50"
             >
               {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
               Add photos
@@ -447,7 +447,7 @@ export default function ProductPhotos({
                       )}
                     />
                   )}
-                  <div className="relative aspect-square overflow-hidden rounded-xl bg-gray-50">
+                  <div className="relative aspect-square overflow-hidden rounded-xl bg-brand-50/60">
                     {canReorder && sorted[0]?.id === p.id && (
                       <span className="pointer-events-none absolute left-2 top-2 z-[1] rounded-full bg-gray-900/85 px-2 py-0.5 text-[10px] font-semibold text-white">
                         First
@@ -510,7 +510,7 @@ export default function ProductPhotos({
                     value={p.tag}
                     onChange={(e) => void retype(p, e.target.value)}
                     aria-label="Photo type"
-                    className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                    className="mt-1 w-full rounded-lg border border-brand-900/10 bg-white/75 px-2.5 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
                   >
                     {!PHOTO_TAGS.some((x) => x.tag === p.tag) && <option value={p.tag}>{p.tag}</option>}
                     {PHOTO_TAGS.map(({ tag, label }) => (

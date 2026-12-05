@@ -52,7 +52,7 @@ export default function BomSection({ part }: { part: string }) {
   if (!universe) return null;
   if (!bom) {
     return (
-      <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+      <div className="glass-card p-8 text-center text-sm text-gray-500">
         No active bill of materials for <span className="font-mono">{part}</span> in Fishbowl.
       </div>
     );
@@ -77,19 +77,19 @@ export default function BomSection({ part }: { part: string }) {
         </span>
         <button
           onClick={reload}
-          className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 font-medium text-gray-600 hover:bg-gray-50"
+          className="ml-auto inline-flex items-center gap-1 rounded-md border border-brand-900/10 bg-white/75 px-2 py-1 font-medium text-gray-600 hover:bg-brand-50/60"
         >
           <RefreshCw size={12} className={clsx(loading && "animate-spin")} /> Refresh
         </button>
         <Link
           href={`/inventory/purchasing?part=${encodeURIComponent(part)}`}
-          className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 font-medium text-gray-600 hover:bg-gray-50"
+          className="inline-flex items-center gap-1 rounded-md border border-brand-900/10 bg-white/75 px-2 py-1 font-medium text-gray-600 hover:bg-brand-50/60"
         >
           <ShoppingCart size={12} /> Plan a purchase
         </Link>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="overflow-x-auto glass-card">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-gray-200 text-left text-[10px] uppercase tracking-wider text-gray-400">
@@ -121,7 +121,7 @@ export default function BomSection({ part }: { part: string }) {
                 .map((o) => `PO ${o.po} (${o.status}${o.vendor ? `, ${o.vendor}` : ""}): ${fmt(o.remaining)}${o.due ? ` due ${o.due.slice(0, 10)}` : ""}`)
                 .join("\n");
               return (
-                <tr key={l.component} className={clsx("border-b border-gray-100 align-top", isBottleneck && "bg-amber-50")}>
+                <tr key={l.component} className={clsx("border-b border-brand-900/8 align-top", isBottleneck && "bg-amber-50")}>
                   <td className="px-3 py-2 font-mono text-[11px] whitespace-nowrap">
                     {isSub ? (
                       <Link href={`/products/${encodeURIComponent(l.component)}`} className="text-blue-700 hover:underline">
@@ -209,7 +209,7 @@ export default function BomSection({ part }: { part: string }) {
 
 function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+    <div className="glass-card px-4 py-3">
       <div className="text-[11px] font-medium uppercase tracking-wider text-gray-400">{label}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums text-gray-900">{value}</div>
       {sub && <div className="truncate text-[11px] text-gray-500" title={sub}>{sub}</div>}

@@ -94,8 +94,8 @@ function TextInput({
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
       className={clsx(
-        "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 transition focus:outline-none focus:ring-2 focus:ring-gray-300",
-        disabled && "cursor-not-allowed bg-gray-50 text-gray-400",
+        "w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-gray-400 transition focus:outline-none focus:ring-2 focus:ring-brand-500/25",
+        disabled && "cursor-not-allowed bg-brand-50/60 text-gray-400",
         className
       )}
     />
@@ -158,8 +158,8 @@ function SelectField({
           onChange={(e) => onChange(e.target.value)}
           disabled={disabled}
           className={clsx(
-            "w-full appearance-none rounded-lg border border-gray-200 bg-white px-3 py-2 pr-9 text-sm transition focus:outline-none focus:ring-2 focus:ring-gray-300",
-            disabled && "cursor-not-allowed bg-gray-50 text-gray-400",
+            "w-full appearance-none rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 pr-9 text-sm transition focus:outline-none focus:ring-2 focus:ring-brand-500/25",
+            disabled && "cursor-not-allowed bg-brand-50/60 text-gray-400",
             !value && !disabled && "text-gray-400",
           )}
         >
@@ -260,8 +260,8 @@ function MoneyField({
           commit();
         }}
         className={clsx(
-          "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm tabular-nums transition focus:outline-none focus:ring-2 focus:ring-gray-300",
-          disabled && "cursor-not-allowed bg-gray-50 text-gray-400"
+          "w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm tabular-nums transition focus:outline-none focus:ring-2 focus:ring-brand-500/25",
+          disabled && "cursor-not-allowed bg-brand-50/60 text-gray-400"
         )}
       />
       {hint ? <p className="text-[11px] text-gray-400">{hint}</p> : null}
@@ -340,9 +340,9 @@ function IntField({
             commit();
           }}
           className={clsx(
-            "w-full rounded-lg border border-gray-200 bg-white py-2 text-sm tabular-nums transition focus:outline-none focus:ring-2 focus:ring-gray-300",
+            "w-full rounded-lg border border-brand-900/10 bg-white/75 py-2 text-sm tabular-nums transition focus:outline-none focus:ring-2 focus:ring-brand-500/25",
             suffix ? "pl-3 pr-14" : "px-3",
-            disabled && "cursor-not-allowed bg-gray-50 text-gray-400"
+            disabled && "cursor-not-allowed bg-brand-50/60 text-gray-400"
           )}
         />
         {suffix ? (
@@ -413,7 +413,7 @@ function ColorField({
             setFocused(false);
             commit();
           }}
-          className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 font-mono text-sm placeholder:text-gray-400 transition focus:outline-none focus:ring-2 focus:ring-gray-300"
+          className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 font-mono text-sm placeholder:text-gray-400 transition focus:outline-none focus:ring-2 focus:ring-brand-500/25"
         />
         {value ? (
           <button
@@ -447,9 +447,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white">
+    <div className="glass-card">
       {title ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-brand-900/8">
           <div>
             <h2 className="text-sm font-medium text-gray-900">{title}</h2>
             {hint ? <p className="mt-0.5 text-xs text-gray-400">{hint}</p> : null}
@@ -529,7 +529,7 @@ function PricingTable({
           <col className="w-[18%]" />
         </colgroup>
         <thead>
-          <tr className="border-b border-gray-100">
+          <tr className="border-b border-brand-900/8">
             <th className={clsx(th, "pl-5")}>Channel</th>
             <th className={th}>Price</th>
             <th className={th}>Compare-at</th>
@@ -539,7 +539,7 @@ function PricingTable({
           </tr>
         </thead>
         <tbody>
-          <tr className="border-b border-gray-100">
+          <tr className="border-b border-brand-900/8">
             <td className={clsx(td, "pl-5")}>
               <ChannelCell title="Retail (D2C)" sub="Selling to shoppers" selling={sellsD2c} />
             </td>
@@ -709,7 +709,7 @@ function StockMenu({
         </svg>
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-brand-900/10 bg-white/75 shadow-lg">
           {options.map((o) => {
             const on = inStock === o.value;
             return (
@@ -721,15 +721,15 @@ function StockMenu({
                   setOpen(false);
                 }}
                 aria-pressed={on}
-                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-gray-50"
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-brand-50/60"
               >
                 <span
                   className={clsx(
                     "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-                    on ? "border-gray-900" : "border-gray-300",
+                    on ? "border-brand-700" : "border-gray-300",
                   )}
                 >
-                  {on ? <span className="h-2 w-2 rounded-full bg-gray-900" /> : null}
+                  {on ? <span className="h-2 w-2 rounded-full bg-brand-700" /> : null}
                 </span>
                 <span>
                   <span className="block text-sm font-medium text-gray-900">{o.title}</span>
@@ -738,7 +738,7 @@ function StockMenu({
               </button>
             );
           })}
-          <div className="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-400 tabular-nums">
+          <div className="border-t border-brand-900/8 px-3 py-2 text-[11px] text-gray-400 tabular-nums">
             {onHand.toLocaleString()} on hand in the latest inventory snapshot.
           </div>
         </div>
@@ -783,7 +783,7 @@ function ChannelMultiSelect({
           "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition",
           channel === "off"
             ? "border-gray-200 bg-white text-gray-500 hover:border-gray-300"
-            : "border-gray-900 bg-gray-900 text-white",
+            : "border-brand-700 bg-brand-700 text-white",
         )}
         title="Where this product is published"
       >
@@ -794,19 +794,19 @@ function ChannelMultiSelect({
         </svg>
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="absolute right-0 z-30 mt-1 w-64 overflow-hidden rounded-lg border border-brand-900/10 bg-white/75 shadow-lg">
           {options.map((o) => (
             <button
               key={o.key}
               type="button"
               onClick={o.toggle}
               aria-pressed={o.on}
-              className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-gray-50"
+              className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-brand-50/60"
             >
               <span
                 className={clsx(
                   "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                  o.on ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300",
+                  o.on ? "border-brand-700 bg-brand-700 text-white" : "border-gray-300",
                 )}
               >
                 {o.on ? (
@@ -821,7 +821,7 @@ function ChannelMultiSelect({
               </span>
             </button>
           ))}
-          <div className="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-400">
+          <div className="border-t border-brand-900/8 px-3 py-2 text-[11px] text-gray-400">
             {archived
               ? "Archived products always stay draft — un-archive to publish."
               : "Untick both to keep it as a draft."}
@@ -1074,7 +1074,7 @@ export function DetailsSection({
           </div>
 
           {/* Fragrance notes → metafields.notes {top, mid, dry} */}
-          <div className="mt-5 border-t border-gray-100 pt-5">
+          <div className="mt-5 border-t border-brand-900/8 pt-5">
             <div className="mb-3">
               <div className="text-xs font-medium text-gray-500">
                 Fragrance notes
@@ -1107,7 +1107,7 @@ export function DetailsSection({
           </div>
 
           {/* Longer copy */}
-          <div className="mt-5 space-y-4 border-t border-gray-100 pt-5">
+          <div className="mt-5 space-y-4 border-t border-brand-900/8 pt-5">
             <RichTextField
               label="Short description"
               value={copy.short_description}

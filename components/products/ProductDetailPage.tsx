@@ -652,8 +652,8 @@ export default function ProductDetailPage({
 
   const forecastStatus = useMemo(() => {
     if (!form || demandAvg <= 0)
-      return { label: "No demand data", color: "text-gray-400", bg: "bg-gray-50", icon: Package };
-    if (monthsOfSupply === null) return { label: "Unknown", color: "text-gray-400", bg: "bg-gray-50", icon: Package };
+      return { label: "No demand data", color: "text-gray-400", bg: "bg-brand-50/60", icon: Package };
+    if (monthsOfSupply === null) return { label: "Unknown", color: "text-gray-400", bg: "bg-brand-50/60", icon: Package };
     if (monthsOfSupply > 3) return { label: "Healthy", color: "text-green-700", bg: "bg-green-50", icon: CheckCircle };
     if (monthsOfSupply > 1.5) return { label: "Needs Review", color: "text-amber-700", bg: "bg-amber-50", icon: AlertTriangle };
     return { label: "At Risk", color: "text-red-700", bg: "bg-red-50", icon: AlertTriangle };
@@ -723,7 +723,7 @@ export default function ProductDetailPage({
         <Link href="/products" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-900 transition">
           <ArrowLeft size={16} /> Back to products
         </Link>
-        <div className="rounded-xl border border-gray-200 bg-white p-12 text-center">
+        <div className="glass-card p-12 text-center">
           <p className="text-sm font-medium text-gray-900">Product not found</p>
           <p className="mt-1 text-sm text-gray-500">No product with SKU &ldquo;{part}&rdquo; exists.</p>
         </div>
@@ -759,7 +759,7 @@ export default function ProductDetailPage({
       {/* Header — one card for the product: identity on the left, metric
           tiles on the right, and the section tabs along its bottom edge
           (same shape as the wholesale / D2C customer pages). */}
-      <div className="rounded-2xl border border-gray-200 bg-white shadow-sm">
+      <div className="glass-card">
         <div className="flex flex-col gap-4 px-5 pt-4 pb-4 sm:px-6 sm:pt-5 lg:flex-row lg:items-center lg:justify-between">
           {/* Identity */}
           <div className="min-w-0">
@@ -815,7 +815,7 @@ export default function ProductDetailPage({
                 </div>
               )}
             </div>
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-gray-900">
+            <h1 className="font-display truncate text-[2.1rem] leading-tight text-ink">
               {form.display_name || "Untitled Product"}
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -842,25 +842,25 @@ export default function ProductDetailPage({
 
           {/* Metric tiles */}
           <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-stretch sm:gap-3">
-            <div className="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:min-w-[132px]">
+            <div className="rounded-xl border border-white/90 bg-white/55 px-4 py-2.5 sm:min-w-[132px]">
               <div className="text-[10px] font-medium uppercase tracking-wider text-gray-400">TTM revenue</div>
               <div className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900">
                 ${fmtNum(salesTotals.revenue)}
               </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:min-w-[96px]">
+            <div className="rounded-xl border border-white/90 bg-white/55 px-4 py-2.5 sm:min-w-[96px]">
               <div className="text-[10px] font-medium uppercase tracking-wider text-gray-400">TTM units</div>
               <div className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900">
                 {fmtNum(salesTotals.units)}
               </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:min-w-[96px]">
+            <div className="rounded-xl border border-white/90 bg-white/55 px-4 py-2.5 sm:min-w-[96px]">
               <div className="text-[10px] font-medium uppercase tracking-wider text-gray-400">On hand</div>
               <div className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900">
                 {fmtNum(forecastOnHand)}
               </div>
             </div>
-            <div className="rounded-xl border border-gray-200 bg-gray-50/70 px-4 py-2.5 sm:min-w-[108px]">
+            <div className="rounded-xl border border-white/90 bg-white/55 px-4 py-2.5 sm:min-w-[108px]">
               <div className="text-[10px] font-medium uppercase tracking-wider text-gray-400">Supply</div>
               <div className={clsx("mt-0.5 text-xl font-semibold tabular-nums", tabIndicators.inventory?.color ?? "text-gray-900")}>
                 {monthsOfSupply !== null ? `${monthsOfSupply.toFixed(1)} mo` : "—"}
@@ -873,7 +873,7 @@ export default function ProductDetailPage({
         <nav
           role="tablist"
           aria-label="Product sections"
-          className="flex gap-7 overflow-x-auto border-t border-gray-100 px-5 sm:px-6"
+          className="flex gap-7 overflow-x-auto border-t border-brand-900/8 px-5 sm:px-6"
         >
           {NAV_SECTIONS.map((s) => {
             const active = section === s.value;
@@ -889,8 +889,8 @@ export default function ProductDetailPage({
                 className={clsx(
                   "inline-flex shrink-0 items-center gap-2 border-b-2 py-3.5 text-sm font-medium transition",
                   active
-                    ? "border-gray-900 text-gray-900"
-                    : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-900"
+                    ? "border-brand-700 text-brand-800"
+                    : "border-transparent text-ink-muted hover:border-brand-900/20 hover:text-ink"
                 )}
               >
                 {s.label}
@@ -971,15 +971,15 @@ export default function ProductDetailPage({
                     {forecastStatus.label}
                   </div>
                 </div>
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Hand</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">{fmtNum(forecastOnHand)}</div>
                 </div>
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Order</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">{fmtNum(forecastOnOrder)}</div>
                 </div>
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Months of Supply</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">
                     {monthsOfSupply !== null ? monthsOfSupply.toFixed(1) : "—"}
@@ -988,8 +988,8 @@ export default function ProductDetailPage({
               </div>
 
               {/* Inventory Rules — editable */}
-              <div className="rounded-xl border border-gray-200 bg-white">
-                <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-gray-100">
+              <div className="glass-card">
+                <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-brand-900/8">
                   <div>
                     <h2 className="text-sm font-medium text-gray-900">Inventory Rules</h2>
                     <p className="text-xs text-gray-400 mt-0.5">
@@ -1029,8 +1029,8 @@ export default function ProductDetailPage({
               </div>
 
               {/* Projection chart + table */}
-              <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100">
+              <div className="glass-card overflow-hidden">
+                <div className="px-5 py-4 border-b border-brand-900/8">
                   <h2 className="text-sm font-medium text-gray-900">12-Month Projection</h2>
                   <p className="text-xs text-gray-400 mt-0.5">
                     {seasonal
@@ -1064,7 +1064,7 @@ export default function ProductDetailPage({
 
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="border-t border-b border-gray-100 text-[11px] uppercase tracking-wider text-gray-400">
+                        <tr className="border-t border-b border-brand-900/8 text-[11px] uppercase tracking-wider text-gray-400">
                           <th className="px-4 py-2 text-left font-medium">Month</th>
                           <th className="px-4 py-2 text-right font-medium">Projected Qty</th>
                           <th className="px-4 py-2 text-right font-medium">vs Min</th>
@@ -1076,7 +1076,7 @@ export default function ProductDetailPage({
                           const belowZero = p.projected < 0;
                           return (
                             <tr key={p.month} className={clsx(
-                              idx !== forecastProjections.length - 1 && "border-b border-gray-50",
+                              idx !== forecastProjections.length - 1 && "border-b border-brand-900/6",
                               belowZero && "bg-red-50",
                               !belowZero && belowMin && "bg-amber-50/50"
                             )}>
@@ -1127,7 +1127,7 @@ export default function ProductDetailPage({
             {/* The same photos beside what MarketTime and Faire show, with the push buttons.
                 Re-read whenever this product's photos change. */}
             {!isNewProduct && (
-              <div className="rounded-xl border border-gray-200 bg-white p-5">
+              <div className="glass-card p-5">
                 <MarketplacePhotos key={mediaAssets.map((a) => a.id).join(",")} sku={form.part} onMedia />
               </div>
             )}
@@ -1140,7 +1140,7 @@ export default function ProductDetailPage({
 
           {/* ─── MARKETPLACES (MarketTime and Faire: compare, push, photos) ─── */}
           {section === "marketplaces" && (
-            <div className="rounded-xl border border-gray-200 bg-white p-5">
+            <div className="glass-card p-5">
               <ProductMarketplaces sku={form.part} photos={false} />
             </div>
           )}
@@ -1150,19 +1150,19 @@ export default function ProductDetailPage({
             <div className="space-y-5">
               {/* KPI row */}
               <div className="grid grid-cols-3 gap-4">
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">TTM Revenue</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">
                     ${fmtNum(salesTotals.revenue)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">TTM Units</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">
                     {fmtNum(salesTotals.units)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">Trend</div>
                   <div className="mt-0.5">
                     <span className={clsx("inline-flex items-center gap-1 text-sm font-semibold", trendCfg.color)}>
@@ -1174,11 +1174,11 @@ export default function ProductDetailPage({
               </div>
 
               {salesData.length === 0 ? (
-                <div className="rounded-xl border border-gray-200 bg-white px-5 py-10 text-center text-sm text-gray-500">
+                <div className="glass-card px-5 py-10 text-center text-sm text-gray-500">
                   No sales data available for this product.
                 </div>
               ) : (
-                <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
+                <div className="glass-card overflow-hidden">
                   {/* Chart */}
                   <div className="px-4 pt-4 pb-2">
                     <ResponsiveContainer width="100%" height={180}>
@@ -1203,7 +1203,7 @@ export default function ProductDetailPage({
                   {/* Table */}
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="border-t border-b border-gray-100 text-[11px] uppercase tracking-wider text-gray-400">
+                      <tr className="border-t border-b border-brand-900/8 text-[11px] uppercase tracking-wider text-gray-400">
                         <th className="px-4 py-2 text-left font-medium">Month</th>
                         <th className="px-4 py-2 text-right font-medium">Revenue</th>
                         <th className="px-4 py-2 text-right font-medium">Units</th>
@@ -1216,7 +1216,7 @@ export default function ProductDetailPage({
                         const label = date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
                         const avgPrice = row.units_fulfilled > 0 ? row.revenue / row.units_fulfilled : 0;
                         return (
-                          <tr key={row.month} className={clsx(idx !== salesData.length - 1 && "border-b border-gray-50")}>
+                          <tr key={row.month} className={clsx(idx !== salesData.length - 1 && "border-b border-brand-900/6")}>
                             <td className="px-4 py-2 text-gray-900 font-medium">{label}</td>
                             <td className="px-4 py-2 text-right tabular-nums text-gray-700">${row.revenue.toLocaleString()}</td>
                             <td className="px-4 py-2 text-right tabular-nums text-gray-700">{row.units_fulfilled.toLocaleString()}</td>
@@ -1242,7 +1242,7 @@ export default function ProductDetailPage({
           )}
 
           {/* Danger Zone */}
-          <div className={clsx("rounded-xl border border-red-200 bg-white", !canEdit && "hidden")}>
+          <div className={clsx("glass-card ring-1 ring-red-200", !canEdit && "hidden")}>
             <div className="px-5 py-4 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-900">Delete this product</p>
@@ -1270,12 +1270,12 @@ export default function ProductDetailPage({
 
       {/* Sticky Save Bar — new products only; everything else autosaves */}
       {canEdit && isNewProduct && hasChanges && (
-        <div className="sticky bottom-0 -mx-4 md:-mx-8 px-4 md:px-8 py-3 bg-white/90 backdrop-blur border-t border-gray-200 flex items-center justify-between z-10">
+        <div className="sticky bottom-0 -mx-4 md:-mx-8 px-4 md:px-8 py-3 bg-white/70 backdrop-blur-xl border-t border-white/90 shadow-[0_-12px_30px_-20px_rgb(16_41_58/0.35)] flex items-center justify-between z-10">
           <p className="text-sm text-gray-500">You have unsaved changes</p>
           <div className="flex items-center gap-3">
             <button onClick={load} className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition">Discard</button>
             <button onClick={handleSave} disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-gray-900 px-5 py-2 text-sm font-medium text-white hover:bg-gray-800 transition shadow-sm disabled:opacity-50">
+              className="flex items-center gap-2 rounded-lg bg-brand-700 px-5 py-2 text-sm font-medium text-white hover:bg-brand-800 transition shadow-sm disabled:opacity-50">
               <Save size={16} /> {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
@@ -1283,7 +1283,7 @@ export default function ProductDetailPage({
       )}
 
       {(saving || saved) && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
           {saving ? "Saving…" : "Saved"}
         </div>
       )}
@@ -1301,7 +1301,7 @@ function Field({ label, value, onChange, disabled, placeholder }: {
     <div className="space-y-1.5">
       <label className="text-xs font-medium text-gray-500">{label}</label>
       <input value={value} disabled={disabled} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg bg-white px-3 py-2 text-sm border border-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-300 disabled:bg-gray-50 disabled:text-gray-400 placeholder:text-gray-400 transition" />
+        className="w-full rounded-lg bg-white px-3 py-2 text-sm border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/25 disabled:bg-brand-50/60 disabled:text-gray-400 placeholder:text-gray-400 transition" />
     </div>
   );
 }
@@ -1368,7 +1368,7 @@ function FormattedNumField({ label, value, onChange, prefix, decimals }: {
         onChange={(e) => handleChange(e.target.value)}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        className="w-full rounded-lg bg-white px-3 py-2 text-sm text-right border border-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-300 transition tabular-nums"
+        className="w-full rounded-lg bg-white px-3 py-2 text-sm text-right border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/25 transition tabular-nums"
       />
     </div>
   );
@@ -1393,7 +1393,7 @@ function Toggle({ checked, onChange, disabled }: {
       onClick={() => onChange(!checked)}
       className={clsx("relative inline-flex h-6 w-11 items-center rounded-full transition shrink-0",
         disabled && "opacity-40 cursor-not-allowed",
-        checked ? "bg-gray-900" : "bg-gray-200"
+        checked ? "bg-brand-700" : "bg-gray-200"
       )}>
       <span className={clsx("inline-block h-4 w-4 rounded-full bg-white transition-transform shadow-sm",
         checked ? "translate-x-6" : "translate-x-1"

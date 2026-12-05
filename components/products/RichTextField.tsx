@@ -145,8 +145,8 @@ export default function RichTextField({
           </span>
         ) : null}
       </div>
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white transition focus-within:ring-2 focus-within:ring-gray-300">
-        <div className="flex items-center gap-0.5 border-b border-gray-100 bg-gray-50/70 px-1.5 py-1">
+      <div className="overflow-hidden rounded-lg border border-brand-900/10 bg-white/75 transition focus-within:ring-2 focus-within:ring-gray-300">
+        <div className="flex items-center gap-0.5 border-b border-brand-900/8 bg-gray-50/70 px-1.5 py-1">
           {TOOLS.map(({ cmd, label: name, Icon }) => (
             <button
               key={cmd}
@@ -161,7 +161,7 @@ export default function RichTextField({
               }}
               className={clsx(
                 "rounded-md p-1.5 transition",
-                active[cmd] ? "bg-gray-900 text-white" : "text-gray-500 hover:bg-gray-200 hover:text-gray-900",
+                active[cmd] ? "bg-brand-700 text-white" : "text-gray-500 hover:bg-gray-200 hover:text-gray-900",
               )}
             >
               <Icon size={14} />
@@ -183,7 +183,7 @@ export default function RichTextField({
           ) : null}
         </div>
         {href != null ? (
-          <div className="border-b border-gray-100 bg-gray-50/70 px-2 py-1.5">
+          <div className="border-b border-brand-900/8 bg-gray-50/70 px-2 py-1.5">
             <div className="flex items-center gap-2">
               <input
                 autoFocus
@@ -201,9 +201,9 @@ export default function RichTextField({
                 }}
                 placeholder="/shop or https://…"
                 aria-label="Link address"
-                className="min-w-0 flex-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-900 focus:outline-none"
+                className="min-w-0 flex-1 rounded-md border border-brand-900/10 bg-white/75 px-2 py-1 text-xs text-gray-900 focus:outline-none"
               />
-              <button type="button" onClick={() => applyLink()} className="rounded-md bg-gray-900 px-2 py-1 text-xs text-white">
+              <button type="button" onClick={() => applyLink()} className="rounded-md bg-brand-700 px-2 py-1 text-xs text-white">
                 Apply
               </button>
               <button type="button" onClick={() => applyLink(true)} className="rounded-md px-1.5 py-1 text-xs text-gray-500 hover:text-gray-900">
