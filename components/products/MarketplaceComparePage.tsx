@@ -170,16 +170,20 @@ export function ProductMarketplaces({ sku, start, photos = true }: { sku: string
 
   // Bumped after a push or an undo, so the comparison is read from the sites again.
   const [pushes, setPushes] = useState(0);
+  const [readAt, setReadAt] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     let live = true;
-    getJson<{ row: CompareRow | null }>(`/api/marketplace/compare?sku=${encodeURIComponent(sku)}${pushes > 0 ? "&fresh=1" : ""}`)
+    getJson<{ row: CompareRow | null; loadedAt?: string }>(`/api/marketplace/compare?sku=${encodeURIComponent(sku)}${pushes > 0 ? "&fresh=1" : ""}`)
       .then((j) => {
         if (!live) return;
         setFull(j.row);
+        setReadAt(j.loadedAt ?? null);
         setLoaded(true);
       })
-      .catch((e) => live && setError(e instanceof Error ? e.message : "This product couldn't load."));
+      .catch((e) => live && setError(e instanceof Error ? e.message : "This product couldn't load. Refresh the page to try again."))
+      .finally(() => live && setReading(false));
     return () => {
       live = false;
     };
@@ -206,6 +210,28 @@ export function ProductMarketplaces({ sku, start, photos = true }: { sku: string
           Saving this product updates Sassy and Natural Inspirations straight away. MarketTime and Faire keep their own copy, which changes only when you
           push below. A push sends what is saved, so save your edits first.
         </p>
+      )}
+      {(r.markettime || r.faire) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+          <span>
+            {readAt
+              ? `Read from MarketTime and Faire at ${new Date(readAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+              : "Reading MarketTime and Faire…"}{" "}
+            A change made on a site shows here after Refresh.
+          </span>
+          <button
+            type="button"
+            disabled={reading}
+            onClick={() => {
+              setReading(true);
+              setPushes((n) => n + 1);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
+          >
+            <RefreshCw size={12} className={clsx(reading && "animate-spin")} />
+            {reading ? "Reading…" : "Refresh"}
+          </button>
+        </div>
       )}
       {SITE_KEYS.map((s) => (
         <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
