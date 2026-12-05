@@ -40,6 +40,10 @@ export const OTHER_LABEL = "Other";
  * $160K of Sassy and $44K of lip butter inside "Other". Rolled up here, each
  * is one row that ranks on its real total and opens to its products.
  *
+ * Sassy is one row per kind of product (hand creme, gift sets, lip butter,
+ * body butter, displays), read from the part number's first digits — the same
+ * way Natural Inspirations shows "Mini Hand Creme" rather than the whole brand.
+ *
  * Natural Inspirations products need none of this — "Mini Hand Creme" is
  * already one name across its fragrances. Returns null for those.
  */
@@ -47,8 +51,16 @@ export function productGroup(r: {
   productnum?: string | null;
   brand?: string | null;
 }): string | null {
-  if ((r.brand ?? "").toLowerCase() === "sassy") return "Sassy";
-  if (/^220-/.test(r.productnum ?? "")) return "Lip Butter";
+  const num = r.productnum ?? "";
+  if ((r.brand ?? "").toLowerCase() === "sassy") {
+    if (/^12\d-/.test(num)) return "Sassy Mini Hand Creme";
+    if (/^13\d-/.test(num)) return "Sassy Mini Body Butter";
+    if (/^22\d-/.test(num)) return "Sassy Lip Butter";
+    if (/^4\d\d-/.test(num)) return "Sassy Gift Sets";
+    if (/^5\d\d-/.test(num)) return "Sassy Displays";
+    return "Sassy (other)";
+  }
+  if (/^220-/.test(num)) return "Lip Butter";
   return null;
 }
 
