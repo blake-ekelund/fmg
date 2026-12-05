@@ -607,12 +607,6 @@ article.prose::after {
   --ni-ink: #111111;
   --ni-serif: var(--font-display), "Iowan Old Style", Georgia, serif;
   min-height: 100%;
-  /* Soft washes of the fragrance for the glass to sit on. */
-  background:
-    radial-gradient(60rem 34rem at 96% 4%, color-mix(in srgb, var(--hue-mid, #c6ddeb) 34%, transparent), transparent 70%),
-    radial-gradient(46rem 30rem at 4% 38%, color-mix(in srgb, var(--hue-pale, #e4eff6) 90%, transparent), transparent 72%),
-    radial-gradient(52rem 34rem at 78% 96%, color-mix(in srgb, var(--hue-mid, #c6ddeb) 22%, transparent), transparent 70%),
-    #fbfbfa;
 }
 
 .dash-ni-hero {
@@ -870,6 +864,60 @@ article.prose::after {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+
+/* ─── The fragrance, across the shell ───
+   components/FragranceTheme.tsx puts data-fragrance and the --hue-* colours on
+   <html> for Blake's own view. The backdrop behind all the glass is washed in
+   the fragrance, so the sidebar and top bar (frosted panels over it) take it
+   on. Nobody else gets the attribute. */
+html[data-fragrance] .app-backdrop {
+  background:
+    radial-gradient(58rem 40rem at -5% -10%, color-mix(in srgb, var(--hue-mid) 62%, transparent), transparent 62%),
+    radial-gradient(46rem 34rem at 105% -5%, color-mix(in srgb, var(--hue-mid) 40%, transparent), transparent 60%),
+    radial-gradient(40rem 30rem at 55% 45%, color-mix(in srgb, var(--hue-pale) 80%, transparent), transparent 65%),
+    radial-gradient(56rem 42rem at 95% 105%, color-mix(in srgb, var(--hue-mid) 42%, transparent), transparent 62%),
+    radial-gradient(44rem 36rem at 10% 110%, color-mix(in srgb, var(--hue-deep) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hue-pale) 45%, #fbfbfa) 0%, #f7f7f5 100%);
+}
+/* The portal's navy and gold are colour tokens, so swapping the tokens carries
+   the fragrance everywhere they are used: the sidebar's current page, section
+   and avatar at its foot, the Sage launcher and chat (header, your bubbles,
+   send button, suggestions), primary buttons and links. */
+html[data-fragrance] {
+  /* Dark enough for white text on every fragrance, Orange and Sea Salt included. */
+  --hue-ink: color-mix(in srgb, var(--hue-deep) 72%, #14110f);
+  --color-brand-50: color-mix(in srgb, var(--hue-pale) 55%, #ffffff);
+  --color-brand-100: var(--hue-pale);
+  --color-brand-200: color-mix(in srgb, var(--hue-pale) 55%, var(--hue-mid));
+  --color-brand-300: var(--hue-mid);
+  --color-brand-400: color-mix(in srgb, var(--hue-mid) 50%, var(--hue-deep));
+  --color-brand-500: var(--hue-deep);
+  --color-brand-600: color-mix(in srgb, var(--hue-deep) 86%, #14110f);
+  --color-brand-700: var(--hue-ink);
+  --color-brand-800: color-mix(in srgb, var(--hue-deep) 58%, #14110f);
+  --color-brand-900: color-mix(in srgb, var(--hue-deep) 44%, #14110f);
+  --color-brand-950: color-mix(in srgb, var(--hue-deep) 30%, #14110f);
+  --color-accent-50: color-mix(in srgb, var(--hue-pale) 70%, #ffffff);
+  --color-accent-100: var(--hue-pale);
+  --color-accent-200: color-mix(in srgb, var(--hue-pale) 50%, var(--hue-mid));
+  --color-accent-300: var(--hue-mid);
+  --color-accent-400: color-mix(in srgb, var(--hue-mid) 60%, var(--hue-deep));
+  --color-accent-500: var(--hue-deep);
+  --color-accent-600: var(--hue-deep);
+  --color-accent-700: var(--hue-ink);
+}
+/* The foot of the sidebar (who is signed in) sits on a wash of the fragrance. */
+html[data-fragrance] aside.glass > div.shrink-0.border-t {
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--hue-mid) 26%, transparent));
+}
+/* Top bar: the page title in the serif. */
+html[data-fragrance] header.glass h1 {
+  font-family: var(--font-display), "Iowan Old Style", Georgia, serif;
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 

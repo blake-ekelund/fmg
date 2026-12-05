@@ -27,6 +27,8 @@ export const HUES: Hue[] = [
 ];
 
 const STORE = "fmg.dashboard.fragrance";
+/* Fired on a pick, so the header, the page and the shell (FragranceTheme) agree. */
+const PICKED_EVENT = "fmg:fragrance";
 
 /** The fragrance in use, and how to pick another (null = back to the day's). */
 export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: string | null) => void } {
@@ -40,6 +42,9 @@ export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: 
     } catch {
       /* private mode: the day's colour is fine */
     }
+    const onPicked = (e: Event) => setPicked((e as CustomEvent<string | null>).detail);
+    window.addEventListener(PICKED_EVENT, onPicked);
+    return () => window.removeEventListener(PICKED_EVENT, onPicked);
   }, []);
   const pick = (name: string | null) => {
     setPicked(name);
@@ -49,6 +54,7 @@ export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: 
     } catch {
       /* not remembered, still applied */
     }
+    window.dispatchEvent(new CustomEvent<string | null>(PICKED_EVENT, { detail: name }));
   };
   return { hue: HUES.find((h) => h.name === picked) ?? HUES[day], picked, pick };
 }

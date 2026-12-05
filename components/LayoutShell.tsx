@@ -8,6 +8,7 @@ import MobileNav from "@/components/MobileNav";
 import TopBar from "@/components/TopBar";
 import Toaster from "@/components/ui/Toaster";
 import HelpAssistant from "@/components/HelpAssistant";
+import FragranceTheme from "@/components/FragranceTheme";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
@@ -93,6 +94,7 @@ export default function LayoutShell({
     <div className="min-h-screen">
       {/* Soft tinted backdrop the glass chrome and cards sit on */}
       <div className="app-backdrop" aria-hidden="true" />
+      <FragranceTheme />
       {/* Desktop sidebar */}
       <Sidebar
         collapsed={sidebarCollapsed}
