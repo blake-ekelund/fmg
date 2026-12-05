@@ -631,7 +631,7 @@ article.prose::after {
 }
 .dash-ni-hero-body {
   position: relative;
-  padding: 26px 32px 24px;
+  padding: 40px 48px 38px;
 }
 .dash-ni-hero-top {
   display: flex;
@@ -641,7 +641,9 @@ article.prose::after {
 }
 /* Sage's question box, under the greeting in the same card. */
 .dash-ni-ask {
-  margin-top: 18px;
+  /* Not the full width of the card: a question box, not a toolbar. */
+  max-width: 44rem;
+  margin-top: 28px;
   animation: ni-rise 600ms ease-out 380ms both;
 }
 .dash-ni-eyebrow {
@@ -652,7 +654,7 @@ article.prose::after {
   color: #4a4a4a;
 }
 .dash-ni-title {
-  margin-top: 4px;
+  margin-top: 12px;
   font-family: var(--ni-serif);
   font-size: 52px;
   font-weight: 400;
@@ -879,7 +881,7 @@ article.prose::after {
    <html> for everyone on the team. The backdrop behind all the glass is washed in
    the fragrance, so the sidebar and top bar (frosted panels over it) take it
    on. */
-html[data-fragrance] .app-backdrop {
+[data-fragrance] .app-backdrop {
   background:
     radial-gradient(58rem 40rem at -5% -10%, color-mix(in srgb, var(--hue-mid) 62%, transparent), transparent 62%),
     radial-gradient(46rem 34rem at 105% -5%, color-mix(in srgb, var(--hue-mid) 40%, transparent), transparent 60%),
@@ -892,7 +894,7 @@ html[data-fragrance] .app-backdrop {
    the fragrance everywhere they are used: the sidebar's current page, section
    and avatar at its foot, the Sage launcher and chat (header, your bubbles,
    send button, suggestions), primary buttons and links. */
-html[data-fragrance] {
+[data-fragrance] {
   /* Dark enough for white text on every fragrance, Orange and Sea Salt included. */
   --hue-ink: color-mix(in srgb, var(--hue-deep) 72%, #14110f);
   --color-brand-50: color-mix(in srgb, var(--hue-pale) 55%, #ffffff);
@@ -980,4 +982,33 @@ main:has(.app-full-height) + .app-footer {
 }
 
 
+
+
+/* ─── Sign-in and forgot-password, in the fragrance look ───
+   components/auth/AuthFragrance.tsx puts data-fragrance on the page root, so
+   the token swap above applies before anyone is signed in. */
+.font-display {
+  font-family: var(--font-display), "Iowan Old Style", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* The form side: washes of the fragrance for the glass card to sit on. */
+.auth-wash {
+  background:
+    radial-gradient(38rem 30rem at 100% 0%, color-mix(in srgb, var(--hue-mid) 55%, transparent), transparent 65%),
+    radial-gradient(34rem 28rem at 0% 100%, color-mix(in srgb, var(--hue-mid) 40%, transparent), transparent 65%),
+    radial-gradient(30rem 24rem at 30% 30%, color-mix(in srgb, var(--hue-pale) 90%, transparent), transparent 70%),
+    #fbfbfa;
+}
+/* The drawing behind the welcome, inside the card: the dashboard header's
+   artwork without its own glass (the card is the glass). */
+.dash-ni-hero.auth-card-art {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--hue-deep) 12%, transparent);
+  border-radius: 0;
+  box-shadow: none;
+}
 

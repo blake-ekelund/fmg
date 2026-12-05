@@ -35,7 +35,7 @@ export default function SageAsk({ prompts }: { prompts: string[] }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Ask Sage where something is, how to do it, or to do it for you…"
+          placeholder="Ask Sage anything…"
           aria-label="Your question for Sage"
           className="min-w-0 flex-1 bg-transparent px-2 py-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none"
         />
@@ -49,7 +49,7 @@ export default function SageAsk({ prompts }: { prompts: string[] }) {
       </form>
 
       {prompts.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-3.5 flex flex-wrap gap-2">
           {prompts.map((p) => (
             <button
               key={p}

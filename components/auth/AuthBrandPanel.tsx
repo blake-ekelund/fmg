@@ -82,7 +82,7 @@ export function AuthBrandPanel() {
       {/* Headline */}
       <div className="relative z-10 max-w-md">
         <div className="mb-6 h-px w-14 bg-gradient-to-r from-accent-400 to-transparent" />
-        <h2 className="text-4xl xl:text-[2.75rem] font-semibold leading-[1.1] tracking-tight text-white [text-shadow:0_2px_24px_rgba(10,27,39,0.55)]">
+        <h2 className="font-display text-5xl xl:text-[3.6rem] leading-[1.05] text-white [text-shadow:0_2px_24px_rgba(10,27,39,0.55)]">
           Where scent
           <br />
           becomes a brand.

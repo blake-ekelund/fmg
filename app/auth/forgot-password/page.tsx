@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import Link from "next/link";
 import { LogoMark } from "@/components/ui/Logo";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
+import { AuthRoot } from "@/components/auth/AuthFragrance";
 
 export default function ForgotPasswordPage() {
   const supabase = supabaseBrowser();
@@ -44,12 +45,12 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen w-full lg:grid lg:grid-cols-[1.05fr_minmax(420px,0.95fr)]">
+    <AuthRoot>
       {/* LEFT — catalog lifestyle photography + FMG lockup */}
       <AuthBrandPanel />
 
       {/* RIGHT — reset password */}
-      <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-muted px-5 py-12 lg:min-h-0">
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden auth-wash px-5 py-12 lg:min-h-0">
         {/* Soft brand wash on the mobile view (no left panel there) */}
         <div className="pointer-events-none absolute inset-0 lg:hidden">
           <div className="absolute -top-24 right-0 h-[320px] w-[320px] rounded-full bg-brand-500/10 blur-3xl" />
@@ -58,10 +59,7 @@ export default function ForgotPasswordPage() {
 
         <div className="relative z-10 w-full max-w-sm">
           {/* Form card */}
-          <div className="relative overflow-hidden rounded-2xl border border-line bg-surface p-7 shadow-[0_28px_70px_-28px_rgba(10,27,39,0.5)]">
-            {/* Gold hairline accent */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-accent-400 via-accent-500 to-transparent" />
-
+          <div className="glass-card relative overflow-hidden p-7">
             <div className="mb-7">
               <div className="mb-5 flex items-center gap-2.5">
                 <LogoMark size={34} className="rounded-[10px] ring-1 ring-line shadow-raised" />
@@ -69,7 +67,7 @@ export default function ForgotPasswordPage() {
                   Password Reset
                 </span>
               </div>
-              <h1 className="text-[1.7rem] leading-tight font-semibold tracking-tight text-ink">
+              <h1 className="font-display text-[2.5rem] leading-none text-ink">
                 Reset your password
               </h1>
               <p className="mt-1.5 text-sm text-ink-muted">
@@ -107,7 +105,7 @@ export default function ForgotPasswordPage() {
                       autoFocus
                       required
                       aria-describedby={error ? "reset-error" : undefined}
-                      className="w-full rounded-lg border border-line bg-surface pl-9 pr-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
+                      className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
                       placeholder="you@company.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -128,7 +126,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-1 w-full rounded-lg bg-brand-700 py-2.5 text-sm font-medium text-white shadow-[0_12px_28px_-12px_rgba(27,60,83,0.7)] hover:bg-brand-800 hover:shadow-[0_16px_34px_-12px_rgba(27,60,83,0.85)] active:scale-[0.98] transition-all disabled:opacity-50"
+                  className="mt-1 w-full rounded-lg bg-brand-700 py-2.5 text-sm font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
                 >
                   {loading ? "Sending…" : "Send reset link"}
                 </button>
@@ -158,6 +156,6 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
       </main>
-    </div>
+    </AuthRoot>
   );
 }
