@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { Check, EyeOff, Loader2, Share2, Upload, X } from "lucide-react";
+import { Check, ChevronDown, EyeOff, Images, Loader2, Plus, Share2, Upload, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { DeleteConfirmModal } from "@/components/marketing/media-kit/components/modalSections/DeleteConfirmModal";
 import ProductPhotoModal, { type PhotoDetails } from "./ProductPhotoModal";
+import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
 import { replaceImage } from "@/lib/images/client";
 import { PHOTO_TAGS, REQUIRED_PHOTO_TAGS, type PhotoTag } from "./photoTags";
 
@@ -108,6 +109,23 @@ export default function ProductPhotos({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** Add photos: the two-way menu, and the Image Library picker it can open. */
+  const [addMenu, setAddMenu] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const addRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!addMenu) return;
+    const away = (e: MouseEvent) => {
+      if (addRef.current && !addRef.current.contains(e.target as Node)) setAddMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAddMenu(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [addMenu]);
 
   // Title / alt / description / tags per photo (server-side, see the API).
   const loadDetails = useCallback(async () => {
@@ -212,6 +230,33 @@ export default function ProductPhotos({
     } finally {
       setUploading(false);
     }
+  }
+
+  /**
+   * A picture chosen from the Image Library goes onto this product through the
+   * same upload as a file from the computer, so it is fingerprinted first: a
+   * picture the product photos already hold is reused, not stored twice.
+   */
+  async function addFromLibrary(url: string) {
+    setLibraryOpen(false);
+    setUploading(true);
+    setError(null);
+    setNotice(null);
+    let file: File;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      if (!blob.type.startsWith("image/")) throw new Error("not a picture");
+      const name = decodeURIComponent(url.split("?")[0].split("/").pop() || "image");
+      file = new File([blob], name, { type: blob.type });
+    } catch (e) {
+      console.error("Library image fetch failed", e);
+      setError("That image couldn't be read from the library. Try again, or download it and upload the file.");
+      setUploading(false);
+      return;
+    }
+    await upload([file]);
   }
 
   async function retype(photo: ProductPhoto, tag: string) {
@@ -333,14 +378,51 @@ export default function ProductPhotos({
                 ))}
               </select>
             </label>
-            <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-800 disabled:opacity-50"
-            >
-              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-              Add photos
-            </button>
+            <div ref={addRef} className="relative">
+              <button
+                onClick={() => setAddMenu((v) => !v)}
+                disabled={uploading}
+                aria-haspopup="menu"
+                aria-expanded={addMenu}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-brand-800 disabled:opacity-50"
+              >
+                {uploading ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                Add photos
+                <ChevronDown size={13} className="opacity-80" />
+              </button>
+              {addMenu && (
+                <div role="menu" className="glass-menu absolute right-0 top-full z-30 mt-1.5 w-64 p-1.5">
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenu(false);
+                      fileRef.current?.click();
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-brand-50"
+                  >
+                    <Upload size={15} className="mt-0.5 shrink-0 text-brand-700" />
+                    <span>
+                      <span className="block text-sm font-medium text-gray-900">Upload new photos</span>
+                      <span className="block text-xs text-gray-500">From this computer. You can pick several.</span>
+                    </span>
+                  </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setAddMenu(false);
+                      setLibraryOpen(true);
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-brand-50"
+                  >
+                    <Images size={15} className="mt-0.5 shrink-0 text-brand-700" />
+                    <span>
+                      <span className="block text-sm font-medium text-gray-900">Browse the Image Library</span>
+                      <span className="block text-xs text-gray-500">Use a picture FMG already has.</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
             <input
               ref={fileRef}
               type="file"
@@ -404,7 +486,7 @@ export default function ProductPhotos({
             <p className="text-sm font-medium text-gray-600">
               {filter === "all" ? "No photos yet" : `No ${typeLabel(filter).toLowerCase()} photos yet`}
             </p>
-            <p className="text-xs">Drag photos here or use Add photos.</p>
+            <p className="text-xs">Drag photos here, or use Add photos to upload or pick from the Image Library.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -565,6 +647,8 @@ export default function ProductPhotos({
       {deleteTarget && (
         <DeleteConfirmModal loading={deleting} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDelete} />
       )}
+
+      <MediaLibraryModal open={libraryOpen} onClose={() => setLibraryOpen(false)} onSelect={(url) => void addFromLibrary(url)} libraryOnly />
     </div>
   );
 }

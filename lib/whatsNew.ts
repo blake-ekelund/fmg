@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-product-photos-from-library",
+    date: "2026-12-05",
+    title: "Add product photos from the Image Library",
+    body:
+      "Add photos on a product now gives two choices: upload new photos from your computer, or browse the Image Library and pick one that is already there. The picked photo is added to the product with the type you chose in Tag as.",
+  },
+  {
     id: "2026-12-05-faire-keep-saves-photo",
     date: "2026-12-05",
     title: "Keeping a Faire photo saves it to the product",

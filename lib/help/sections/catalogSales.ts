@@ -108,7 +108,7 @@ Changes **save automatically** when you finish an input: leave a text field (or 
 
 ### Add or reorder photos (Media tab)
 1. Open **Media**. The pills (**All photos**, Front, Benefits, Lifestyle, Ingredients, Fragrance, Other) filter the grid and show counts; amber pills are required types with no photo yet ("Still needed: …").
-2. Choose **Tag as**, then click **Add photos** or drag image files onto the grid.
+2. Choose **Tag as**, then click **Add photos** and pick **Upload new photos** (files from your computer) or **Browse the Image Library** (a picture FMG already has). You can also drag image files onto the grid.
 3. In **All photos**, drag photos to reorder — the photo marked **First** leads the storefront gallery.
 4. Change a photo's type with the dropdown under it, or click the photo to edit **Title**, **Photo type**, **Tags**, **Alt text** and **Description**, then **Save changes** (this pop-up needs the Save click). **Copy link** / **Open full size** are there too.
 
