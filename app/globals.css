@@ -626,7 +626,7 @@ article.prose::after {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 34px 8px 30px;
+  padding: 34px 8px 22px;
 }
 .dash-ni-eyebrow {
   font-size: 13px;
@@ -711,6 +711,160 @@ article.prose::after {
 @media (max-width: 767px) {
   .dash-ni-title {
     font-size: 34px;
+  }
+}
+
+/* The header artwork grows into place: washes spread from the corner they
+   hang off, leaves rise from the bottom edge, the line drawing is drawn. */
+.dash-ni-hero .ni-wash,
+.dash-ni-hero .ni-leaf {
+  transform-box: fill-box;
+  animation: ni-grow 1100ms cubic-bezier(0.2, 0.75, 0.2, 1) both;
+}
+.dash-ni-hero .ni-wash {
+  transform-origin: 100% 0;
+}
+.dash-ni-hero .ni-wash-low {
+  transform-origin: 0 100%;
+}
+.dash-ni-hero .ni-leaf {
+  transform-origin: 50% 100%;
+  animation-name: ni-leaf;
+  animation-duration: 900ms;
+}
+.dash-ni-hero .ni-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ni-draw 700ms ease-out forwards;
+}
+.dash-ni-eyebrow,
+.dash-ni-title,
+.dash-ni-swatches {
+  animation: ni-rise 600ms ease-out both;
+}
+.dash-ni-title {
+  animation-delay: 120ms;
+}
+.dash-ni-swatches {
+  animation-delay: 300ms;
+}
+@keyframes ni-grow {
+  from {
+    transform: scale(0.15);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ni-leaf {
+  from {
+    transform: scale(0.1, 0) rotate(-8deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ni-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ni-rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Pick a fragrance: six colour chips under the greeting. */
+.dash-ni-swatches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.dash-ni-swatches > button[aria-pressed] {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  cursor: pointer;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+  transition: transform 150ms ease;
+}
+.dash-ni-swatches > button[aria-pressed]:hover {
+  transform: scale(1.15);
+}
+.dash-ni-swatches > button[aria-pressed="true"] {
+  outline-color: var(--ni-ink);
+}
+.dash-ni-swatch-note,
+.dash-ni-swatch-reset {
+  margin-left: 6px;
+  font-size: 13px;
+  color: #636e7d;
+}
+.dash-ni-swatch-reset {
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Loading: placeholders are tints of the fragrance that grow in from the
+   left, then breathe, instead of grey blocks that blink. */
+.dash-ni .animate-pulse {
+  background: color-mix(in srgb, var(--hue-pale, #eef1f4) 70%, #ffffff);
+  border: 0;
+  border-radius: 0;
+  transform-origin: left center;
+  animation:
+    ni-skel-grow 700ms cubic-bezier(0.2, 0.75, 0.2, 1) both,
+    ni-skel-breathe 1800ms ease-in-out 700ms infinite;
+}
+.dash-ni .animate-pulse:nth-child(2) {
+  animation-delay: 90ms, 790ms;
+}
+.dash-ni .animate-pulse:nth-child(3) {
+  animation-delay: 180ms, 880ms;
+}
+.dash-ni .animate-pulse:nth-child(4) {
+  animation-delay: 270ms, 970ms;
+}
+@keyframes ni-skel-grow {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ni-skel-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-ni-hero .ni-wash,
+  .dash-ni-hero .ni-leaf,
+  .dash-ni-eyebrow,
+  .dash-ni-title,
+  .dash-ni-swatches,
+  .dash-ni .animate-pulse {
+    animation: none;
+  }
+  .dash-ni-hero .ni-line {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }
 

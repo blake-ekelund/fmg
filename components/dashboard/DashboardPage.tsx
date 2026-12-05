@@ -28,7 +28,7 @@ import AskSageCard from "./AskSageCard";
 import SageMissesCard from "./SageMissesCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
 import { PEOPLE, canSwitchDashboards, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
-import DashboardHero from "./DashboardHero";
+import DashboardHero, { hueVars, useFragrance } from "./DashboardHero";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
 import { ChevronDown } from "lucide-react";
@@ -138,6 +138,8 @@ export default function DashboardPage() {
 
   // Blake's own view wears the packaging look (DashboardHero + .dash-ni).
   const packagingLook = view === "blake" && !asPerson && canSwitchDashboards(profile?.id);
+
+  const fragrance = useFragrance();
 
   const greeting = getGreeting();
   const todayStr = formatToday();
@@ -267,6 +269,7 @@ export default function DashboardPage() {
     <>
       <motion.div
         className={clsx("px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth", packagingLook && "dash-ni")}
+        style={packagingLook ? hueVars(fragrance.hue) : undefined}
         variants={containerVariants}
         initial="hidden"
         animate="show"
@@ -276,7 +279,14 @@ export default function DashboardPage() {
           <>
             <PageMeta title="Dashboard" />
             <motion.div variants={itemVariants}>
-              <DashboardHero greeting={greeting} name={profile?.first_name} date={todayStr} />
+              <DashboardHero
+                greeting={greeting}
+                name={profile?.first_name}
+                date={todayStr}
+                hue={fragrance.hue}
+                picked={fragrance.picked}
+                onPick={fragrance.pick}
+              />
             </motion.div>
           </>
         ) : (
