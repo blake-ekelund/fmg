@@ -14,7 +14,7 @@ import {
 import type { BundleSet } from "@/lib/bundleSets";
 
 export const STATUS_CHIP: Record<BundleStatus, string> = {
-  draft: "bg-surface-sunken text-ink-secondary",
+  draft: "bg-brand-900/5 text-ink-secondary",
   coming_soon: "bg-warning-soft text-warning",
   live: "bg-brand-50 text-brand-700",
 };
@@ -108,9 +108,13 @@ export function StockLine({
 }
 
 export const btnPrimary =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-900 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-800 disabled:opacity-50";
 export const btnLine =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-sunken disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand-900/10 bg-white/75 px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-white disabled:opacity-50";
+/** A frosted panel for the editor. No backdrop blur on purpose: a blurred card
+ *  traps the product picker's list underneath the card after it. */
+export const cardCls =
+  "rounded-[1.375rem] border border-white/95 bg-white/80 shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(16_41_58/0.035),0_22px_48px_-24px_rgb(16_41_58/0.3)]";
 export const labelCls = "mb-1 block text-xs font-medium text-ink-muted";
 
 /** Why a bundle's editor can't keep going: it needs its database update. */
@@ -118,7 +122,7 @@ export function MigrationNote({ text }: { text: string }) {
   return (
     <div className="rounded-xl border border-warning/20 bg-warning-soft px-4 py-3 text-sm text-warning">
       One step to activate: run{" "}
-      <code className="rounded bg-surface px-1.5 py-0.5 text-[12px]">npx supabase db push</code> from the fmg folder, then
+      <code className="rounded bg-white px-1.5 py-0.5 text-[12px]">npx supabase db push</code> from the fmg folder, then
       refresh. {text}
     </div>
   );
@@ -136,9 +140,9 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={clsx("w-full rounded-2xl bg-surface p-6 shadow-xl", wide ? "max-w-2xl" : "max-w-lg")}
+        className={clsx("w-full rounded-2xl bg-white p-6 shadow-xl", wide ? "max-w-2xl" : "max-w-lg")}
       >
-        <h2 className="text-base font-semibold text-ink">{title}</h2>
+        <h2 className="font-display text-2xl leading-tight text-ink">{title}</h2>
         <div className="mt-4">{children}</div>
       </div>
     </div>

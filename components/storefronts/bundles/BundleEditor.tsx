@@ -37,6 +37,7 @@ import {
   StockLine,
   btnLine,
   btnPrimary,
+  cardCls,
   bundleApi,
   errorText,
   labelCls,
@@ -308,7 +309,7 @@ export default function BundleEditor({ id }: { id: string }) {
   const setStory = (patch: { heading?: string; text?: string }) =>
     edit({ story_heading: patch.heading ?? story.heading, long_description: patch.text ?? story.text });
 
-  const card = "space-y-3 rounded-xl border border-line bg-surface p-4";
+  const card = `space-y-3 p-5 ${cardCls}`;
   const heading = "text-sm font-semibold text-ink";
   const address = `${STORE_SITE[value.brand].host}/bundles/${bundle.slug}`;
   const spreading = usesSet
@@ -322,8 +323,8 @@ export default function BundleEditor({ id }: { id: string }) {
       <PageMeta title={value.name || "Bundle"} description={set ? `One scent of ${set.name}.` : "A bundle of its own."} />
 
       {/* Top bar */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-        <Link href="/storefronts/bundles" aria-label="All bundles" className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-sunken hover:text-ink">
+      <div className={`flex flex-wrap items-center gap-3 px-4 py-2.5 ${cardCls}`}>
+        <Link href="/storefronts/bundles" aria-label="All bundles" className="rounded-lg p-1.5 text-ink-muted hover:bg-brand-50/80 hover:text-ink">
           <ArrowLeft size={16} />
         </Link>
         {set && usesSet ? (
@@ -336,7 +337,7 @@ export default function BundleEditor({ id }: { id: string }) {
                 const to = e.target.value;
                 if (await flush()) router.push(`/storefronts/bundles/${to}`);
               }}
-              className="max-w-60 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+              className="max-w-60 rounded-lg border border-brand-900/8 bg-white/75 px-2 py-1.5 text-sm text-ink"
             >
               {[...siblings, bundle]
                 .sort((a, b) => a.sort_order - b.sort_order)
@@ -424,7 +425,7 @@ export default function BundleEditor({ id }: { id: string }) {
       {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</div> : null}
       {!data.setsReady ? <MigrationNote text="Until then nothing here can be saved." /> : null}
       {spreading ? (
-        <p className="rounded-xl bg-surface-sunken px-4 py-2 text-xs text-ink-secondary">
+        <p className="rounded-xl border border-white/90 bg-white/70 px-4 py-2 text-xs text-ink-secondary shadow-sm">
           Publishing also updates the settings shared with this set&apos;s other scents.
         </p>
       ) : null}
@@ -432,7 +433,7 @@ export default function BundleEditor({ id }: { id: string }) {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(24rem,30rem)_minmax(0,1fr)]">
         {/* Controls */}
         <div className="flex min-h-0 min-w-0 flex-col">
-          <div role="tablist" className="mb-3 flex gap-1 rounded-xl bg-surface-sunken p-1">
+          <div role="tablist" className="mb-3 flex gap-1 rounded-[0.9rem] border border-white/95 bg-white/60 p-1 shadow-sm">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -440,7 +441,7 @@ export default function BundleEditor({ id }: { id: string }) {
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={clsx("flex-1 rounded-lg px-2 py-1.5 text-sm transition", tab === t.id ? "bg-surface font-medium text-ink shadow-sm" : "text-ink-muted hover:text-ink")}
+                className={clsx("flex-1 rounded-lg px-2 py-1.5 text-sm transition", tab === t.id ? "bg-brand-700 font-medium text-white shadow-sm" : "text-ink-muted hover:bg-white/70 hover:text-ink")}
               >
                 {t.label}
               </button>
@@ -638,7 +639,7 @@ export default function BundleEditor({ id }: { id: string }) {
                   onLayout={(moments_layout) => edit({ moments_layout })}
                 />
                 {share("moments_layout", () => ({ moments_layout: value.moments_layout })) ? (
-                  <div className="border-t border-line pt-3">
+                  <div className="border-t border-brand-900/8 pt-3">
                     <p className="text-xs text-ink-muted">Height and opening moment:</p>
                     {share("moments_layout", () => ({ moments_layout: value.moments_layout }))}
                   </div>
@@ -654,7 +655,7 @@ export default function BundleEditor({ id }: { id: string }) {
           {STORES_WITH_BUNDLES.includes(value.brand) ? (
             <BundlePreview key={id} id={id} version={version} show={show} onField={onField} />
           ) : (
-            <p className="rounded-xl border border-dashed border-line p-6 text-sm text-ink-muted">{STORE_SITE[value.brand].name} doesn&apos;t show bundles yet, so there&apos;s no page to preview.</p>
+            <p className="rounded-xl border border-dashed border-brand-900/8 p-6 text-sm text-ink-muted">{STORE_SITE[value.brand].name} doesn&apos;t show bundles yet, so there&apos;s no page to preview.</p>
           )}
         </div>
       </div>
@@ -673,7 +674,7 @@ function BenefitRows({ rows, onChange }: { rows: BenefitRow[]; onChange: (rows: 
   return (
     <div id="f-benefits" tabIndex={-1} className="space-y-2">
       {rows.map((r, i) => (
-        <div key={i} className="flex gap-2 rounded-lg border border-line p-2">
+        <div key={i} className="flex gap-2 rounded-lg border border-brand-900/8 p-2">
           <div className="flex flex-col justify-center">
             <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, i - 1)} className="text-ink-subtle hover:text-ink disabled:opacity-30">
               <ArrowUp size={13} />
@@ -683,8 +684,8 @@ function BenefitRows({ rows, onChange }: { rows: BenefitRow[]; onChange: (rows: 
             </button>
           </div>
           <div className="min-w-0 flex-1 space-y-1">
-            <input value={r.title} onChange={(e) => set(i, { title: e.target.value })} placeholder="Title" aria-label="Benefit title" className="w-full rounded border border-transparent px-1.5 py-0.5 text-sm font-medium text-ink hover:border-line focus:border-brand-400 focus:outline-none" />
-            <textarea value={r.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="What it does for them" aria-label="Benefit" rows={2} className="w-full resize-y rounded border border-transparent px-1.5 py-0.5 text-sm text-ink hover:border-line focus:border-brand-400 focus:outline-none" />
+            <input value={r.title} onChange={(e) => set(i, { title: e.target.value })} placeholder="Title" aria-label="Benefit title" className="w-full rounded border border-transparent px-1.5 py-0.5 text-sm font-medium text-ink hover:border-brand-900/8 focus:border-brand-400 focus:outline-none" />
+            <textarea value={r.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="What it does for them" aria-label="Benefit" rows={2} className="w-full resize-y rounded border border-transparent px-1.5 py-0.5 text-sm text-ink hover:border-brand-900/8 focus:border-brand-400 focus:outline-none" />
           </div>
           <button type="button" aria-label={`Remove ${r.title || "this benefit"}`} onClick={() => onChange(rows.filter((_, k) => k !== i))} className="self-start rounded p-1 text-ink-subtle hover:bg-red-50 hover:text-red-700">
             <X size={14} />

@@ -94,10 +94,10 @@ export default function BundlePreview({
   const scale = box.w ? Math.min(1, box.w / width) : 1;
 
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+    <section className="glass-card flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-brand-900/8 px-3 py-2">
         <p className="min-w-0 flex-1 truncate text-xs text-ink-muted">Live preview. Click something to edit it.</p>
-        <span className="inline-flex rounded-lg bg-surface-sunken p-0.5">
+        <span className="inline-flex rounded-lg bg-brand-900/5 p-0.5">
           {(
             [
               ["desktop", Monitor, "Desktop"],
@@ -109,17 +109,17 @@ export default function BundlePreview({
               type="button"
               aria-pressed={device === d}
               onClick={() => setDevice(d)}
-              className={clsx("inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs", device === d ? "bg-surface font-medium text-ink shadow-sm" : "text-ink-muted")}
+              className={clsx("inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs", device === d ? "bg-white font-medium text-ink shadow-sm" : "text-ink-muted")}
             >
               <Icon size={13} /> {name}
             </button>
           ))}
         </span>
-        <button type="button" onClick={again} aria-label="Reload the preview" className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-sunken hover:text-ink">
+        <button type="button" onClick={again} aria-label="Reload the preview" className="rounded-lg p-1.5 text-ink-muted hover:bg-brand-50/80 hover:text-ink">
           <RefreshCw size={14} />
         </button>
       </div>
-      <div ref={wrap} className="relative min-h-0 flex-1 overflow-hidden bg-surface-sunken">
+      <div ref={wrap} className="relative min-h-0 flex-1 overflow-hidden bg-brand-900/5">
         {error ? (
           <p className="p-6 text-sm text-ink-muted">{error}</p>
         ) : (

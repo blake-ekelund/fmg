@@ -45,7 +45,7 @@ function ScentPicker({
       <ul className="grid max-h-56 gap-1 overflow-y-auto sm:grid-cols-2">
         {ready.map((c) => (
           <li key={c.slug}>
-            <label className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-surface-sunken">
+            <label className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-brand-50/80">
               <input
                 type="checkbox"
                 checked={chosen.includes(c.fragrance)}
@@ -141,7 +141,7 @@ export function NewSetDialog({
         <div>
           <p className={labelCls}>Products in the set</p>
           {types.length ? (
-            <ul className="mb-2 divide-y divide-line rounded-lg border border-line">
+            <ul className="mb-2 divide-y divide-brand-900/8 rounded-lg border border-brand-900/8">
               {types.map((t, i) => (
                 <li key={t} className="flex items-center gap-3 px-3 py-2 text-sm text-ink">
                   <span className="flex-1">{t}</span>
@@ -155,7 +155,7 @@ export function NewSetDialog({
                       onChange={(e) =>
                         setQuantities(types.map((_, k) => (k === i ? Math.max(1, Math.min(24, Math.floor(Number(e.target.value) || 1))) : (quantities[k] ?? 1))))
                       }
-                      className="w-14 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink"
+                      className="w-14 rounded-lg border border-brand-900/8 bg-white/75 px-2 py-1 text-sm text-ink"
                     />
                   </label>
                   <button

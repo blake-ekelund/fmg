@@ -25,8 +25,8 @@ export const BUNDLE_INBOX = "bundle-uploads";
 const DRAG_TYPE = "application/x-fmg-bundle-photo";
 
 const btn =
-  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-surface-sunken disabled:opacity-50";
-const overlay = "rounded-full bg-white/95 p-1.5 text-gray-700 shadow-sm transition hover:bg-white disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-brand-900/8 px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-brand-50/80 disabled:opacity-50";
+const overlay = "rounded-full bg-white/95 p-1.5 text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40";
 
 /**
  * A bundle's photos, worked like a product's: one grid, drag to reorder (the
@@ -134,7 +134,7 @@ export default function BundlePhotos({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
+    <section className="space-y-4 rounded-[1.375rem] border border-white/95 bg-white/80 p-5 shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(16_41_58/0.035),0_22px_48px_-24px_rgb(16_41_58/0.3)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-ink">
@@ -168,7 +168,7 @@ export default function BundlePhotos({
       </div>
 
       {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-      {notice ? <p className="rounded-lg bg-surface-sunken px-3 py-2 text-sm text-ink-secondary">{notice}</p> : null}
+      {notice ? <p className="rounded-lg bg-brand-900/5 px-3 py-2 text-sm text-ink-secondary">{notice}</p> : null}
 
       <div
         onDragOver={(e) => {
@@ -230,7 +230,7 @@ export default function BundlePhotos({
                       setDragging(null);
                       setDropAt(null);
                     }}
-                    className="relative aspect-square cursor-grab overflow-hidden rounded-xl border border-line bg-surface-sunken active:cursor-grabbing"
+                    className="relative aspect-square cursor-grab overflow-hidden rounded-xl border border-brand-900/8 bg-brand-900/5 active:cursor-grabbing"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -242,7 +242,7 @@ export default function BundlePhotos({
                     <span
                       className={clsx(
                         "pointer-events-none absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold empty:hidden",
-                        at === 0 ? "bg-gray-900/85 text-white" : "bg-white/95 text-gray-700 shadow-sm",
+                        at === 0 ? "bg-gray-900/85 text-white" : "bg-white/95 text-ink-secondary shadow-sm",
                       )}
                     >
                       {off ? "Not showing now" : at === 0 ? "First" : at >= MAX_PHOTOS_SHOWN ? `Past the first ${MAX_PHOTOS_SHOWN}` : ""}
@@ -265,7 +265,7 @@ export default function BundlePhotos({
                     value={p.when}
                     onChange={(e) => setWhen(p, e.target.value as PhotoWhen)}
                     aria-label={`When photo ${i + 1} shows`}
-                    className="mt-2 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink focus:border-brand-400 focus:outline-none"
+                    className="mt-2 w-full rounded-lg border border-brand-900/8 bg-white/75 px-2.5 py-1.5 text-sm text-ink focus:border-brand-400 focus:outline-none"
                   >
                     {(Object.keys(PHOTO_WHEN_LABEL) as PhotoWhen[]).map((w) => (
                       <option key={w} value={w}>
@@ -282,7 +282,7 @@ export default function BundlePhotos({
                             type="date"
                             value={p[k] ?? ""}
                             onChange={(e) => patch(p.url, { [k]: e.target.value || undefined })}
-                            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink focus:border-brand-400 focus:outline-none"
+                            className="min-w-0 flex-1 rounded-lg border border-brand-900/8 bg-white/75 px-2 py-1 text-xs text-ink focus:border-brand-400 focus:outline-none"
                           />
                         </label>
                       ))}
@@ -294,7 +294,7 @@ export default function BundlePhotos({
             })}
           </ul>
         ) : (
-          <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line px-4 py-8 text-center">
+          <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-brand-900/8 px-4 py-8 text-center">
             <ImagePlus size={22} className="text-ink-subtle" />
             <p className="text-sm text-ink">No photos chosen</p>
             <p className="text-xs text-ink-muted">
@@ -330,13 +330,13 @@ export default function BundlePhotos({
                             onClick={() => (on ? remove(url) : add(url))}
                             className={clsx(
                               "relative block overflow-hidden rounded-lg border transition disabled:opacity-40",
-                              on ? "border-brand-500 ring-2 ring-brand-200" : "border-line hover:border-brand-400",
+                              on ? "border-brand-500 ring-2 ring-brand-200" : "border-brand-900/8 hover:border-brand-400",
                             )}
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={url} alt="" loading="lazy" className="h-16 w-16 object-cover" />
                             {on ? (
-                              <span className="absolute right-1 top-1 rounded-full bg-brand-900 p-0.5 text-white">
+                              <span className="absolute right-1 top-1 rounded-full bg-brand-700 p-0.5 text-white">
                                 <Check size={10} />
                               </span>
                             ) : null}

@@ -19,6 +19,8 @@ import {
 } from "@/lib/bundles";
 import { bundleNeeds, withDraft, type BundleSet } from "@/lib/bundleSets";
 import { FIELD_CLS, fmtMoney } from "./discounts/shared";
+
+const glassSelect = "glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary";
 import { AddScentDialog, NewSetDialog } from "./bundles/NewSetDialog";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import {
@@ -156,7 +158,7 @@ export default function BundlesPage() {
   const missing = data ? data.bundles.filter((b) => bundleNeeds(b).length).length : 0;
 
   return (
-    <div className="w-full space-y-4 p-6 md:px-8">
+    <div className="w-full space-y-3 px-4 py-4 md:px-8 md:py-5">
       <PageMeta
         title="Bundles"
         description="Products that save a percentage when bought together. Website and retail only — nothing is added to Products or Fishbowl."
@@ -165,14 +167,14 @@ export default function BundlesPage() {
       {needsMigration ? <MigrationNote text="Bundles ship with a pending database update." /> : null}
       {data && !data.setsReady ? <MigrationNote text="Until then this list can be read but not changed." /> : null}
       {error && !needsMigration ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
-      {notice ? <div className="rounded-xl bg-surface-sunken px-4 py-3 text-sm text-ink-secondary">{notice}</div> : null}
+      {notice ? <div className="rounded-xl border border-white/90 bg-white/70 px-4 py-3 text-sm text-ink-secondary shadow-sm">{notice}</div> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search bundles or products" aria-label="Search bundles" className={clsx(FIELD_CLS, "pl-9")} />
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search bundles or products" aria-label="Search bundles" className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle" />
         </div>
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Show" className={clsx(FIELD_CLS, "!w-auto")}>
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Show" className={glassSelect}>
           <option value="all">Every status</option>
           {STATUS_CHOICES.map((s) => (
             <option key={s} value={s}>
@@ -182,18 +184,18 @@ export default function BundlesPage() {
           <option value="needs">Needs something{missing ? ` (${missing})` : ""}</option>
         </select>
         <div className={clsx("ml-auto flex gap-2", !canEdit && "hidden")}>
-          <button type="button" disabled={!ready} onClick={() => setDialog("single")} className={clsx(btnLine, "py-2")}>
-            <Plus size={15} /> Single bundle
+          <button type="button" disabled={!ready} onClick={() => setDialog("single")} className="glass-btn disabled:opacity-50">
+            <Plus size={15} className="icon-turn" /> Single bundle
           </button>
-          <button type="button" disabled={!ready} onClick={() => setDialog("set")} className={btnPrimary}>
-            <Plus size={15} /> New set
+          <button type="button" disabled={!ready} onClick={() => setDialog("set")} className="glass-btn glass-btn-primary disabled:opacity-50">
+            <Plus size={15} className="icon-turn" /> New set
           </button>
         </div>
         {canEdit ? null : <span className="ml-auto"><ViewOnlyBadge /></span>}
       </div>
 
       {canEdit && chosen.length ? (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-ink shadow-sm">
+        <div className="glass-menu sticky top-2 z-20 flex flex-wrap items-center gap-3 px-4 py-2 text-sm text-ink">
           <span className="font-medium">{chosen.length} chosen</span>
           <select
             value=""
@@ -202,7 +204,7 @@ export default function BundlesPage() {
             onChange={async (e) => {
               if (await change(chosen, { status: e.target.value as BundleStatus })) setPicked([]);
             }}
-            className={clsx(FIELD_CLS, "!w-auto !py-1.5")}
+            className={glassSelect}
           >
             <option value="">Set status…</option>
             {STATUS_CHOICES.map((s) => (
@@ -221,9 +223,9 @@ export default function BundlesPage() {
               }
             }}
           >
-            <input inputMode="decimal" value={bulkPct} onChange={(e) => setBulkPct(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="15" aria-label="Percent off" className={clsx(FIELD_CLS, "!w-16 !py-1.5")} />
+            <input inputMode="decimal" value={bulkPct} onChange={(e) => setBulkPct(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="15" aria-label="Percent off" className="glass-input w-16 px-3" />
             % off
-            <button type="submit" disabled={!bulkPct || !!busy.length} className={btnLine}>
+            <button type="submit" disabled={!bulkPct || !!busy.length} className="glass-btn disabled:opacity-50">
               Apply
             </button>
           </form>
@@ -234,7 +236,7 @@ export default function BundlesPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+      <div className="glass-card overflow-x-auto">
         {!data && error ? (
           <p className="px-5 py-8 text-sm text-ink-muted">Couldn&apos;t load the bundles.</p>
         ) : !data ? (
@@ -264,7 +266,7 @@ export default function BundlesPage() {
               <col className="w-52" />
               <col className="w-20" />
             </colgroup>
-            <thead className="border-b border-line text-xs text-ink-muted">
+            <thead className="glass-table-head text-[10px] uppercase tracking-wider text-ink-muted">
               <tr>
                 <th className="px-3 py-2.5">
                   <input
@@ -286,8 +288,8 @@ export default function BundlesPage() {
               const ids = g.rows.map((b) => b.id);
               const on = ids.filter((id) => picked.includes(id)).length;
               return (
-                <tbody key={g.key} className="border-b border-line last:border-b-0">
-                  <tr className="bg-surface-sunken/70">
+                <tbody key={g.key} className="border-b border-brand-900/8 last:border-b-0">
+                  <tr className="bg-brand-50/50">
                     <td className="px-3 py-2">
                       <input
                         type="checkbox"
@@ -308,11 +310,11 @@ export default function BundlesPage() {
                         <span className="shrink-0 text-xs text-ink-muted">{groupLine(g)}</span>
                         {g.set && canEdit ? (
                           <span className="ml-auto flex shrink-0 gap-1">
-                            <button type="button" onClick={() => setDialog({ rename: g.set! })} className="rounded-lg px-2 py-1 text-xs text-ink-muted hover:bg-surface hover:text-ink">
+                            <button type="button" onClick={() => setDialog({ rename: g.set! })} className="rounded-lg px-2 py-1 text-xs text-ink-muted hover:bg-white/80 hover:text-ink">
                               Rename
                             </button>
                             {data.bundles.some((b) => b.set_id === g.set!.id) ? (
-                              <button type="button" onClick={() => setDialog({ add: g.set! })} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-ink hover:bg-surface">
+                              <button type="button" onClick={() => setDialog({ add: g.set! })} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-ink hover:bg-white/80">
                                 <Plus size={12} /> Add a scent
                               </button>
                             ) : (
@@ -421,13 +423,13 @@ function Row({
   };
 
   return (
-    <tr className={clsx("border-t border-line align-middle transition hover:bg-surface-sunken/50", picked && "bg-brand-50/40", busy && "opacity-60")}>
+    <tr className={clsx("border-t border-brand-900/6 align-middle transition-colors hover:bg-white/60", picked && "bg-brand-50/60", busy && "opacity-60")}>
       <td className="px-3 py-2">
         <input type="checkbox" aria-label={`Choose ${b.name}`} checked={picked} onChange={(e) => onPick(e.target.checked)} />
       </td>
       <td className="px-3 py-2">
         <Link href={href} className="flex min-w-0 items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-ink-subtle">
+          <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-brand-900/8 bg-brand-900/5 text-ink-subtle">
             {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={photo} alt="" loading="lazy" className={clsx("h-full w-full object-cover", !chosenPhoto && "opacity-60")} />
@@ -469,7 +471,7 @@ function Row({
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") setPct(null);
             }}
-            className="w-11 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm tabular-nums text-ink hover:border-line focus:border-brand-400 focus:bg-surface focus:outline-none"
+            className="w-11 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm tabular-nums text-ink hover:border-brand-900/15 hover:bg-white/60 focus:border-brand-400 focus:bg-white focus:outline-none"
           />
           %
         </span>
@@ -500,12 +502,12 @@ function Row({
               target="_blank"
               rel="noreferrer"
               aria-label={`Open ${b.name} on the store`}
-              className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-sunken hover:text-ink"
+              className="rounded-lg p-1.5 text-ink-muted hover:bg-brand-50/80 hover:text-ink"
             >
               <ExternalLink size={14} />
             </a>
           ) : null}
-          <Link href={href} aria-label={`Edit ${b.name}`} className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-sunken hover:text-ink">
+          <Link href={href} aria-label={`Edit ${b.name}`} className="rounded-lg p-1.5 text-ink-muted hover:bg-brand-50/80 hover:text-ink">
             <Pencil size={14} />
           </Link>
         </span>

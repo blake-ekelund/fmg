@@ -96,7 +96,7 @@ export default function BundlePieces({
         }
       />
       {slots.length ? (
-        <ul className="divide-y divide-line rounded-lg border border-line">
+        <ul className="divide-y divide-brand-900/8 rounded-lg border border-brand-900/8">
           {slots.map((x, i) => {
             const prod = x.kind === "product" ? products.find((p) => p.part === x.part) : null;
             const photo = x.image ?? photos[i]?.images[0];
@@ -115,7 +115,7 @@ export default function BundlePieces({
                   onClick={() => setPhotoSlot(i)}
                   aria-label={`Choose the photo for ${x.name}`}
                   title="Photo shown for this piece on the page"
-                  className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-ink-subtle transition hover:border-brand-400"
+                  className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-brand-900/8 bg-brand-900/5 text-ink-subtle transition hover:border-brand-400"
                 >
                   {photo ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -130,7 +130,7 @@ export default function BundlePieces({
                     value={x.name}
                     onChange={(e) => set(i, { name: e.target.value })}
                     aria-label="Name shown on the bundle page"
-                    className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink hover:border-line focus:border-brand-400 focus:outline-none"
+                    className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink hover:border-brand-900/8 focus:border-brand-400 focus:outline-none"
                   />
                   <p className="truncate px-1 text-xs text-ink-muted">
                     {x.kind === "product"
@@ -154,7 +154,7 @@ export default function BundlePieces({
                   value={x.quantity}
                   aria-label={`Quantity of ${x.name}`}
                   onChange={(e) => set(i, { quantity: Math.max(1, Math.min(24, Math.floor(Number(e.target.value) || 1))) })}
-                  className="w-12 rounded-lg border border-line bg-surface px-1.5 py-1 text-sm text-ink focus:border-brand-400 focus:outline-none"
+                  className="w-12 rounded-lg border border-brand-900/8 bg-white/75 px-1.5 py-1 text-sm text-ink focus:border-brand-400 focus:outline-none"
                 />
                 <button type="button" aria-label={`Remove ${x.name}`} onClick={() => onChange(slots.filter((_, k) => k !== i))} className="rounded p-1 text-ink-subtle hover:bg-red-50 hover:text-red-700">
                   <X size={14} />
@@ -164,7 +164,7 @@ export default function BundlePieces({
           })}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-line px-4 py-4 text-sm text-ink-muted">Nothing in the bundle yet. Choose its products above.</p>
+        <p className="rounded-lg border border-dashed border-brand-900/8 px-4 py-4 text-sm text-ink-muted">Nothing in the bundle yet. Choose its products above.</p>
       )}
       {price.high > 0 ? (
         <p className="text-xs text-ink-muted">

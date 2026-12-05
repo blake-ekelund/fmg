@@ -86,7 +86,7 @@ export default function PhotoFramer({
           e.preventDefault();
           onChange(moved(focus, d[0], d[1]));
         }}
-        className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-xl bg-surface-sunken active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-brand-400"
+        className="relative w-full cursor-grab touch-none select-none overflow-hidden rounded-xl bg-brand-900/5 active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-brand-400"
         style={{ aspectRatio: String(aspect) }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}

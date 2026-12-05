@@ -112,7 +112,7 @@ export default function BundleMoments({
         e.dataTransfer.setData(PIECE, JSON.stringify({ key, from }));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className="inline-flex cursor-grab items-center gap-1 rounded-full border border-line bg-surface py-1 pl-2.5 pr-1.5 text-xs text-ink active:cursor-grabbing"
+      className="inline-flex cursor-grab items-center gap-1 rounded-full border border-brand-900/8 bg-white/75 py-1 pl-2.5 pr-1.5 text-xs text-ink active:cursor-grabbing"
     >
       {nameOf(key) ?? "Removed piece"}
       {from != null ? (
@@ -120,7 +120,7 @@ export default function BundleMoments({
           type="button"
           aria-label={`Take ${nameOf(key) ?? "this piece"} out`}
           onClick={() => set(from, { pieces: moments[from].pieces.filter((k) => k !== key) })}
-          className="rounded-full p-0.5 text-ink-subtle hover:bg-surface-sunken hover:text-ink"
+          className="rounded-full p-0.5 text-ink-subtle hover:bg-brand-50/80 hover:text-ink"
         >
           <X size={11} />
         </button>
@@ -129,14 +129,14 @@ export default function BundleMoments({
   );
 
   const segment = "rounded-md px-2.5 py-1 text-xs transition";
-  const on = "bg-surface font-medium text-ink shadow-sm";
+  const on = "bg-white font-medium text-ink shadow-sm";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <div className="flex items-center gap-2 text-xs text-ink-muted">
           Height
-          <span className="inline-flex rounded-lg bg-surface-sunken p-0.5">
+          <span className="inline-flex rounded-lg bg-brand-900/5 p-0.5">
             {(Object.keys(HEIGHT_LABEL) as MomentsLayout["height"][]).map((h) => (
               <button key={h} type="button" aria-pressed={layout.height === h} onClick={() => onLayout({ ...layout, height: h })} className={clsx(segment, layout.height === h && on)}>
                 {HEIGHT_LABEL[h]}
@@ -150,7 +150,7 @@ export default function BundleMoments({
             <select
               value={Math.min(layout.open, moments.length - 1)}
               onChange={(e) => onLayout({ ...layout, open: Number(e.target.value) })}
-              className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink"
+              className="rounded-lg border border-brand-900/8 bg-white/75 px-2 py-1 text-xs text-ink"
             >
               {moments.map((m, i) => (
                 <option key={m.id} value={i}>
@@ -179,7 +179,7 @@ export default function BundleMoments({
                 onDragOver={onOver(i)}
                 onDragLeave={() => setOver(null)}
                 onDrop={onDropTo(i)}
-                className={clsx("rounded-xl border bg-surface p-3 transition", over === i ? "border-brand-400 ring-2 ring-brand-100" : "border-line")}
+                className={clsx("rounded-xl border bg-white/75 p-3 transition", over === i ? "border-brand-400 ring-2 ring-brand-100" : "border-brand-900/8")}
               >
                 <div className="flex items-center gap-2">
                   <span
@@ -197,7 +197,7 @@ export default function BundleMoments({
                     type="button"
                     onClick={() => (m.image ? onOpen(i) : setPicking(i))}
                     aria-label={m.image ? `Work on ${m.title || `moment ${i + 1}`}` : "Choose a photo"}
-                    className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-sunken text-ink-subtle hover:border-brand-400"
+                    className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-brand-900/8 bg-brand-900/5 text-ink-subtle hover:border-brand-400"
                   >
                     {m.image ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -214,7 +214,7 @@ export default function BundleMoments({
                     placeholder="In the shower"
                     aria-label="Moment title"
                     maxLength={40}
-                    className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink focus:border-brand-400 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-brand-900/8 bg-white/75 px-3 py-1.5 text-sm text-ink focus:border-brand-400 focus:outline-none"
                   />
                   <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, i - 1)} className="p-1 text-ink-subtle hover:text-ink disabled:opacity-30">
                     <ArrowUp size={14} />
@@ -239,7 +239,7 @@ export default function BundleMoments({
                       value=""
                       aria-label="Add a piece to this moment"
                       onChange={(e) => e.target.value && set(i, { pieces: [...m.pieces, e.target.value] })}
-                      className="rounded-full border border-dashed border-line bg-transparent px-2 py-1 text-xs text-ink-muted"
+                      className="rounded-full border border-dashed border-brand-900/8 bg-transparent px-2 py-1 text-xs text-ink-muted"
                     >
                       <option value="">Add a piece…</option>
                       {slots
@@ -256,7 +256,7 @@ export default function BundleMoments({
                 {isOpen && m.image ? (
                   <div className="mt-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex rounded-lg bg-surface-sunken p-0.5">
+                      <span className="inline-flex rounded-lg bg-brand-900/5 p-0.5">
                         <button type="button" aria-pressed={device === "desktop"} onClick={() => setDevice("desktop")} className={clsx(segment, "inline-flex items-center gap-1", device === "desktop" && on)}>
                           <Monitor size={12} /> Desktop
                         </button>
@@ -308,7 +308,7 @@ export default function BundleMoments({
           onDragOver={onOver("tray")}
           onDragLeave={() => setOver(null)}
           onDrop={onDropTo(null)}
-          className={clsx("rounded-xl border border-dashed px-3 py-2.5 transition", over === "tray" ? "border-brand-400 bg-brand-50/50" : "border-line")}
+          className={clsx("rounded-xl border border-dashed px-3 py-2.5 transition", over === "tray" ? "border-brand-400 bg-brand-50/50" : "border-brand-900/8")}
         >
           <p className="text-xs text-ink-muted">{loose.length ? "Not in a moment. Drag one onto a moment:" : "Every piece is in a moment. Drag one here to take it out."}</p>
           {loose.length ? <div className="mt-2 flex flex-wrap gap-1.5">{loose.map((s) => chip(slotKey(s), null))}</div> : null}

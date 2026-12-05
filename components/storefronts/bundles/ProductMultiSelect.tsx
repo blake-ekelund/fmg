@@ -147,7 +147,7 @@ export default function ProductMultiSelect({
         </div>
 
         {open ? (
-          <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-lg border border-line bg-surface shadow-lg">
+          <div className="absolute inset-x-0 top-full z-30 mt-1.5 glass-menu overflow-hidden !bg-white/95">
             <ul ref={list} id={`${id}-list`} role="listbox" aria-multiselectable="true" className="max-h-72 overflow-y-auto py-1">
               {shown.length === 0 ? (
                 <li className="px-3 py-3 text-sm text-ink-muted">No retail product matches “{query.trim()}”.</li>
@@ -170,14 +170,14 @@ export default function ProductMultiSelect({
                       className={clsx(
                         "flex items-center gap-2.5 px-3 py-2 text-sm",
                         blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer",
-                        i === active && "bg-surface-sunken",
+                        i === active && "bg-brand-900/5",
                       )}
                     >
                       <span
                         aria-hidden
                         className={clsx(
                           "grid h-4 w-4 shrink-0 place-items-center rounded border",
-                          on ? "border-brand-900 bg-brand-900 text-white" : "border-line-strong",
+                          on ? "border-brand-700 bg-brand-700 text-white" : "border-brand-900/20",
                         )}
                       >
                         {on ? <Check size={11} strokeWidth={3} /> : null}
@@ -192,7 +192,7 @@ export default function ProductMultiSelect({
                 })
               )}
             </ul>
-            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2 text-xs text-ink-muted">
+            <div className="flex items-center justify-between gap-3 border-t border-brand-900/8 px-3 py-2 text-xs text-ink-muted">
               <span>
                 {full
                   ? "A bundle can hold up to 24 pieces."
