@@ -1,6 +1,6 @@
 /**
  * The header of Blake's dashboard, drawn after the Natural Inspirations gift
- * set boxes: white ground, a black square mark, a serif line, small spaced
+ * set boxes: white ground, a serif line, small spaced
  * capitals, and one colour in tints of itself with soft shapes running off the
  * edge. The colour changes with the day, the way each scent has its own box.
  *
@@ -40,7 +40,6 @@ export default function DashboardHero({ greeting, name, date }: { greeting: stri
         <path d="M905 150 C930 110 975 105 990 70 M948 118 C940 100 946 88 958 78 M968 104 C984 100 996 106 1004 116" fill="none" stroke={hue.deep} strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
       </svg>
       <div className="dash-ni-hero-body">
-        <span className="dash-ni-mark" aria-hidden="true">FMG</span>
         <div>
           <p className="dash-ni-eyebrow">{date}</p>
           <h1 className="dash-ni-title">

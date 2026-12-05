@@ -599,8 +599,7 @@ article.prose::after {
 
 /* ─── Blake's dashboard, after the Natural Inspirations gift set boxes ───
    White ground, black ink, a serif for titles and figures, small spaced
-   capitals for labels, square corners, a black bar along the top of each
-   card (the "shelf" on the box). Scoped to .dash-ni, which DashboardPage puts
+   capitals for labels, square corners, hairline borders. Scoped to .dash-ni, which DashboardPage puts
    on Blake's own view only; nothing else in the app changes. The header is
    components/dashboard/DashboardHero.tsx. */
 .dash-ni {
@@ -614,7 +613,7 @@ article.prose::after {
   position: relative;
   overflow: hidden;
   background: #ffffff;
-  border-bottom: 3px solid var(--ni-ink);
+  border-bottom: 1px solid #e3e3e3;
 }
 .dash-ni-hero > svg {
   position: absolute;
@@ -628,18 +627,6 @@ article.prose::after {
   align-items: center;
   gap: 20px;
   padding: 34px 8px 30px;
-}
-.dash-ni-mark {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  flex-shrink: 0;
-  background: var(--ni-ink);
-  color: #ffffff;
-  font-family: var(--ni-serif);
-  font-size: 19px;
-  letter-spacing: 0.06em;
 }
 .dash-ni-eyebrow {
   font-size: 13px;
@@ -658,7 +645,7 @@ article.prose::after {
   color: var(--ni-ink);
 }
 
-/* Cards: flat white, square, a hairline with the black bar on top. */
+/* Cards: flat white, square, a hairline all round. */
 .dash-ni .glass-card,
 .dash-ni section.rounded-xl,
 .dash-ni .rounded-2xl.shadow-card {
@@ -666,7 +653,6 @@ article.prose::after {
   backdrop-filter: none;
   background: #ffffff;
   border: 1px solid #e3e3e3;
-  border-top: 3px solid var(--ni-ink);
   border-radius: 0;
   box-shadow: none;
 }
@@ -725,11 +711,6 @@ article.prose::after {
 @media (max-width: 767px) {
   .dash-ni-title {
     font-size: 34px;
-  }
-  .dash-ni-mark {
-    width: 44px;
-    height: 44px;
-    font-size: 16px;
   }
 }
 
