@@ -1,0 +1,133 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import clsx from "clsx";
+
+export type GlassOption = {
+  value: string;
+  label: string;
+  /** Extra words after the label, e.g. "(me)". */
+  hint?: string;
+  /** Tailwind background class for a small colour dot before the label. */
+  dot?: string;
+};
+
+/**
+ * A filter that takes several picks at once: a glass button (.glass-btn)
+ * that names what is picked and opens a list of tick boxes. Nothing picked
+ * means no filter. The parent owns the picks.
+ */
+export default function GlassMultiSelect({
+  icon,
+  label,
+  options,
+  selected,
+  onChange,
+  align = "left",
+}: {
+  icon?: React.ReactNode;
+  /** What is being filtered, e.g. "Owner". Shown when nothing is picked. */
+  label: string;
+  options: GlassOption[];
+  selected: string[];
+  onChange: (values: string[]) => void;
+  align?: "left" | "right";
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const picked = new Set(selected);
+  const toggle = (value: string) => {
+    const next = new Set(picked);
+    if (next.has(value)) next.delete(value);
+    else next.add(value);
+    // Keep the options' own order, whatever order they were ticked in.
+    onChange(options.filter((o) => next.has(o.value)).map((o) => o.value));
+  };
+
+  const summary =
+    selected.length === 0
+      ? label
+      : selected.length === 1
+        ? (options.find((o) => o.value === selected[0])?.label ?? selected[0])
+        : `${label} · ${selected.length}`;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        className="glass-btn"
+        data-active={selected.length > 0}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {icon}
+        <span>{summary}</span>
+        <ChevronDown size={14} className={clsx("opacity-60", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label={label}
+          className={clsx("glass-menu absolute top-full z-40 mt-2 min-w-[13rem] p-1.5", align === "right" ? "right-0" : "left-0")}
+        >
+          {options.map((o) => {
+            const on = picked.has(o.value);
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="option"
+                aria-selected={on}
+                onClick={() => toggle(o.value)}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-secondary transition hover:bg-brand-50/80 hover:text-ink"
+              >
+                <span
+                  className={clsx(
+                    "flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition",
+                    on ? "border-brand-700 bg-brand-700 text-white" : "border-brand-900/20 bg-white/70",
+                  )}
+                >
+                  {on && <Check size={11} strokeWidth={3} />}
+                </span>
+                {o.dot && <span className={clsx("h-2 w-2 shrink-0 rounded-full", o.dot)} />}
+                <span className="truncate">{o.label}</span>
+                {o.hint && <span className="text-xs text-ink-subtle">{o.hint}</span>}
+              </button>
+            );
+          })}
+          {options.length === 0 && <p className="px-2.5 py-2 text-sm text-ink-subtle">Nothing to pick yet.</p>}
+          {selected.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="mt-1 w-full rounded-lg border-t border-brand-900/8 px-2.5 py-2 text-left text-xs font-medium text-ink-muted transition hover:bg-brand-50/80 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

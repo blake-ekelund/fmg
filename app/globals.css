@@ -1018,3 +1018,202 @@ main:has(.app-full-height) + .app-footer {
   mask-image: linear-gradient(to right, transparent 38%, #000 88%);
 }
 
+
+/* ─── Glass controls ─────────────────────────────────────────────────────
+   Buttons, filter menus and tables that sit on the backdrop as frosted
+   glass, to go with .glass-card. One height for all of them, so a row of
+   mixed controls lines up. First used on the Task List. */
+.glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.375rem;
+  padding: 0 0.9rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(255 255 255 / 0.95);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.62));
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgb(16 41 58 / 0.05),
+    0 8px 18px -12px rgb(16 41 58 / 0.35);
+  color: var(--color-ink-secondary, #3d4a54);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+.glass-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  color: var(--color-ink, #14212b);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px color-mix(in srgb, var(--color-brand-500) 28%, transparent),
+    0 12px 22px -12px rgb(16 41 58 / 0.42);
+}
+.glass-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+.glass-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.glass-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand-500) 55%, transparent);
+  outline-offset: 2px;
+}
+.glass-btn > svg {
+  flex-shrink: 0;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* The icon comes alive under the pointer: a small spring, once. */
+.glass-btn:hover:not(:disabled) > svg {
+  animation: glass-icon-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.glass-btn:hover:not(:disabled) > svg.icon-turn {
+  animation: none;
+  transform: rotate(90deg);
+}
+.glass-btn:hover:not(:disabled) > svg.icon-slide-left {
+  animation: glass-icon-left 520ms ease;
+}
+.glass-btn:hover:not(:disabled) > svg.icon-slide-right {
+  animation: glass-icon-right 520ms ease;
+}
+@keyframes glass-icon-pop {
+  0% { transform: scale(1) rotate(0); }
+  35% { transform: scale(1.22) rotate(-10deg); }
+  65% { transform: scale(0.96) rotate(6deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes glass-icon-left {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(-3px); }
+}
+@keyframes glass-icon-right {
+  0%, 100% { transform: translateX(0); }
+  45% { transform: translateX(3px); }
+}
+/* The filled one: the action of the row (New task, Post). */
+.glass-btn-primary {
+  border-color: color-mix(in srgb, var(--color-brand-700) 80%, #fff);
+  background: linear-gradient(180deg, var(--color-brand-600), var(--color-brand-700));
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 10px 20px -12px color-mix(in srgb, var(--color-brand-800) 80%, transparent);
+}
+.glass-btn-primary:hover:not(:disabled) {
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    0 14px 24px -12px color-mix(in srgb, var(--color-brand-800) 90%, transparent);
+}
+/* Chosen (a filter with picks, the current view). */
+.glass-btn[aria-pressed="true"],
+.glass-btn[data-active="true"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-brand-100) 85%, #fff), color-mix(in srgb, var(--color-brand-50) 80%, #fff));
+  color: var(--color-brand-800);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px color-mix(in srgb, var(--color-brand-500) 35%, transparent),
+    0 8px 18px -12px rgb(16 41 58 / 0.35);
+}
+.glass-btn-icon {
+  width: 2.375rem;
+  padding: 0;
+}
+/* Two or more buttons joined as one control (List | Calendar). */
+.glass-seg {
+  display: inline-flex;
+  height: 2.375rem;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(255 255 255 / 0.95);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.62));
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgb(16 41 58 / 0.05),
+    0 8px 18px -12px rgb(16 41 58 / 0.35);
+}
+.glass-seg > .glass-btn {
+  height: 100%;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.glass-seg > .glass-btn:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: rgb(255 255 255 / 0.7);
+}
+.glass-seg > .glass-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--color-brand-600), var(--color-brand-700));
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 6px 12px -8px color-mix(in srgb, var(--color-brand-800) 80%, transparent);
+}
+/* A text field in the same glass and height. */
+.glass-input {
+  height: 2.375rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(255 255 255 / 0.95);
+  background: rgb(255 255 255 / 0.7);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgb(16 41 58 / 0.05), 0 8px 18px -12px rgb(16 41 58 / 0.3);
+  font-size: 0.875rem;
+  color: var(--color-ink, #14212b);
+}
+.glass-input:focus {
+  outline: none;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 2px color-mix(in srgb, var(--color-brand-500) 35%, transparent), 0 8px 18px -12px rgb(16 41 58 / 0.3);
+}
+/* A dropdown that opens from a glass button. More opaque than a card: text
+   under it must not show through the choices. */
+.glass-menu {
+  border-radius: 1rem;
+  border: 1px solid rgb(255 255 255 / 0.95);
+  background: rgb(255 255 255 / 0.88);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgb(16 41 58 / 0.06), 0 24px 48px -20px rgb(16 41 58 / 0.4);
+  animation: glass-menu-in 160ms ease-out;
+  transform-origin: top left;
+}
+@keyframes glass-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+/* Table rows on glass: hairlines and hover in the page's own colour. */
+.glass-table-head {
+  border-bottom: 1px solid color-mix(in srgb, var(--color-brand-900) 8%, transparent);
+  background: color-mix(in srgb, var(--color-brand-50) 45%, transparent);
+}
+.glass-rows > * + * {
+  border-top: 1px solid color-mix(in srgb, var(--color-brand-900) 6%, transparent);
+}
+.glass-table-foot {
+  border-top: 1px solid color-mix(in srgb, var(--color-brand-900) 8%, transparent);
+  background: color-mix(in srgb, var(--color-brand-50) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-btn,
+  .glass-btn > svg,
+  .glass-menu {
+    animation: none !important;
+    transition: none;
+  }
+  .glass-btn:hover:not(:disabled) {
+    transform: none;
+  }
+}
+

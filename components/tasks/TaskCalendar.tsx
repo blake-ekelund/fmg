@@ -92,22 +92,22 @@ export function TaskCalendar({
       <div className="flex items-center gap-2">
         <button
           onClick={() => shiftMonth(-1)}
-          className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 hover:border-gray-300 hover:text-gray-900 transition"
+          className="glass-btn glass-btn-icon"
           aria-label="Previous month"
         >
-          <ChevronLeft size={15} />
+          <ChevronLeft size={15} className="icon-slide-left" />
         </button>
         <button
           onClick={() => shiftMonth(1)}
-          className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 hover:border-gray-300 hover:text-gray-900 transition"
+          className="glass-btn glass-btn-icon"
           aria-label="Next month"
         >
-          <ChevronRight size={15} />
+          <ChevronRight size={15} className="icon-slide-right" />
         </button>
         <span className="text-sm font-semibold text-gray-900 min-w-[150px]">{monthLabel}</span>
         <button
           onClick={goToday}
-          className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-500 hover:border-gray-300 hover:text-gray-900 transition"
+          className="glass-btn"
         >
           Today
         </button>
@@ -128,10 +128,10 @@ export function TaskCalendar({
       </div>
 
       {/* Grid */}
-      <div className="grid grid-cols-7 gap-px rounded-xl bg-gray-200 overflow-hidden border border-gray-200">
+      <div className="glass-card grid grid-cols-7 gap-px overflow-hidden !bg-brand-900/8">
         {/* Leading blanks */}
         {Array.from({ length: startDayIndex }).map((_, i) => (
-          <div key={`empty-${i}`} className="bg-gray-50/60 h-28 lg:h-32" />
+          <div key={`empty-${i}`} className="bg-white/35 h-28 lg:h-32" />
         ))}
 
         {/* Days */}
@@ -190,8 +190,8 @@ function CalendarDay({
     <div
       onClick={onNewTask}
       className={clsx(
-        "group relative bg-white h-28 lg:h-32 p-1.5 flex flex-col cursor-pointer transition hover:bg-gray-50",
-        isPast && "bg-gray-50/40",
+        "group relative bg-white/75 h-28 lg:h-32 p-1.5 flex flex-col cursor-pointer transition hover:bg-white",
+        isPast && "bg-white/50",
       )}
     >
       {/* Day number + quick add */}

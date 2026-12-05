@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Send,
   AlertCircle,
   ArrowLeft,
   BellRing,
@@ -103,8 +104,8 @@ export function TaskDetail({
     <div className="mx-auto max-w-6xl px-4 py-4 md:px-8 md:py-5">
       {/* Where you are, and stepping through the list */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link href={back} className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition hover:text-gray-900">
-          <ArrowLeft size={15} /> Task List
+        <Link href={back} className="glass-btn">
+          <ArrowLeft size={15} className="icon-slide-left" /> Task List
         </Link>
         <span className="ml-auto inline-flex items-center gap-1 text-xs text-gray-500" aria-live="polite">
           {saving === "saving" && (
@@ -121,11 +122,11 @@ export function TaskDetail({
         {position && (
           <div className="inline-flex items-center gap-1">
             <StepLink id={prevId} label="Previous task">
-              <ChevronLeft size={15} />
+              <ChevronLeft size={15} className="icon-slide-left" />
             </StepLink>
             <span className="px-1 text-xs tabular-nums text-gray-500">{position}</span>
             <StepLink id={nextId} label="Next task">
-              <ChevronRight size={15} />
+              <ChevronRight size={15} className="icon-slide-right" />
             </StepLink>
           </div>
         )}
@@ -143,25 +144,25 @@ export function TaskDetail({
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         {/* ─── The task ─── */}
-        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white">
-          <div className="border-b border-gray-100 px-5 py-5 md:px-8 md:py-6">
+        <div className="glass-card min-w-0 overflow-hidden">
+          <div className="border-b border-brand-900/8 px-5 py-5 md:px-8 md:py-6">
             <EditableTaskTitle key={task.id} value={task.name} done={done} onSave={(name) => onPatch({ name })} />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {done ? (
                 <button
                   type="button"
                   onClick={() => setStatus("todo")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:border-gray-300"
+                  className="glass-btn"
                 >
-                  <RotateCcw size={14} /> Reopen
+                  <RotateCcw size={15} /> Reopen
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setStatus("done")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800"
+                  className="glass-btn glass-btn-primary"
                 >
-                  <Check size={14} /> Mark done
+                  <Check size={15} /> Mark done
                 </button>
               )}
               {done && <Chip className="bg-green-50 text-green-700">Done</Chip>}
@@ -210,7 +211,7 @@ export function TaskDetail({
         </div>
 
         {/* ─── Details ─── */}
-        <aside className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 lg:sticky lg:top-4">
+        <aside className="glass-card space-y-5 p-5 lg:sticky lg:top-4">
           <Field label="Status">
             <div className="grid grid-cols-3 gap-1.5">
               {STATUSES.map((s) => (
@@ -229,7 +230,7 @@ export function TaskDetail({
                   <Pill
                     key={o}
                     active={active}
-                    on="border-gray-900 bg-gray-900 text-white"
+                    on="border-brand-700 bg-brand-700 text-white"
                     onClick={() => onPatch({ owner: active ? null : o })}
                     title={active ? "Click to clear the owner" : `Give this to ${o}`}
                   >
@@ -248,7 +249,7 @@ export function TaskDetail({
                 aria-label="Due date"
                 value={task.due_date?.slice(0, 10) ?? ""}
                 onChange={(e) => onPatch({ due_date: e.target.value || null })}
-                className="w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                className="w-full min-w-0 rounded-lg border border-brand-900/10 bg-white/75 px-3 py-1.5 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
               />
               {task.due_date && (
                 <button
@@ -270,7 +271,7 @@ export function TaskDetail({
                   onClick={() => onPatch({ due_date: q.date })}
                   className={clsx(
                     "rounded-md px-2 py-1 text-xs transition",
-                    task.due_date === q.date ? "bg-gray-200 text-gray-900" : "bg-gray-50 text-gray-600 hover:bg-gray-100 hover:text-gray-900",
+                    task.due_date === q.date ? "bg-brand-100 text-brand-800" : "bg-white/70 text-gray-600 hover:bg-white hover:text-gray-900",
                   )}
                 >
                   {q.label}
@@ -289,7 +290,7 @@ export function TaskDetail({
             </div>
           </Field>
 
-          <div className="space-y-0.5 border-t border-gray-100 pt-3">
+          <div className="space-y-0.5 border-t border-brand-900/8 pt-3">
             {!done && (
               <ActionRow
                 icon={<BellRing size={14} />}
@@ -306,7 +307,7 @@ export function TaskDetail({
             </ActionRow>
           </div>
 
-          <p className="border-t border-gray-100 pt-3 text-xs text-gray-500">
+          <p className="border-t border-brand-900/8 pt-3 text-xs text-gray-500">
             Created{" "}
             {new Date(task.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
           </p>
@@ -319,10 +320,10 @@ export function TaskDetail({
 /* ─── Pieces ─── */
 
 function StepLink({ id, label, children }: { id: string | null; label: string; children: React.ReactNode }) {
-  const cls = "inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white";
+  const cls = "glass-btn glass-btn-icon";
   if (!id)
     return (
-      <span className={clsx(cls, "text-gray-300")} aria-hidden>
+      <span className={clsx(cls, "pointer-events-none opacity-40")} aria-hidden>
         {children}
       </span>
     );
@@ -385,7 +386,7 @@ function Pill({
       onClick={onClick}
       className={clsx(
         "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-medium transition",
-        active ? on : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-900",
+        active ? on : "border-brand-900/10 bg-white/70 text-gray-600 hover:bg-white hover:text-gray-900",
       )}
     >
       {children}
@@ -416,7 +417,9 @@ function ActionRow({
       title={title}
       className={clsx(
         "-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent",
-        danger ? "text-red-600 hover:bg-red-50" : "text-gray-700 hover:bg-gray-100",
+        // The icon stirs under the pointer, like the glass buttons.
+        "[&>svg]:transition-transform [&>svg]:duration-200 enabled:hover:[&>svg]:scale-125 enabled:hover:[&>svg]:-rotate-12",
+        danger ? "text-red-600 hover:bg-red-50/80" : "text-gray-700 hover:bg-white/80",
       )}
     >
       {icon}
@@ -459,7 +462,7 @@ function UpdateBox({ me, onAdd }: { me: string; onAdd: (body: string) => Promise
   }
 
   return (
-    <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
+    <div className="mt-4 rounded-xl border border-brand-900/8 bg-white/45 p-3">
       <AutoTextarea
         value={body}
         minRows={2}
@@ -473,7 +476,7 @@ function UpdateBox({ me, onAdd }: { me: string; onAdd: (body: string) => Promise
             void post();
           }
         }}
-        className="block w-full resize-none overflow-hidden rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm leading-6 text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+        className="block w-full resize-none overflow-hidden rounded-lg border border-brand-900/10 bg-white/80 px-3 py-2 text-sm leading-6 text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
       />
       <div className="mt-2 flex items-center justify-between gap-3">
         <span className="text-xs text-gray-500">Added with the date and {me ? `your name (${me})` : "your name"}.</span>
@@ -481,8 +484,9 @@ function UpdateBox({ me, onAdd }: { me: string; onAdd: (body: string) => Promise
           type="button"
           onClick={() => void post()}
           disabled={busy || !body.trim()}
-          className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-800 disabled:opacity-40"
+          className="glass-btn glass-btn-primary"
         >
+          <Send size={14} className="icon-slide-right" />
           {busy ? "Posting…" : "Post update"}
         </button>
       </div>

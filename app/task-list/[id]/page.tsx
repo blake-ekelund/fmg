@@ -174,8 +174,8 @@ function TaskPageBody({ id }: { id: string }) {
         </>
       ) : load === "loading" ? (
         <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 md:px-8" aria-busy="true" aria-label="Loading task">
-          <div className="h-5 w-28 animate-pulse rounded bg-gray-100" />
-          <div className="h-72 animate-pulse rounded-2xl bg-gray-100" />
+          <div className="h-9 w-28 animate-pulse rounded-xl bg-white/60" />
+          <div className="glass-card h-72 animate-pulse" />
         </div>
       ) : (
         <div className="mx-auto max-w-md px-4 py-16 text-center">
@@ -183,7 +183,7 @@ function TaskPageBody({ id }: { id: string }) {
           <p className="mt-1 text-sm text-gray-500">
             {load === "missing" ? "It may have been deleted." : "Check your connection, then reload the page."}
           </p>
-          <Link href={back} className="mt-4 inline-block rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800">
+          <Link href={back} className="glass-btn glass-btn-primary mt-4">
             Back to the Task List
           </Link>
         </div>

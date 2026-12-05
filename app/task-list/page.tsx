@@ -17,6 +17,8 @@ import {
   List,
   CalendarDays,
   BellRing,
+  Users,
+  CircleDot,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -29,6 +31,7 @@ import { TaskCalendar } from "@/components/tasks/TaskCalendar";
 import { daysUntil, formatTaskDate, saveTaskOrder, taskPreview } from "@/lib/taskText";
 import { useTeamOwners, getOwnerColor } from "@/lib/team-owners";
 import PageMeta from "@/components/PageMeta";
+import GlassMultiSelect from "@/components/ui/GlassMultiSelect";
 import { ListSkeleton } from "@/components/Skeletons";
 import { useUser } from "@/components/UserContext";
 
@@ -44,6 +47,13 @@ const SCOPES: { value: Scope; label: string; tone?: string }[] = [
   { value: "week", label: "Next 7 days" },
   { value: "pushed", label: "Pushed" },
   { value: "done", label: "Done" },
+];
+
+/** The Status filter. It narrows within the tab that is showing: Done tasks only appear on the Done tab. */
+const STATUS_OPTIONS = [
+  { value: "todo", label: "To do", dot: "bg-gray-400" },
+  { value: "in_progress", label: "In progress", dot: "bg-sky-500" },
+  { value: "done", label: "Done", dot: "bg-emerald-500" },
 ];
 
 const ymd = (d: Date) =>
@@ -82,7 +92,8 @@ export default function TaskListPage() {
 
   // Filters
   const [search, setSearch] = useState("");
-  const [ownerFilter, setOwnerFilter] = useState("");
+  const [ownerFilter, setOwnerFilter] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string[]>([]);
   const [scope, setScope] = useState<Scope>("open");
 
   // Modal state
@@ -113,7 +124,7 @@ export default function TaskListPage() {
 
   /* ─── Filtering ─── */
 
-  // The filters live in the address (?filter=overdue&owner=Julie&q=…&view=calendar):
+  // The filters live in the address (?filter=overdue&owner=Julie,Brooke&status=todo&q=…&view=calendar):
   // the morning overdue email links here, and coming back from a task's page
   // finds the list as it was left.
   const [urlRead, setUrlRead] = useState(false);
@@ -123,7 +134,9 @@ export default function TaskListPage() {
     const o = params.get("owner");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL on load
     if (f && SCOPES.some((x) => x.value === f)) setScope(f as Scope);
-    if (o) setOwnerFilter(o);
+    if (o) setOwnerFilter(o.split(",").map((x) => x.trim()).filter(Boolean));
+    const st = params.get("status");
+    if (st) setStatusFilter(st.split(",").filter((x) => STATUS_OPTIONS.some((s) => s.value === x)));
     if (params.get("q")) setSearch(params.get("q")!);
     if (params.get("view") === "calendar") setView("calendar");
     setUrlRead(true);
@@ -132,26 +145,30 @@ export default function TaskListPage() {
   const listUrl = useMemo(() => {
     const params = new URLSearchParams();
     if (scope !== "open") params.set("filter", scope);
-    if (ownerFilter) params.set("owner", ownerFilter);
+    if (ownerFilter.length) params.set("owner", ownerFilter.join(","));
+    if (statusFilter.length) params.set("status", statusFilter.join(","));
     if (search.trim()) params.set("q", search.trim());
     if (view !== "list") params.set("view", view);
     const qs = params.toString();
     return qs ? `/task-list?${qs}` : "/task-list";
-  }, [scope, ownerFilter, search, view]);
+  }, [scope, ownerFilter, statusFilter, search, view]);
 
   useEffect(() => {
     if (urlRead) window.history.replaceState(null, "", window.location.pathname + listUrl.slice("/task-list".length));
   }, [urlRead, listUrl]);
 
-  // Search + owner first; the scope tabs count and slice what's left.
+  // Search, owner and status first; the scope tabs count and slice what's left.
   const matchingTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const ownerSet = new Set(ownerFilter.map((o) => o.toLowerCase()));
+    const statusSet = new Set(statusFilter);
     return tasks.filter((t) => {
       if (q && ![t.name, t.description, t.notes].some((v) => (v ?? "").toLowerCase().includes(q))) return false;
-      if (ownerFilter && (t.owner ?? "").toLowerCase() !== ownerFilter.toLowerCase()) return false;
+      if (ownerSet.size && !ownerSet.has((t.owner ?? "").toLowerCase())) return false;
+      if (statusSet.size && !statusSet.has(t.status ?? "todo")) return false;
       return true;
     });
-  }, [tasks, search, ownerFilter]);
+  }, [tasks, search, ownerFilter, statusFilter]);
 
   const { today, weekEnd } = useMemo(() => {
     const now = new Date();
@@ -273,75 +290,74 @@ export default function TaskListPage() {
     <>
       <PageMeta title="Task List" description="Team to-dos with owners, priorities, and due dates." />
       <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
-        {/* Filter bar + actions (single row) */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Filter bar + actions (single row): every control is the same glass and height */}
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search */}
-          <div className="relative flex-1 min-w-[160px] max-w-[260px]">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <div className="relative flex-1 min-w-[180px] max-w-[300px]">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks and notes…"
-              className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
             />
           </div>
 
-          {/* Owner pills */}
-          <div className="flex gap-1">
-            {owners.map((o) => (
-              <button
-                key={o}
-                onClick={() => setOwnerFilter(ownerFilter === o ? "" : o)}
-                className={clsx(
-                  "rounded-lg border px-2 py-1 text-xs font-medium transition inline-flex items-center gap-1.5",
-                  ownerFilter === o
-                    ? "bg-gray-900 text-white border-gray-900"
-                    : "bg-white text-gray-500 border-gray-200 hover:border-gray-300"
-                )}
-              >
-                <span className={clsx("h-2 w-2 rounded-full", getOwnerColor(o))} />
-                {o}
-                {me && o.toLowerCase() === me.toLowerCase() && <span className="opacity-60">(me)</span>}
-              </button>
-            ))}
-          </div>
+          {/* Owner and status: pick as many as you like; none means all */}
+          <GlassMultiSelect
+            icon={<Users size={15} />}
+            label="Owner"
+            options={owners.map((o) => ({
+              value: o,
+              label: o,
+              dot: getOwnerColor(o),
+              hint: me && o.toLowerCase() === me.toLowerCase() ? "(me)" : undefined,
+            }))}
+            selected={ownerFilter}
+            onChange={setOwnerFilter}
+          />
+          <GlassMultiSelect
+            icon={<CircleDot size={15} />}
+            label="Status"
+            options={STATUS_OPTIONS}
+            selected={statusFilter}
+            onChange={setStatusFilter}
+          />
+          {(ownerFilter.length > 0 || statusFilter.length > 0 || search.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                setOwnerFilter([]);
+                setStatusFilter([]);
+                setSearch("");
+              }}
+              className="text-xs font-medium text-ink-muted transition hover:text-ink"
+            >
+              Clear filters
+            </button>
+          )}
 
           {/* View toggle */}
-          <div className="ml-auto inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
-            <button
-              onClick={() => setView("list")}
-              className={clsx(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
-                view === "list" ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-900",
-              )}
-            >
-              <List size={13} />
+          <div className="glass-seg ml-auto" role="group" aria-label="View">
+            <button type="button" className="glass-btn" aria-pressed={view === "list"} onClick={() => setView("list")}>
+              <List size={15} />
               List
             </button>
-            <button
-              onClick={() => setView("calendar")}
-              className={clsx(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
-                view === "calendar" ? "bg-gray-900 text-white" : "text-gray-500 hover:text-gray-900",
-              )}
-            >
-              <CalendarDays size={13} />
+            <button type="button" className="glass-btn" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+              <CalendarDays size={15} />
               Calendar
             </button>
           </div>
 
           {/* New task */}
-          <button
-            onClick={() => openNewTask("todo")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white px-3 py-1.5 text-sm font-medium hover:bg-gray-800 transition"
-          >
-            <Plus size={14} />
+          <button type="button" onClick={() => openNewTask("todo")} className="glass-btn glass-btn-primary">
+            <Plus size={16} className="icon-turn" />
             New task
           </button>
         </div>
 
         {/* ─── Scope tabs with live counts ─── */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-gray-200">
+        <div className="flex flex-wrap items-center gap-1 border-b border-brand-900/10">
           {SCOPES.map((sc) => {
             const n = scopeCounts[sc.value];
             const active = scope === sc.value;
@@ -351,7 +367,7 @@ export default function TaskListPage() {
                 onClick={() => setScope(sc.value)}
                 className={clsx(
                   "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition",
-                  active ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800",
+                  active ? "border-brand-700 text-brand-800" : "border-transparent text-ink-muted hover:text-ink",
                 )}
               >
                 {sc.label}
@@ -361,8 +377,8 @@ export default function TaskListPage() {
                     n > 0 && sc.value === "overdue"
                       ? "bg-red-100 text-red-700"
                       : active
-                        ? "bg-gray-900 text-white"
-                        : "bg-gray-100 text-gray-500",
+                        ? "bg-brand-700 text-white"
+                        : "bg-white/70 text-ink-muted",
                   )}
                 >
                   {n}
@@ -405,7 +421,7 @@ export default function TaskListPage() {
             onDelete={(t) => setDeleteTask(t)}
             onTogglePush={(t) => setPushed([t.id], !t.pushed_at)}
             onAdd={openNewTask}
-            resetKey={`${scope}|${ownerFilter}|${search}`}
+            resetKey={`${scope}|${ownerFilter.join(",")}|${statusFilter.join(",")}|${search}`}
           />
         ) : (
           <TaskCalendar
@@ -645,7 +661,7 @@ function ListView({
   }
 
   const tableHeader = (
-    <div className="hidden md:grid grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-3 px-4 py-2 border-b border-gray-100 bg-gray-50/50 items-center">
+    <div className="hidden md:grid grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-3 px-5 py-2.5 glass-table-head items-center">
       <Checkbox
         state={allState}
         onToggle={toggleAll}
@@ -671,7 +687,7 @@ function ListView({
       <button
         type="button"
         onClick={() => onAdd("todo")}
-        className="w-full flex items-center justify-center gap-1.5 px-4 py-3 text-sm font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900 transition"
+        className="w-full flex items-center justify-center gap-1.5 px-4 py-6 text-sm font-medium text-ink-muted hover:bg-white/50 hover:text-ink transition"
       >
         <Plus size={14} />
         Create task
@@ -679,7 +695,7 @@ function ListView({
     );
   } else {
     body = (
-      <div className="divide-y divide-gray-100">
+      <div className="glass-rows">
         {pageTasks.map((task) => (
           <TaskRow
             key={task.id}
@@ -697,7 +713,7 @@ function ListView({
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
+    <div className="glass-card overflow-hidden">
       {tableHeader}
       {body}
       {!loading && sortedTasks.length > 0 && (
@@ -761,7 +777,7 @@ function Pager({
   const btn =
     "inline-flex h-7 min-w-7 items-center justify-center rounded-md px-2 text-xs font-medium transition disabled:opacity-30 disabled:cursor-not-allowed";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/50 px-4 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-3 glass-table-foot px-5 py-2.5">
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <span className="tabular-nums">
           {from}–{to} of {total}
@@ -787,7 +803,7 @@ function Pager({
             type="button"
             onClick={() => onPage(page - 1)}
             disabled={page === 0}
-            className={clsx(btn, "text-gray-600 hover:bg-gray-200")}
+            className={clsx(btn, "text-gray-600 hover:bg-white/80")}
             aria-label="Previous page"
           >
             <ChevronLeft size={14} />
@@ -803,7 +819,7 @@ function Pager({
                 type="button"
                 onClick={() => onPage(p)}
                 aria-current={p === page ? "page" : undefined}
-                className={clsx(btn, "tabular-nums", p === page ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-200")}
+                className={clsx(btn, "tabular-nums", p === page ? "bg-brand-700 text-white" : "text-gray-600 hover:bg-white/80")}
               >
                 {p + 1}
               </button>
@@ -813,7 +829,7 @@ function Pager({
             type="button"
             onClick={() => onPage(page + 1)}
             disabled={page >= pageCount - 1}
-            className={clsx(btn, "text-gray-600 hover:bg-gray-200")}
+            className={clsx(btn, "text-gray-600 hover:bg-white/80")}
             aria-label="Next page"
           >
             <ChevronRight size={14} />
@@ -895,12 +911,12 @@ function TaskRow({
     <div
       onClick={onOpen}
       className={clsx(
-        "flex flex-wrap md:grid md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-x-3 gap-y-2 px-4 py-2.5 group cursor-pointer transition items-center",
+        "flex flex-wrap md:grid md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-x-3 gap-y-2 px-5 py-3 group cursor-pointer transition items-center",
         selected
           ? "bg-blue-50/70 hover:bg-blue-50"
           : isOverdue
             ? "bg-red-50/40 hover:bg-red-50/60"
-            : "hover:bg-gray-50"
+            : "hover:bg-white/60"
       )}
     >
       {/* Select */}
