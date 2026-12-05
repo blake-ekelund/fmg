@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import ActivityDetail from "@/components/activity/ActivityDetail";
@@ -10,15 +10,20 @@ import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, thing
 
 /**
  * Activity Log (owner / admin): what each person added, edited or deleted in
- * FMG over the last 30 days, newest first. Click a row for every field that
- * changed, with its old and new value.
+ * FMG over the last 30 days, newest first, 50 to a page. Click a row for every
+ * field that changed, with its old and new value.
+ *
+ * The API hands rows over in batches of 200; paging past the last loaded row
+ * fetches the next batch.
  *
  * Reads /api/activity. The database records the changes itself (migration
  * 20261204110000_activity_log.sql); this page only shows them. It cannot put
  * anything back.
  */
 
-type Reply = { ready?: boolean; rows?: ActivityRow[]; people?: { id: string; name: string }[]; more?: boolean; error?: string };
+type Reply = { ready?: boolean; rows?: ActivityRow[]; people?: { id: string; name: string }[]; more?: boolean; total?: number | null; error?: string };
+const PAGE_SIZE = 50;
+
 type RecordFilter = { table: string; id: string; label: string };
 
 const PERIODS = [
@@ -55,6 +60,10 @@ export default function ActivityLogPage() {
   const [rows, setRows] = useState<ActivityRow[]>([]);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [more, setMore] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  // The page is remembered against the filters + search it belongs to, so
+  // changing either starts again at page 1.
+  const [pg, setPg] = useState<{ of: string; n: number }>({ of: "", n: 0 });
   const [ready, setReady] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -79,12 +88,14 @@ export default function ActivityLogPage() {
         setRows(j.rows ?? []);
         setPeople((cur) => (j.people?.length ? j.people : cur));
         setMore(j.more === true);
+        setTotal(typeof j.total === "number" ? j.total : null);
         setReady(j.ready !== false);
         setError(null);
       } catch (e) {
         if (!live) return;
         setRows([]);
         setMore(false);
+        setTotal(null);
         setError(e instanceof Error ? e.message : "The activity log couldn't load. Refresh the page to try again.");
       } finally {
         if (live) setLoadedKey(key);
@@ -95,16 +106,19 @@ export default function ActivityLogPage() {
     };
   }, [key]);
 
-  async function loadMore() {
+  /** Fetch the next batch of older rows. True when it arrived. */
+  async function loadMore(): Promise<boolean> {
     const last = rows[rows.length - 1];
-    if (!last) return;
+    if (!last) return false;
     setLoadingMore(true);
     try {
       const j = await read(`${key}&before=${last.id}`);
       setRows((cur) => [...cur, ...(j.rows ?? [])]);
       setMore(j.more === true);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "The older changes couldn't load. Try again.");
+      return false;
     } finally {
       setLoadingMore(false);
     }
@@ -120,6 +134,27 @@ export default function ActivityLogPage() {
       ),
     );
   }, [rows, query]);
+
+  const searching = query.trim() !== "";
+  const pageOf = `${key}|${query.trim().toLowerCase()}`;
+  const lastPage = Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1);
+  const page = pg.of === pageOf ? Math.min(pg.n, lastPage) : 0;
+  const visible = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  // With no search the database's own count is the total; a search only looks
+  // through the rows loaded so far.
+  const totalShown = searching ? shown.length : Math.max(total ?? 0, rows.length);
+  const pageCount = Math.max(1, Math.ceil(totalShown / PAGE_SIZE));
+  const hasNext = page < lastPage || more;
+
+  function goTo(n: number) {
+    setOpen(null);
+    setPg({ of: pageOf, n });
+  }
+  async function next() {
+    if (page < lastPage) return goTo(page + 1);
+    // Past the last loaded row: bring in the next batch first.
+    if (more && (await loadMore())) goTo(page + 1);
+  }
 
   const select =
     "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300";
@@ -211,7 +246,7 @@ export default function ActivityLogPage() {
               </tr>
             )}
             {!loading &&
-              shown.map((r) => {
+              visible.map((r) => {
                 const isOpen = open === r.id;
                 return (
                   <Fragment key={r.id}>
@@ -254,15 +289,36 @@ export default function ActivityLogPage() {
         </table>
       </div>
 
-      {!loading && more && (
-        <button
-          type="button"
-          onClick={() => void loadMore()}
-          disabled={loadingMore}
-          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          {loadingMore ? "Loading…" : "Show older changes"}
-        </button>
+      {!loading && shown.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
+          <span>
+            Showing {(page * PAGE_SIZE + 1).toLocaleString()}–{(page * PAGE_SIZE + visible.length).toLocaleString()} of{" "}
+            {totalShown.toLocaleString()}
+            {searching ? (more ? " found so far. Next also searches older changes." : " found") : ""}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => goTo(page - 1)}
+              disabled={page === 0 || loadingMore}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            >
+              <ChevronLeft size={14} /> Previous
+            </button>
+            <span className="tabular-nums text-gray-500">
+              Page {page + 1}
+              {searching && more ? "" : ` of ${pageCount.toLocaleString()}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => void next()}
+              disabled={!hasNext || loadingMore}
+              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            >
+              {loadingMore ? "Loading…" : "Next"} <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
       )}
 
       <p className="text-xs text-gray-500">

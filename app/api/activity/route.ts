@@ -13,7 +13,10 @@ const PAGE = 200;
  *   &person=<profile id>        one person
  *   &area=Products              one part of FMG (lib/activityLabels.ts)
  *   &table=…&record=…           one record's own history
- *   &before=<id>                the next page (older than this row)
+ *   &before=<id>                the next batch (older than this row)
+ *
+ * `total` is how many changes match in all, so the page can say "of N" and
+ * number its pages. It is only counted on the first batch (no `before`).
  *
  * Owners and admins only. Reads table activity_log, which the database fills
  * itself (migration 20261204110000_activity_log.sql); `ready: false` means
@@ -36,7 +39,7 @@ export async function GET(request: Request) {
 
   let q = supabaseServer
     .from("activity_log")
-    .select("id, at, actor_id, actor_name, via, table_name, record_id, label, action, before, after")
+    .select("id, at, actor_id, actor_name, via, table_name, record_id, label, action, before, after", before > 0 ? undefined : { count: "exact" })
     .gte("at", new Date(Date.now() - days * 86_400_000).toISOString())
     .order("id", { ascending: false })
     .limit(PAGE + 1);
@@ -51,11 +54,11 @@ export async function GET(request: Request) {
   }
   if (before > 0) q = q.lt("id", before);
 
-  const { data, error } = await q;
+  const { data, error, count } = await q;
   if (error) {
     // The table isn't there until the migration is applied.
     if (error.code === "42P01" || error.code === "PGRST205" || /activity_log/.test(error.message)) {
-      return NextResponse.json({ ready: false, rows: [], people: [], more: false });
+      return NextResponse.json({ ready: false, rows: [], people: [], more: false, total: 0 });
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -72,5 +75,5 @@ export async function GET(request: Request) {
     .filter((p) => p.first_name?.trim())
     .map((p) => ({ id: p.id, name: (p.first_name ?? "").trim() }));
 
-  return NextResponse.json({ ready: true, rows: rows.slice(0, PAGE), people, more: rows.length > PAGE });
+  return NextResponse.json({ ready: true, rows: rows.slice(0, PAGE), people, more: rows.length > PAGE, total: before > 0 ? null : (count ?? null) });
 }
