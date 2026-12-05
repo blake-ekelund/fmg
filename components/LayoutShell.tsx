@@ -131,7 +131,7 @@ export default function LayoutShell({
         {/* What we stand for, and whose portal this is. Hidden under pages that
             fill the window exactly (.app-full-height), which have no bottom. */}
         <footer className="app-footer">
-          <p className="app-footer-tagline">Beautifully indulgent. Authentically natural.</p>
+          <p className="app-footer-tagline">Authentically natural. Beautifully indulgent.</p>
           <p className="app-footer-legal">© {new Date().getFullYear()} Fragrance Marketing Group</p>
         </footer>
       </div>

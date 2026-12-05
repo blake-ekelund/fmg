@@ -6,7 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import Link from "next/link";
 import { LogoMark } from "@/components/ui/Logo";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
-import { AuthRoot } from "@/components/auth/AuthFragrance";
+import { AuthArt, AuthRoot } from "@/components/auth/AuthFragrance";
 
 export default function ForgotPasswordPage() {
   const supabase = supabaseBrowser();
@@ -57,26 +57,32 @@ export default function ForgotPasswordPage() {
           <div className="absolute bottom-0 -left-16 h-[280px] w-[280px] rounded-full bg-accent-500/8 blur-3xl" />
         </div>
 
-        <div className="relative z-10 w-full max-w-sm">
+        <div className="relative z-10 w-full max-w-[30rem]">
           {/* Form card */}
-          <div className="glass-card relative overflow-hidden p-7">
-            <div className="mb-7">
-              <div className="mb-5 flex items-center gap-2.5">
-                <LogoMark size={34} className="rounded-[10px] ring-1 ring-line shadow-raised" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-600">
+          <div className="glass-card relative overflow-hidden">
+            {/* The fragrance's drawing behind the heading, as on sign-in */}
+            <div className="dash-ni-hero auth-card-art">
+              <AuthArt />
+              <div className="relative px-10 pb-9 pt-10">
+              <div className="mb-6 flex items-center gap-3">
+                <LogoMark size={40} className="rounded-[10px] ring-1 ring-line shadow-raised" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">
                   Password Reset
                 </span>
               </div>
-              <h1 className="font-display text-[2.5rem] leading-none text-ink">
+              {/* Kept narrow so the words stay clear of the drawing on the right */}
+              <h1 className="font-display max-w-[17rem] text-[3.25rem] leading-none text-ink">
                 Reset your password
               </h1>
-              <p className="mt-1.5 text-sm text-ink-muted">
+              <p className="mt-2.5 max-w-[17rem] text-base text-ink-muted">
                 {sent
                   ? "Check your inbox for the link."
                   : "We'll email you a link to set a new one."}
               </p>
+              </div>
             </div>
 
+            <div className="px-10 pb-10 pt-8">
             {sent ? (
               <div className="space-y-3 rounded-xl border border-line bg-surface-muted p-4">
                 <p className="text-sm text-ink-secondary">
@@ -90,9 +96,9 @@ export default function ForgotPasswordPage() {
                 </p>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="space-y-1.5">
-                  <label htmlFor="email" className="block text-xs font-medium text-ink-secondary">
+                  <label htmlFor="email" className="block text-sm font-medium text-ink-secondary">
                     Email
                   </label>
                   <div className="relative">
@@ -105,7 +111,7 @@ export default function ForgotPasswordPage() {
                       autoFocus
                       required
                       aria-describedby={error ? "reset-error" : undefined}
-                      className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
+                      className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-3 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
                       placeholder="you@company.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -126,7 +132,7 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="mt-1 w-full rounded-lg bg-brand-700 py-2.5 text-sm font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
+                  className="mt-1 w-full rounded-lg bg-brand-700 py-3 text-base font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
                 >
                   {loading ? "Sending…" : "Send reset link"}
                 </button>
@@ -141,10 +147,18 @@ export default function ForgotPasswordPage() {
                 Remembered your password? Sign in
               </Link>
             </div>
+            </div>
           </div>
 
+          {/* What we stand for */}
+          <p className="font-display mt-9 text-center text-[1.6rem] leading-snug text-ink-secondary">
+            Authentically natural.
+            <br />
+            Beautifully indulgent.
+          </p>
+
           {/* External link */}
-          <div className="mt-8 text-center">
+          <div className="mt-4 text-center">
             <a
               href="https://naturalinspirations.com"
               target="_blank"

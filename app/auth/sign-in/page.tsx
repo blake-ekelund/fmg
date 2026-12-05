@@ -77,31 +77,31 @@ export default function SignInPage() {
           <div className="absolute bottom-0 -left-16 h-[280px] w-[280px] rounded-full bg-accent-500/8 blur-3xl" />
         </div>
 
-        <div className="relative z-10 w-full max-w-sm">
+        <div className="relative z-10 w-full max-w-[30rem]">
           {/* Form card */}
           <div className="glass-card relative overflow-hidden">
             {/* The fragrance's drawing behind the welcome, as on the dashboard header */}
             <div className="dash-ni-hero auth-card-art">
               <AuthArt />
-              <div className="relative px-7 pb-7 pt-7">
-              <div className="mb-5 flex items-center gap-2.5">
-                <LogoMark size={34} className="rounded-[10px] ring-1 ring-line shadow-raised" />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-600">
+              <div className="relative px-10 pb-9 pt-10">
+              <div className="mb-6 flex items-center gap-3">
+                <LogoMark size={40} className="rounded-[10px] ring-1 ring-line shadow-raised" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">
                   Internal Portal
                 </span>
               </div>
-              <h1 className="font-display text-[2.5rem] leading-none text-ink">
+              <h1 className="font-display text-[3.25rem] leading-none text-ink">
                 Welcome back
               </h1>
-              <p className="mt-1.5 text-sm text-ink-muted">
+              <p className="mt-2.5 text-base text-ink-muted">
                 Sign in to continue to your dashboard.
               </p>
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 px-7 pb-7 pt-6">
+            <form onSubmit={handleSubmit} className="space-y-5 px-10 pb-10 pt-8">
               <div className="space-y-1.5">
-                <label htmlFor="email" className="block text-xs font-medium text-ink-secondary">
+                <label htmlFor="email" className="block text-sm font-medium text-ink-secondary">
                   Email
                 </label>
                 <div className="relative">
@@ -114,7 +114,7 @@ export default function SignInPage() {
                     autoFocus
                     required
                     aria-describedby={error ? "signin-error" : undefined}
-                    className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
+                    className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-3 py-3 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
                     placeholder="you@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -124,7 +124,7 @@ export default function SignInPage() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="password" className="block text-xs font-medium text-ink-secondary">
+                  <label htmlFor="password" className="block text-sm font-medium text-ink-secondary">
                     Password
                   </label>
                   <a
@@ -143,7 +143,7 @@ export default function SignInPage() {
                     autoComplete="current-password"
                     required
                     aria-describedby={error ? "signin-error" : undefined}
-                    className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-10 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
+                    className="w-full rounded-lg border border-brand-900/10 bg-white/75 pl-9 pr-10 py-3 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-400 transition"
                     placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -174,7 +174,7 @@ export default function SignInPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-1 w-full rounded-lg bg-brand-700 py-2.5 text-sm font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
+                className="mt-1 w-full rounded-lg bg-brand-700 py-3 text-base font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
               >
                 {loading ? "Signing in…" : "Sign in"}
               </button>
@@ -183,12 +183,12 @@ export default function SignInPage() {
 
           {/* What we stand for */}
           <p
-            className="mt-8 text-center text-[1.35rem] leading-snug text-ink-secondary"
+            className="mt-9 text-center text-[1.6rem] leading-snug text-ink-secondary"
             style={{ fontFamily: 'var(--font-display), "Iowan Old Style", Georgia, serif' }}
           >
-            Beautifully indulgent.
-            <br />
             Authentically natural.
+            <br />
+            Beautifully indulgent.
           </p>
 
           {/* External link */}

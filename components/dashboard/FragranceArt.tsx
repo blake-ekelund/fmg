@@ -131,47 +131,38 @@ function starfish(cx: number, cy: number, radius: number, turn: number, arms: nu
   return d + " Z";
 }
 
-const NAVY = "#14304a";
-
-/** Sea Salt, from the box: a starfish in line over a wash with sea spray, a
-    frond of long tapering leaves with fine white veins, and bubbles. */
+/** Sea Salt, from the box, kept light and spare: a starfish in line over a pale
+    wash with a little sea spray, a few long tapering leaves, and three bubbles.
+    (A fuller, darker version took attention from the page.) */
 function seaSalt(h: Hue): ReactNode {
   const arms = [1, 0.86, 1.06, 0.9, 0.98];
-  const frond = [163, 171, 178, 185, 192, 199, 206, 214, 223];
+  const frond = [168, 181, 194, 207, 220];
   const spray: [number, number, number][] = [
-    [922, 62, 2.2], [940, 50, 1.4], [953, 66, 1.8], [969, 48, 2.6], [986, 58, 1.5], [1004, 50, 2], [1020, 66, 1.3], [932, 80, 1.6], [1012, 82, 1.4], [960, 44, 2],
+    [940, 50, 1.4], [969, 48, 2.4], [1004, 52, 1.8], [932, 80, 1.6], [1014, 80, 1.4],
   ];
   const bubbles: [number, number, number][] = [
-    [800, 158, 17], [836, 126, 11], [778, 118, 8], [848, 176, 9], [812, 92, 6], [764, 172, 11], [742, 132, 5],
+    [806, 160, 14], [838, 128, 9], [784, 124, 6],
   ];
   return (
     <>
       {/* The wash the starfish lies on */}
-      <path className="ni-wash ni-wash-low" style={delay(380)} d="M902 200 C880 130 906 44 978 36 C1050 30 1076 120 1058 200 Z" fill={h.mid} />
-      {/* A smaller wash the bubbles rise from */}
-      <path className="ni-wash ni-wash-low" style={delay(460)} d="M756 200 C748 158 778 112 826 118 C866 124 884 168 878 200 Z" fill={h.mid} fillOpacity={0.85} />
+      <path className="ni-wash ni-wash-low" style={delay(380)} d="M902 200 C880 130 906 44 978 36 C1050 30 1076 120 1058 200 Z" fill={h.mid} fillOpacity={0.32} />
       {spray.map(([x, y, rad], i) => (
         <circle key={`s${i}`} className="ni-leaf" style={delay(900 + i * 45)} cx={x} cy={y} r={rad} fill="#ffffff" />
       ))}
-      <Line at={700} color={NAVY} width={1.6} opacity={0.9} d={starfish(980, 136, 70, 14, arms)} />
-      <Line at={1100} color={NAVY} width={1.1} opacity={0.75} d={starfish(980, 136, 56, 14, arms)} />
+      <Line at={700} color={h.deep} width={1.3} opacity={0.6} d={starfish(980, 136, 66, 14, arms)} />
 
       {/* The frond, hanging from the top right */}
-      <path className="ni-wash" style={delay(300)} d="M1090 0 C1084 80 1120 150 1200 172 L1200 0 Z" fill={h.mid} fillOpacity={0.9} />
+      <path className="ni-wash" style={delay(300)} d="M1090 0 C1084 80 1120 150 1200 172 L1200 0 Z" fill={h.mid} fillOpacity={0.3} />
       {frond.map((angle, i) => (
-        <Leaf key={`f${i}`} at={560 + i * 70} color={h.deep} opacity={0.95} d={blade(1150, -16, angle, 176 + (i % 3) * 20 - Math.abs(angle - 192) * 0.9, 9)} />
+        <Leaf key={`f${i}`} at={560 + i * 110} color={h.mid} opacity={0.75} d={blade(1150, -16, angle, 170 + (i % 2) * 18 - Math.abs(angle - 194) * 0.9, 8)} />
       ))}
-      {[167, 178, 189, 200, 212].map((angle, i) => {
-        const a = (angle * Math.PI) / 180;
-        const len = 168 - Math.abs(angle - 192) * 0.9;
-        return <Line key={`v${i}`} at={1150 + i * 80} color="#ffffff" width={1} opacity={0.9} d={`M1150 -16 L${r(1150 + len * Math.sin(a))} ${r(-16 - len * Math.cos(a))}`} />;
-      })}
 
       {/* Bubbles, each with its highlight */}
       {bubbles.map(([x, y, rad], i) => (
         <g key={`b${i}`} className="ni-leaf" style={delay(980 + i * 90)}>
-          <circle cx={x} cy={y} r={rad} fill="#ffffff" fillOpacity={0.92} stroke={h.mid} strokeOpacity={0.5} strokeWidth={0.8} />
-          <path d={`M${r(x - rad * 0.45)} ${r(y + rad * 0.2)} Q${r(x - rad * 0.1)} ${r(y + rad * 0.62)} ${r(x + rad * 0.4)} ${r(y + rad * 0.3)}`} fill="none" stroke={h.mid} strokeWidth={Math.max(1.2, rad * 0.16)} strokeLinecap="round" />
+          <circle cx={x} cy={y} r={rad} fill="#ffffff" fillOpacity={0.85} stroke={h.mid} strokeOpacity={0.4} strokeWidth={0.8} />
+          <path d={`M${r(x - rad * 0.45)} ${r(y + rad * 0.2)} Q${r(x - rad * 0.1)} ${r(y + rad * 0.62)} ${r(x + rad * 0.4)} ${r(y + rad * 0.3)}`} fill="none" stroke={h.mid} strokeOpacity={0.6} strokeWidth={Math.max(1, rad * 0.12)} strokeLinecap="round" />
         </g>
       ))}
     </>

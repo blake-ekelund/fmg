@@ -1011,4 +1011,10 @@ main:has(.app-full-height) + .app-footer {
   border-radius: 0;
   box-shadow: none;
 }
+/* In a card this narrow the drawing would sit under the words, so it fades
+   out toward them and only the right-hand side shows in full. */
+.dash-ni-hero.auth-card-art > svg {
+  -webkit-mask-image: linear-gradient(to right, transparent 38%, #000 88%);
+  mask-image: linear-gradient(to right, transparent 38%, #000 88%);
+}
 
