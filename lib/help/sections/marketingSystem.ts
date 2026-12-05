@@ -684,7 +684,7 @@ Inventory bills are entered in QuickBooks Online to **Inventory Asset**, so once
 - If a vendor bill differs from its PO (freight, a price change), that difference stays in Inventory Asset until someone adjusts it.
 - Don't book this if Fishbowl is also sending shipment COGS to QuickBooks Online — COGS would be counted twice.
 - **Ask Sage**: "What's the inventory entry for October?", "Why was September negative?", "Which items drove March?" — it reads the same numbers and can pull a month's item detail.
-- The item-by-item SQL behind it is also on the Fishbowl sandbox ("Acct: inventory valuation").`,
+- The item-by-item SQL behind it is also on the [Fishbowl sandbox](/fishbowl-sandbox) (**Acct: inventory valuation (YTD)**), where you can run it and download the result.`,
   },
 
   /* ─────────────────────────── Stripe Payouts ─────────────────────────── */
@@ -801,6 +801,37 @@ Newest first. Each line has **When**, **Who**, **What** (for example "Edited pro
 - **See what someone did today:** pick the person, then **Last 24 hours**.
 - **Find who changed a product's price:** pick **Products**, search the product's name, and open the lines that mention the price.
 - **See one record's whole history:** open any line for it and click **Everything that happened to this …**.`,
+  },
+
+  /* ─────────────────────────── Fishbowl sandbox ─────────────────────────── */
+  {
+    path: "/fishbowl-sandbox",
+    title: "Fishbowl sandbox",
+    section: "System",
+    summary:
+      "See and run Fishbowl SQL: read-only queries against the live Fishbowl database, with saved examples, results on screen and a CSV download.",
+    body: `## What it's for
+The page for Fishbowl SQL. It shows the SQL behind the portal's Fishbowl reports, runs any read-only query against the live Fishbowl database, and downloads the result. Owner and admin only. It is not in the menu: open it at [Fishbowl sandbox](/fishbowl-sandbox).
+
+This is the answer when someone asks for "the Fishbowl SQL page", "where can I see the FB SQL", "run a Fishbowl query" or "a Fishbowl report from SQL".
+
+## What's on the page
+- **Live inventory**: **Load inventory** lists every part with its quantity, straight from Fishbowl.
+- **Data query (SQL)**: a box holding the SQL, a row of saved queries above it, and **Run query**.
+- Saved queries: **Acct: inventory valuation (YTD)** (the item-by-item figures behind the Inventory Journal; takes about 40 seconds), **Sales orders**, **Line items**, **Open sales orders**, **Parts (50)**, **All SKUs (parts + UPC)**, the shipping **Probe** queries and **Shipments + tracking**, and the accounting ones: **Acct: export health**, **Acct: unposted queue**, **Acct: stuck records**, **Acct: recurring errors**, **Acct: QB chart of accounts** and **Acct: QB classes**.
+- Results show in a table (the first 1,000 rows on screen). **Download CSV** saves every row for Excel.
+
+## How to…
+1. **See the SQL behind a report:** click its saved query. The SQL appears in the box, where you can read or copy it.
+2. **Run it:** click **Run query**.
+3. **Get it as a file:** click **Download CSV** above the results.
+4. **Run your own:** type or paste SQL into the box (for example a saved query copied out of Fishbowl, or \`SELECT * FROM your_view\`), then **Run query**.
+
+## Good to know
+- Read-only. Only queries that start with SELECT or WITH run, so nothing in Fishbowl can be changed from here.
+- Edits to the SQL in the box aren't saved. Clicking a saved query puts its original SQL back.
+- To change the dates on the inventory valuation, edit them in the SQL (each date appears a few times).
+- Sage can't run Fishbowl SQL itself; it points here.`,
   },
 
   /* ─────────────────────────── Sage Usage ─────────────────────────── */
