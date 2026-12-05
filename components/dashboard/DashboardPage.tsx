@@ -27,7 +27,8 @@ import TodayView from "./TodayView";
 import AskSageCard from "./AskSageCard";
 import SageMissesCard from "./SageMissesCard";
 import { CreativeView, CustomerCareView, MyTasksCard, TeamWorkload } from "./PersonViews";
-import { PEOPLE, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
+import { PEOPLE, canSwitchDashboards, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
+import DashboardHero from "./DashboardHero";
 import PageMeta from "@/components/PageMeta";
 import PinnedTiles from "./PinnedTiles";
 import { ChevronDown } from "lucide-react";
@@ -134,6 +135,9 @@ export default function DashboardPage() {
     decideResolution,
     markCommissionPaid,
   } = useDashboardOverview(brand, asPerson);
+
+  // Blake's own view wears the packaging look (DashboardHero + .dash-ni).
+  const packagingLook = view === "blake" && !asPerson && canSwitchDashboards(profile?.id);
 
   const greeting = getGreeting();
   const todayStr = formatToday();
@@ -262,16 +266,25 @@ export default function DashboardPage() {
   return (
     <>
       <motion.div
-        className="px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth"
+        className={clsx("px-4 md:px-8 py-6 md:py-8 space-y-6 scroll-smooth", packagingLook && "dash-ni")}
         variants={containerVariants}
         initial="hidden"
         animate="show"
       >
         {/* ═══ Zone A: Header (title + date live in the top bar) ═══ */}
-        <PageMeta
-          title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
-          description={todayStr}
-        />
+        {packagingLook ? (
+          <>
+            <PageMeta title="Dashboard" />
+            <motion.div variants={itemVariants}>
+              <DashboardHero greeting={greeting} name={profile?.first_name} date={todayStr} />
+            </motion.div>
+          </>
+        ) : (
+          <PageMeta
+            title={`${greeting}${profile?.first_name ? `, ${profile.first_name}` : ""}`}
+            description={todayStr}
+          />
+        )}
 
         {overviewError && (
           <motion.div variants={itemVariants}>

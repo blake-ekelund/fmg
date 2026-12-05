@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import clsx from "clsx";
 import { Analytics } from "@vercel/analytics/next"
@@ -17,6 +17,13 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// Titles and figures on Blake's dashboard (the .dash-ni rules in globals.css).
+const displaySerif = Instrument_Serif({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -46,6 +53,7 @@ export default function RootLayout({
         className={clsx(
           geistSans.variable,
           geistMono.variable,
+          displaySerif.variable,
           "antialiased bg-surface-muted text-ink"
         )}
       >

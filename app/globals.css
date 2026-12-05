@@ -596,3 +596,140 @@ article.prose::after {
 .glass-card.p-4 {
   padding: 1.25rem;
 }
+
+/* ─── Blake's dashboard, after the Natural Inspirations gift set boxes ───
+   White ground, black ink, a serif for titles and figures, small spaced
+   capitals for labels, square corners, a black bar along the top of each
+   card (the "shelf" on the box). Scoped to .dash-ni, which DashboardPage puts
+   on Blake's own view only; nothing else in the app changes. The header is
+   components/dashboard/DashboardHero.tsx. */
+.dash-ni {
+  --ni-ink: #111111;
+  --ni-serif: var(--font-display), "Iowan Old Style", Georgia, serif;
+  background: #ffffff;
+  min-height: 100%;
+}
+
+.dash-ni-hero {
+  position: relative;
+  overflow: hidden;
+  background: #ffffff;
+  border-bottom: 3px solid var(--ni-ink);
+}
+.dash-ni-hero > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dash-ni-hero-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 34px 8px 30px;
+}
+.dash-ni-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  background: var(--ni-ink);
+  color: #ffffff;
+  font-family: var(--ni-serif);
+  font-size: 19px;
+  letter-spacing: 0.06em;
+}
+.dash-ni-eyebrow {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #4a4a4a;
+}
+.dash-ni-title {
+  margin-top: 4px;
+  font-family: var(--ni-serif);
+  font-size: 52px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+  color: var(--ni-ink);
+}
+
+/* Cards: flat white, square, a hairline with the black bar on top. */
+.dash-ni .glass-card,
+.dash-ni section.rounded-xl,
+.dash-ni .rounded-2xl.shadow-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: #ffffff;
+  border: 1px solid #e3e3e3;
+  border-top: 3px solid var(--ni-ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+.dash-ni a.glass-card:hover,
+.dash-ni button.glass-card:hover {
+  transform: none;
+  box-shadow: none;
+  background: #fafafa;
+}
+
+/* Card titles in the serif; the icon tile becomes plain black line art. */
+.dash-ni h2,
+.dash-ni .glass-card > header h2,
+.dash-ni .glass-card > h2 {
+  font-family: var(--ni-serif);
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ni-ink);
+}
+.dash-ni .glass-card > header > svg:first-child,
+.dash-ni .glass-card > h2 > svg:first-child {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ni-ink);
+}
+
+/* KPI tiles: spaced capitals over a serif figure. */
+.dash-ni .glass-card > .text-ink-muted {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #4a4a4a;
+}
+.dash-ni .glass-card .text-\[2rem\] {
+  font-family: var(--ni-serif);
+  font-size: 44px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ni-ink);
+}
+
+/* Black, square buttons; pills lose their rounding. */
+.dash-ni .bg-gray-900 {
+  background-color: var(--ni-ink);
+}
+.dash-ni button,
+.dash-ni a.rounded-lg,
+.dash-ni span.rounded-full,
+.dash-ni span.rounded {
+  border-radius: 0;
+}
+
+@media (max-width: 767px) {
+  .dash-ni-title {
+    font-size: 34px;
+  }
+  .dash-ni-mark {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
