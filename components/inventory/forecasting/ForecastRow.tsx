@@ -124,19 +124,19 @@ function statusVisuals(label: ReturnType<typeof getInventoryStatus>) {
       return {
         dot: "bg-amber-400",
         rowBg: "",
-        rowHover: "hover:bg-gray-50",
+        rowHover: "hover:bg-white/60",
       };
     case "healthy":
       return {
         dot: "bg-green-500",
         rowBg: "",
-        rowHover: "hover:bg-gray-50",
+        rowHover: "hover:bg-white/60",
       };
     case "no demand":
       return {
         dot: "bg-gray-300",
         rowBg: "",
-        rowHover: "hover:bg-gray-50",
+        rowHover: "hover:bg-white/60",
       };
   }
 }
@@ -184,7 +184,7 @@ export default function ForecastRow({
     <tr
       onClick={() => onRowClick(row.part)}
       className={clsx(
-        "border-b border-gray-100 transition cursor-pointer",
+        "border-b border-brand-900/6 transition cursor-pointer",
         visuals.rowBg,
         visuals.rowHover,
       )}

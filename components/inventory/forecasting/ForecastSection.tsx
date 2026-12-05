@@ -577,25 +577,25 @@ export default function ForecastSection({
       {/* Toolbar — search, status multiselect, view and refresh on one row
           (wraps only when the viewport is too narrow to hold it). */}
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Search */}
           <div className="relative min-w-[200px] max-w-[320px] flex-1">
             <Search
-              size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+              size={14}
+              className="absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle pointer-events-none"
             />
             <input
               type="text"
               placeholder="Search part, name, fragrance…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-gray-200 bg-white pl-8 pr-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
             />
           </div>
 
           {/* Status — multiselect dropdown on every breakpoint */}
           <StatusFilterDropdown
-            className="w-[190px] shrink-0"
+            className="w-[210px] shrink-0"
             options={STATUS_OPTIONS}
             selected={statusFilter}
             counts={counts}
@@ -605,38 +605,26 @@ export default function ForecastSection({
 
           {/* View toggle: monthly / quarterly. Desktop only — a phone shows the
               monthly view and nothing else, so there's no choice to offer. */}
-          <div className="hidden shrink-0 rounded-lg border border-gray-200 bg-white p-0.5 text-xs md:inline-flex">
+          <div className="glass-seg hidden shrink-0 md:inline-flex" role="group" aria-label="View">
             <button
               onClick={() => setView("monthly")}
-              className={clsx(
-                "rounded-md px-2.5 py-1 transition font-medium",
-                view === "monthly"
-                  ? "bg-gray-900 text-white"
-                  : "text-gray-600 hover:text-gray-900",
-              )}
+              className="glass-btn"
+              aria-pressed={view === "monthly"}
             >
               Monthly
             </button>
             <button
               onClick={() => setView("quarterly")}
-              className={clsx(
-                "rounded-md px-2.5 py-1 transition font-medium",
-                view === "quarterly"
-                  ? "bg-gray-900 text-white"
-                  : "text-gray-600 hover:text-gray-900",
-              )}
+              className="glass-btn"
+              aria-pressed={view === "quarterly"}
             >
               Quarterly
             </button>
             <button
               onClick={() => setView("demand")}
               title="Expected units per SKU per month. Type over a month to set it by hand."
-              className={clsx(
-                "rounded-md px-2.5 py-1 transition font-medium",
-                view === "demand"
-                  ? "bg-gray-900 text-white"
-                  : "text-gray-600 hover:text-gray-900",
-              )}
+              className="glass-btn"
+              aria-pressed={view === "demand"}
             >
               Demand
             </button>
@@ -647,9 +635,9 @@ export default function ForecastSection({
             onClick={() => void downloadVarianceReport()}
             disabled={varianceBusy}
             title="Download an Excel file comparing Fishbowl's count with Point B's live count for every part"
-            className="ml-auto hidden md:inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-60 disabled:cursor-wait"
+            className="glass-btn ml-auto !hidden shrink-0 md:!inline-flex"
           >
-            {varianceBusy ? <Loader2 size={13} className="animate-spin" /> : <FileSpreadsheet size={13} />}
+            {varianceBusy ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />}
             {varianceBusy ? "Building…" : "Variance report"}
           </button>
 
@@ -658,9 +646,9 @@ export default function ForecastSection({
             onClick={handleRefreshInventory}
             disabled={refreshState === "running"}
             title="Pull a fresh Fishbowl snapshot, update the storefronts from Point B, and re-read Point B live (changes nothing in Fishbowl or Point B)"
-            className="ml-auto md:ml-0 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:border-gray-300 disabled:opacity-60 disabled:cursor-wait"
+            className="glass-btn ml-auto shrink-0 md:ml-0"
           >
-            <RefreshCw size={13} className={clsx(refreshState === "running" && "animate-spin")} />
+            <RefreshCw size={15} className={clsx(refreshState === "running" && "animate-spin")} />
             {refreshState === "running" ? "Refreshing…" : "Refresh inventory"}
           </button>
           <ViewOnlyBadge />
@@ -761,7 +749,7 @@ export default function ForecastSection({
       />
 
       {visibleRows.length === 0 && rows.length > 0 && (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-400">
+        <div className="glass-card p-8 text-center text-sm text-ink-muted">
           No products match your filters.
         </div>
       )}

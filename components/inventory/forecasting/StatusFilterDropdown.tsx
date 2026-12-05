@@ -84,35 +84,31 @@ export default function StatusFilterDropdown({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="true"
-        className={clsx(
-          "inline-flex w-full items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1.5 text-xs font-medium transition",
-          selected.size > 0
-            ? "border-gray-900 text-gray-900"
-            : "border-gray-200 text-gray-600",
-        )}
+        className="glass-btn w-full"
+        data-active={selected.size > 0}
       >
-        <SlidersHorizontal size={13} className="shrink-0" />
+        <SlidersHorizontal size={15} className="shrink-0" />
         <span className="truncate">{label}</span>
         <span className="ml-auto flex shrink-0 items-center gap-1">
-          <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">
+          <span className="rounded-full bg-brand-900/8 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">
             {shownCount}
           </span>
           <ChevronDown
-            size={12}
-            className={clsx("transition-transform duration-150", open && "rotate-180")}
+            size={14}
+            className={clsx("opacity-60", open && "rotate-180")}
           />
         </span>
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+        <div className="glass-menu absolute left-0 right-0 z-30 mt-2 overflow-hidden">
           <button
             type="button"
             onClick={() => onChange(new Set())}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {selected.size === 0 && <Check size={14} className="text-gray-900" />}
+              {selected.size === 0 && <Check size={14} className="text-brand-700" />}
             </span>
             <span
               className={clsx(
@@ -125,7 +121,7 @@ export default function StatusFilterDropdown({
             <span className="text-xs tabular-nums text-gray-400">{totalCount}</span>
           </button>
 
-          <div className="border-t border-gray-100">
+          <div className="border-t border-brand-900/8">
             {options.map((o) => {
               const on = selected.has(o.value);
               return (
@@ -134,10 +130,10 @@ export default function StatusFilterDropdown({
                   type="button"
                   onClick={() => toggle(o.value)}
                   aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-gray-50"
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-gray-900" />}
+                    {on && <Check size={14} className="text-brand-700" />}
                   </span>
                   <span
                     className={clsx("h-2 w-2 shrink-0 rounded-full", o.dotClass)}

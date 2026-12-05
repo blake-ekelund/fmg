@@ -154,10 +154,10 @@ export default function DemandTable({
   const th = "px-2 py-2.5 font-medium";
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+    <div className="glass-card overflow-x-auto">
       <table ref={tableRef} className="w-full text-xs">
         <thead>
-          <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
+          <tr className="glass-table-head text-[10px] uppercase tracking-wider text-ink-muted">
             <SortTh label="" k="status" sort={sort} onSort={toggleSort} className="w-8 text-center" />
             <SortTh label="Part" k="part" sort={sort} onSort={toggleSort} className="text-left whitespace-nowrap" />
             <SortTh label="Name" k="name" sort={sort} onSort={toggleSort} className="text-left" />
@@ -169,14 +169,14 @@ export default function DemandTable({
                   th,
                   "text-right whitespace-nowrap",
                   i === 0 && "bg-gray-50/80 text-gray-600",
-                  i > 0 && m.endsWith("-01") && "border-l border-gray-200",
+                  i > 0 && m.endsWith("-01") && "border-l border-brand-900/10",
                 )}
                 title={i === 0 ? "This month" : undefined}
               >
                 {monthLabel(m, i === 0 || m.endsWith("-01"))}
               </th>
             ))}
-            <SortTh label="12-mo" k="total" sort={sort} onSort={toggleSort} className="border-l border-gray-200 text-right" />
+            <SortTh label="12-mo" k="total" sort={sort} onSort={toggleSort} className="border-l border-brand-900/10 text-right" />
             <th className="w-[1%] px-2 py-2.5" />
           </tr>
         </thead>
@@ -188,8 +188,8 @@ export default function DemandTable({
               <tr
                 key={r.part}
                 className={clsx(
-                  "group border-b border-gray-100 transition",
-                  status === "at risk" ? "bg-red-50 hover:bg-red-100/60" : "hover:bg-gray-50",
+                  "group border-b border-brand-900/6 transition",
+                  status === "at risk" ? "bg-red-50 hover:bg-red-100/60" : "hover:bg-white/60",
                 )}
               >
                 <td className="px-2 py-1.5 text-center">
@@ -239,7 +239,7 @@ export default function DemandTable({
                   />
                 ))}
                 <td
-                  className="whitespace-nowrap border-l border-gray-100 px-2 py-1.5 text-right font-semibold tabular-nums text-gray-900"
+                  className="whitespace-nowrap border-l border-brand-900/8 px-2 py-1.5 text-right font-semibold tabular-nums text-gray-900"
                   title={describeDemand(p)}
                 >
                   {total.toLocaleString("en-US")}
@@ -263,7 +263,7 @@ export default function DemandTable({
         </tbody>
         {prepared.length > 0 && (
           <tfoot>
-            <tr className="border-t border-gray-200 text-xs font-semibold text-gray-900">
+            <tr className="border-t border-brand-900/10 text-xs font-semibold text-gray-900">
               <td />
               <td colSpan={showBrand ? 3 : 2} className="px-2 py-2.5 text-[10px] font-medium uppercase tracking-wider text-gray-400">
                 Total · {prepared.length} SKU{prepared.length === 1 ? "" : "s"}
@@ -274,13 +274,13 @@ export default function DemandTable({
                   className={clsx(
                     "px-2 py-2.5 text-right tabular-nums",
                     i === 0 && "bg-gray-50/80",
-                    i > 0 && months[i].endsWith("-01") && "border-l border-gray-200",
+                    i > 0 && months[i].endsWith("-01") && "border-l border-brand-900/10",
                   )}
                 >
                   {fmt(t)}
                 </td>
               ))}
-              <td className="border-l border-gray-200 px-2 py-2.5 text-right tabular-nums">
+              <td className="border-l border-brand-900/10 px-2 py-2.5 text-right tabular-nums">
                 {fmt(totals.reduce((a, b) => a + b, 0))}
               </td>
               <td />
@@ -396,7 +396,7 @@ function DemandCell({
       className={clsx(
         "px-0.5 py-1",
         current && "bg-gray-50/80",
-        yearStart && "border-l border-gray-100",
+        yearStart && "border-l border-brand-900/8",
       )}
     >
       <div
@@ -436,7 +436,7 @@ function DemandCell({
             "focus:border-gray-300 focus:bg-white focus:text-gray-900 focus:ring-2 focus:ring-gray-300",
             overridden
               ? "border-amber-200 bg-amber-50 font-semibold text-amber-800"
-              : clsx("border-transparent bg-transparent hover:border-gray-200 hover:bg-white", shadeFor(value, avg)),
+              : clsx("border-transparent bg-transparent hover:border-brand-900/10 hover:bg-white", shadeFor(value, avg)),
           )}
         />
         {saving ? (

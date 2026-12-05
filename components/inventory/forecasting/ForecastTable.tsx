@@ -101,7 +101,7 @@ export default function ForecastTable({
         {mobileRemaining > 0 && (
           <button
             onClick={() => setMobileLimit((n) => n + MOBILE_PAGE)}
-            className="w-full rounded-xl border border-gray-200 bg-white py-3 text-sm font-medium text-gray-600 transition hover:bg-gray-50"
+            className="glass-card w-full py-3 text-sm font-medium text-ink-secondary transition hover:bg-white/80"
           >
             Show {Math.min(MOBILE_PAGE, mobileRemaining)} more
             <span className="ml-1 text-gray-400">
@@ -111,17 +111,17 @@ export default function ForecastTable({
         )}
 
         {rows.length === 0 && (
-          <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-400">
+          <div className="glass-card p-8 text-center text-sm text-ink-muted">
             No forecast data available.
           </div>
         )}
       </div>
 
       {/* ─── Desktop Table ─── */}
-      <div className="hidden md:block overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="glass-card hidden md:block overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
+            <tr className="glass-table-head text-[10px] uppercase tracking-wider text-ink-muted">
               <SortableTh
                 label=""
                 sortKey="status"
@@ -418,7 +418,7 @@ function MobileCard({
 
       {/* Forecast periods — the near months are what you act on, and showing
           all twelve made the forecast list four fifths of the card. */}
-      <div className="border-t border-gray-100 pt-3 space-y-1" onClick={stopRow}>
+      <div className="border-t border-brand-900/8 pt-3 space-y-1" onClick={stopRow}>
         <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1">
           Forecast
         </div>
