@@ -1,7 +1,7 @@
 "use client";
 
 import { ListSkeleton } from "@/components/Skeletons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { RefreshCw, Search, Download, Copy, Check, ChevronDown, ChevronRight, SlidersHorizontal, AlertTriangle, FileDown, Printer, X, MoreHorizontal } from "lucide-react";
@@ -247,7 +247,7 @@ export default function PurchasingPage({
   const urgentCost = urgentFamilies.reduce((sum, c) => sum + c.cost, 0);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <PageMeta title="Purchasing" description="Order ingredients one product family at a time, from Fishbowl recipes, stock and open POs." />
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Couldn&rsquo;t load the recipes from Fishbowl: {error}</div>}
@@ -259,7 +259,7 @@ export default function PurchasingPage({
           {/* ─── 1. Pick a family ─── */}
           <section className="space-y-2">
             <StepHeading n={1} title="Pick a family">
-              <span className="text-sm text-gray-500">
+              <span className="text-sm text-ink-muted">
                 {urgentFamilies.length > 0 ? (
                   <>
                     <b className="font-semibold text-red-700">
@@ -280,27 +280,27 @@ export default function PurchasingPage({
                   onClick={() => setFamilyMenuOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={familyMenuOpen}
-                  className="flex w-full items-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-left shadow-sm hover:border-gray-400"
+                  className="glass-card flex w-full items-center gap-3 !rounded-2xl px-4 py-2.5 text-left transition hover:bg-white/80"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-semibold text-gray-900">{family ? familyName(family) : "Choose a family"}</span>
+                    <span className="font-display block truncate text-xl leading-tight text-ink">{family ? familyName(family) : "Choose a family"}</span>
                     {selectedCard && <FamilyMeta c={selectedCard} />}
                   </span>
-                  <ChevronDown size={16} className={clsx("shrink-0 text-gray-400 transition-transform", familyMenuOpen && "rotate-180")} />
+                  <ChevronDown size={16} className={clsx("shrink-0 text-ink-subtle transition-transform", familyMenuOpen && "rotate-180")} />
                 </button>
                 {familyMenuOpen && (
                   <>
                     <div className="fixed inset-0 z-20" onClick={() => setFamilyMenuOpen(false)} />
-                    <div role="listbox" className="absolute left-0 right-0 z-30 mt-1 max-h-[60vh] overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+                    <div role="listbox" className="glass-menu absolute left-0 right-0 z-30 mt-2 max-h-[60vh] overflow-y-auto p-1.5">
                       {familyCards.map((c) => (
                         <button
                           key={c.f.id}
                           role="option"
                           aria-selected={c.f.id === selectedId}
                           onClick={() => { setPicked(c.f.id); setOpenRow(null); setSearch(""); setFamilyMenuOpen(false); }}
-                          className={clsx("block w-full px-4 py-2 text-left hover:bg-gray-50", c.f.id === selectedId && "bg-gray-50")}
+                          className={clsx("block w-full rounded-lg px-3 py-2 text-left transition hover:bg-brand-50/80", c.f.id === selectedId && "bg-brand-50/80")}
                         >
-                          <span className="block truncate text-sm font-medium text-gray-900" title={c.f.lines.join(", ")}>{familyName(c.f)}</span>
+                          <span className="block truncate text-sm font-medium text-ink" title={c.f.lines.join(", ")}>{familyName(c.f)}</span>
                           <FamilyMeta c={c} />
                         </button>
                       ))}
@@ -311,21 +311,22 @@ export default function PurchasingPage({
 
               {/* Settings: months of cover, minimums and prices */}
               <div className="relative ml-auto flex items-center gap-2">
-                <button onClick={reload} title="Re-read recipes, stock and open POs from Fishbowl" className="rounded-lg border border-gray-200 bg-white p-2 text-gray-500 hover:text-gray-800">
+                <button onClick={reload} title="Re-read recipes, stock and open POs from Fishbowl" aria-label="Refresh from Fishbowl" className="glass-btn glass-btn-icon">
                   <RefreshCw size={15} className={clsx(bomLoading && "animate-spin")} />
                 </button>
                 <button
                   onClick={() => setSettingsOpen((o) => !o)}
                   aria-expanded={settingsOpen}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  data-active={settingsOpen}
+                  className="glass-btn"
                 >
                   <SlidersHorizontal size={14} /> Settings
                 </button>
                 {settingsOpen && (
                   <>
                     <div className="fixed inset-0 z-20" onClick={() => setSettingsOpen(false)} />
-                    <div className="absolute right-0 top-full z-30 mt-1 w-72 space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl">
-                      <label className="block text-sm text-gray-700">
+                    <div className="glass-menu absolute right-0 top-full z-30 mt-2 w-72 space-y-3 p-4">
+                      <label className="block text-sm text-ink-secondary">
                         <span className="font-medium">Make enough to stock for</span>
                         <span className="mt-1 flex items-center gap-2">
                           <input
@@ -334,7 +335,7 @@ export default function PurchasingPage({
                             max={24}
                             value={targetMonths}
                             onChange={(e) => setTargetMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
-                            className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-right tabular-nums"
+                            className="w-16 rounded-lg border border-brand-900/10 bg-white/75 px-2 py-1.5 text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-500/25"
                           />
                           months of sales
                         </span>
@@ -342,10 +343,10 @@ export default function PurchasingPage({
                       <button
                         onClick={() => { setSettingsOpen(false); setDrawerOpen(true); }}
                         disabled={!family}
-                        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-left text-sm font-medium text-ink-secondary transition hover:bg-white disabled:opacity-50"
                       >
                         Minimums, prices &amp; lead times…
-                        <span className="block text-xs font-normal text-gray-500">For this family&rsquo;s ingredients and vendors</span>
+                        <span className="block text-xs font-normal text-ink-muted">For this family&rsquo;s ingredients and vendors</span>
                       </button>
                     </div>
                   </>
@@ -359,20 +360,20 @@ export default function PurchasingPage({
               {/* ─── 2. What to make ─── */}
               <section className="space-y-2">
                 <StepHeading n={2} title="What to make">
-                  <span className="text-sm text-gray-500">Change any Make number you disagree with. Click a product for its stock and recipe.</span>
+                  <span className="text-sm text-ink-muted">Change any Make number you disagree with. Click a product for its stock and recipe.</span>
                 </StepHeading>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative w-[220px]">
-                    <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <div className="relative w-[240px]">
+                    <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
                     <input
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search this family…"
-                      className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                      className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
                     />
                   </div>
-                  <span className="text-sm text-gray-500">Ordering for</span>
+                  <span className="text-sm text-ink-muted">Ordering for</span>
                   <StatusFilterDropdown
                     className="w-[190px]"
                     options={STATUS_OPTIONS}
@@ -383,10 +384,10 @@ export default function PurchasingPage({
                   />
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+                <div className="glass-card overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-gray-200 text-left text-[11px] uppercase tracking-wider text-gray-400">
+                      <tr className="glass-table-head text-left text-[11px] uppercase tracking-wider text-ink-muted">
                         <th className="w-8 px-2 py-2.5" />
                         <th className="px-2 py-2.5 font-medium">Product</th>
                         <th className="px-2 py-2.5 text-right font-medium" title="Stock on hand and on order, divided by average monthly sales">Months left</th>
@@ -414,7 +415,7 @@ export default function PurchasingPage({
                       ))}
                     </tbody>
                   </table>
-                  {tableRows.length === 0 && <div className="p-6 text-center text-sm text-gray-400">No products match.</div>}
+                  {tableRows.length === 0 && <div className="p-6 text-center text-sm text-ink-subtle">No products match.</div>}
                 </div>
               </section>
 
@@ -461,8 +462,8 @@ export default function PurchasingPage({
 function StepHeading({ n, title, children }: { n: number; title: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-gray-900">
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white">{n}</span>
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-xs font-semibold text-white">{n}</span>
         {title}
       </h2>
       {children}
@@ -473,12 +474,12 @@ function StepHeading({ n, title, children }: { n: number; title: string; childre
 /** A family's one-line summary: products at risk / to review, size, order cost. */
 function FamilyMeta({ c }: { c: { f: Family; atRisk: number; review: number; cost: number; now: number } }) {
   return (
-    <span className="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
+    <span className="mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
       {c.now > 0 && <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800">Order now</span>}
       {c.atRisk > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />{c.atRisk} at risk</span>}
       {c.review > 0 && <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />{c.review} to review</span>}
       <span>{c.f.parts.length} product{c.f.parts.length === 1 ? "" : "s"}</span>
-      {c.cost > 0 && <span className={clsx("ml-auto font-medium", c.now > 0 ? "text-red-700" : "text-gray-700")}>{money(c.cost)}</span>}
+      {c.cost > 0 && <span className={clsx("ml-auto font-medium", c.now > 0 ? "text-red-700" : "text-ink-secondary")}>{money(c.cost)}</span>}
     </span>
   );
 }
@@ -505,21 +506,21 @@ function ProductRow({
   const now = buildable(r.p.part, boms, supply);
   const after = buildable(r.p.part, boms, afterSupply).units;
   const cover = r.cover;
-  const coverClass = cover === null ? "text-gray-400" : cover <= 1.5 ? "text-red-700 font-medium" : cover <= 3 ? "text-amber-700" : "text-gray-700";
+  const coverClass = cover === null ? "text-ink-subtle" : cover <= 1.5 ? "text-red-700 font-medium" : cover <= 3 ? "text-amber-700" : "text-ink-secondary";
   const bom = boms[r.p.part];
 
   return (
     <>
-      <tr onClick={onToggle} className={clsx("cursor-pointer border-b border-gray-100 hover:bg-gray-50", r.status === "at risk" && "bg-red-50/60")}>
+      <tr onClick={onToggle} className={clsx("cursor-pointer border-b border-brand-900/6 transition-colors hover:bg-white/60", r.status === "at risk" && "bg-red-50/50")}>
         <td className="px-2 py-2 text-center">
           <span title={r.status} className={clsx("inline-block h-2 w-2 rounded-full", STATUS_DOT[r.status])} />
         </td>
         <td className="px-2 py-2">
           <div className="flex items-center gap-1">
-            <ChevronRight size={13} className={clsx("shrink-0 text-gray-400 transition-transform", open && "rotate-90")} />
-            <span className="font-medium text-gray-900">{r.name}</span>
+            <ChevronRight size={13} className={clsx("shrink-0 text-ink-subtle transition-transform", open && "rotate-90")} />
+            <span className="font-medium text-ink">{r.name}</span>
           </div>
-          <div className="pl-[17px] text-xs text-gray-400">{r.p.part}{r.p.fragrance ? ` · ${r.p.fragrance}` : ""}</div>
+          <div className="pl-[17px] text-xs text-ink-subtle">{r.p.part}{r.p.fragrance ? ` · ${r.p.fragrance}` : ""}</div>
         </td>
         <td className={clsx("px-2 py-2 text-right tabular-nums", coverClass)}>{cover === null ? "—" : cover >= 99 ? "99+" : cover.toFixed(1)}</td>
         <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
@@ -529,29 +530,29 @@ function ProductRow({
             placeholder="0"
             onChange={(e) => onMake(Number(e.target.value.replace(/[^\d]/g, "")))}
             className={clsx(
-              "h-8 w-20 rounded-md border px-2 text-right tabular-nums outline-none focus:ring-2 focus:ring-gray-300",
-              overridden ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-gray-50",
+              "h-8 w-20 rounded-md border px-2 text-right tabular-nums outline-none focus:ring-2 focus:ring-brand-500/25",
+              overridden ? "border-brand-400 bg-brand-50" : "border-brand-900/10 bg-white/75",
             )}
           />
         </td>
       </tr>
       {open && bom && (
-        <tr className="border-b border-gray-100 bg-gray-50">
+        <tr className="border-b border-brand-900/6 bg-brand-50/30">
           <td colSpan={4} className="px-4 pb-4 pt-3 sm:pl-10">
-            <div className="mb-3 grid grid-cols-2 gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 sm:grid-cols-4">
+            <div className="mb-3 grid grid-cols-2 gap-3 rounded-xl border border-white/90 bg-white/70 px-4 py-3 shadow-sm sm:grid-cols-4">
               <Figure align="left" label="On hand" value={fmt(r.p.on_hand)} />
               <Figure align="left" label="On order" value={r.p.on_order ? fmt(r.p.on_order) : "—"} />
               <Figure align="left" label="Sells / month" value={fmt(r.p.avg_monthly_demand)} />
               <div title={now.bottleneck ? `Runs out of: ${friendlyName(parts[now.bottleneck]?.description, now.bottleneck)}` : undefined}>
-                <div className="text-[10px] uppercase tracking-wide text-gray-400">Can make with ingredients</div>
+                <div className="text-[10px] uppercase tracking-wide text-ink-subtle">Can make with ingredients</div>
                 <div className="text-sm tabular-nums">
-                  <span className={clsx(make > 0 && now.units < make ? "text-red-700" : "text-gray-800")}>{fmt(now.units)} now</span>
+                  <span className={clsx(make > 0 && now.units < make ? "text-red-700" : "text-ink")}>{fmt(now.units)} now</span>
                   {after > now.units && <span className="text-green-700"> → {fmt(after)} after this order</span>}
                 </div>
               </div>
             </div>
-            <div className="mb-1.5 text-xs font-medium text-gray-500">What goes into one</div>
-            <div className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
+            <div className="mb-1.5 text-xs font-medium text-ink-muted">What goes into one</div>
+            <div className="divide-y divide-brand-900/6 rounded-xl border border-white/90 bg-white/70 shadow-sm">
               {bom.lines.map((l) => {
                 const p = parts[l.component];
                 const need = req?.get(l.component);
@@ -563,13 +564,13 @@ function ProductRow({
                 return (
                   <div key={l.component} className="grid grid-cols-[minmax(0,1fr)_72px_72px_92px] items-center gap-x-4 px-3 py-2">
                     <div className="min-w-0">
-                      <div className="truncate text-sm text-gray-900" title={p?.description ?? l.component}>
+                      <div className="truncate text-sm text-ink" title={p?.description ?? l.component}>
                         {isSub ? (
-                          <Link href={`/products/${encodeURIComponent(l.component)}`} className="text-blue-700 hover:underline">{name}</Link>
+                          <Link href={`/products/${encodeURIComponent(l.component)}`} className="text-brand-700 hover:underline">{name}</Link>
                         ) : name}
-                        {per && <span className="text-gray-400"> · {per}</span>}
+                        {per && <span className="text-ink-subtle"> · {per}</span>}
                       </div>
-                      <div className="truncate text-xs text-gray-400">
+                      <div className="truncate text-xs text-ink-subtle">
                         {where}
                         {shared > 1 && ` · used in ${shared} products`}
                       </div>
@@ -584,7 +585,7 @@ function ProductRow({
                       ) : need ? (
                         <span className="inline-block rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">OK</span>
                       ) : (
-                        <span className="text-xs text-gray-300">—</span>
+                        <span className="text-xs text-ink-subtle">—</span>
                       )}
                     </div>
                   </div>
@@ -601,8 +602,8 @@ function ProductRow({
 function Figure({ label, value, align = "right" }: { label: string; value: string; align?: "left" | "right" }) {
   return (
     <div className={align === "left" ? "text-left" : "text-right"}>
-      <div className="text-[10px] uppercase tracking-wide text-gray-400">{label}</div>
-      <div className="text-sm tabular-nums text-gray-800">{value}</div>
+      <div className="text-[10px] uppercase tracking-wide text-ink-subtle">{label}</div>
+      <div className="text-sm tabular-nums text-ink">{value}</div>
     </div>
   );
 }
@@ -646,6 +647,22 @@ function OrderList({
   const [copied, setCopied] = useState<string | null>(null);
   const [showChecks, setShowChecks] = useState(false);
   const [menuVendor, setMenuVendor] = useState<string | null>(null);
+  // Close the "more" menu on a click anywhere else, or Esc.
+  useEffect(() => {
+    if (!menuVendor) return;
+    const away = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest?.("[data-vendor-menu]")) setMenuVendor(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuVendor(null);
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menuVendor]);
 
   const ordering = lines.filter((l) => l.urgency !== "check");
   const toCheck = lines.filter((l) => l.urgency === "check");
@@ -788,10 +805,10 @@ function OrderList({
     <div className="space-y-3">
       <StepHeading n={3} title="What to order">
         {ordering.length === 0 ? (
-          <span className="text-sm text-gray-500">Nothing to order for the ticked products.</span>
+          <span className="text-sm text-ink-muted">Nothing to order for the ticked products.</span>
         ) : (
-          <span className="text-sm text-gray-500">
-            <b className="text-base font-semibold tabular-nums text-gray-900">{money(total)}</b> · {vendors.length} vendor{vendors.length === 1 ? "" : "s"} · {ordering.length} item{ordering.length === 1 ? "" : "s"}
+          <span className="text-sm text-ink-muted">
+            <b className="text-base font-semibold tabular-nums text-ink">{money(total)}</b> · {vendors.length} vendor{vendors.length === 1 ? "" : "s"} · {ordering.length} item{ordering.length === 1 ? "" : "s"}
           </span>
         )}
         {ordering.length > 0 && (
@@ -800,13 +817,13 @@ function OrderList({
               <button
                 onClick={() => poFiles(poVendors)}
                 disabled={poBusy}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-gray-900 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
                 title="Every vendor's PO in one Fishbowl import file"
               >
                 <FileDown size={14} /> All POs in one file
               </button>
             )}
-            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-gray-900">
+            <button onClick={exportCsv} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-ink">
               <Download size={14} /> Spreadsheet
             </button>
           </span>
@@ -816,23 +833,23 @@ function OrderList({
       {poError && <p className="text-sm text-red-700">{poError}</p>}
 
       {/* One card per vendor */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {vendors.map((v) => {
           const under = v.runMin !== null && v.units < v.runMin;
           const canPo = v.vendor !== NO_VENDOR;
           const open = () => { setOpenVendor(v.vendor); setShownVendor(v.vendor); };
           return (
-            <div key={v.vendor} className="flex flex-col rounded-xl border border-gray-200 bg-white p-4">
+            <div key={v.vendor} className="glass-card flex flex-col p-4">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <span className={clsx("inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", URGENCY_STYLE[v.worst].pill)}>{URGENCY_STYLE[v.worst].label}</span>
-                  <div className="mt-1.5 truncate text-sm font-semibold text-gray-900" title={v.vendor}>{v.vendor}</div>
+                  <div className="mt-1.5 truncate text-sm font-semibold text-ink" title={v.vendor}>{v.vendor}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-lg font-semibold tabular-nums text-gray-900">{money(v.total)}</div>
+                  <div className="font-display text-2xl leading-none tabular-nums text-ink">{money(v.total)}</div>
                 </div>
               </div>
-              <div className="mt-1 text-xs text-gray-500">
+              <div className="mt-1 text-xs text-ink-muted">
                 {v.items.length} item{v.items.length === 1 ? "" : "s"} · arrives in ~{v.weeks} week{v.weeks === 1 ? "" : "s"}{v.guessed ? " (guess)" : ""}
               </div>
               {under && (
@@ -847,43 +864,44 @@ function OrderList({
                   <button
                     onClick={() => poFiles([v])}
                     disabled={poBusy}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                    className="glass-btn glass-btn-primary flex-1 justify-center disabled:opacity-50"
                     title="A Fishbowl import file: File → Import → Purchase Order. Arrives as a draft to check and issue."
                   >
                     <FileDown size={14} /> Download PO
                   </button>
                 ) : (
-                  <span className="flex-1 text-xs text-gray-500">No vendor set in Fishbowl, so no PO.</span>
+                  <span className="flex-1 text-xs text-ink-muted">No vendor set in Fishbowl, so no PO.</span>
                 )}
                 <button
                   onClick={open}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="glass-btn"
                   title="See the items and change quantities"
                 >
                   Review
                 </button>
                 {canPo && (
-                  <div className="relative">
+                  <div className="relative" data-vendor-menu>
                     <button
                       onClick={() => setMenuVendor((m) => (m === v.vendor ? null : v.vendor))}
                       aria-label={`More actions for ${v.vendor}`}
-                      className="rounded-lg border border-gray-300 bg-white p-2 text-gray-600 hover:bg-gray-50"
+                      aria-expanded={menuVendor === v.vendor}
+                      data-active={menuVendor === v.vendor}
+                      className="glass-btn glass-btn-icon"
                     >
                       <MoreHorizontal size={16} />
                     </button>
                     {menuVendor === v.vendor && (
                       <>
-                        <div className="fixed inset-0 z-20" onClick={() => setMenuVendor(null)} />
-                        <div className="absolute bottom-full right-0 z-30 mb-1 w-44 rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+                        <div className="glass-menu absolute bottom-full right-0 z-30 mb-2 w-44 p-1.5">
                           <button
                             onClick={() => { setMenuVendor(null); void printPo(v); }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-secondary transition hover:bg-brand-50/80 hover:text-ink"
                           >
                             <Printer size={14} /> Print PO
                           </button>
                           <button
                             onClick={() => { void copyOrder(v); setTimeout(() => setMenuVendor(null), 900); }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-ink-secondary transition hover:bg-brand-50/80 hover:text-ink"
                           >
                             {copied === v.vendor ? <Check size={14} className="text-green-600" /> : <Copy size={14} />}
                             {copied === v.vendor ? "Copied" : "Copy as text"}
@@ -909,19 +927,19 @@ function OrderList({
         >
           {toKapra.length > 0 && (
             <div>
-              <div className="font-medium text-gray-900">Send to Kapra first</div>
-              <div className="text-xs text-gray-500">The plan needs these and they are sitting somewhere else.</div>
+              <div className="font-medium text-ink">Send to Kapra first</div>
+              <div className="text-xs text-ink-muted">The plan needs these and they are sitting somewhere else.</div>
               <div className="mt-1 space-y-1">{toKapra.map((t) => <div key={t.part}>{t.text}</div>)}</div>
             </div>
           )}
           {toCheck.length > 0 && (
-            <div className={clsx(toKapra.length > 0 && "mt-3 border-t border-gray-100 pt-3")}>
-              <div className="font-medium text-gray-900">Check in Fishbowl first</div>
-              <div className="text-xs text-gray-500">Zero everywhere and none on order. They may just not be counted, so they are left out of the total.</div>
+            <div className={clsx(toKapra.length > 0 && "mt-3 border-t border-brand-900/6 pt-3")}>
+              <div className="font-medium text-ink">Check in Fishbowl first</div>
+              <div className="text-xs text-ink-muted">Zero everywhere and none on order. They may just not be counted, so they are left out of the total.</div>
               <div className="mt-1 space-y-1">
                 {toCheck.map((l) => (
                   <div key={l.r.part}>
-                    {friendlyName(l.part?.description, l.r.part)} <span className="text-gray-500">— needs {fmt(l.buy)}{unitWord(l.part?.uom, l.buy) ? ` ${unitWord(l.part?.uom, l.buy)}` : ""}</span>
+                    {friendlyName(l.part?.description, l.r.part)} <span className="text-ink-muted">— needs {fmt(l.buy)}{unitWord(l.part?.uom, l.buy) ? ` ${unitWord(l.part?.uom, l.buy)}` : ""}</span>
                   </div>
                 ))}
               </div>
@@ -990,20 +1008,20 @@ function VendorOrderDrawer({
   return (
     <SlideOver open={open} onClose={onClose}>
         {/* Header */}
-        <div className="flex items-start gap-3 border-b border-gray-200 px-6 py-5">
+        <div className="flex items-start gap-3 border-b border-brand-900/8 px-6 py-5">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-medium", URGENCY_STYLE[v.worst].pill)}>{URGENCY_STYLE[v.worst].label}</span>
             </div>
-            <h2 className="mt-1.5 truncate text-xl font-semibold text-gray-900">{v.vendor}</h2>
+            <h2 className="font-display mt-1.5 truncate text-[1.75rem] leading-tight text-ink">{v.vendor}</h2>
           </div>
-          <button onClick={onClose} className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Close">
+          <button onClick={onClose} className="rounded-md p-1 text-ink-subtle hover:bg-brand-50/80 hover:text-ink" aria-label="Close">
             <X size={20} />
           </button>
         </div>
 
         {/* Summary */}
-        <div className="grid grid-cols-3 border-b border-gray-100">
+        <div className="grid grid-cols-3 border-b border-brand-900/6">
           <Stat label="Order total" value={money(v.total)} />
           <Stat label="Items" value={String(v.items.length)} />
           <Stat label="Arrives in" value={`~${v.weeks} weeks`} hint={v.guessed ? "no lead time in Fishbowl — 8 weeks assumed" : undefined} />
@@ -1026,12 +1044,12 @@ function VendorOrderDrawer({
             </div>
           )}
 
-          <div className="grid grid-cols-[minmax(0,1fr)_128px_88px] gap-x-4 border-b border-gray-100 pb-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+          <div className="grid grid-cols-[minmax(0,1fr)_128px_88px] gap-x-4 border-b border-brand-900/6 pb-2 text-[11px] font-medium uppercase tracking-wide text-ink-subtle">
             <span>Ingredient</span>
             <span className="text-right">Quantity</span>
             <span className="text-right">Cost</span>
           </div>
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-brand-900/6">
             {v.items.map((i) => {
               const unit = unitWord(i.part?.uom, i.buy);
               const covers = i.r.usedBy.length;
@@ -1040,12 +1058,12 @@ function VendorOrderDrawer({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className={clsx("h-2 w-2 shrink-0 rounded-full", URGENCY_STYLE[i.urgency].dot)} title={URGENCY_STYLE[i.urgency].label} />
-                      <span className="truncate text-sm font-medium text-gray-900" title={i.part?.description}>
+                      <span className="truncate text-sm font-medium text-ink" title={i.part?.description}>
                         {friendlyName(i.part?.description, i.r.part)}
                       </span>
                     </div>
                     <div
-                      className={clsx("truncate pl-4 text-xs", covers > 1 ? "text-violet-700" : "text-gray-500")}
+                      className={clsx("truncate pl-4 text-xs", covers > 1 ? "text-violet-700" : "text-ink-muted")}
                       title={i.r.usedBy.map(nameOf).join("\n")}
                     >
                       {covers > 1 ? `Covers ${covers} products` : `For ${nameOf(i.r.usedBy[0] ?? "")}`}
@@ -1057,15 +1075,15 @@ function VendorOrderDrawer({
                       value={i.buy === 0 ? "" : String(i.buy)}
                       onChange={(e) => onBuy(i.r.part, Number(e.target.value.replace(/[^\d]/g, "")))}
                       className={clsx(
-                        "h-9 w-[88px] rounded-lg border px-2 text-right text-sm tabular-nums outline-none focus:ring-2 focus:ring-gray-300",
-                        overridden(i.r.part) ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-white",
+                        "h-9 w-[88px] rounded-lg border px-2 text-right text-sm tabular-nums outline-none focus:ring-2 focus:ring-brand-500/25",
+                        overridden(i.r.part) ? "border-brand-400 bg-brand-50" : "border-brand-900/10 bg-white",
                       )}
                     />
-                    <span className="w-8 text-xs text-gray-500">{unit}</span>
+                    <span className="w-8 text-xs text-ink-muted">{unit}</span>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm tabular-nums text-gray-900">{i.lineCost !== null ? money(i.lineCost) : "—"}</div>
-                    <div className="text-[11px] text-gray-400" title={i.priceDate ? `From the PO of ${i.priceDate.slice(0, 10)}` : undefined}>
+                    <div className="text-sm tabular-nums text-ink">{i.lineCost !== null ? money(i.lineCost) : "—"}</div>
+                    <div className="text-[11px] text-ink-subtle" title={i.priceDate ? `From the PO of ${i.priceDate.slice(0, 10)}` : undefined}>
                       {i.cost !== null ? `$${i.cost.toFixed(i.cost < 1 ? 3 : 2)} ea` : "no price"}
                     </div>
                   </div>
@@ -1076,13 +1094,13 @@ function VendorOrderDrawer({
         </div>
 
         {/* Actions */}
-        <div className="border-t border-gray-200 px-6 py-4">
+        <div className="border-t border-brand-900/8 px-6 py-4">
           {canPo ? (
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={onFishbowlPo}
                 disabled={busy}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                className="glass-btn glass-btn-primary flex-1 justify-center disabled:opacity-50"
                 title="Import in Fishbowl: File → Import → Purchase Order. Arrives as a draft to check and issue."
               >
                 <FileDown size={16} /> Fishbowl PO
@@ -1090,20 +1108,20 @@ function VendorOrderDrawer({
               <button
                 onClick={onPrint}
                 disabled={busy}
-                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="glass-btn disabled:opacity-50"
               >
                 <Printer size={16} /> Print PO
               </button>
               <button
                 onClick={onCopy}
-                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="glass-btn"
               >
                 {copied ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
           ) : (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-ink-secondary">
               These parts have no vendor in Fishbowl, so no PO can be made. Set a default vendor on them in Fishbowl, then refresh.
             </p>
           )}
@@ -1116,10 +1134,10 @@ function VendorOrderDrawer({
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="px-6 py-3" title={hint}>
-      <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{label}</div>
-      <div className="text-lg font-semibold tabular-nums text-gray-900">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-ink-subtle">{label}</div>
+      <div className="text-lg font-semibold tabular-nums text-ink">
         {value}
-        {hint && <span className="text-gray-400">?</span>}
+        {hint && <span className="text-ink-subtle">?</span>}
       </div>
     </div>
   );
@@ -1136,15 +1154,15 @@ function Collapsible({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white">
-      <button onClick={onToggle} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-gray-800 hover:bg-gray-50">
+    <div className="glass-card overflow-hidden">
+      <button onClick={onToggle} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-ink hover:bg-white/60">
         {icon}
         <span className="flex-1">{title}</span>
-        <ChevronDown size={14} className={clsx("text-gray-400 transition-transform", open && "rotate-180")} />
+        <ChevronDown size={14} className={clsx("text-ink-subtle transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div className="space-y-1.5 border-t border-gray-100 px-4 py-3 text-sm text-gray-700">
-          {hint && <div className="text-xs text-gray-500">{hint}</div>}
+        <div className="space-y-1.5 border-t border-brand-900/6 px-4 py-3 text-sm text-ink-secondary">
+          {hint && <div className="text-xs text-ink-muted">{hint}</div>}
           {children}
         </div>
       )}

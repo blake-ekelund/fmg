@@ -53,27 +53,27 @@ export default function IngredientsDrawer({
 
   return (
     <SlideOver open={open} onClose={onClose} widthClass="max-w-[640px]">
-        <div className="flex items-start gap-3 border-b border-gray-200 px-5 py-4">
+        <div className="flex items-start gap-3 border-b border-brand-900/8 px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold text-gray-900">Ingredients &amp; minimums</h2>
-            <p className="truncate text-sm text-gray-500">{familyName} · {ingredients.length} ingredients</p>
+            <h2 className="font-display text-[1.6rem] leading-tight text-ink">Ingredients &amp; minimums</h2>
+            <p className="truncate text-sm text-ink-muted">{familyName} · {ingredients.length} ingredients</p>
           </div>
-          <button onClick={onClose} className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Close">
+          <button onClick={onClose} className="rounded-md p-1 text-ink-subtle hover:bg-brand-50/80 hover:text-ink" aria-label="Close">
             <X size={18} />
           </button>
         </div>
 
-        <div className="space-y-2 border-b border-gray-100 px-5 py-3">
+        <div className="space-y-2 border-b border-brand-900/6 px-5 py-3">
           <div className="relative">
-            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Find an ingredient or vendor…"
-              className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-300"
+              className="w-full rounded-lg border border-brand-900/10 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
           </div>
-          <p className="text-xs text-gray-500">Blank = use the vendor&rsquo;s rule, then Fishbowl. The grey number shows what&rsquo;s in effect. Saves when you leave a box.</p>
+          <p className="text-xs text-ink-muted">Blank = use the vendor&rsquo;s rule, then Fishbowl. The grey number shows what&rsquo;s in effect. Saves when you leave a box.</p>
           {!ready && (
             <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">
               Changes apply now but won&rsquo;t be saved until the purchasing-settings migration is applied (supabase db push).
@@ -87,8 +87,8 @@ export default function IngredientsDrawer({
             const vs = vendorSettings.get(vendor);
             return (
               <section key={vendor}>
-                <div className="rounded-t-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
-                  <div className="text-sm font-semibold text-gray-900">{vendor}</div>
+                <div className="rounded-t-xl border border-brand-900/8 bg-brand-50/50 px-3 py-2.5">
+                  <div className="text-sm font-semibold text-ink">{vendor}</div>
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     <NumBox label="Run minimum" suffix="units" value={vs?.min_run_qty} placeholder="none"
                       title="The whole order to this vendor must reach this many units (e.g. Kapra's batch size)"
@@ -100,8 +100,8 @@ export default function IngredientsDrawer({
                       onCommit={(v) => save("vendor", vendor, { lead_days: v })} />
                   </div>
                 </div>
-                <div className="divide-y divide-gray-100 rounded-b-lg border border-t-0 border-gray-200">
-                  <div className="grid grid-cols-[minmax(0,1fr)_76px_70px_64px_58px] gap-2 px-3 pt-2 text-[10px] uppercase tracking-wide text-gray-400">
+                <div className="divide-y divide-brand-900/6 rounded-b-xl border border-t-0 border-brand-900/8">
+                  <div className="grid grid-cols-[minmax(0,1fr)_76px_70px_64px_58px] gap-2 px-3 pt-2 text-[10px] uppercase tracking-wide text-ink-subtle">
                     <span>Ingredient</span><span className="text-right">Price</span><span className="text-right">Min</span><span className="text-right">Multiple</span><span className="text-right">Lead</span>
                   </div>
                   {items.map(({ part, usedBy }) => {
@@ -111,8 +111,8 @@ export default function IngredientsDrawer({
                     return (
                       <div key={part.part} className="grid grid-cols-[minmax(0,1fr)_76px_70px_64px_58px] items-center gap-2 px-3 py-2">
                         <div className="min-w-0">
-                          <div className="truncate text-sm text-gray-900" title={part.description}>{friendlyName(part.description, part.part)}</div>
-                          <div className="truncate text-xs text-gray-400">
+                          <div className="truncate text-sm text-ink" title={part.description}>{friendlyName(part.description, part.part)}</div>
+                          <div className="truncate text-xs text-ink-subtle">
                             {fb.price !== null
                               ? `$${fb.price.toFixed(fb.price < 1 ? 3 : 2)} ${fb.source}${fb.date ? ` ${fb.date.slice(0, 7)}` : ""}`
                               : "no price in Fishbowl"}
@@ -134,7 +134,7 @@ export default function IngredientsDrawer({
               </section>
             );
           })}
-          {groups.length === 0 && <p className="text-sm text-gray-400">No ingredients match.</p>}
+          {groups.length === 0 && <p className="text-sm text-ink-subtle">No ingredients match.</p>}
         </div>
     </SlideOver>
   );
@@ -172,7 +172,7 @@ function NumBox({
 
   const input = (
     <div className="relative">
-      {prefix && <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">{prefix}</span>}
+      {prefix && <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-xs text-ink-subtle">{prefix}</span>}
       <input
         inputMode={decimals ? "decimal" : "numeric"}
         value={text}
@@ -181,10 +181,10 @@ function NumBox({
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         className={clsx(
-          "w-full rounded-md border px-1.5 text-right tabular-nums placeholder:text-gray-300 outline-none focus:ring-2 focus:ring-gray-300",
+          "w-full rounded-md border px-1.5 text-right tabular-nums placeholder:text-ink-subtle outline-none focus:ring-2 focus:ring-brand-500/25",
           compact ? "h-7 text-sm" : "h-8 text-sm",
           prefix && "pl-4",
-          value != null ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-white",
+          value != null ? "border-brand-400 bg-brand-50" : "border-brand-900/8 bg-white",
         )}
       />
     </div>
@@ -193,7 +193,7 @@ function NumBox({
   if (compact) return input;
   return (
     <label className="block" title={title}>
-      <span className="mb-0.5 block text-[11px] text-gray-500">{label}{suffix ? ` (${suffix})` : ""}</span>
+      <span className="mb-0.5 block text-[11px] text-ink-muted">{label}{suffix ? ` (${suffix})` : ""}</span>
       {input}
     </label>
   );
