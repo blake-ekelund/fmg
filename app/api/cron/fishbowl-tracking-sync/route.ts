@@ -44,8 +44,9 @@ export const maxDuration = 300;
 // and future-ship orders) before their tracking existed.
 const LOOKBACK_DAYS = 180;
 
-/** Orders per Fishbowl query — see the batching note at the query. */
-const BATCH = 25;
+/** Orders per Fishbowl query — see the batching note at the query. Measured
+ *  2026-12-05: ~4,300 URL characters is accepted, ~10,000 is refused (414). */
+const BATCH = 20;
 
 /** Fishbowl datetimes have a malformed tz offset ("...000-05") that
  *  new Date() rejects — take the leading YYYY-MM-DD (same fix as the sales
@@ -112,11 +113,24 @@ export async function GET(request: Request) {
       .filter((v) => v.length >= 6);
   };
 
+  /** The same refs AS WRITTEN, for the ones that carry punctuation. A retailer
+   *  PO like `KK083126-NI` sits in Fishbowl with its hyphen, and the stripped
+   *  form `KK083126NI` is not a substring of that — so the stripped LIKE alone
+   *  never fetched those SOs (32 MarketTime orders, found 2026-12-05). The
+   *  comparison in code below strips both sides, so it only needs the rows. */
+  const writtenMarketplaceRefs = (o: StorefrontOrder): string[] => {
+    if (o.source !== "faire" && o.source !== "markettime" && o.source !== "prebook") return [];
+    return [o.external_ref, o.external_po]
+      .map((v) => String(v ?? "").trim())
+      .filter((v) => /[^A-Za-z0-9]/.test(v) && v.replace(/[^A-Za-z0-9]/g, "").length >= 6);
+  };
+
   const waiting = (orders ?? []).map((o) => ({
     order: o,
     soNum: o.fishbowl_estimate_num ?? orderRef(o),
     poRef: fishbowlCustomerPo(o),
     bareRefs: bareMarketplaceRefs(o),
+    writtenRefs: writtenMarketplaceRefs(o),
   }));
   if (waiting.length === 0) {
     return NextResponse.json({ watched: 0, shipped: [] });
@@ -138,9 +152,16 @@ export async function GET(request: Request) {
       const keys = Array.from(
         new Set(batch.flatMap((w) => [sqlQuote(w.soNum), sqlQuote(w.poRef)])),
       ).join(",");
-      const likeClause = Array.from(new Set(batch.flatMap((w) => w.bareRefs)))
-        .map((ref) => `so.customerPO LIKE '%${ref}%'`) // ref is [A-Z0-9] only → injection-safe
-        .join(" OR ");
+      const likeClause = [
+        ...Array.from(new Set(batch.flatMap((w) => w.bareRefs))).map(
+          (ref) => `so.customerPO LIKE '%${ref}%'`, // ref is [A-Z0-9] only → injection-safe
+        ),
+        // Written refs can hold anything, so they go through sqlQuote; % and _
+        // are dropped rather than left to act as wildcards.
+        ...Array.from(new Set(batch.flatMap((w) => w.writtenRefs))).map(
+          (ref) => `so.customerPO LIKE ${sqlQuote(`%${ref.replace(/[%_\\]/g, "")}%`)}`,
+        ),
+      ].join(" OR ");
       out.push(
         ...(await query(
           `SELECT so.num AS orderNum, so.customerPO AS poNum, carrier.name AS carrier,
@@ -162,11 +183,12 @@ export async function GET(request: Request) {
   // the customer email links one number). Index by both SO num and PO ref for
   // exact matches, and keep an alnum-normalized PO list for marketplace
   // contains-matches.
-  type Hit = { carrier: string | null; trackingNum: string; dateShipped: unknown };
+  type Hit = { so: string; carrier: string | null; trackingNum: string; dateShipped: unknown };
   const bySo = new Map<string, Hit>();
   const byPoAlnum: Array<{ poAlnum: string; hit: Hit }> = [];
   for (const c of cartons as Array<Record<string, unknown>>) {
     const hit: Hit = {
+      so: `${String(c.orderNum ?? "")} (PO ${String(c.poNum ?? "")})`,
       carrier: (c.carrier as string) ?? null,
       trackingNum: String(c.trackingNum),
       dateShipped: c.dateShipped,
@@ -193,6 +215,8 @@ export async function GET(request: Request) {
     const entry = {
       ref: orderRef(order),
       soNum,
+      // The Fishbowl SO the tracking was read from, so a wrong match shows.
+      matched: hit.so,
       carrier,
       tracking: hit.trackingNum,
     };
