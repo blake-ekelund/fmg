@@ -530,12 +530,22 @@ Ten wrong passwords in a row lock that account's sign-in for 30 minutes. While i
 - **To get in sooner:** click **Forgot?** on the sign-in page and set a new password from the email. That lifts the lock straight away.
 - A correct sign-in sets the count back to zero.
 
+## Removing someone from the team (owners and admins)
+When someone leaves, their access has to be gone everywhere within 24 hours.
+1. Settings → **Team**, hover over the person's row and click the trash icon.
+2. Set **When did they leave, or when were you told?** (it starts at now). The 24 hours run from that time.
+3. Click **Remove access now**. Their FMG access goes straight away: their role, their two-step sign-in and their connected Outlook mailbox. Nothing they made is deleted.
+4. Their checklist opens: one line for each other system (Microsoft 365, Fishbowl, QuickBooks, Amazon Seller Central, Faire and the rest). Close their account in each one, then mark it **Closed**; if they never had one, mark **Didn't have it**. Each click saves.
+- Until every line is marked, an amber strip at the top of Team shows how many are left and how much of the 24 hours remains. It turns red when the 24 hours have passed, and the bell reminds owners.
+- **Offboarding records** downloads every offboarding with its times as a spreadsheet file, which is the record to show an auditor.
+- You can't remove yourself or an owner. To remove an owner, change their role first.
+
 ## Access review (owners)
 Every 90 days an owner checks that everyone who can sign in still needs to. Settings → **Team** shows a strip at the top with when the last review was signed off and when the next is due; it turns amber when one is due, and the bell reminds owners from two weeks before.
 1. Click **Review access**. The list shows everyone who can sign in to FMG or the Rep Portal, their role, when they last signed in (amber if it was 90 days ago or more, or never) and whether two-step sign-in is on.
 2. Choose **Keep** or **Remove** for each person. **Keep everyone not yet decided** fills in the rest.
 3. Add a note if you want one on the record, then click **Sign off review**.
-- **Remove** takes that person's access away as soon as you sign off. Nothing they made is deleted. You can't remove yourself or another owner here.
+- **Remove** takes that person's access away as soon as you sign off and opens their offboarding checklist (below). Nothing they made is deleted. You can't remove yourself or another owner here.
 - Each sign-off is saved with the list as it was that day. **Past reviews** downloads all of them as a spreadsheet file, which is the record to show an auditor.
 
 ## Two-step sign-in
@@ -547,7 +557,7 @@ With it on, signing in takes your password and then a 6-digit code from an authe
 - When FMG requires it for the whole team, anyone who hasn't set it up is taken through it the next time they sign in, and it can no longer be turned off. Anyone whose password predates the rules, or has run out, is asked to choose a new one at the same time.
 
 **Company** (owner and admin only)
-- **Team** — the list of team members with their roles, a count per role, **Invite Member**, a role badge you can click to change someone's role, and a trash icon to remove someone.
+- **Team** — the list of team members with their roles, a count per role, **Invite Member**, a role badge you can click to change someone's role, and a trash icon to remove someone (see **Removing someone from the team**).
 - **Automated email** — choose which connected mailbox sends mail that has no person behind it (automations without an owner, the Fishbowl digest, storefront order notifications).
 - **Platforms & logins** — shared logins and links for tools the team uses. **Add Platform**; each card has open-site, copy, show/hide password, edit and delete controls.
 - **Brand settings** — for **NI** and **Sassy**: **Display name**, **Primary color** (color picker or hex code) and **Sender name**.

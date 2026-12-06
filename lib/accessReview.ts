@@ -8,7 +8,8 @@
  * or Remove for each person, and signs it off. The sign-off is saved with a
  * snapshot of the list as it was (access_reviews), which is the evidence.
  *
- * REMOVE takes the person's role away (profiles.access → null). It does not
+ * REMOVE offboards the person (lib/offboarding.ts): it takes their role away
+ * (profiles.access → null) and opens their 24-hour checklist. It does not
  * delete their profile: deleting it would also delete what hangs off it (their
  * saved email templates, their mailbox connection). Without a role they are
  * no longer staff or a rep anywhere in FMG (lib/staff.ts), from their next
@@ -20,7 +21,7 @@
  */
 import { supabaseServer } from "@/lib/supabaseServer";
 import { isStaffProfile } from "@/lib/staff";
-import { resetTwoStep } from "@/lib/staffSecurity";
+import { offboard } from "@/lib/offboarding";
 
 export const ACCESS_REVIEW_EVERY_DAYS = 90;
 /** The bell starts reminding owners this many days before it is due. */
@@ -191,14 +192,15 @@ export async function signOffAccessReview(input: {
   const removed: string[] = [];
   const problems: string[] = [];
   for (const p of toRemove) {
-    const { error } = await supabaseServer.from("profiles").update({ access: null }).eq("id", p.id);
-    if (error) {
-      problems.push(`${p.name}'s access was NOT removed (${error.message}). Remove them from the Team list by hand.`);
+    try {
+      // The same removal as the Team list: access goes now and their 24-hour checklist opens (lib/offboarding.ts).
+      const done = await offboard({ userId: p.id, by: { ...input.reviewer, access: "owner" }, source: "review", notes: "Removed in an access review." });
+      removed.push(p.name);
+      problems.push(...done.problems.map((x) => `${p.name}: ${x}`));
+    } catch (e) {
+      problems.push(`${p.name}'s access was NOT removed (${e instanceof Error ? e.message : "unknown reason"}). Remove them from the Team list by hand.`);
       p.decision = "keep";
-      continue;
     }
-    removed.push(p.name);
-    await resetTwoStep(p.id).catch(() => {});
   }
 
   const notes = [input.notes?.trim() || null, problems.length ? `Not completed: ${problems.join(" ")}` : null].filter(Boolean).join("\n") || null;

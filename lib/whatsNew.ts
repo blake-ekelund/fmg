@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-offboarding",
+    date: "2026-12-06",
+    title: "Removing someone now comes with a 24-hour checklist",
+    body:
+      "Removing someone on Settings, then Team, takes their FMG access away at once without deleting anything they made, then gives you a checklist of the other systems to close within 24 hours. Team shows how much time is left until it is finished.",
+    href: "/settings?section=team",
+  },
+  {
     id: "2026-12-06-access-review",
     date: "2026-12-06",
     title: "Access review for owners",

@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { isStaffProfile } from "@/lib/staff";
 import { securityCall } from "@/components/auth/SecurityForms";
 import AccessReview from "@/components/company/team/AccessReview";
+import Offboardings, { OffboardStart } from "@/components/company/team/Offboarding";
 
 /* ─── Types ─── */
 
@@ -123,6 +124,10 @@ export default function TeamSection() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamMember | null>(null);
+  // Offboarding: bumping the key reloads the strips; openId opens the checklist of whoever was just removed.
+  const [offboardKey, setOffboardKey] = useState(0);
+  const [offboardOpenId, setOffboardOpenId] = useState<string | null>(null);
+  const clearOffboardOpen = useCallback(() => setOffboardOpenId(null), []);
 
   // Two-step sign-in reset (owners only): for someone who lost their phone.
   const [resetTarget, setResetTarget] = useState<TeamMember | null>(null);
@@ -182,22 +187,6 @@ export default function TeamSection() {
     setEditingId(null);
   }
 
-  async function removeMember() {
-    if (!deleteTarget) return;
-    const { error } = await supabase
-      .from("profiles")
-      .delete()
-      .eq("id", deleteTarget.id);
-
-    if (error) {
-      console.error("Failed to remove member:", error.message);
-      return;
-    }
-
-    setDeleteTarget(null);
-    loadMembers();
-  }
-
   function closeReset() {
     setResetTarget(null);
     setResetDone(null);
@@ -248,7 +237,10 @@ export default function TeamSection() {
       </div>
 
       {/* Quarterly access review (owners) */}
-      {currentAccess === "owner" && <AccessReview myId={currentUserId} onChanged={loadMembers} />}
+      {currentAccess === "owner" && <AccessReview myId={currentUserId} onChanged={() => { loadMembers(); setOffboardKey((k) => k + 1); }} />}
+
+      {/* People being offboarded, with their 24-hour checklists */}
+      {canManage && <Offboardings refreshKey={offboardKey} openId={offboardOpenId} onOpened={clearOffboardOpen} />}
 
       {/* Roles overview */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2">
@@ -413,21 +405,18 @@ export default function TeamSection() {
         </div>
       )}
 
-      {/* Delete Confirmation */}
+      {/* Remove from the team: access goes now, then the 24-hour checklist (lib/offboarding.ts) */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setDeleteTarget(null)} />
-          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6 space-y-4">
-            <h3 className="text-sm font-semibold text-ink">Remove team member?</h3>
-            <p className="text-xs text-ink-muted">
-              <span className="font-medium text-ink-secondary">{deleteTarget.first_name}</span> ({deleteTarget.email}) will lose access to this workspace.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-lg text-sm font-medium text-ink-muted hover:text-ink transition">Cancel</button>
-              <button onClick={removeMember} className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition">Remove</button>
-            </div>
-          </div>
-        </div>
+        <OffboardStart
+          member={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onRemoved={(r) => {
+            setDeleteTarget(null);
+            loadMembers();
+            setOffboardOpenId(r.record?.id ?? null);
+            setOffboardKey((k) => k + 1);
+          }}
+        />
       )}
     </div>
   );

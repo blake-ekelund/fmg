@@ -4,6 +4,7 @@ import { isOverstock, isUnderstock, COVERAGE_MONTHS, OVERSTOCK_MIN_MONTHS } from
 import { getDemandProfiles } from "@/lib/seasonalDemandServer";
 import type { DemandProfile } from "@/lib/seasonalDemand";
 import { ACCESS_REVIEW_REMIND_DAYS, accessReviewStatus } from "@/lib/accessReview";
+import { listOffboardings } from "@/lib/offboarding";
 
 /**
  * The top-bar notification bell.
@@ -364,6 +365,25 @@ async function accessReviewItems(userId: string): Promise<NotificationItem[]> {
   ];
 }
 
+/** People removed from the team whose other accounts aren't all closed yet,
+ *  to owners, until the checklist is finished (lib/offboarding.ts). */
+async function offboardingItems(userId: string): Promise<NotificationItem[]> {
+  if (!(await canDecideResolutions(userId))) return [];
+  const { open } = await listOffboardings();
+  return open.map((o) => {
+    const hours = Math.round((new Date(o.dueAt).getTime() - Date.now()) / 3_600_000);
+    return {
+      id: `offboarding:${o.id}`,
+      type: "task" as const,
+      title: `Finish offboarding ${o.name}`,
+      subtitle: `${o.remaining} other system${o.remaining === 1 ? "" : "s"} still to close · ${hours >= 0 ? `${Math.max(1, hours)} hour${hours === 1 ? "" : "s"} left` : "past the 24 hours"}`,
+      href: "/settings?section=team",
+      ts: null,
+      unread: false,
+    };
+  });
+}
+
 async function inventoryItems(): Promise<NotificationItem[]> {
   // Mirror useDashboardInventory, but snapshot-only (no live Point B read).
   const products = await supabaseServer
@@ -473,6 +493,7 @@ export async function getNotifications(userId: string): Promise<NotificationsPay
     safe("support", () => supportItems()),
     safe("resolutions", () => resolutionItems(userId)),
     safe("access review", () => accessReviewItems(userId)),
+    safe("offboarding", () => offboardingItems(userId)),
   ]);
 
   const items = groups.flat().sort((a, b) => {
