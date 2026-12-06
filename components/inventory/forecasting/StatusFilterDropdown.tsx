@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
+import SlidersIcon from "@/components/ui/SlidersIcon";
 import clsx from "clsx";
 import { InventoryStatus } from "./types";
 
@@ -87,7 +88,7 @@ export default function StatusFilterDropdown({
         className="glass-btn w-full"
         data-active={selected.size > 0}
       >
-        <SlidersHorizontal size={15} className="shrink-0" />
+        <SlidersIcon size={15} className="shrink-0" />
         <span className="truncate">{label}</span>
         <span className="ml-auto flex shrink-0 items-center gap-1">
           <span className="rounded-full bg-brand-900/8 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">

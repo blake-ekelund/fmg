@@ -1084,6 +1084,31 @@ main:has(.app-full-height) + .app-footer {
   0% { transform: rotate(0); }
   70%, 100% { transform: rotate(360deg); }
 }
+/* The filter icon: the drawing holds still and its three knobs slide, one
+   after another, as if the filters were being set. */
+.glass-btn:hover:not(:disabled) > svg.icon-sliders {
+  animation: none;
+}
+svg.icon-sliders .knob {
+  transition: transform 300ms ease;
+}
+.glass-btn:hover:not(:disabled) > svg.icon-sliders .knob-1 {
+  animation: glass-knob-left 2.4s ease-in-out infinite;
+}
+.glass-btn:hover:not(:disabled) > svg.icon-sliders .knob-2 {
+  animation: glass-knob-right 2.4s ease-in-out 0.3s infinite;
+}
+.glass-btn:hover:not(:disabled) > svg.icon-sliders .knob-3 {
+  animation: glass-knob-left 2.4s ease-in-out 0.6s infinite;
+}
+@keyframes glass-knob-left {
+  0%, 55%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-8px); }
+}
+@keyframes glass-knob-right {
+  0%, 55%, 100% { transform: translateX(0); }
+  25% { transform: translateX(9px); }
+}
 .glass-btn:hover:not(:disabled) > svg.icon-slide-left {
   animation: glass-icon-left 2.4s ease-in-out infinite;
 }
@@ -1233,6 +1258,7 @@ main:has(.app-full-height) + .app-footer {
 @media (prefers-reduced-motion: reduce) {
   .glass-btn,
   .glass-btn > svg,
+  .glass-btn > svg .knob,
   .glass-menu {
     animation: none !important;
     transition: none;
