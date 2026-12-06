@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descriptionFor, landed, plainText, planLines, selectionProblem, type FmgValues, type SiteValues } from "../marketplacePushRules";
+import { checkDigitOk, descriptionFor, landed, plainText, planLines, selectionProblem, type FmgValues, type SiteValues } from "../marketplacePushRules";
 
 const site = (over: Partial<SiteValues> = {}): SiteValues => ({
   description: "Old text.",
@@ -105,9 +105,28 @@ describe("choosing what to push", () => {
 });
 
 describe("UPC", () => {
-  it("is offered for MarketTime only", () => {
+  it("is offered for both sites", () => {
     expect(planLines("markettime", fmg(), site()).map((l) => l.field)).toContain("upc");
-    expect(planLines("faire", fmg(), site()).map((l) => l.field)).not.toContain("upc");
+    expect(planLines("faire", fmg(), site()).map((l) => l.field)).toContain("upc");
+  });
+  it("goes to Faire as a GTIN: fills a missing one, leaves a matching one", () => {
+    const fill = line(planLines("faire", fmg({ upc: "816141018732" }), site({ upc: "" })), "upc");
+    expect(fill.action).toBe("change");
+    expect(fill.warning).toMatch(/not removed/);
+    expect(line(planLines("faire", fmg({ upc: "816141018732" }), site({ upc: "012345678905" })), "upc").warning).toBeUndefined();
+    expect(line(planLines("faire", fmg({ upc: "816141018732" }), site({ upc: "0816141018732" })), "upc").action).toBe("same");
+    expect(line(planLines("faire", fmg({ upc: null }), site({ upc: "816141018732" })), "upc").action).toBe("skip");
+  });
+  it("refuses what Faire would: a wrong length or a wrong check digit", () => {
+    expect(checkDigitOk("012345678905")).toBe(true);
+    expect(checkDigitOk("4006381333931")).toBe(true);
+    expect(checkDigitOk("96385074")).toBe(true);
+    expect(checkDigitOk("816141018733")).toBe(false);
+    expect(line(planLines("faire", fmg({ upc: "816141018733" }), site()), "upc").action).toBe("blocked");
+    expect(line(planLines("faire", fmg({ upc: "8161410187" }), site()), "upc").action).toBe("blocked");
+    expect(line(planLines("faire", fmg({ upc: "8161-4101-8732" }), site()), "upc").action).toBe("blocked");
+    // MarketTime keeps its looser rule.
+    expect(line(planLines("markettime", fmg({ upc: "816141018733" }), site()), "upc").action).toBe("change");
   });
   it("changes a different barcode and fills a missing one", () => {
     expect(line(planLines("markettime", fmg({ upc: "816141017384" }), site({ upc: "816141010000" })), "upc").action).toBe("change");

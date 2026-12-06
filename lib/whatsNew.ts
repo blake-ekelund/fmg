@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-faire-gtin",
+    date: "2026-12-06",
+    title: "Barcodes now go to Faire too",
+    body:
+      "Marketplaces now compares each product's UPC with the GTIN on its Faire listing and lets you push FMG's barcode there, the same way as to MarketTime. A barcode Faire would refuse is stopped first, with the reason.",
+    href: "/products/marketplaces",
+    linkLabel: "Open Marketplaces",
+  },
+  {
     id: "2026-12-06-offboarding",
     date: "2026-12-06",
     title: "Removing someone now comes with a 24-hour checklist",

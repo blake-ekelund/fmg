@@ -613,6 +613,32 @@ export async function patchFaireProduct(productId: string, changes: Record<strin
 }
 
 /**
+ * PATCH /products/{id}/variants/{variant_id}: change only the variant fields
+ * sent (the first use is gtin, the barcode).
+ */
+export async function patchFaireVariant(productId: string, variantId: string, changes: Record<string, unknown>): Promise<void> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const send = () =>
+    fetch(`${BASE}/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, {
+      method: "PATCH",
+      headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(changes),
+      cache: "no-store",
+    });
+  let res = await send();
+  // Faire limits how fast one product's variants can be changed; wait and try again.
+  for (let i = 0; i < 4 && res.status === 429; i++) {
+    await new Promise((r) => setTimeout(r, 8000));
+    res = await send();
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Faire PATCH /products/{id}/variants/{id} failed (${res.status}): ${text.slice(0, 300)}`);
+  }
+}
+
+/**
  * PATCH /product-prices/by-product-variant-ids: replace one variant's prices.
  * `prices` is the variant's whole price list as Faire returns it (one entry
  * per region), with the amounts changed.

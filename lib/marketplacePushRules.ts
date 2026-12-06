@@ -5,7 +5,7 @@
  * does the reading and writing.
  *
  * It pushes, on listings that already exist: the description, the wholesale
- * price and the retail price, and to MarketTime the UPC. Names, short
+ * price, the retail price and the UPC (Faire calls it the GTIN). Names, short
  * descriptions and minimums are left alone (photos: lib/marketplaceImagePush.ts).
  *
  * NOTHING HERE RUNS ON ITS OWN. Every push is a person's click.
@@ -17,7 +17,9 @@
  *               upc1 is at most 30 characters; we only send 8 to 14 digits.
  *   Faire       its API docs (developers.faire.com/docs): description is at
  *               most 3,000 characters, plain text. Prices are per variant and
- *               per region, in minor units (cents) with a currency.
+ *               per region, in minor units (cents) with a currency. A variant's
+ *               gtin is digits only, 8, 12, 13 or 14 long, with a valid check
+ *               digit. It can be set or changed by API but not cleared.
  * Neither site documents price rules, so the ones here are ours (a price above
  * zero, wholesale below retail). Anything a site rejects that isn't written
  * down comes back as its own error when we push, is shown as is, and is logged.
@@ -49,7 +51,7 @@ export type SiteValues = {
   description: string;
   wholesale: number | null;
   retail: number | null;
-  /** MarketTime: upc1. */
+  /** MarketTime: upc1. Faire: the variant's gtin. */
   upc?: string;
   /** Faire: how many products (SKUs) share this listing's description. */
   sharedBy: number;
@@ -125,22 +127,41 @@ function priceLine(site: PushSite, field: "wholesale" | "retail", fmg: FmgValues
 /** Digits only, leading zeros dropped: how two barcodes are told apart. */
 const barcode = (s: string) => s.replace(/\D/g, "").replace(/^0+/, "");
 
-function upcLine(fmg: FmgValues, now: SiteValues): PlanLine {
+/** Is the last digit the right GS1 check digit for the ones before it? */
+export function checkDigitOk(digits: string): boolean {
+  if (!/^\d{2,}$/.test(digits)) return false;
+  let sum = 0;
+  // From the digit left of the check digit, weights go 3, 1, 3, 1 …
+  for (let i = digits.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += Number(digits[i]) * w;
+  return (10 - (sum % 10)) % 10 === Number(digits[digits.length - 1]);
+}
+
+function upcLine(site: PushSite, fmg: FmgValues, now: SiteValues): PlanLine {
   const to = String(fmg.upc ?? "").trim();
   const from = String(now.upc ?? "").trim();
-  const line: PlanLine = { field: "upc", label: FIELD_LABEL.upc, kind: "text", from: from || null, to: to || null, action: "change", limit: "8 to 14 digits" };
+  const faire = site === "faire";
+  const limit = faire ? "8, 12, 13 or 14 digits with a valid check digit" : "8 to 14 digits";
+  const line: PlanLine = { field: "upc", label: FIELD_LABEL.upc, kind: "text", from: from || null, to: to || null, action: "change", limit };
   if (!to) return { ...line, action: "skip", reason: "FMG has no barcode for this product." };
   if (barcode(to) === barcode(from)) return { ...line, action: "same" };
-  if (!/^\d{8,14}$/.test(to)) return { ...line, action: "blocked", reason: `"${to}" isn't a barcode of 8 to 14 digits. Fix it in FMG first.` };
+  if (!faire) {
+    if (!/^\d{8,14}$/.test(to)) return { ...line, action: "blocked", reason: `"${to}" isn't a barcode of 8 to 14 digits. Fix it in FMG first.` };
+    return line;
+  }
+  // Faire stores it as the variant's GTIN and refuses anything that isn't one.
+  if (!/^(\d{8}|\d{12,14})$/.test(to)) {
+    return { ...line, action: "blocked", reason: `Faire takes a barcode of 8, 12, 13 or 14 digits and "${to}" isn't one. Fix it in FMG first.` };
+  }
+  if (!checkDigitOk(to)) {
+    return { ...line, action: "blocked", reason: `"${to}" has the wrong last digit for a barcode, so Faire would refuse it. Check it against the product's label and fix it in FMG.` };
+  }
+  if (!from) line.warning = "Faire has no barcode for this yet. Once sent it can be changed from here but not removed, so undo won't take it off.";
   return line;
 }
 
 /** Every pushable field for one listing: what is there now, what FMG would send, and whether it may go. */
 export function planLines(site: PushSite, fmg: FmgValues, now: SiteValues): PlanLine[] {
-  const lines = [descriptionLine(site, fmg, now), priceLine(site, "wholesale", fmg, now), priceLine(site, "retail", fmg, now)];
-  // Only MarketTime holds a UPC we can write.
-  if (site === "markettime") lines.push(upcLine(fmg, now));
-  return lines;
+  return [descriptionLine(site, fmg, now), priceLine(site, "wholesale", fmg, now), priceLine(site, "retail", fmg, now), upcLine(site, fmg, now)];
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", trade: "™", reg: "®" };

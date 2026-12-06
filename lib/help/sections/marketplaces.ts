@@ -43,12 +43,12 @@ Click a row to open that product's page on its **Marketplaces** tab (or open the
 - **Different**: both have a value and they disagree.
 - **Missing on the site**: FMG has a value and the site has none (a price of 0 counts as none).
 - **For reference**: shown but not judged. Names are always for reference, because each site words them its own way. So are photo counts, and any field FMG has no value for.
-- **Not kept on** a site: that site has no such field (Faire has no UPC, MarketTime has no short description).
+- **Not kept on** a site: that site has no such field (MarketTime has no short description).
 The top of each site's column says **Matches**, how many differences, or **Not listed**.
 
 ## What is compared
 - **MarketTime:** description, wholesale price, retail price, minimum order and order multiple (both against our case pack), UPC, and how many photos it has (the main image plus extras).
-- **Faire:** description, short description, wholesale price, retail price, case size and minimum order (against our case pack), and photos.
+- **Faire:** description, short description, wholesale price, retail price, case size and minimum order (against our case pack), UPC (the GTIN on Faire), and photos.
 - Text is compared ignoring formatting, punctuation and capitals, so only a change in wording counts.
 - Faire's short description holds 75 characters. When FMG's is longer it is shown for reference with its length.
 - Where one SKU sits on several Faire listings (a product and its refill), the published main listing is the one compared, and the others are named.
@@ -86,7 +86,7 @@ Every change is listed under **Earlier photo changes** with **Undo**.
 
 ## Pushing FMG to a listing
 Open the product's **Marketplaces** tab. There is no preview step: the grid already shows what each site holds beside FMG, and opening the tab reads both listings that second.
-- The fields that can be pushed are **Description**, **Wholesale price** and **Retail price**, and for MarketTime the **UPC** (FMG's barcode). Where a site's value is out of step, its cell has a **Push FMG's** tick box. A cell that can't be pushed says why in red.
+- The fields that can be pushed are **Description**, **Wholesale price** and **Retail price**, and the **UPC** (FMG's barcode; Faire calls it the GTIN). Where a site's value is out of step, its cell has a **Push FMG's** tick box. A cell that can't be pushed says why in red.
 - Changes are ticked for you unless they carry a warning (a big price jump); those you tick yourself. Untick anything you don't want sent.
 - One button under the grid, **Push changes to MarketTime and Faire**, sends every ticked field to both sites at once. Each site is then read back to confirm it holds FMG's values and that nothing else on the listing moved, and each gets its own result line. If a read-back isn't what was expected, that site's push is marked **Needs a look** and says why. One site refusing doesn't stop the other.
 - Only owners and admins can push. Everyone else who can open the page sees the grid without the tick boxes.
@@ -122,7 +122,7 @@ The grid checks these before anything is sent, and shows where a description sit
 - **Faire listings that hold several products** (one listing with a scent or size choice) share one description, so a single product's description can't be pushed to them. Prices still can, because Faire prices each choice separately.
 - **Prices, both sites:** above $0 and no more than $10,000, and wholesale has to end up below retail. A price moving by 40% or more is allowed but flagged, because it usually means FMG's price is for a different unit (an each against a case or display).
 - **Faire prices:** only listings priced once, in US dollars. A listing with prices for several regions can't be pushed yet.
-- **UPC** goes to MarketTime only, and only as 8 to 14 digits; anything else in FMG's barcode field is refused until it's fixed. A barcode that differs only by leading zeros counts as matching.
+- **UPC** goes to MarketTime as 8 to 14 digits, and to Faire as the product's **GTIN**: 8, 12, 13 or 14 digits whose last digit checks out. Anything else in FMG's barcode field is refused until it's fixed. A barcode that differs only by leading zeros counts as matching. Faire lets a barcode be set or changed from here but not removed, so undoing the first barcode sent to a Faire listing can't take it off; clear it on Faire if you need to.
 - **Nothing to push** means FMG holds no value for that field, so the site's is left alone.
 - These are the limits each site publishes plus our own price checks. If a site refuses a push for a reason it doesn't publish, its own message is shown, nothing changes, and the refusal is logged.
 

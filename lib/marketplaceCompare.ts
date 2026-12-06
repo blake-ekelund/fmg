@@ -267,6 +267,7 @@ function faireListing(hit: FaireHit, f: Fmg | undefined, alsoOn: string[]): Site
     numberCheck("retail", "Retail price", "money", f?.msrp, cents(v.retail_price_cents)),
     numberCheck("case", "Case size", "number", f?.casePack, p.unit_multiplier),
     numberCheck("minimum", "Minimum order (vs our case pack)", "number", f?.casePack, p.minimum_order_quantity),
+    codeCheck("upc", "UPC", f?.upc, v.gtin),
     photoCheck(f?.photos ?? 0, images, images > 0),
   ];
   return finish(String(p.name ?? ""), FAIRE_STATE[String(p.lifecycle_state)] ?? String(p.lifecycle_state ?? ""), checks, alsoOn);

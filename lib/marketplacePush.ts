@@ -35,6 +35,7 @@ import {
   getFaireProductRaw,
   listFaireProductsRaw,
   patchFaireProduct,
+  patchFaireVariant,
   patchFaireVariantPrices,
 } from "@/lib/faireInventory";
 import {
@@ -138,6 +139,7 @@ function faireTarget(product: Rec, variantId: string): Target {
       description: String(product.description ?? ""),
       wholesale: minor(first?.wholesale_price),
       retail: minor(first?.retail_price),
+      upc: String(variant.gtin ?? ""),
       sharedBy: variantsOf(product).filter((v) => typeof v.sku === "string" && v.sku.trim() && v.lifecycle_state !== "DELETED").length,
       priceRegions: prices.length,
       currency: first ? String((first.wholesale_price as Rec | undefined)?.currency ?? "") || null : null,
@@ -239,6 +241,7 @@ function faireOtherChanges(before: Rec, after: Rec, fields: PushField[], variant
     }
     for (const k of new Set([...Object.keys(v), ...Object.keys(w)])) {
       if (priced && v.id === variantId && PRICE_KEYS.includes(k)) continue;
+      if (k === "gtin" && v.id === variantId && fields.includes("upc")) continue;
       if (!same(v[k], w[k])) out.push(`variant ${String(v.sku ?? v.id)}: ${k}`);
     }
   }
@@ -279,6 +282,12 @@ async function write(site: PushSite, ref: ListingRef, values: Values): Promise<{
       await patchFaireVariantPrices(ref.variantId, [
         { ...price, wholesale_price: amount(price.wholesale_price, values.wholesale), retail_price: amount(price.retail_price, values.retail) },
       ]);
+    }
+    // The barcode is the variant's GTIN. Faire's API can set or change one but
+    // not remove it (blank is refused, null is ignored: tested 2026-12-06).
+    if (values.upc !== undefined) {
+      if (!String(values.upc)) throw new Error("Faire had no barcode before, and it can't remove one once it's set. To take it off, clear the GTIN on the listing in Faire.");
+      await patchFaireVariant(ref.productId, ref.variantId, { gtin: String(values.upc) });
     }
     // Faire's reads lag its writes by a few seconds.
     let after = await getFaireProductRaw(ref.productId);
