@@ -17,7 +17,7 @@ export const coreGuide: GuideEntry[] = [
 There are four views: **Julie · CEO**, **Brooke · Creative**, **Blake · Operations** and **Karen · Customer care**. Everyone sees only their own. Staff without a view of their own get the one for their role (marketing gets Brooke's layout, operations and sales Karen's, owners Julie's, admins the full dashboard).
 Blake alone has a switcher across all four. Picking someone else views the **whole app** as them: their dashboard, their sidebar and menus, and only the pages their role can open (others send him to their home page). To go back, pick **Blake** in the switcher on the Dashboard. It lasts for that browser tab only. Anything he approves or changes is still done as him, and most pages still load data as him; the dashboard itself loads as them. His own pinned report tiles are hidden while viewing as someone.
 - **Julie** — Today (below), then **Who's carrying what** (open, late and due-this-week tasks for each person, to see where to delegate) and her own tasks.
-- **Brooke** — her tasks this week, social posts that failed, the content calendar (emails, social, blog, promos, content and key dates), next month's marketing plan, posts waiting on approval, key dates, the Asset Library and shortcuts to the creative pages.
+- **Brooke** — her tasks this week, social posts that failed, the content calendar (emails, social, blog, promos, content and key dates), next month's marketing plan, posts waiting on approval, the Asset Library and shortcuts to the creative pages.
 - **Blake** — the full dashboard described under "What's on the page".
 - **Karen** — open support tickets, orders to enter in Fishbowl, wholesale shops, reviews and customer refunds to decide, her tasks, tasks and key dates on the calendar, and shortcuts to the inbox, orders, accounts and reviews.
 
@@ -183,7 +183,7 @@ The list has a search box and Group, Owner and Status filters. Click a key date 
 ## What happens on its own
 - On the **Start by** date, a High priority task goes on the owner's Task List with the due date and checklist. Finishing that task marks the key date done, and the other way around.
 - On weekdays at 7 AM Central the owner is emailed when the work starts and 30, 14, 7, 3, 1 and 0 days before it's due. With no owner, the emails go to the owner accounts, and every weekday once it's late.
-- Start, due and event days are on the dashboard calendar with a red dot. The dashboard **Key dates** card lists what's late, due soon or under way; a late one stays until it's marked done.
+- Start, due and event days are on the dashboard calendar with a red dot. Key Dates is not in the sidebar: open it at /key-dates, from a key date on the dashboard calendar, or by asking Sage.
 - Sage plans around these when planning a month, and can tell you what's coming up.
 
 ## How to…

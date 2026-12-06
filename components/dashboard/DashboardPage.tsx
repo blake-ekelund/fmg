@@ -21,7 +21,6 @@ import {
 } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
-import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import TodayView from "./TodayView";
 import SageAsk from "./SageAsk";
@@ -191,8 +190,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="space-y-4">
-            {/* Deadlines that can't be missed: late, due soon, or under way. */}
-            <KeyDatesCard />
             {/* Blake's own view only: where Sage let someone down this week. */}
             {view === "blake" && !asPerson && <SageMissesCard />}
             <SupportTicketsPanel

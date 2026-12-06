@@ -12,7 +12,6 @@ import type { useDashboardOverview } from "./hooks/useDashboardOverview";
 import { AllClear, FailedPostsPanel, Panel, RecentOrdersPanel, SupportTicketsPanel } from "./ActionPanels";
 import ApprovalsPanel from "./ApprovalsPanel";
 import UpcomingCalendar from "./UpcomingCalendar";
-import KeyDatesCard from "./KeyDatesCard";
 import MarketingPlanCard from "./MarketingPlanCard";
 import AssetLibraryCategory from "./categories/AssetLibraryCategory";
 
@@ -166,7 +165,6 @@ export function CreativeView({
           onModerateReview={actions.moderateReview}
           onDecideAccount={actions.decide}
         />
-        <KeyDatesCard />
         <Shortcuts
           links={[
             ["/marketing/assets", "Image Library"],
