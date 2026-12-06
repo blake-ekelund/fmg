@@ -109,21 +109,21 @@ export default function KeyDatesPage() {
             />
           </div>
           <GlassMultiSelect
-            icon={<FolderOpen size={15} />}
+            icon={<FolderOpen size={15} className="icon-folder" />}
             label="Group"
             options={allSections.map((s) => ({ value: s, label: s, count: items.filter((k) => k.section === s).length }))}
             selected={groups}
             onChange={setGroups}
           />
           <GlassMultiSelect
-            icon={<Users size={15} />}
+            icon={<Users size={15} className="icon-people" />}
             label="Owner"
             options={[...owners.map((o) => ({ value: o, label: o })), ...(hasUnowned ? [{ value: NO_OWNER, label: "No owner" }] : [])]}
             selected={ownerFilter}
             onChange={setOwnerFilter}
           />
           <GlassMultiSelect
-            icon={<CircleDot size={15} />}
+            icon={<CircleDot size={15} className="icon-dot" />}
             label="Status"
             options={STATES.map((s) => ({
               value: s.value,

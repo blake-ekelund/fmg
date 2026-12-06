@@ -309,7 +309,7 @@ export default function TaskListPage() {
 
           {/* Which tasks to show, with live counts: any of the picked groups */}
           <GlassMultiSelect
-            icon={<ListFilter size={15} />}
+            icon={<ListFilter size={15} className="icon-lines" />}
             label="Show"
             options={SCOPES.map((sc) => ({
               value: sc.value,
@@ -324,7 +324,7 @@ export default function TaskListPage() {
 
           {/* Owner and status: pick as many as you like; none means all */}
           <GlassMultiSelect
-            icon={<Users size={15} />}
+            icon={<Users size={15} className="icon-people" />}
             label="Owner"
             options={owners.map((o) => ({
               value: o,
@@ -336,7 +336,7 @@ export default function TaskListPage() {
             onChange={setOwnerFilter}
           />
           <GlassMultiSelect
-            icon={<CircleDot size={15} />}
+            icon={<CircleDot size={15} className="icon-dot" />}
             label="Status"
             options={STATUS_OPTIONS}
             selected={statusFilter}
