@@ -9,17 +9,17 @@ import PageMeta from "@/components/PageMeta";
 import ProductsViewTabs from "@/components/products/ProductsViewTabs";
 import SlideOver from "@/components/ui/SlideOver";
 import MarketplaceWriteTest from "@/components/products/MarketplaceWriteTest";
-import MarketplacePushPanel from "@/components/products/MarketplacePushPanel";
+import MarketplaceGrid, { SitePill, STATE_WORDS, off, show } from "@/components/products/MarketplaceGrid";
 import MarketplacePhotos from "@/components/products/MarketplacePhotos";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import type { CheckState, CompareRow, FieldCheck, SiteListing } from "@/lib/marketplaceCompare";
+import type { CompareRow, SiteListing } from "@/lib/marketplaceCompare";
 
 /**
  * Products > Marketplaces: every product with what FMG holds set beside its
  * live MarketTime and Faire listings, differences marked; reads
  * /api/marketplace/compare. The list changes nothing. Clicking a product opens
- * the Marketplaces tab of its product page (ProductMarketplaces, below), where
- * its description, prices and photos can be pushed to a site.
+ * the Marketplaces tab of its product page (ProductMarketplaces, below): one
+ * FMG / MarketTime / Faire grid (MarketplaceGrid) with one push to both sites.
  */
 
 type SiteKey = "markettime" | "faire";
@@ -38,18 +38,6 @@ const SHOW: { value: Show; label: string }[] = [
 
 const PRICE_KEYS = new Set(["wholesale", "retail"]);
 const TEXT_KEYS = new Set(["description", "short"]);
-const off = (c: FieldCheck) => c.state === "different" || c.state === "missing";
-
-function money(v: number): string {
-  return v.toLocaleString("en-US", { style: "currency", currency: "USD" });
-}
-
-function show(c: FieldCheck, v: string | number | null): string {
-  if (v === null || v === "") return "—";
-  if (typeof v === "number") return c.kind === "money" ? money(v) : String(v);
-  return v;
-}
-
 async function getJson<T>(url: string): Promise<T> {
   const { data } = await supabaseBrowser().auth.getSession();
   const token = data.session?.access_token;
@@ -57,16 +45,6 @@ async function getJson<T>(url: string): Promise<T> {
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || !json) throw new Error(json?.error ?? "The listings couldn't load. Try Refresh.");
   return json;
-}
-
-function SitePill({ listing }: { listing: SiteListing | null }) {
-  if (!listing) return <span className="inline-flex rounded-md bg-brand-900/6 px-2 py-0.5 text-xs font-medium text-ink-muted">Not listed</span>;
-  if (!listing.differences) return <span className="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Matches</span>;
-  return (
-    <span className="inline-flex rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-      {listing.differences === 1 ? "1 difference" : `${listing.differences} differences`}
-    </span>
-  );
 }
 
 function SiteCell({ listing, inFmg }: { listing: SiteListing | null; inFmg: boolean }) {
@@ -86,26 +64,13 @@ function SiteCell({ listing, inFmg }: { listing: SiteListing | null; inFmg: bool
   );
 }
 
-const STATE_WORDS: Record<CheckState, string> = { same: "Matches", different: "Different", missing: "Missing on the site", info: "For reference" };
-
-function SiteSection({
-  site,
-  listing,
-  inFmg,
-  sku,
-  onPushed,
-}: {
-  site: SiteKey;
-  listing: SiteListing | null;
-  inFmg: boolean;
-  sku: string;
-  onPushed: () => void;
-}) {
+/** One site's table, for a listing FMG has no product for (nothing to push). */
+function SiteSection({ site, listing }: { site: SiteKey; listing: SiteListing | null }) {
   return (
     <section>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-gray-900">{SITE_LABEL[site]}</h3>
-        {inFmg || !listing ? <SitePill listing={listing} /> : null}
+        {!listing ? <SitePill listing={listing} /> : null}
         {listing && <span className="text-xs text-gray-500">{listing.status}</span>}
       </div>
       {!listing ? (
@@ -149,7 +114,6 @@ function SiteSection({
               </tbody>
             </table>
           </div>
-          {inFmg && <MarketplacePushPanel sku={sku} site={site} onPushed={onPushed} />}
         </>
       )}
     </section>
@@ -157,8 +121,8 @@ function SiteSection({
 }
 
 /**
- * One product beside its MarketTime and Faire listings: every field, the push
- * with preview and undo, and the photos. This is the Marketplaces tab of the
+ * One product beside its MarketTime and Faire listings: every field in one
+ * grid, one push to both sites with undo, and the photos. This is the Marketplaces tab of the
  * product page (its photos live on the Media tab there, so `photos` is off);
  * the list's side panel shows it too, for site listings that have no FMG product. `start` is the list's copy (text cut short), shown
  * until the full one arrives.
@@ -208,7 +172,7 @@ export function ProductMarketplaces({ sku, start, photos = true }: { sku: string
       {r.inFmg && (r.markettime || r.faire) && (
         <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
           Saving this product updates Sassy and Natural Inspirations straight away. MarketTime and Faire keep their own copy, which changes only when you
-          push below. A push sends what is saved, so save your edits first.
+          push below. One push sends what is saved to both sites, so save your edits first.
         </p>
       )}
       {(r.markettime || r.faire) && (
@@ -233,9 +197,13 @@ export function ProductMarketplaces({ sku, start, photos = true }: { sku: string
           </button>
         </div>
       )}
-      {SITE_KEYS.map((s) => (
-        <SiteSection key={s} site={s} listing={r[s]} inFmg={r.inFmg} sku={r.sku} onPushed={() => setPushes((n) => n + 1)} />
-      ))}
+      {r.inFmg && (r.markettime || r.faire) ? (
+        <MarketplaceGrid row={r} onPushed={() => setPushes((n) => n + 1)} />
+      ) : r.inFmg ? (
+        <p className="text-sm text-gray-600">This product isn&apos;t on MarketTime or Faire.</p>
+      ) : (
+        SITE_KEYS.map((s) => <SiteSection key={s} site={s} listing={r[s]} />)
+      )}
       {(r.markettime || r.faire) &&
         (photos ? (
           <MarketplacePhotos sku={r.sku} />

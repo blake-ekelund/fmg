@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-marketplaces-one-grid",
+    date: "2026-12-06",
+    title: "One grid and one push for MarketTime and Faire",
+    body:
+      "A product's Marketplaces tab is now a single grid: FMG, MarketTime and Faire side by side, with every difference marked. There is no preview step any more. The changes are ticked for you, and one button pushes them to both sites at once.",
+  },
+  {
     id: "2026-12-05-customer-service-glass",
     date: "2026-12-05",
     title: "Customer Service has a new look",
