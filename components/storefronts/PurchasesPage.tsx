@@ -10,19 +10,17 @@ import {
   Receipt,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import PageMeta from "@/components/PageMeta";
 import CancelOrdersDialog from "./CancelOrdersDialog";
 import {
   ErrorBar,
   Pager,
-  SearchBox,
-  Segmented,
   SkeletonRows,
   TableMessage,
   listPageCls,
-  selectCls,
-  toolbarBtnCls,
 } from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import {
@@ -60,14 +58,21 @@ const SYNC_LABELS: Record<SyncKey, string> = {
 const money0 = (n: number) =>
   n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
-/** Fulfillment buckets shown as filter tabs (doubles as a colour legend). */
-const STATE_TABS: { key: "all" | FulfillmentKey; label: string }[] = [
-  { key: "all", label: "All" },
+/** Fulfillment buckets offered in the Status filter. */
+const STATE_TABS: { key: FulfillmentKey; label: string }[] = [
   { key: "needs-fishbowl", label: "Needs Fishbowl" },
   { key: "needs-tracking", label: "Needs tracking" },
   { key: "shipped", label: "Shipped" },
   { key: "cancelled", label: "Cancelled" },
 ];
+
+const CHANNEL_OPTIONS = [
+  { value: "d2c", label: "D2C" },
+  { value: "wholesale", label: "Wholesale" },
+];
+
+/** Small glass button for the toolbar and the selection bar. */
+const smallBtn = { height: "2rem", padding: "0 0.7rem", fontSize: "0.75rem" } as const;
 
 /** Format a ship date (date-only `scheduled_ship_date` or a `shipped_at`
  *  timestamp) as M/D/YY from its leading YYYY-MM-DD — no Date() parsing, so no
@@ -162,16 +167,15 @@ export default function PurchasesPage() {
 
   // Filters + page
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState<"all" | FulfillmentKey>("all");
-  const [channelFilter, setChannelFilter] = useState<
-    "all" | "d2c" | "wholesale"
-  >("all");
+  // Each filter holds every choice ticked; none ticked means "all".
+  const [stateFilter, setStateFilter] = useState<FulfillmentKey[]>([]);
+  const [channelFilter, setChannelFilter] = useState<string[]>([]);
   // ?source=prebook (the old /storefronts/prebookings link lands here) or the
   // retired ?view=prebookings both open on holiday prebooks.
-  const [sourceFilter, setSourceFilter] = useState<"all" | OrderSourceKey>(() => {
+  const [sourceFilter, setSourceFilter] = useState<OrderSourceKey[]>(() => {
     const s = params.get("source") as OrderSourceKey | null;
-    if (s && SOURCE_KEYS.includes(s)) return s;
-    return params.get("view") === "prebookings" ? "prebook" : "all";
+    if (s && SOURCE_KEYS.includes(s)) return [s];
+    return params.get("view") === "prebookings" ? ["prebook"] : [];
   });
   const [sortKey, setSortKey] = useState<SortKey>("placed");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -339,8 +343,9 @@ export default function PurchasesPage() {
   const base = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders.filter((o) => {
-      if (channelFilter !== "all" && o.channel !== channelFilter) return false;
-      if (sourceFilter !== "all" && orderSource(o) !== sourceFilter) return false;
+      if (channelFilter.length && !channelFilter.includes(o.channel ?? "")) return false;
+      const src = orderSource(o);
+      if (sourceFilter.length && !(src && sourceFilter.includes(src))) return false;
       if (q) {
         const hay = [orderRef(o), o.business_name, o.contact_name, o.email]
           .filter(Boolean)
@@ -363,9 +368,9 @@ export default function PurchasesPage() {
 
   const filtered = useMemo(
     () =>
-      stateFilter === "all"
-        ? base
-        : base.filter((o) => fulfillmentState(o).key === stateFilter),
+      stateFilter.length
+        ? base.filter((o) => stateFilter.includes(fulfillmentState(o).key))
+        : base,
     [base, stateFilter]
   );
 
@@ -393,17 +398,29 @@ export default function PurchasesPage() {
   const sortedTotal = sorted.reduce((s, o) => s + Number(o.total ?? 0), 0);
 
   const lead = (
-    <Segmented
-      label="Which orders"
-      value={view}
-      onChange={changeView}
-      options={[
-        { key: "orders", label: "Orders" },
-        { key: "abandoned", label: "Abandoned carts" },
-        { key: "archived", label: "Archived" },
-      ]}
-    />
+    <div className="glass-seg shrink-0" role="group" aria-label="Which orders">
+      {(
+        [
+          { key: "orders", label: "Orders" },
+          { key: "abandoned", label: "Abandoned carts" },
+          { key: "archived", label: "Archived" },
+        ] as const
+      ).map((o) => (
+        <button key={o.key} type="button" aria-pressed={view === o.key} onClick={() => changeView(o.key)} className="glass-btn">
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
+
+  const filtersOn = stateFilter.length + sourceFilter.length + channelFilter.length;
+  function clearFilters() {
+    setQuery("");
+    setStateFilter([]);
+    setSourceFilter([]);
+    setChannelFilter([]);
+    setPage(0);
+  }
 
 
   return (
@@ -424,58 +441,57 @@ export default function PurchasesPage() {
         <>
           <div className="flex flex-wrap items-center gap-2">
             {lead}
-            <SearchBox
-              value={query}
+            <div className="relative min-w-[200px] max-w-[360px] flex-1">
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                placeholder="Search order #, buyer, email…"
+                aria-label="Search order number, buyer or email"
+                className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+              />
+            </div>
+            <MultiSelectFilter
+              selected={stateFilter}
               onChange={(v) => {
-                setQuery(v);
+                setStateFilter(v as FulfillmentKey[]);
                 setPage(0);
               }}
-              placeholder="Search order #, buyer, email…"
+              options={STATE_TABS.map((t) => ({ value: t.key, label: `${t.label} (${counts[t.key] ?? 0})` }))}
+              placeholder="All statuses"
+              searchPlaceholder="Type a status…"
+              noun="statuses"
             />
-            <select
-              value={stateFilter}
-              onChange={(e) => {
-                setStateFilter(e.target.value as typeof stateFilter);
+            <MultiSelectFilter
+              selected={sourceFilter}
+              onChange={(v) => {
+                setSourceFilter(v as OrderSourceKey[]);
                 setPage(0);
               }}
-              className={selectCls}
-              aria-label="Status"
-            >
-              {STATE_TABS.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.key === "all" ? "All statuses" : t.label} ({counts[t.key] ?? 0})
-                </option>
-              ))}
-            </select>
-            <select
-              value={sourceFilter}
-              onChange={(e) => {
-                setSourceFilter(e.target.value as typeof sourceFilter);
+              options={(["markettime", "faire", "prebook", "sassy", "ni"] as const).map((k) => ({ value: k, label: ORDER_SOURCE_LABELS[k] }))}
+              placeholder="All sources"
+              searchPlaceholder="Type a source…"
+              noun="sources"
+            />
+            <MultiSelectFilter
+              selected={channelFilter}
+              onChange={(v) => {
+                setChannelFilter(v);
                 setPage(0);
               }}
-              className={selectCls}
-              aria-label="Source"
-            >
-              <option value="all">All sources</option>
-              <option value="markettime">{ORDER_SOURCE_LABELS.markettime}</option>
-              <option value="faire">{ORDER_SOURCE_LABELS.faire}</option>
-              <option value="prebook">{ORDER_SOURCE_LABELS.prebook}</option>
-              <option value="sassy">{ORDER_SOURCE_LABELS.sassy}</option>
-              <option value="ni">{ORDER_SOURCE_LABELS.ni}</option>
-            </select>
-            <select
-              value={channelFilter}
-              onChange={(e) => {
-                setChannelFilter(e.target.value as typeof channelFilter);
-                setPage(0);
-              }}
-              className={selectCls}
-              aria-label="Channel"
-            >
-              <option value="all">All channels</option>
-              <option value="d2c">D2C</option>
-              <option value="wholesale">Wholesale</option>
-            </select>
+              options={CHANNEL_OPTIONS}
+              placeholder="All channels"
+              searchPlaceholder="Type a channel…"
+              noun="channels"
+            />
+            {filtersOn ? (
+              <button type="button" onClick={clearFilters} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
+                <X size={12} /> Clear filters
+              </button>
+            ) : null}
             <div className="ml-auto flex shrink-0 items-center gap-2">
               {(
                 [
@@ -489,9 +505,9 @@ export default function PurchasesPage() {
                   type="button"
                   onClick={() => void runSync(b.key)}
                   disabled={syncing !== null}
-                  className={toolbarBtnCls}
+                  className="glass-btn shrink-0"
                 >
-                  <RefreshCw size={13} className={syncing === b.key ? "animate-spin" : undefined} />
+                  <RefreshCw size={14} className={syncing === b.key ? "animate-spin" : "icon-spin"} />
                   {b.label}
                 </button>
               ))}
@@ -499,24 +515,24 @@ export default function PurchasesPage() {
           </div>
 
           {syncNote || actNote ? (
-            <p className="text-xs text-gray-500">{[syncNote, actNote].filter(Boolean).join(" · ")}</p>
+            <p className="text-xs text-ink-muted">{[syncNote, actNote].filter(Boolean).join(" · ")}</p>
           ) : null}
           {actError && !cancelling ? <ErrorBar message={actError} onDismiss={() => setActError(null)} /> : null}
 
           {picked.length ? (
-            <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm shadow-sm">
-              <span className="font-medium text-gray-900">{picked.length} selected</span>
+            <div className="glass-card sticky top-2 z-20 flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+              <span className="font-medium text-ink">{picked.length} selected</span>
               {view === "archived" ? (
-                <button type="button" disabled={acting} onClick={() => void act("unarchive")} className={toolbarBtnCls}>
+                <button type="button" disabled={acting} onClick={() => void act("unarchive")} className="glass-btn" style={smallBtn}>
                   Restore
                 </button>
               ) : (
-                <button type="button" disabled={acting} onClick={() => void act("archive")} className={toolbarBtnCls}>
+                <button type="button" disabled={acting} onClick={() => void act("archive")} className="glass-btn" style={smallBtn}>
                   Archive
                 </button>
               )}
               {orders.some((o) => picked.includes(o.id) && o.status === "cancelled") ? (
-                <button type="button" disabled={acting} onClick={() => void act("uncancel")} className={toolbarBtnCls}>
+                <button type="button" disabled={acting} onClick={() => void act("uncancel")} className="glass-btn" style={smallBtn}>
                   Undo cancel
                 </button>
               ) : null}
@@ -528,13 +544,14 @@ export default function PurchasesPage() {
                     setActError(null);
                     setCancelling(true);
                   }}
-                  className="inline-flex items-center rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  className="glass-btn text-red-700!"
+                  style={smallBtn}
                 >
                   Cancel…
                 </button>
               ) : null}
               {acting ? <Loader2 size={14} className="animate-spin text-gray-400" /> : null}
-              <button type="button" onClick={() => setPicked([])} className="ml-auto text-xs text-gray-500 hover:text-gray-900">
+              <button type="button" onClick={() => setPicked([])} className="ml-auto text-xs text-ink-muted hover:text-ink">
                 Clear
               </button>
             </div>
@@ -549,11 +566,11 @@ export default function PurchasesPage() {
             />
           ) : null}
 
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <div className="glass-card overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-gray-100 text-left text-[10px] uppercase tracking-wider text-gray-400">
-                  <th className="w-9 px-3 py-2">
+                <tr className="glass-table-head text-left text-[10px] uppercase tracking-wider text-ink-muted">
+                  <th className="w-9 px-3 py-2.5">
                     <input
                       type="checkbox"
                       aria-label="Select every order on this page"
@@ -571,14 +588,14 @@ export default function PurchasesPage() {
                   {COLUMNS.map((col) => {
                     const active = sortKey === col.key;
                     return (
-                      <th key={col.key} className={`px-3 py-2 font-medium ${col.align === "right" ? "text-right" : ""}`}>
+                      <th key={col.key} className={`px-3 py-2.5 font-medium ${col.align === "right" ? "text-right" : ""}`}>
                         <button
                           type="button"
                           onClick={() => toggleSort(col.key)}
                           title={`Sort by ${col.label}`}
                           className={`inline-flex items-center gap-1 uppercase tracking-wider ${
                             col.align === "right" ? "flex-row-reverse" : ""
-                          } ${active ? "text-gray-700" : "hover:text-gray-600"}`}
+                          } ${active ? "text-ink" : "hover:text-ink-secondary"}`}
                         >
                           {col.label}
                           {active ? (
@@ -617,20 +634,14 @@ export default function PurchasesPage() {
                 <TableMessage cols={COLUMNS.length + 1} icon={<Search size={18} />} title="No orders match">
                   <button
                     type="button"
-                    onClick={() => {
-                      setQuery("");
-                      setStateFilter("all");
-                      setSourceFilter("all");
-                      setChannelFilter("all");
-                      setPage(0);
-                    }}
-                    className="text-sm font-medium text-gray-900 underline-offset-2 hover:underline"
+                    onClick={clearFilters}
+                    className="text-sm font-medium text-ink underline-offset-2 hover:underline"
                   >
                     Clear filters
                   </button>
                 </TableMessage>
               ) : (
-                <tbody>
+                <tbody className="glass-rows">
                   {pageItems.map((o) => {
                     const units = (o.items ?? []).reduce((s, l) => s + (l?.quantity ?? 0), 0);
                     const wholesale = o.channel === "wholesale";
@@ -639,7 +650,7 @@ export default function PurchasesPage() {
                       <tr
                         key={o.id}
                         onClick={() => router.push(`/storefronts/purchases/${o.id}`)}
-                        className={`cursor-pointer border-b border-gray-50 transition-colors last:border-0 hover:bg-gray-50 ${picked.includes(o.id) ? "bg-gray-50" : ""}`}
+                        className={`cursor-pointer transition-colors hover:bg-white/70 ${picked.includes(o.id) ? "bg-brand-50/70" : ""}`}
                       >
                         <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                           <input
@@ -651,12 +662,12 @@ export default function PurchasesPage() {
                             }
                           />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-gray-900">{orderRef(o)}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500" title={new Date(o.created_at).toLocaleString()}>
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-ink">{orderRef(o)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted" title={new Date(o.created_at).toLocaleString()}>
                           {new Date(o.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "2-digit" })}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">{fmtShipDate(o.scheduled_ship_date)}</td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-gray-500">{fmtShipDate(o.shipped_at)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{fmtShipDate(o.scheduled_ship_date)}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{fmtShipDate(o.shipped_at)}</td>
                         <td className="px-3 py-2.5">
                           <span
                             className={
@@ -669,8 +680,8 @@ export default function PurchasesPage() {
                           </span>
                         </td>
                         <td className="px-3 py-2.5">
-                          <div className="font-medium text-gray-900">{o.business_name || o.contact_name || "Guest"}</div>
-                          {o.email ? <div className="text-gray-400">{o.email}</div> : null}
+                          <div className="font-medium text-ink">{o.business_name || o.contact_name || "Guest"}</div>
+                          {o.email ? <div className="text-ink-subtle">{o.email}</div> : null}
                           {/* Marketplace orders: which Fishbowl customer the
                               estimate will book under — or the no-match flag. */}
                           {isImportedOrder(o) ? (
@@ -683,10 +694,10 @@ export default function PurchasesPage() {
                             )
                           ) : null}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums text-gray-600">
+                        <td className="px-3 py-2.5 text-right tabular-nums text-ink-secondary">
                           {units || (o.items?.length ?? 0) || "—"}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-gray-900">
+                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-ink">
                           {o.total != null ? `$${Number(o.total).toFixed(2)}` : "—"}
                         </td>
                         <td className="px-3 py-2.5">
