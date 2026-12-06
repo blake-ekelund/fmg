@@ -64,21 +64,19 @@ export default function MultiSelectFilter({
   return (
     <div className="relative" ref={ref}>
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className={clsx(
-          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-          selected.length > 0
-            ? "border-gray-300 bg-white text-gray-900"
-            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300",
-        )}
+        aria-expanded={open}
+        data-active={selected.length > 0}
+        className="glass-btn w-full"
       >
         {label}
-        <ChevronDown size={13} className="text-gray-400" />
+        <ChevronDown size={14} className={clsx("ml-auto opacity-60", open && "rotate-180")} />
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-2 w-56 rounded-xl border border-gray-200 bg-white shadow-lg">
-          <div className="border-b border-gray-100 p-2">
+        <div className="glass-menu absolute left-0 top-full z-50 mt-2 w-56 overflow-hidden">
+          <div className="border-b border-brand-900/8 p-2">
             <div className="relative">
               <Search
                 size={12}
@@ -103,13 +101,13 @@ export default function MultiSelectFilter({
                   <button
                     key={o.value}
                     onClick={() => toggle(o.value)}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-gray-50"
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-brand-50/80"
                   >
                     <span
                       className={clsx(
                         "flex h-3.5 w-3.5 items-center justify-center rounded border",
                         checked
-                          ? "border-gray-900 bg-gray-900 text-white"
+                          ? "border-brand-700 bg-brand-700 text-white"
                           : "border-gray-300",
                       )}
                     >
@@ -123,7 +121,7 @@ export default function MultiSelectFilter({
           </div>
 
           {selected.length > 0 && (
-            <div className="border-t border-gray-100 p-2">
+            <div className="border-t border-brand-900/8 p-2">
               <button
                 onClick={() => onChange([])}
                 className="w-full rounded-md px-2 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"

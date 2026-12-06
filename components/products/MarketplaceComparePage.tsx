@@ -408,7 +408,7 @@ export default function MarketplaceComparePage() {
             disabled={!filtered.length}
             className="glass-btn glass-btn-primary"
           >
-            <Download size={15} />
+            <Download size={15} className="icon-download" />
             Download
           </button>
         </div>

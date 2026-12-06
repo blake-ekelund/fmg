@@ -49,14 +49,14 @@ export default function CustomersHeader({
         type="button"
         className="glass-btn shrink-0"
       >
-        <Download size={15} />
+        <Download size={15} className="icon-download" />
         {/* Label is hidden on desktop until lg (space is tight in the toolbar),
             but on phones this button sits in its own row with room to spare. */}
         <span className="md:hidden lg:inline">Export</span>
       </button>
 
       {showPicker && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[min(14rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white py-2 shadow-lg">
+        <div className="glass-menu absolute right-0 top-full z-50 mt-2 w-[min(14rem,calc(100vw-2rem))] overflow-hidden py-2" style={{ transformOrigin: "top right" }}>
           <div className="px-3 pb-2 border-b border-gray-100">
             <div className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">
               Pick columns

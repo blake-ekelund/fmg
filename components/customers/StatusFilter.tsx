@@ -98,17 +98,17 @@ export default function StatusFilter({
       {/* Right-aligned: this control lives at the right edge of the toolbar, so
           a left-anchored panel would hang off the viewport on narrow screens. */}
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[min(15rem,calc(100vw-2rem))] rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+        <div className="glass-menu absolute right-0 top-full z-50 mt-2 w-[min(15rem,calc(100vw-2rem))] overflow-hidden py-1" style={{ transformOrigin: "top right" }}>
           <button
             onClick={() => setStatuses([])}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-gray-50 md:py-1.5"
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-brand-50/80 md:py-1.5"
           >
             <span className="flex items-center gap-2">
               <span
                 className={clsx(
                   "flex h-3.5 w-3.5 items-center justify-center rounded border",
                   statuses.length === 0
-                    ? "border-gray-900 bg-gray-900 text-white"
+                    ? "border-brand-700 bg-brand-700 text-white"
                     : "border-gray-300",
                 )}
               >
@@ -132,14 +132,14 @@ export default function StatusFilter({
               <button
                 key={o.value}
                 onClick={() => toggle(o.value)}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-gray-50 md:py-1.5"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-brand-50/80 md:py-1.5"
               >
                 <span className="flex items-center gap-2">
                   <span
                     className={clsx(
                       "flex h-3.5 w-3.5 items-center justify-center rounded border",
                       checked
-                        ? "border-gray-900 bg-gray-900 text-white"
+                        ? "border-brand-700 bg-brand-700 text-white"
                         : "border-gray-300",
                     )}
                   >
