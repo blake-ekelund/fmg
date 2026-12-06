@@ -38,7 +38,7 @@ import {
   Check,
 } from "lucide-react";
 import clsx from "clsx";
-import { selectCls, toolbarBtnCls, primaryBtnCls, SearchBox } from "@/components/listPage";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { CardGridSkeleton, ListSkeleton } from "@/components/Skeletons";
 
 import type { EmailTemplate, TemplatePurpose } from "./types";
@@ -47,8 +47,13 @@ import { renderBlocksToEmailHtml } from "@/lib/email/renderBlocks";
 import { renderRawHtmlEmail } from "@/lib/email/rawHtml";
 import { renderTextEmail } from "@/lib/email/renderText";
 
-type BrandFilter = "all" | "ni" | "sassy";
-type ChannelFilter = "all" | "wholesale" | "d2c";
+type BrandKey = "ni" | "sassy";
+type ChannelKey = "wholesale" | "d2c";
+type SourceKey = "blocks" | "html" | "text";
+const BRAND_KEYS: BrandKey[] = ["ni", "sassy"];
+const CHANNEL_KEYS: ChannelKey[] = ["wholesale", "d2c"];
+const SOURCE_KEYS: SourceKey[] = ["blocks", "html", "text"];
+const SOURCE_LABEL: Record<SourceKey, string> = { blocks: "Designed", html: "HTML", text: "Text" };
 type SortKey = "updated" | "name" | "sends" | "grade" | "order";
 type ViewMode = "grid" | "list";
 
@@ -390,9 +395,11 @@ export default function TemplateLibrary({
   gradeScore,
 }: TemplateLibraryProps) {
   const [query, setQuery] = useState("");
-  const [brand, setBrand] = useState<BrandFilter>("all");
-  const [channel, setChannel] = useState<ChannelFilter>("all");
-  const [purpose, setPurpose] = useState<TemplatePurpose | "all">("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [brand, setBrand] = useState<BrandKey[]>([]);
+  const [channel, setChannel] = useState<ChannelKey[]>([]);
+  const [purpose, setPurpose] = useState<TemplatePurpose[]>([]);
+  const [source, setSource] = useState<SourceKey[]>([]);
   const [inUseOnly, setInUseOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("updated");
   const [view, setView] = useState<ViewMode>("grid");
@@ -467,18 +474,23 @@ export default function TemplateLibrary({
   }
 
   // A "both" template works for either brand / audience, so it shows under each.
-  const matchesBrand = (t: EmailTemplate, b: BrandFilter) => b === "all" || !t.brand || t.brand === "both" || t.brand === b;
-  const matchesChannel = (t: EmailTemplate, c: ChannelFilter) =>
-    c === "all" || !t.channel || t.channel === "both" || t.channel === c;
+  const matchesBrand = (t: EmailTemplate, b: BrandKey[]) =>
+    !b.length || !t.brand || t.brand === "both" || b.includes(t.brand as BrandKey);
+  const matchesChannel = (t: EmailTemplate, c: ChannelKey[]) =>
+    !c.length || !t.channel || t.channel === "both" || c.includes(t.channel as ChannelKey);
 
   const brandCounts = useMemo(
     () => ({
-      all: templates.length,
-      ni: templates.filter((t) => matchesBrand(t, "ni")).length,
-      sassy: templates.filter((t) => matchesBrand(t, "sassy")).length,
+      ni: templates.filter((t) => matchesBrand(t, ["ni"])).length,
+      sassy: templates.filter((t) => matchesBrand(t, ["sassy"])).length,
     }),
     [templates],
   );
+  const sourceCounts = useMemo(() => {
+    const c: Record<SourceKey, number> = { blocks: 0, html: 0, text: 0 };
+    for (const t of templates) c[(t.source ?? "blocks") as SourceKey] = (c[(t.source ?? "blocks") as SourceKey] ?? 0) + 1;
+    return c;
+  }, [templates]);
 
   // Only offer purposes that some template actually has.
   const purposeOptions = useMemo(() => {
@@ -494,7 +506,8 @@ export default function TemplateLibrary({
     const list = templates.filter((t) => {
       if (folder === UNFILED ? !!t.folder : folder ? t.folder !== folder : false) return false;
       if (!matchesBrand(t, brand) || !matchesChannel(t, channel)) return false;
-      if (purpose !== "all" && !toPurposeArray(t.purpose).includes(purpose)) return false;
+      if (purpose.length && !toPurposeArray(t.purpose).some((p) => purpose.includes(p))) return false;
+      if (source.length && !source.includes((t.source ?? "blocks") as SourceKey)) return false;
       if (inUseOnly && !(usage[t.id]?.length ?? 0)) return false;
       if (!q) return true;
       return [t.name, t.subject, t.description, t.preview_text].some((s) => s?.toLowerCase().includes(q));
@@ -514,99 +527,150 @@ export default function TemplateLibrary({
     return sorted;
     // gradeScore is a fresh closure each render; grades only matter when sorting by grade.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [templates, folder, query, brand, channel, purpose, inUseOnly, sort, sendCounts, usage, sort === "grade" ? gradeScore : null]);
+  }, [templates, folder, query, brand, channel, purpose, source, inUseOnly, sort, sendCounts, usage, sort === "grade" ? gradeScore : null]);
 
-  const filtered = query.trim() !== "" || brand !== "all" || channel !== "all" || purpose !== "all" || inUseOnly;
+  const filtered = query.trim() !== "" || brand.length + channel.length + purpose.length + source.length > 0 || inUseOnly;
   function clearFilters() {
     setQuery("");
-    setBrand("all");
-    setChannel("all");
-    setPurpose("all");
+    setBrand([]);
+    setChannel([]);
+    setPurpose([]);
+    setSource([]);
     setInUseOnly(false);
   }
 
   const newButton = (
     <button
       onClick={onNew}
-      className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800"
+      className="glass-btn glass-btn-primary"
     >
-      <Plus size={16} />
+      <Plus size={15} className="icon-turn" />
       New template
     </button>
   );
 
   return (
     <div className="space-y-3">
-      {/* Single-row toolbar — same header as the Catalog pages: search,
-          dropdown filters with counts, then view + actions on the right. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search by name, subject, or notes…" />
-        <select value={brand} onChange={(e) => setBrand(e.target.value as BrandFilter)} className={selectCls} title="Filter by brand">
-          <option value="all">All brands ({brandCounts.all})</option>
-          <option value="ni">Natural Inspirations ({brandCounts.ni})</option>
-          <option value="sassy">Sassy ({brandCounts.sassy})</option>
-        </select>
-        <select value={channel} onChange={(e) => setChannel(e.target.value as ChannelFilter)} className={selectCls} title="Filter by audience">
-          <option value="all">Everyone</option>
-          <option value="wholesale">Wholesale</option>
-          <option value="d2c">D2C</option>
-        </select>
+      {/* Single-row toolbar, every control the same glass and height: search,
+          tick-several filters, then sort, view and actions on the right. */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[200px] max-w-[320px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name, subject, or notes…"
+            aria-label="Search templates"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+          />
+        </div>
+        <MultiSelectFilter
+          selected={brand}
+          onChange={(v) => setBrand(BRAND_KEYS.filter((k) => v.includes(k)))}
+          options={[
+            { value: "ni", label: `Natural Inspirations (${brandCounts.ni})` },
+            { value: "sassy", label: `Sassy (${brandCounts.sassy})` },
+          ]}
+          placeholder="All brands"
+          searchPlaceholder="Type a brand…"
+          noun="brands"
+          title="Filter by brand"
+        />
+        <MultiSelectFilter
+          selected={channel}
+          onChange={(v) => setChannel(CHANNEL_KEYS.filter((k) => v.includes(k)))}
+          options={[
+            { value: "wholesale", label: "Wholesale" },
+            { value: "d2c", label: "D2C" },
+          ]}
+          placeholder="Everyone"
+          searchPlaceholder="Type an audience…"
+          noun="audiences"
+          title="Filter by audience"
+        />
         {purposeOptions.length > 0 && (
-          <select value={purpose} onChange={(e) => setPurpose(e.target.value as TemplatePurpose | "all")} className={selectCls} title="Filter by purpose">
-            <option value="all">Any purpose</option>
-            {purposeOptions.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <MultiSelectFilter
+            selected={purpose}
+            onChange={(v) => setPurpose(purposeOptions.map((p) => p.value).filter((k) => v.includes(k)))}
+            options={purposeOptions.map((p) => ({ value: p.value, label: p.label }))}
+            placeholder="Any purpose"
+            searchPlaceholder="Type a purpose…"
+            noun="purposes"
+            title="Filter by purpose"
+          />
         )}
+        <MultiSelectFilter
+          selected={source}
+          onChange={(v) => setSource(SOURCE_KEYS.filter((k) => v.includes(k)))}
+          options={SOURCE_KEYS.map((k) => ({ value: k, label: `${SOURCE_LABEL[k]} (${sourceCounts[k]})` }))}
+          placeholder="Any type"
+          searchPlaceholder="Type a kind of email…"
+          noun="types"
+          title="Filter by how the email was made"
+        />
         {inUseCount > 0 && (
           <button
+            type="button"
             onClick={() => setInUseOnly((v) => !v)}
+            aria-pressed={inUseOnly}
             title="Only templates an automation sends"
-            className={clsx(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-              inUseOnly ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-            )}
+            className="glass-btn shrink-0"
           >
-            <Workflow size={13} />
+            <Workflow size={15} />
             In automations
-            <span className={clsx("tabular-nums", inUseOnly ? "text-indigo-400" : "text-gray-300")}>{inUseCount}</span>
+            <span className="tabular-nums text-ink-subtle">{inUseCount}</span>
+          </button>
+        )}
+        {filtered && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <X size={12} /> Clear filters
           </button>
         )}
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={selectCls} title="Sort">
+        <div className="ml-auto flex shrink-0 items-center gap-2.5">
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
+            title="Sort"
+          >
             {folder && folder !== UNFILED && <option value="order">Sequence order</option>}
             <option value="updated">Recently edited</option>
             <option value="name">Name A–Z</option>
             <option value="sends">Most sent</option>
             <option value="grade">Needs work (lowest grade)</option>
           </select>
-          <div className="flex rounded-lg border border-gray-200 bg-white p-0.5">
+          <div className="glass-seg shrink-0" role="group" aria-label="View">
             {(["grid", "list"] as const).map((v) => (
               <button
                 key={v}
+                type="button"
                 onClick={() => chooseView(v)}
+                aria-pressed={view === v}
+                aria-label={v === "grid" ? "Gallery" : "List"}
                 title={v === "grid" ? "Gallery" : "List"}
-                className={clsx("rounded-md p-1 transition", view === v ? "bg-gray-900 text-white" : "text-gray-400 hover:text-gray-700")}
+                className="glass-btn"
               >
-                {v === "grid" ? <LayoutGrid size={14} /> : <List size={14} />}
+                {v === "grid" ? <LayoutGrid size={15} /> : <List size={15} className="icon-lines" />}
               </button>
             ))}
           </div>
           <button
+            type="button"
             onClick={onGradeAll}
             disabled={grading || templates.length === 0}
             title="Have AI score every template for content, design, subject line, deliverability, accessibility, and brand"
-            className={toolbarBtnCls}
+            className="glass-btn"
           >
-            {grading ? <Loader2 size={14} className="animate-spin" /> : <GraduationCap size={14} />}
+            {grading ? <Loader2 size={15} className="animate-spin" /> : <GraduationCap size={15} />}
             {grading ? "Grading…" : "Grade emails"}
           </button>
-          <button onClick={onNew} className={primaryBtnCls}>
-            <Plus size={14} />
+          <button type="button" onClick={onNew} className="glass-btn glass-btn-primary">
+            <Plus size={15} className="icon-turn" />
             New template
           </button>
         </div>
@@ -614,16 +678,14 @@ export default function TemplateLibrary({
 
       {/* Folders: emails that belong together (a welcome series, abandoned cart…) */}
       {foldersReady && folders.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => openFolder(null)}
-            className={clsx(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
-              folder === null ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-            )}
+            aria-pressed={folder === null}
+            className="glass-btn"
           >
             All emails
-            <span className={clsx("tabular-nums", folder === null ? "text-white/60" : "text-gray-300")}>{templates.length}</span>
+            <span className="tabular-nums opacity-60">{templates.length}</span>
           </button>
           {folders.map((f) => {
             const on = folder === f.name;
@@ -632,27 +694,23 @@ export default function TemplateLibrary({
                 key={f.name}
                 onClick={() => openFolder(on ? null : f.name)}
                 title={`${f.count} email${f.count === 1 ? "" : "s"} in ${f.name}`}
-                className={clsx(
-                  "inline-flex max-w-[16rem] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition",
-                  on ? "border-amber-300 bg-amber-50 text-amber-900" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300",
-                )}
+                aria-pressed={on}
+                className="glass-btn max-w-[16rem]"
               >
-                {on ? <FolderOpen size={14} className="shrink-0 text-amber-500" /> : <Folder size={14} className="shrink-0 text-amber-500" />}
+                {on ? <FolderOpen size={15} className="shrink-0 text-amber-500" /> : <Folder size={15} className="icon-folder shrink-0 text-amber-500" />}
                 <span className="truncate">{f.name}</span>
-                <span className={clsx("tabular-nums", on ? "text-amber-500" : "text-gray-300")}>{f.count}</span>
+                <span className="tabular-nums opacity-60">{f.count}</span>
               </button>
             );
           })}
           {unfiledCount > 0 && (
             <button
               onClick={() => openFolder(folder === UNFILED ? null : UNFILED)}
-              className={clsx(
-                "inline-flex items-center gap-1.5 rounded-xl border border-dashed px-3 py-2 text-xs font-medium transition",
-                folder === UNFILED ? "border-gray-400 bg-gray-100 text-gray-800" : "border-gray-200 text-gray-500 hover:border-gray-300",
-              )}
+              aria-pressed={folder === UNFILED}
+              className="glass-btn"
             >
               Not in a folder
-              <span className="tabular-nums text-gray-300">{unfiledCount}</span>
+              <span className="tabular-nums opacity-60">{unfiledCount}</span>
             </button>
           )}
         </div>
@@ -660,7 +718,7 @@ export default function TemplateLibrary({
 
       {/* Open folder: its name (click to rename) */}
       {folder && folder !== UNFILED && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-100 bg-amber-50/60 px-4 py-2.5">
+        <div className="glass-card flex items-center gap-2 px-4 py-2.5">
           <FolderOpen size={16} className="shrink-0 text-amber-500" />
           {renaming !== null ? (
             <form
@@ -676,26 +734,26 @@ export default function TemplateLibrary({
                 onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
                 maxLength={60}
                 autoFocus
-                className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-sm outline-none focus:border-amber-400 md:max-w-xs"
+                className="glass-input min-w-0 flex-1 px-3 md:max-w-xs"
               />
-              <button type="submit" className="rounded-lg bg-gray-900 px-2.5 py-1 text-xs font-medium text-white">
+              <button type="submit" className="glass-btn glass-btn-primary">
                 Save
               </button>
-              <button type="button" onClick={() => setRenaming(null)} className="text-xs text-gray-500 hover:text-gray-800">
+              <button type="button" onClick={() => setRenaming(null)} className="glass-btn">
                 Cancel
               </button>
             </form>
           ) : (
             <>
-              <span className="min-w-0 truncate text-sm font-semibold text-gray-900">{folder}</span>
+              <span className="min-w-0 truncate text-sm font-semibold text-ink">{folder}</span>
               <button
                 onClick={() => setRenaming(folder)}
-                className="rounded-lg p-1 text-gray-400 transition hover:bg-white hover:text-gray-700"
+                className="rounded-lg p-1 text-ink-subtle transition hover:bg-white hover:text-ink"
                 title="Rename folder"
               >
                 <Pencil size={13} />
               </button>
-              <span className="ml-auto hidden text-xs text-gray-500 sm:inline">
+              <span className="ml-auto hidden text-xs text-ink-muted sm:inline">
                 Emails that belong together, shown in the order they send.
               </span>
             </>
@@ -705,16 +763,11 @@ export default function TemplateLibrary({
 
       {/* Count + grade run status (the result arrives as a toast) */}
       <div className="flex items-center gap-4 text-xs">
-        <span className="text-gray-500">
-          {filtered || folder ? `${shown.length} of ${templates.length} templates` : `${templates.length} templates`}
+        <span className="text-ink-muted">
+          {filtered || folder ? `Showing ${shown.length} of ${templates.length} templates` : `${templates.length} templates`}
         </span>
-        {filtered && (
-          <button onClick={clearFilters} className="font-medium text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline">
-            Clear filters
-          </button>
-        )}
         {grading && (
-          <span className="text-gray-400">Scoring each template with AI — you can keep working; a notice says when it&apos;s done.</span>
+          <span className="text-ink-subtle">Scoring each template with AI — you can keep working; a notice says when it&apos;s done.</span>
         )}
       </div>
 
@@ -740,10 +793,10 @@ export default function TemplateLibrary({
           <div className="mt-4">{newButton}</div>
         </div>
       ) : shown.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 py-16 text-center">
-          <Search size={28} className="mb-3 text-gray-200" />
-          <div className="text-sm font-medium text-gray-700">No templates match</div>
-          <button onClick={clearFilters} className="mt-2 text-xs font-medium text-indigo-600 hover:underline">
+        <div className="glass-card flex flex-col items-center justify-center py-16 text-center">
+          <Search size={28} className="mb-3 text-ink-subtle" />
+          <div className="text-sm font-medium text-ink-secondary">No templates match</div>
+          <button onClick={clearFilters} className="mt-2 text-xs font-medium text-brand-700 hover:underline">
             Clear filters
           </button>
         </div>
@@ -767,11 +820,11 @@ export default function TemplateLibrary({
           ))}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="glass-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-100 bg-gray-50 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                <tr className="glass-table-head text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                   <th className="px-4 py-2.5 font-semibold">Template</th>
                   <th className="px-3 py-2.5 font-semibold">Type</th>
                   <th className="hidden px-3 py-2.5 font-semibold md:table-cell">Audience</th>
@@ -782,20 +835,20 @@ export default function TemplateLibrary({
                   <th className="px-3 py-2.5" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="glass-rows">
                 {shown.map((t) => {
                   const count = sendCounts[t.id];
                   const usedBy = usage[t.id] ?? [];
                   return (
-                    <tr key={t.id} onClick={() => onOpen(t)} className="group cursor-pointer transition hover:bg-gray-50">
+                    <tr key={t.id} onClick={() => onOpen(t)} className="group cursor-pointer transition hover:bg-white/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/80 text-ink-subtle ring-1 ring-brand-900/5">
                             <SourceIcon t={t} />
                           </div>
                           <div className="min-w-0">
-                            <div className="max-w-[280px] truncate font-medium text-gray-800">{t.name || "Untitled"}</div>
-                            <div className="max-w-[280px] truncate text-[11px] text-gray-500">{t.subject || "(no subject)"}</div>
+                            <div className="max-w-[280px] truncate font-medium text-ink">{t.name || "Untitled"}</div>
+                            <div className="max-w-[280px] truncate text-[11px] text-ink-muted">{t.subject || "(no subject)"}</div>
                             {t.folder && folder !== t.folder && (
                               <div className="mt-0.5 inline-flex max-w-[280px] items-center gap-1 text-[10px] font-medium text-amber-700">
                                 <Folder size={10} className="shrink-0" />
@@ -972,7 +1025,7 @@ function TemplateCard({
   return (
     <div
       onClick={onOpen}
-      className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:border-gray-300 hover:shadow-md"
+      className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/90 bg-white/75 shadow-sm ring-1 ring-brand-900/5 transition hover:bg-white hover:shadow-md"
     >
       <div className="relative border-b border-gray-100">
         <EmailThumb
