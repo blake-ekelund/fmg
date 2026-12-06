@@ -30,6 +30,11 @@
  *               for byte. imageNumber 1 was accepted (200, no validation
  *               errors) but no extra image appeared within a minute or later:
  *               extra images do NOT work through this endpoint as sent.
+ *               WRONG (found 2026-12-06): the extra image DID land
+ *               (160-00-04_1.jpg). GET /items/{id} never reports extra images
+ *               (additionalImageUrl is null there even for items that have
+ *               them); only GET /items/images/{id} does. This script now reads
+ *               extras from that endpoint, and adds into the next free slot.
  *   Faire       the list plus one new URL adds one image at the end and keeps
  *               the others' ids and order; DELETE removes just that one. But
  *               an image sent without its tags has its tags cleared (Hero,
@@ -113,10 +118,17 @@ async function main() {
       const read = async () => {
         const item = await mt.getMarketTimeItem(MT_RECORD);
         if (!item) throw new Error("the test item is gone");
+        // Extra images are only reported by the images endpoint, as file names.
+        const res = await fetch(`https://publicapi.markettime.com/mtpublic/api/v1/${encodeURIComponent(id.who)}/items/images/${MT_RECORD}`, {
+          cache: "no-store",
+          headers: { "x-api-key": id.key, Accept: "application/json" },
+        });
+        const images = ((await res.json().catch(() => null)) as { response?: Rec } | null)?.response;
+        if (!res.ok || !images) throw new Error(`couldn't read the test item's images (${res.status})`);
         return {
           item,
           main: typeof item.primaryImageUrl === "string" ? item.primaryImageUrl : "",
-          extra: (Array.isArray(item.additionalImageUrl) ? item.additionalImageUrl : []).map(String),
+          extra: (Array.isArray(images.additionalImageUrl) ? images.additionalImageUrl : []).map(String),
         };
       };
       /** Images are fetched by MarketTime in the background: wait for a change. */
@@ -145,14 +157,18 @@ async function main() {
         const row = (imagePath: string, imageNumber: number, extra: Rec = {}) => ({ itemNumber: MT_ITEM, manufacturerID: id.who, imagePath, imageNumber, ...extra });
 
         let pass = true;
-        await put([row(test.url, 1)]);
+        // The next free extra slot (1 to 6), so an extra already there isn't overwritten.
+        const slot = start.extra.length + 1;
+        if (slot > 6) throw new Error("the test item already has 6 extra images, MarketTime's limit");
+        say("extra images at the start", null, `${start.extra.join(", ") || "none"}; adding at imageNumber ${slot}`);
+        await put([row(test.url, slot)]);
         const a = await until((r) => r.extra.length > start.extra.length);
-        pass = say("A. an extra image was added", a.extra.length === start.extra.length + 1, `${a.extra.length} extra`) && pass;
+        pass = say("A. an extra image was added", a.extra.length === start.extra.length + 1, a.extra.join(", ")) && pass;
         pass = say("A. the main image was left alone", a.hash === startHash) && pass;
 
-        await put([row(test.url, 1, { recordDeleted: "true" })]);
+        await put([row(test.url, slot, { recordDeleted: "true" })]);
         const b = await until((r) => r.extra.length === start.extra.length);
-        pass = say("B. the extra image was taken off", b.extra.length === start.extra.length, `${b.extra.length} extra`) && pass;
+        pass = say("B. the extra image was taken off", b.extra.length === start.extra.length, b.extra.join(", ") || "none left") && pass;
 
         await put([row(test.url, 0)]);
         const c = await until((_, h) => h !== startHash);

@@ -27,9 +27,8 @@
  * Undo puts the earlier list back: removed photos return from the saved
  * copies, added ones are deleted, the order and tags are restored.
  *
- * MarketTime is not handled here. It takes one main image from FMG
- * (lib/marketplaceImagePush.ts); its extra images can't be added or removed
- * through its API as far as we have proven.
+ * MarketTime is not handled here: lib/marketplaceImageSetMt.ts sets its main
+ * image and extra images.
  */
 import { supabaseServer } from "@/lib/supabaseServer";
 import { faireHitsBySku, forgetMarketplaceCompare } from "@/lib/marketplaceCompare";

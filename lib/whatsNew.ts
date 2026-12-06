@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-markettime-extra-photos",
+    date: "2026-12-06",
+    title: "Set all of MarketTime's photos from a product",
+    body:
+      "On a product's Media tab, the MarketTime box now sets the main image and up to six extra images in one go. Tick the photos to use, click Make main on the one that should lead, then Update MarketTime's photos. Anything replaced or removed is saved first, so it can be undone. The Marketplaces grid also counts MarketTime's extra images now.",
+  },
+  {
     id: "2026-12-06-marketplaces-one-grid",
     date: "2026-12-06",
     title: "One grid and one push for MarketTime and Faire",

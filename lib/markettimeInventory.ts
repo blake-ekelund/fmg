@@ -189,14 +189,64 @@ export async function pushMarketTimeQty(changes: QtyChange[]): Promise<{ sent: n
 
 /**
  * PUT /bulk-import/itemImage: give MarketTime a URL to download as an item's
- * image. imageNumber 0 is the main image, and that is the only slot proven to
- * work: a live test (scripts/marketplace-image-test.ts) had imageNumber 1
- * accepted with no error and never shown.
+ * image. imageNumber 0 is the main image; 1 to 6 are the extra images.
+ *
+ * What live tests on the hidden item found (2026-12-06):
+ *   - An image is stored byte for byte, as <itemNumber>.jpg (main) or
+ *     <itemNumber>_<n>.jpg (extra n), usually within seconds.
+ *   - A number that already holds an image REPLACES it. A new number ADDS one,
+ *     always as the next in line whatever number was sent, so ONLY EVER ADD AT
+ *     count + 1: an image added with a gap (number 3 when one extra existed)
+ *     ended up as number 2 and could then not be deleted, and neither could
+ *     the one before it.
+ *   - `remove` (recordDeleted) takes an extra image off. It worked every time
+ *     for images added in order, also after being replaced, and the ones after
+ *     it move down. When MarketTime finds nothing to delete it says so, and
+ *     that is thrown here.
  */
-export async function putMarketTimeItemImage(itemNumber: string, imagePath: string, imageNumber = 0): Promise<void> {
+export async function putMarketTimeItemImage(itemNumber: string, imagePath: string, imageNumber = 0, remove = false): Promise<void> {
   const id = markettimeIdentity();
   if (!id) throw new Error("MarketTime isn't configured (API key or manufacturer id missing).");
-  const json = await call("PUT", "/bulk-import/itemImage", [{ itemNumber, manufacturerID: id.who, imagePath, imageNumber }]);
+  const json = await call("PUT", "/bulk-import/itemImage", [{ itemNumber, manufacturerID: id.who, imagePath, imageNumber, ...(remove ? { recordDeleted: "true" } : {}) }]);
   const errors = (json.response as { validationErrors?: unknown[] } | undefined)?.validationErrors ?? [];
-  if (errors.length) throw new Error(`MarketTime wouldn't take the image: ${JSON.stringify(errors).slice(0, 300)}`);
+  if (errors.length) throw new Error(`MarketTime wouldn't ${remove ? "remove" : "take"} the image: ${JSON.stringify(errors).slice(0, 300)}`);
+}
+
+/** An item's images as MarketTime files them: file names, the extras in order. */
+export type MtImages = { main: string; extras: string[] };
+
+const imagesOf = (r: Record<string, unknown>): MtImages => ({
+  main: typeof r.primaryImageUrl === "string" ? r.primaryImageUrl : "",
+  extras: (Array.isArray(r.additionalImageUrl) ? r.additionalImageUrl : []).filter((x): x is string => typeof x === "string" && !!x),
+});
+
+/**
+ * GET /items/images/{id}. The ONLY read that reports extra images: GET /items
+ * and GET /items/{id} answer additionalImageUrl null even when an item has them.
+ */
+export async function getMarketTimeItemImages(recordID: number): Promise<MtImages> {
+  const json = await call("GET", `/items/images/${recordID}`);
+  const r = Array.isArray(json.response) ? json.response[0] : json.response;
+  if (!r || typeof r !== "object") throw new Error("MarketTime didn't return that item's images.");
+  return imagesOf(r as Record<string, unknown>);
+}
+
+/** Every item's images, by upper-cased item number (GET /items/images, paged). */
+export async function listMarketTimeItemImages(): Promise<Map<string, MtImages>> {
+  const out = new Map<string, MtImages>();
+  for (let offset = 0; offset < 20_000; offset += 250) {
+    const json = await call("GET", `/items/images?offset=${offset}&size=250&sort=itemNumber&sortType=1`);
+    const rows = (Array.isArray(json.response) ? json.response : []) as Record<string, unknown>[];
+    for (const r of rows) if (typeof r.itemNumber === "string") out.set(r.itemNumber.trim().toUpperCase(), imagesOf(r));
+    if (rows.length < 250) break;
+  }
+  return out;
+}
+
+/** Where MarketTime serves an item's image files from (the folder of its main image). */
+export function markettimeImageUrl(item: MtItem, fileName: string): string {
+  if (/^https?:\/\//i.test(fileName)) return fileName;
+  const main = typeof item.primaryImageUrl === "string" ? item.primaryImageUrl.split("?")[0] : "";
+  const dir = main.includes("/") ? main.replace(/[^/]+$/, "") : `https://reptime-prod-item-images.s3.us-east-2.amazonaws.com/${markettimeIdentity()?.who ?? ""}/`;
+  return dir + fileName;
 }

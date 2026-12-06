@@ -5,6 +5,7 @@ import type { UserRole } from "@/components/UserContext";
 import { buildPushPlan, pushToListing, readPushLog, undoPush } from "@/lib/marketplacePush";
 import { pushImage } from "@/lib/marketplaceImagePush";
 import { setFairePhotos } from "@/lib/marketplaceImageSet";
+import { setMarketTimePhotos } from "@/lib/marketplaceImageSetMt";
 import { PUSH_FIELDS, type PushField, type PushSite } from "@/lib/marketplacePushRules";
 import { liveSummary, syncLive } from "@/lib/marketplaceLive";
 import { readLive, setPaused, turnOff } from "@/lib/marketplaceLiveStore";
@@ -20,6 +21,7 @@ export const maxDuration = 300;
  * POST /api/marketplace/push  { action: "push", sku, site, fields: [...], seen: { field: value } }
  * POST /api/marketplace/push  { action: "image", sku, site, assetId }   one FMG photo (lib/marketplaceImagePush.ts)
  * POST /api/marketplace/push  { action: "photos", sku, site: "faire", use: [assetId…], keep: [imageId…] }   set the listing's whole photo list (lib/marketplaceImageSet.ts)
+ * POST /api/marketplace/push  { action: "photos", sku, site: "markettime", use: [assetId…] }              main image then extras, in that order (lib/marketplaceImageSetMt.ts)
  * POST /api/marketplace/push  { action: "undo", id }
  * POST /api/marketplace/push  { action: "sync", sku }                   after a save: send this product's LIVE fields (lib/marketplaceLive.ts)
  * POST /api/marketplace/push  { action: "live-off", sku, site, fields? } stop sending a product's fields on their own
@@ -117,8 +119,9 @@ export async function POST(request: Request) {
       return NextResponse.json(await pushImage({ site: body.site, sku: body.sku, assetId: body.assetId, user: who }));
     }
     if (body?.action === "photos") {
-      if (!body.sku || body.site !== "faire") return NextResponse.json({ error: "Send a sku. Photo lists can be set on Faire only." }, { status: 400 });
+      if (!body.sku || !isSite(body.site)) return NextResponse.json({ error: "Send a sku and a site (markettime or faire)." }, { status: 400 });
       const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 100) : []);
+      if (body.site === "markettime") return NextResponse.json(await setMarketTimePhotos({ sku: body.sku, use: strings(body.use), user: who }));
       return NextResponse.json(await setFairePhotos({ sku: body.sku, use: strings(body.use), keep: strings(body.keep), user: who }));
     }
     if (body?.action !== "push") return NextResponse.json({ error: "Send an action: push, image, photos, undo, sync, live-off or pause." }, { status: 400 });

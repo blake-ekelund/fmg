@@ -16,8 +16,10 @@ import type { PushLogRow, PushOutcome } from "@/lib/marketplacePush";
  *               Faire that are ticked "Keep". Everything else on the listing is
  *               removed (lib/marketplaceImageSet.ts). A kept photo is also
  *               saved to this product's photos, so the stores show it too.
- *   MarketTime  takes one main image from FMG (lib/marketplaceImagePush.ts).
- *               Its extra images can't be added or removed from here.
+ *   MarketTime  one button sets its main image and extra images (up to 6):
+ *               the ticked product photos in order, the picked one first
+ *               (lib/marketplaceImageSetMt.ts). Extra images beyond those are
+ *               taken off.
  * Nothing changes until an owner or admin confirms. Every change is logged and
  * can be undone.
  */
@@ -26,6 +28,8 @@ type Site = "markettime" | "faire";
 type Loaded = ProductPhotos & { canPush: boolean; logReady: boolean; log: PushLogRow[] };
 
 const SITE_NAME: Record<Site, string> = { markettime: "MarketTime", faire: "Faire" };
+/** MarketTime holds a main image and 6 extra ones. */
+const MT_MAX = 7;
 
 async function call<T>(method: "GET" | "POST", url: string, body?: unknown): Promise<T> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -54,6 +58,7 @@ function Tile({
   onToggle,
   disabled,
   radio,
+  action,
 }: {
   url: string;
   label: string;
@@ -63,6 +68,8 @@ function Tile({
   onToggle?: () => void;
   disabled?: boolean;
   radio?: boolean;
+  /** A small text button under the photo. */
+  action?: { label: string; onClick: () => void };
 }) {
   return (
     <li className={clsx("w-[96px]", checked === false && !radio && "opacity-60")}>
@@ -85,6 +92,11 @@ function Tile({
       <div className="mt-0.5 truncate text-xs font-medium text-gray-700">{label}</div>
       {sub && (
         <div className={clsx("truncate text-[11px]", tone === "ok" ? "text-emerald-700" : tone === "warn" ? "text-red-700" : "text-gray-500")}>{sub}</div>
+      )}
+      {action && (
+        <button type="button" disabled={disabled} onClick={action.onClick} className="text-[11px] font-medium text-gray-700 underline hover:text-gray-900 disabled:opacity-50">
+          {action.label}
+        </button>
       )}
     </li>
   );
@@ -114,7 +126,8 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
   // every product photo is used, and nothing that is only on Faire is kept.
   const [skip, setSkip] = useState<string[]>([]);
   const [keep, setKeep] = useState<string[]>([]);
-  // MarketTime: the product photo to use as the main image (the first, unless another is picked).
+  // MarketTime: product photos left OUT, and the one to use as the main image (the first ticked, unless another is picked).
+  const [mtSkip, setMtSkip] = useState<string[]>([]);
   const [mainPick, setMainPick] = useState<string | null>(null);
   const [asking, setAsking] = useState<Site | null>(null);
 
@@ -177,7 +190,12 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
 
   const canPush = !!photos?.canPush && !!photos.logReady;
   const fmg: FmgPhoto[] = photos?.fmg ?? [];
-  const mainPhoto = fmg.find((p) => p.id === mainPick) ?? fmg[0] ?? null;
+  /* What MarketTime would be sent: the main image, then the other ticked photos in order, 7 at most. */
+  const mtTicked = fmg.filter((p) => !mtSkip.includes(p.id));
+  const mainPhoto = mtTicked.find((p) => p.id === mainPick) ?? mtTicked[0] ?? null;
+  const mtOrder = mainPhoto ? [mainPhoto, ...mtTicked.filter((p) => p.id !== mainPhoto.id)] : [];
+  const mtSend = mtOrder.slice(0, MT_MAX);
+  const mtNow = photos?.markettime.photos.length ?? 0;
 
   return (
     <section>
@@ -307,57 +325,81 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
             )}
           </Shell>
 
-          {/* ── MarketTime: the main image ── */}
+          {/* ── MarketTime: the main image and the extras ── */}
           <Shell name="MarketTime" site={photos.markettime}>
             <Label>On MarketTime now</Label>
             {photos.markettime.photos.length ? (
               <ul className="mt-1.5 flex flex-wrap gap-2">
                 {photos.markettime.photos.map((p, i) => (
-                  <Tile key={`${i}-${p.url}`} url={p.url} label={p.label} sub={i === 0 ? "Replaced from FMG" : "Changed on MarketTime only"} />
+                  <Tile key={`${i}-${p.url}`} url={p.url} label={p.label} />
                 ))}
               </ul>
             ) : (
               <p className="mt-1 text-sm text-gray-500">The MarketTime listing has no photo.</p>
             )}
-            {canPush && fmg.length > 0 && (
+            {fmg.length > 0 ? (
               <>
-                <Label>Main image · pick one of this product&apos;s photos</Label>
+                <Label>This product&apos;s photos · tick up to {MT_MAX}; the main image first, then the extras in this order</Label>
                 <ul className="mt-1.5 flex flex-wrap gap-2">
-                  {fmg.map((p) => (
-                    <Tile key={p.id} url={p.url} label={p.type} radio checked={mainPhoto?.id === p.id} disabled={busy !== null} onToggle={() => setMainPick(p.id)} />
-                  ))}
+                  {fmg.map((p) => {
+                    const on = !mtSkip.includes(p.id);
+                    const place = mtSend.findIndex((x) => x.id === p.id);
+                    return (
+                      <Tile
+                        key={p.id}
+                        url={p.url}
+                        label={p.type}
+                        checked={on}
+                        disabled={!canPush || busy !== null}
+                        onToggle={canPush ? () => setMtSkip((cur) => toggle(cur, p.id)) : undefined}
+                        sub={!on ? "Left out" : place === 0 ? "Main image" : place > 0 ? `Extra ${place}` : "Over the limit"}
+                        tone={!on ? "muted" : place === 0 ? "ok" : place > 0 ? "muted" : "warn"}
+                        action={canPush && on && place !== 0 ? { label: "Make main", onClick: () => setMainPick(p.id) } : undefined}
+                      />
+                    );
+                  })}
                 </ul>
-                <div className="mt-3">
-                  {asking === "markettime" && mainPhoto ? (
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                      <span className="min-w-0 flex-1">Replace MarketTime&apos;s main image with the picked photo? The current one is saved first, so it can be undone.</span>
+                {canPush ? (
+                  <div className="mt-3">
+                    {!mtSend.length ? (
+                      <p className="text-sm text-red-700">Tick at least one photo. MarketTime&apos;s main image can&apos;t be removed from here.</p>
+                    ) : asking === "markettime" ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                        <span className="min-w-0 flex-1">
+                          MarketTime will show {count(mtSend.length, "photo")}: the main image{mtSend.length > 1 ? ` and ${count(mtSend.length - 1, "extra image")}` : ""}.
+                          {mtNow > mtSend.length ? ` ${count(mtNow - mtSend.length, "extra image")} on MarketTime now will be taken off.` : ""} Photos already in the right place
+                          aren&apos;t sent again. Anything replaced or removed is saved first, so this can be undone.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void send("markettime", { action: "photos", sku, site: "markettime", use: mtSend.map((x) => x.id) }, "MarketTime now shows these photos.")}
+                          className="rounded-lg bg-gray-900 px-2.5 py-1 text-sm font-medium text-white hover:bg-gray-800"
+                        >
+                          Update MarketTime
+                        </button>
+                        <button type="button" onClick={() => setAsking(null)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => void send("markettime", { action: "image", sku, site: "markettime", assetId: mainPhoto.id }, "MarketTime's main image is now this photo.")}
-                        className="rounded-lg bg-gray-900 px-2.5 py-1 text-sm font-medium text-white hover:bg-gray-800"
+                        disabled={busy !== null}
+                        onClick={() => setAsking("markettime")}
+                        className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40"
                       >
-                        Set main image
+                        {busy === "markettime" ? "Updating MarketTime… this takes up to a minute" : `Update MarketTime's photos (${count(mtSend.length, "photo")})`}
                       </button>
-                      <button type="button" onClick={() => setAsking(null)} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busy !== null}
-                      onClick={() => setAsking("markettime")}
-                      className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40"
-                    >
-                      {busy === "markettime" ? "Updating MarketTime… this takes up to a minute" : "Set MarketTime's main image"}
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs text-gray-500">Owners and admins can change a site&apos;s photos.</p>
+                )}
               </>
+            ) : (
+              <p className="mt-2 text-sm text-gray-500">This product has no photos yet. Add some above.</p>
             )}
-            <p className="mt-2 text-xs text-gray-500">
-              MarketTime takes one main image from FMG. Its extra images can&apos;t be added or removed from here yet; do that on MarketTime.
-            </p>
+            {photos.markettime.note && <p className="mt-2 text-xs text-gray-500">{photos.markettime.note}</p>}
           </Shell>
 
           {photos.log.length > 0 && (

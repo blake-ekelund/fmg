@@ -5,8 +5,8 @@
  *
  *   MarketTime  SET THE MAIN IMAGE. The current main image is downloaded and
  *               saved in FMG's storage first, because MarketTime keeps no
- *               history; undo sends that saved copy back. Extra images are not
- *               offered: MarketTime accepted one in the test and never showed it.
+ *               history; undo sends that saved copy back. The page now sets the
+ *               main image and the extras together (lib/marketplaceImageSetMt.ts).
  *   Faire       ADD A PHOTO to the end of the listing's photos. The whole list
  *               is sent back with every image's id, order and tags (Faire
  *               clears the tags of any image sent without them), plus the new
@@ -222,6 +222,10 @@ export async function undoImagePush(row: PushLogRow & { listing_ref: ListingRef 
   const change = (row.changes as unknown as ImageChange[])[0];
   // A whole-list change is put back by the code that made it.
   if (change.set) {
+    if (row.site === "markettime") {
+      const { undoMarketTimePhotoSet } = await import("@/lib/marketplaceImageSetMt");
+      return undoMarketTimePhotoSet(row, user);
+    }
     const { undoPhotoSet } = await import("@/lib/marketplaceImageSet");
     return undoPhotoSet(row, user);
   }

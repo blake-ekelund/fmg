@@ -4,10 +4,11 @@
  *
  *   npx tsx scripts/marketplace-image-set-test.ts                 dry run: reads only
  *   npx tsx scripts/marketplace-image-set-test.ts --live          the Faire test below
- *   npx tsx scripts/marketplace-image-set-test.ts --mt-extras --live
- *        an experiment on the hidden MarketTime item 160-00-04: can an extra
- *        image be added and removed by sending the item back with
- *        additionalImageUrl changed? (Nothing in FMG relies on this yet.)
+ *   npx tsx scripts/marketplace-image-set-test.ts --mt --live
+ *        setting MarketTime's photos (lib/marketplaceImageSetMt.ts) on the
+ *        hidden item 160-00-04: set the main image and extras to FMG photos
+ *        (replacing what is there and adding one more), check each landed in
+ *        its place byte for byte, then undo and check everything is back.
  *
  * The Faire test:
  *   1. Set the photos to: two FMG photos, then three of the draft's own photos
@@ -30,7 +31,7 @@ for (const line of readFileSync(path.join(process.cwd(), ".env.local"), "utf8").
 
 const args = process.argv.slice(2);
 const LIVE = args.includes("--live");
-const MT_EXTRAS = args.includes("--mt-extras");
+const MT = args.includes("--mt");
 const USER = { id: "00000000-0000-0000-0000-000000000000", name: "write test" };
 const PRODUCT = "p_6yvgjv2js8";
 const LABEL = "TEST p_6yvgjv2js8";
@@ -104,43 +105,59 @@ async function faireTest() {
   if (!pass) process.exitCode = 1;
 }
 
-async function mtExtras() {
+async function markettimeTest() {
+  const RECORD = 14806112;
   const mt = await import("../lib/markettimeInventory");
-  const item = await mt.getMarketTimeItem(14806112);
-  if (!item || item.discontinued !== true) throw new Error("the test item is missing or no longer discontinued, so it was left alone");
-  const main = String(item.primaryImageUrl ?? "");
-  const extras = Array.isArray(item.additionalImageUrl) ? item.additionalImageUrl : [];
-  console.log(`  item 160-00-04 · discontinued · main ${main.split("/").pop()} · ${extras.length} extra images`);
-  if (!main) throw new Error("the item has no main image to reuse as an extra");
-  if (extras.length) throw new Error("the item already has extra images; this experiment expects none");
-  if (!LIVE) return console.log("  DRY RUN: nothing written");
-  const extrasOf = async () => {
-    const now = await mt.getMarketTimeItem(14806112);
-    return Array.isArray(now?.additionalImageUrl) ? (now!.additionalImageUrl as unknown[]) : [];
+  const set = await import("../lib/marketplaceImageSetMt");
+  const { download } = await import("../lib/marketplaceImagePush");
+  const { loadFmgPhotos } = await import("../lib/marketplacePhotos");
+  const { supabaseServer } = await import("../lib/supabaseServer");
+
+  const read = async () => {
+    const item = await mt.getMarketTimeItem(RECORD);
+    if (!item || item.discontinued !== true) throw new Error("the test item is missing or no longer discontinued, so it was left alone");
+    const names = (await mt.getMarketTimeItemImages(RECORD)).extras;
+    const urls = [String(item.primaryImageUrl ?? ""), ...names.map((n) => mt.markettimeImageUrl(item, n))];
+    return Promise.all(urls.map((u) => download(u).then((f) => f.hash, () => "")));
   };
-  try {
-    await mt.putMarketTimeItem(item, { additionalImageUrl: [main] });
-    await new Promise((r) => setTimeout(r, 4000));
-    const added = await extrasOf();
-    ok("an extra image can be ADDED by sending the item back", added.length === 1, JSON.stringify(added).slice(0, 160));
-  } catch (e) {
-    ok("an extra image can be ADDED by sending the item back", false, e instanceof Error ? e.message : String(e));
-  } finally {
-    const now = await mt.getMarketTimeItem(14806112);
-    if (now && Array.isArray(now.additionalImageUrl) && now.additionalImageUrl.length) {
-      await mt.putMarketTimeItem(now, { additionalImageUrl: [] }).catch((e) => console.log(`  remove failed: ${e instanceof Error ? e.message : e}`));
-      await new Promise((r) => setTimeout(r, 4000));
-      ok("…and REMOVED the same way", (await extrasOf()).length === 0);
-    }
-    const end = await mt.getMarketTimeItem(14806112);
-    ok("the main image is untouched", String(end?.primaryImageUrl ?? "") === main);
+  const start = await read();
+  console.log(`  item 160-00-04 · discontinued · main image and ${start.length - 1} extra`);
+  const photos = [...(await loadFmgPhotos("110-01-02")), ...(await loadFmgPhotos("100-00-01")), ...(await loadFmgPhotos("110-00-04"))];
+  // One more than is there now, so the set replaces every image and adds one.
+  const want = start.length + 1;
+  if (want > 7) throw new Error("the test item is already full (6 extra images)");
+  const picked: { url: string; hash: string }[] = [];
+  for (const p of photos) {
+    if (picked.length === want) break;
+    const hash = (await download(p.url)).hash;
+    if (!picked.some((x) => x.hash === hash) && !start.includes(hash)) picked.push({ url: p.url, hash });
   }
+  if (picked.length < want) throw new Error(`FMG has no ${want} different photos to test with`);
+  console.log(`  plan: set ${want} photos (replace ${start.length}, add 1), check, then undo and check`);
+  if (!LIVE) return console.log("  DRY RUN: nothing written");
+
+  let pass = true;
+  const done = await set.setMarketTimePhotos({ sku: "TEST 160-00-04", use: [], user: USER, testTarget: { recordID: RECORD, photoUrls: picked.map((p) => p.url) } });
+  pass = ok("1. the set went through clean", done.status === "ok", done.detail ?? "") && pass;
+  const mid = await read();
+  pass = ok(`1. MarketTime holds ${want} images`, mid.length === want, `${mid.length}`) && pass;
+  pass = ok("1. each is the FMG photo for its place, byte for byte", mid.join() === picked.map((p) => p.hash).join()) && pass;
+
+  const { data } = await supabaseServer.from("marketplace_push_log").select("*").eq("id", done.log?.id ?? "").single();
+  if (!data) throw new Error("the log row for the set is missing, so it can't be undone from here");
+  const undone = await set.undoMarketTimePhotoSet(data as never, USER);
+  pass = ok("2. the undo went through clean", undone.status === "ok", undone.detail ?? "") && pass;
+  const end = await read();
+  pass = ok("2. the same number of images as at the start", end.length === start.length, `${end.length}`) && pass;
+  pass = ok("2. every image is the original, byte for byte", end.join() === start.join()) && pass;
+  console.log(`\nmarkettime photos: ${pass ? "PASSED" : "FAILED"}`);
+  if (!pass) process.exitCode = 1;
 }
 
 async function main() {
   console.log(LIVE ? "LIVE RUN on the hidden test listing." : "Dry run: reads only.");
-  console.log(MT_EXTRAS ? "\n== MarketTime extra images (experiment) ==" : "\n== Faire photo list ==");
-  await (MT_EXTRAS ? mtExtras() : faireTest());
+  console.log(MT ? "\n== MarketTime photos ==" : "\n== Faire photo list ==");
+  await (MT ? markettimeTest() : faireTest());
 }
 
 main().catch((e) => {

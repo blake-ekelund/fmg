@@ -11,7 +11,8 @@
  * How each site holds images:
  *   MarketTime  one primary image and up to 6 additional ones per item
  *               (primaryImageUrl, additionalImageUrl). Images are sent as a URL
- *               for MarketTime to download (PUT /bulk-import/itemImage).
+ *               for MarketTime to download (PUT /bulk-import/itemImage). The
+ *               extras are only reported by GET /items/images/{id}.
  *   Faire       an ordered list on the PRODUCT, shared by every variant on the
  *               listing; the first is the hero. Variants can also carry their
  *               own. Images are sent as a URL on PATCH /products/{id}.
@@ -19,7 +20,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { faireHitsBySku } from "@/lib/marketplaceCompare";
 import { faireInventoryConfigured, listFaireProductsRaw } from "@/lib/faireInventory";
-import { listMarketTimeItems, markettimeInventoryConfigured } from "@/lib/markettimeInventory";
+import { getMarketTimeItemImages, listMarketTimeItems, markettimeImageUrl, markettimeInventoryConfigured } from "@/lib/markettimeInventory";
 
 /** MarketTime's published cap on additional images. */
 export const MARKETTIME_EXTRA_IMAGES = 6;
@@ -83,16 +84,17 @@ async function markettimePhotos(key: string): Promise<SitePhotos> {
   const item = (await listMarketTimeItems()).find((i) => i.itemNumber.trim().toUpperCase() === key);
   if (!item) return NOT_LISTED("MarketTime");
   const photos: SitePhoto[] = [];
-  if (typeof item.primaryImageUrl === "string" && item.primaryImageUrl) photos.push({ url: item.primaryImageUrl, label: "Main" });
-  for (const u of Array.isArray(item.additionalImageUrl) ? item.additionalImageUrl : []) {
-    if (typeof u === "string" && u) photos.push({ url: u, label: `Extra ${photos.length}` });
-  }
+  // MarketTime keeps an image's address when its file is replaced, so the
+  // address carries the item's last change to get past the browser's copy.
+  const fresh = (url: string) => `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(String(item.dateModified ?? ""))}`;
+  if (typeof item.primaryImageUrl === "string" && item.primaryImageUrl) photos.push({ url: fresh(item.primaryImageUrl), label: "Main" });
+  (await getMarketTimeItemImages(item.recordID)).extras.forEach((name, n) => photos.push({ url: fresh(markettimeImageUrl(item, name)), label: `Extra ${n + 1}` }));
   return {
     listed: true,
     title: String(item.name ?? ""),
     photos,
     pushable: true,
-    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones. From FMG you can set the main image; extra images can only be added or removed on MarketTime itself.`,
+    note: `MarketTime holds one main image and up to ${MARKETTIME_EXTRA_IMAGES} extra ones.`,
   };
 }
 

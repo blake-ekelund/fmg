@@ -21,7 +21,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { plainText } from "@/lib/marketplacePushRules";
 import { faireInventoryConfigured, listFaireProductsRaw } from "@/lib/faireInventory";
-import { listMarketTimeItems, markettimeInventoryConfigured } from "@/lib/markettimeInventory";
+import { listMarketTimeItemImages, listMarketTimeItems, markettimeInventoryConfigured } from "@/lib/markettimeInventory";
 
 export type CheckState = "same" | "different" | "missing" | "info";
 export type FieldKind = "text" | "money" | "number";
@@ -207,7 +207,9 @@ export async function loadFmg(): Promise<Map<string, Fmg>> {
 
 const NAME_NOTE = "Each site words product names its own way, so names aren't judged.";
 
-function markettimeListing(item: Record<string, unknown>, f: Fmg | undefined): SiteListing {
+/** `extras`: how many extra images the item has (null = that read failed, so only "has a photo" is known). */
+function markettimeListing(item: Record<string, unknown>, f: Fmg | undefined, extras: number | null): SiteListing {
+  const hasMain = item.hasImage === "1" || !!item.primaryImageUrl;
   const checks: FieldCheck[] = [
     infoText("name", "Name", f?.name, item.name, NAME_NOTE),
     textCheck("description", "Description", f?.long, item.description),
@@ -216,7 +218,7 @@ function markettimeListing(item: Record<string, unknown>, f: Fmg | undefined): S
     numberCheck("minimum", "Minimum order (vs our case pack)", "number", f?.casePack, item.minimumQuantity),
     numberCheck("increment", "Order in multiples of (vs our case pack)", "number", f?.casePack, item.quantityIncrement),
     codeCheck("upc", "UPC", f?.upc, item.upc1),
-    photoCheck(f?.photos ?? 0, null, item.hasImage === "1" || !!item.primaryImageUrl),
+    photoCheck(f?.photos ?? 0, extras === null ? null : (hasMain ? 1 : 0) + extras, hasMain),
   ];
   const status = item.isAvailable === false ? "Not available" : item.showOnWebsite === false ? "Hidden from website" : "Available";
   return finish(String(item.name ?? ""), status, checks);
@@ -288,9 +290,12 @@ export async function loadMarketplaceCompare(): Promise<CompareResult> {
 
   const markettime = async () => {
     if (!markettimeInventoryConfigured()) throw new Error("MarketTime isn't connected.");
-    for (const item of await listMarketTimeItems()) {
+    // Extra images come from their own read; without it the count is left out.
+    const [items, images] = await Promise.all([listMarketTimeItems(), listMarketTimeItemImages().catch(() => null)]);
+    for (const item of items) {
+      const key = item.itemNumber.trim().toUpperCase();
       const r = row(item.itemNumber, String(item.name ?? ""));
-      r.markettime = markettimeListing(item, fmg.get(item.itemNumber.trim().toUpperCase()));
+      r.markettime = markettimeListing(item, fmg.get(key), images ? (images.get(key)?.extras.length ?? 0) : null);
     }
   };
 

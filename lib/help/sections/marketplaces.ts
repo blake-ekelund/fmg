@@ -47,7 +47,7 @@ Click a row to open that product's page on its **Marketplaces** tab (or open the
 The top of each site's column says **Matches**, how many differences, or **Not listed**.
 
 ## What is compared
-- **MarketTime:** description, wholesale price, retail price, minimum order and order multiple (both against our case pack), UPC, and whether it has a photo.
+- **MarketTime:** description, wholesale price, retail price, minimum order and order multiple (both against our case pack), UPC, and how many photos it has (the main image plus extras).
 - **Faire:** description, short description, wholesale price, retail price, case size and minimum order (against our case pack), and photos.
 - Text is compared ignoring formatting, punctuation and capitals, so only a change in wording counts.
 - Faire's short description holds 75 characters. When FMG's is longer it is shown for reference with its length.
@@ -68,14 +68,19 @@ The **Faire** box has two rows.
 - When the listing already matches, the box says so and there is nothing to click.
 - On a Faire listing that holds several products (a scent or size choice) the photos are shared, so they are shown but can't be changed from one product.
 
-## Setting MarketTime's main image
-The **MarketTime** box shows what is on MarketTime now, then the product's photos with the first one picked. Pick another if you want, click **Set MarketTime's main image**, then **Set main image**. The image it replaces is saved in FMG first.
-- MarketTime's **extra images** can't be added or removed from FMG; do that on MarketTime.
+## Setting MarketTime's photos
+MarketTime holds one main image and up to six extra images, so seven photos at most. The **MarketTime** box shows what is on MarketTime now, then this product's photos, all ticked.
+- The first ticked photo is the **Main image**; the next ones are **Extra 1** to **Extra 6**, in the order shown. Untick a photo to leave it out. Click **Make main** under a photo to move it to the front.
+- With more than seven ticked, the ones past the seventh say **Over the limit** and aren't sent.
+- **Update MarketTime's photos** says what it will do. Click it, then **Update MarketTime**. It can take a minute.
+- A photo already in the right place isn't sent again. Anything replaced or removed is saved in FMG first.
+- Extra images on MarketTime beyond the ones you ticked are taken off. MarketTime sometimes refuses to remove an extra image; when it does, the change is marked **Needs a look** and says how many to take off on MarketTime itself.
+- At least one photo has to stay ticked: MarketTime's main image can be replaced but not removed from FMG.
 
 ## Undoing a photo change
 Every change is listed under **Earlier photo changes** with **Undo**.
 - Undoing a Faire update puts the earlier photos back: removed ones return from the copies FMG saved, added ones are taken off, and the order is restored.
-- Undoing a MarketTime main image puts the earlier one back. If MarketTime had no image before, FMG can't remove the new one; take it off on MarketTime.
+- Undoing a MarketTime update puts the earlier main image and extra images back from the copies FMG saved, and takes off the ones it added. If MarketTime had no main image before, FMG can't remove the new one; take it off on MarketTime.
 - Undo is refused if the site's photos have been changed since, so it never overwrites newer work.
 - Neither site publishes image rules. FMG sends JPEG or PNG files up to 20 MB; if a site refuses a photo, its own message is shown.
 
