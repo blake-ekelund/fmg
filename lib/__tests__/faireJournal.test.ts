@@ -31,7 +31,7 @@ describe("Faire journal entry", () => {
       154.41,
     );
     expect(lines.map((l) => [l.account.number, l.debit, l.credit])).toEqual([
-      ["10000", 154.41, 0],
+      ["12000", 154.41, 0],
       ["40000", 0, 162.17],
       ["60030", 24.33, 0],
       ["65210", 4.19, 0],
@@ -88,7 +88,7 @@ describe("Faire journal entry", () => {
       { displayId: "B", retailer: "Shop B", columns: { grossSales: 150, shippingReimbursed: 15.55, commission: -22.5, ...cols }, invoice: null },
     ]);
     expect(lines.map((l) => [l.account.name, l.name ?? "", l.debit, l.credit])).toEqual([
-      ["BMO - Checking - 9664", "", 380, 0],
+      ["Undeposited Funds", "", 380, 0],
       ["Accounts Receivable", "LITTLE EGG HARBOR SOAP", 0, 260.45],
       ["Accounts Receivable", "Shop B", 0, 165.55],
       ["Gross Sales:Freight Revenue", "", 0, 14],

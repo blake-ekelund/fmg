@@ -23,7 +23,8 @@ export type JeAccount = { number: string | null; name: string };
 
 /** Where each payout column books. Positive column = money in. */
 export const FAIRE_JE_ACCOUNTS: Record<FaireJeColumn | "net" | "receivable", JeAccount> = {
-  net: { number: "10000", name: "BMO - Checking - 9664" },
+  /** Undeposited Funds, like every Fishbowl payment — the bank deposit in QuickBooks then clears it. */
+  net: { number: "12000", name: "Undeposited Funds" },
   /** Where each customer payment's invoice is cleared (QuickBooks has no number on this account). */
   receivable: { number: null, name: "Accounts Receivable" },
   /** Only used when lines are built without the payments behind them. */
@@ -75,7 +76,7 @@ export function journalLines(
   const push = (key: FaireJeColumn | "net", description: string, amount: number, customer?: { name: string; order: string }) => {
     const cents = Math.round(amount * 100);
     if (!cents) return;
-    // The deposit debits the bank; a column that brought money in credits, one that took it out debits.
+    // What Faire paid debits Undeposited Funds; a column that brought money in credits, one that took it out debits.
     const asDebit = key === "net" ? cents > 0 : cents < 0;
     const abs = Math.abs(cents) / 100;
     lines.push({
@@ -87,7 +88,7 @@ export function journalLines(
       credit: asDebit ? 0 : abs,
     });
   };
-  push("net", "Faire deposit", net);
+  push("net", "Faire payment received", net);
   const perCustomer = !!payments?.length;
   if (payments && perCustomer) {
     // From the entry's own totals, so the lines balance whatever the payments carry.
