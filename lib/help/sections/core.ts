@@ -518,6 +518,19 @@ A left-hand menu (a row of pills on phones) with two groups:
 - **Profile** — **Display name** (your first name), your **Email** (read-only) and your **Role** (read-only).
 - **Email signature** — plain text appended to emails you send from the portal. Line breaks are kept.
 - **Email connection** — connect **Microsoft Outlook** so the portal can send customer email from your own mailbox. Shows **Connected**, **Not connected** or **Needs reconnect**, with **Connect Outlook**, **Reconnect** and **Disconnect** buttons.
+- **Password & sign-in** — change your password and turn on **two-step sign-in** (a code from your phone as well as your password).
+
+## Password rules
+A password has to have at least 12 characters, with an upper-case letter, a lower-case letter, a number and a special character (such as ! ? # $ or -). It can't contain any part of your name, and it can't be one of your last 10 passwords. The rules tick off in green as you type.
+- A password runs out after a year. Settings shows when yours was last changed and how many days it has left.
+- After changing it you can't change it again for a day. If you forget it in that time, use **Forgot?** on the sign-in page; that always works.
+
+## Two-step sign-in
+With it on, signing in takes your password and then a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy all work).
+- **Turn it on:** Settings → **Password & sign-in** → **Set up two-step sign-in**. Scan the square code with the app, type the 6-digit code it shows, click **Turn on two-step sign-in**.
+- From then on, after your password FMG shows **Enter your code**. Type the code the app shows for FMG.
+- **New or lost phone:** ask an owner to reset two-step sign-in on your account, then set it up again.
+- When FMG requires it for the whole team, anyone who hasn't set it up is taken through it the next time they sign in, and it can no longer be turned off. Anyone whose password predates the rules, or has run out, is asked to choose a new one at the same time.
 
 **Company** (owner and admin only)
 - **Team** — the list of team members with their roles, a count per role, **Invite Member**, a role badge you can click to change someone's role, and a trash icon to remove someone.

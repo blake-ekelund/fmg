@@ -12,6 +12,7 @@ import FragranceTheme from "@/components/FragranceTheme";
 import PageMain from "@/components/PageMain";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
+import { securityCall, twoStepState, type PasswordStanding } from "@/components/auth/SecurityForms";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
 
@@ -32,7 +33,39 @@ export default function LayoutShell({
   const isPublicRoute = pathname.startsWith("/quarterly-check-in");
   // External sales-rep portal — its own isolated shell, never the admin chrome.
   const isPortalRoute = pathname.startsWith("/portal");
-  const { profile, storeAccount, loading } = useUser();
+  const { profile, realProfile, storeAccount, loading } = useUser();
+
+  /* ---- Sign-in security: the second step, and (when enforced) the password rules ----
+     null = still checking. Anyone with something left to do goes to /auth/secure,
+     which sends them back when it's done. Internal API routes refuse an
+     unfinished session themselves when enforcement is on (lib/email/server-auth.ts). */
+  const staffId = realProfile && realProfile.access !== "rep" ? realProfile.id : null;
+  const [secured, setSecured] = useState<{ id: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!staffId) {
+      // Signed out: the next sign-in is checked afresh, even for the same person.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (secured && !loading) setSecured(null);
+      return;
+    }
+    if (isAuthRoute || isPublicRoute || isPortalRoute) return;
+    if (secured?.id === staffId) return;
+    let live = true;
+    void (async () => {
+      // If the check itself fails, nobody is locked out by it: the server still decides.
+      const [two, standing] = await Promise.all([
+        twoStepState().catch(() => ({ has: false, passed: false })),
+        securityCall<PasswordStanding>("GET").catch(() => null),
+      ]);
+      if (!live) return;
+      const todo = (two.has && !two.passed) || (!!standing?.enforced && !two.has) || !!standing?.mustChange;
+      if (todo) router.replace("/auth/secure");
+      else setSecured({ id: staffId, ok: true });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [staffId, secured, loading, isAuthRoute, isPublicRoute, isPortalRoute, router]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
@@ -56,7 +89,7 @@ export default function LayoutShell({
 
   /* Block render until profile is loaded — prevents nav flash. The skeleton
      has the app's shape, so the wait reads as the page arriving. */
-  if (loading) return <AppShellSkeleton />;
+  if (loading || (staffId && secured?.id !== staffId)) return <AppShellSkeleton />;
 
   /* Signed in but no profile row (deleted user's stale session, or a profile
      that was removed) — an infinite spinner here once locked Blake out of the

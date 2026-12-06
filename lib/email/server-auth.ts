@@ -14,7 +14,7 @@ import { openActor } from "@/lib/actorContext";
  */
 export async function getAuthUser(
   request: Request,
-): Promise<{ id: string; email: string | null } | null> {
+): Promise<{ id: string; email: string | null; aal: string | null; recovering: boolean } | null> {
   const header = request.headers.get("authorization") ?? request.headers.get("Authorization");
   if (!header) return null;
   const match = header.match(/^Bearer\s+(.+)$/i);
@@ -30,7 +30,24 @@ export async function getAuthUser(
 
   const { data, error } = await client.auth.getUser(token);
   if (error || !data?.user) return null;
-  return { id: data.user.id, email: data.user.email ?? null };
+  // Supabase has just vouched for the token, so its own claims can be read:
+  // how far the sign-in went (aal2 = the second step was done) and how it began.
+  const claims = tokenClaims(token);
+  const methods = Array.isArray(claims.amr) ? (claims.amr as { method?: unknown }[]).map((m) => (typeof m === "string" ? m : m?.method)) : [];
+  return {
+    id: data.user.id,
+    email: data.user.email ?? null,
+    aal: typeof claims.aal === "string" ? claims.aal : null,
+    recovering: methods.includes("recovery"),
+  };
+}
+
+function tokenClaims(token: string): Record<string, unknown> {
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
 }
 
 export type AuthProfile = {
@@ -39,6 +56,10 @@ export type AuthProfile = {
   /** Null for anyone who isn't staff or a rep: store sign-ups have a profile too. */
   access: string | null;
   rep_agency_code: number | null;
+  /** "aal2" once two-step sign-in was passed for this session. */
+  aal?: string | null;
+  /** The session began from a password-reset email. */
+  recovering?: boolean;
 };
 
 /**
@@ -75,7 +96,7 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
     row = b ? { ...b, rep_agency_code: null } : null;
   }
 
-  if (!row) return { id: user.id, email: user.email, access: null, rep_agency_code: null };
+  if (!row) return { id: user.id, email: user.email, access: null, rep_agency_code: null, aal: user.aal, recovering: user.recovering };
   // A shopper's profile carries a staff role but no name: it grants nothing.
   const access = row.access === "rep" || isStaffProfile(row) ? row.access : null;
   // From here on, what this request saves is logged under this person's name.
@@ -85,6 +106,8 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
     email: row.email ?? user.email,
     access,
     rep_agency_code: row.rep_agency_code ?? null,
+    aal: user.aal,
+    recovering: user.recovering,
   };
 }
 
@@ -93,8 +116,23 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
  * member, or null for anonymous callers AND external reps (access='rep').
  * External reps must never reach internal endpoints, which run with the
  * service-role key and would otherwise expose all-agency data.
+ *
+ * With STAFF_SECURITY_ENFORCE=1 (lib/staffSecurity.ts) the session must also
+ * have passed two-step sign-in. The app sends anyone who hasn't to /auth/secure
+ * before they get this far; this is what makes it more than a redirect.
  */
 export async function requireInternalUser(request: Request): Promise<AuthProfile | null> {
+  const profile = await requireStaffAnyStep(request);
+  if (!profile) return null;
+  if (process.env.STAFF_SECURITY_ENFORCE === "1" && profile.aal !== "aal2") return null;
+  return profile;
+}
+
+/**
+ * A signed-in team member, whether or not they have passed two-step sign-in.
+ * ONLY for the routes that get someone through it (app/api/auth/security).
+ */
+export async function requireStaffAnyStep(request: Request): Promise<AuthProfile | null> {
   const profile = await getAuthProfile(request);
   if (!profile || profile.access === "rep" || profile.access === null) return null;
   return profile;

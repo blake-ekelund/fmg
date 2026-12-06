@@ -7,6 +7,8 @@ import { LogoMark } from "@/components/ui/Logo";
 import { Lock } from "lucide-react";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { AuthArt, AuthRoot } from "@/components/auth/AuthFragrance";
+import { securityCall } from "@/components/auth/SecurityForms";
+import { passwordProblems, passwordRules } from "@/lib/passwordPolicy";
 
 export default function ResetPasswordPage() {
   const supabase = supabaseBrowser();
@@ -61,8 +63,10 @@ export default function ResetPasswordPage() {
   async function updatePassword() {
     setError(null);
 
-    if (!password || password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    // The same rules as everywhere else (lib/passwordPolicy.ts); the server checks them again, with your name and your last 10.
+    const problems = passwordProblems(password);
+    if (problems.length) {
+      setError(problems.join(" "));
       return;
     }
     if (password !== confirm) {
@@ -71,14 +75,14 @@ export default function ResetPasswordPage() {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setLoading(false);
-
-    if (error) {
-      setError(error.message);
-    } else {
+    try {
+      await securityCall("POST", { action: "password", password });
       setSuccess(true);
       setTimeout(() => router.push("/auth/sign-in"), 1500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The password wasn't saved. Try again.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -120,7 +124,7 @@ export default function ResetPasswordPage() {
                   Set a new password
                 </h1>
                 <p className="mt-2.5 max-w-[17rem] text-base text-ink-muted">
-                  {success ? "All set." : "Choose one with at least 8 characters."}
+                  {success ? "All set." : "Choose one you haven't used here before."}
                 </p>
               </div>
             </div>
@@ -144,12 +148,22 @@ export default function ResetPasswordPage() {
                         type="password"
                         autoComplete="new-password"
                         className={inputClass}
-                        placeholder="At least 8 characters"
+                        placeholder="At least 12 characters"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         onKeyDown={handleKeyDown}
                       />
                     </div>
+                    <ul className="grid gap-x-4 gap-y-0.5 pt-1 text-xs sm:grid-cols-2" aria-label="Password rules">
+                      {passwordRules(password)
+                        .filter((r) => r.key !== "name")
+                        .map((r) => (
+                          <li key={r.key} className={r.ok ? "text-emerald-700" : "text-ink-muted"}>
+                            {r.ok ? "✓" : "○"} {r.label}
+                          </li>
+                        ))}
+                      <li className="text-ink-muted">○ No part of your name</li>
+                    </ul>
                   </div>
 
                   <div className="space-y-1.5">

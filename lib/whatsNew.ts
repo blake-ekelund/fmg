@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-two-step-sign-in",
+    date: "2026-12-06",
+    title: "Two-step sign-in and stronger passwords",
+    body:
+      "You can now protect your account with a code from your phone as well as your password: Settings, then Password & sign-in, then Set up two-step sign-in. New passwords need at least 12 characters with upper case, lower case, a number and a special character, and they run out after a year.",
+    href: "/settings",
+  },
+  {
     id: "2026-12-06-markettime-extra-photos",
     date: "2026-12-06",
     title: "Set all of MarketTime's photos from a product",

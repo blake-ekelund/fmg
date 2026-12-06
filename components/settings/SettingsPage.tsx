@@ -18,6 +18,7 @@ import {
   Send,
   Bell,
   Lock,
+  Shield,
   Camera,
   Trash2,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useUser } from "@/components/UserContext";
+import { PasswordForm, TwoStepSetup, securityCall, twoStepState, type PasswordStanding } from "@/components/auth/SecurityForms";
 import PageMeta from "@/components/PageMeta";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { uploadEmailImage } from "@/components/templates/uploadEmailImage";
@@ -101,10 +103,15 @@ const SECTIONS: SectionDef[] = [
   },
   {
     key: "change-password",
-    label: "Password",
+    label: "Password & sign-in",
     group: "personal",
     icon: <Lock size={14} />,
-    render: () => <ChangePasswordCard />,
+    render: () => (
+      <div className="space-y-5">
+        <ChangePasswordCard />
+        <TwoStepCard />
+      </div>
+    ),
   },
   {
     key: "team",
@@ -1337,73 +1344,117 @@ function BrandRowEditor({
 /* ─── Change password ─── */
 
 function ChangePasswordCard() {
-  const [pw, setPw] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { realProfile } = useUser();
+  const [standing, setStanding] = useState<PasswordStanding | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
-  const tooShort = pw.length > 0 && pw.length < 8;
-  const mismatch = confirm.length > 0 && confirm !== pw;
-  const canSave = pw.length >= 8 && confirm === pw && !saving;
+  useEffect(() => {
+    let live = true;
+    securityCall<PasswordStanding>("GET")
+      .then((s) => live && setStanding(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
 
-  async function save() {
-    if (!canSave) return;
-    setSaving(true);
+  const age = !standing
+    ? null
+    : standing.changedAt === null
+      ? "Your password was set before the current rules. Choosing a new one here brings it up to date."
+      : standing.expired
+        ? "Your password has run out. Choose a new one."
+        : `Last changed ${new Date(standing.changedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. It runs out in ${standing.daysLeft} ${standing.daysLeft === 1 ? "day" : "days"}.`;
+
+  return (
+    <CardShell icon={<Lock size={15} />} title="Password" subtitle="Change the password you sign in with">
+      <div className="max-w-xl space-y-4">
+        <Banner banner={banner} />
+        {age && <p className="text-xs text-ink-muted">{age}</p>}
+        <PasswordForm
+          person={{ firstName: realProfile?.first_name, email: realProfile?.email }}
+          onDone={(s) => {
+            setStanding(s);
+            setBanner({ kind: "ok", text: "Password updated." });
+          }}
+        />
+      </div>
+    </CardShell>
+  );
+}
+
+/* ─── Two-step sign-in ─── */
+
+function TwoStepCard() {
+  const [state, setState] = useState<{ has: boolean; passed: boolean } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [enforced, setEnforced] = useState(false);
+
+  const read = useCallback(() => {
+    void twoStepState().then(setState);
+  }, []);
+  useEffect(() => {
+    read();
+    securityCall<PasswordStanding>("GET")
+      .then((s) => setEnforced(s.enforced))
+      .catch(() => undefined);
+  }, [read]);
+
+  async function remove() {
+    setBusy(true);
     setBanner(null);
-    const { error } = await supabaseBrowser().auth.updateUser({ password: pw });
-    if (error) {
-      setBanner({ kind: "error", text: error.message });
-    } else {
-      setBanner({ kind: "ok", text: "Password updated." });
-      setPw("");
-      setConfirm("");
+    const mfa = supabaseBrowser().auth.mfa;
+    const factors = (await mfa.listFactors()).data?.totp ?? [];
+    let failed: string | null = null;
+    for (const f of factors) {
+      const { error } = await mfa.unenroll({ factorId: f.id });
+      if (error) failed = error.message;
     }
-    setSaving(false);
+    setBusy(false);
+    setBanner(failed ? { kind: "error", text: `It wasn't turned off: ${failed}` } : { kind: "ok", text: "Two-step sign-in is off. Signing in now takes only your password." });
+    read();
   }
 
   return (
-    <CardShell
-      icon={<Lock size={15} />}
-      title="Password"
-      subtitle="Change the password you sign in with"
-    >
-      <div className="space-y-4">
+    <CardShell icon={<Shield size={15} />} title="Two-step sign-in" subtitle="A code from your phone as well as your password">
+      <div className="max-w-xl space-y-4">
         <Banner banner={banner} />
-
-        <Field label="New password" hint="At least 8 characters">
-          <input
-            type="password"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            autoComplete="new-password"
-            placeholder="••••••••"
-            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+        {!state ? (
+          <p className="text-sm text-ink-muted">Checking…</p>
+        ) : state.has ? (
+          <>
+            <p className="text-sm text-ink-secondary">
+              <span className="font-medium text-emerald-700">On.</span> Each time you sign in, FMG asks for the 6-digit code from your authenticator app.
+            </p>
+            {enforced ? (
+              <p className="text-xs text-ink-muted">FMG requires it for everyone on the team, so it can&apos;t be turned off. Got a new phone? Ask an owner to reset it, then set it up again.</p>
+            ) : (
+              <button type="button" onClick={() => void remove()} disabled={busy} className="glass-btn disabled:opacity-40">
+                {busy ? "Turning off…" : "Turn off"}
+              </button>
+            )}
+          </>
+        ) : adding ? (
+          <TwoStepSetup
+            onDone={() => {
+              setAdding(false);
+              setBanner({ kind: "ok", text: "Two-step sign-in is on. You'll be asked for a code the next time you sign in." });
+              read();
+            }}
           />
-          {tooShort && <p className="mt-1 text-[11px] text-red-600">Use at least 8 characters.</p>}
-        </Field>
-
-        <Field label="Confirm new password">
-          <input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            autoComplete="new-password"
-            placeholder="••••••••"
-            className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
-          />
-          {mismatch && <p className="mt-1 text-[11px] text-red-600">The passwords don&apos;t match.</p>}
-        </Field>
-
-        <div className="flex justify-end pt-1">
-          <button
-            onClick={save}
-            disabled={!canSave}
-            className="glass-btn glass-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <Lock size={13} />}
-            {saving ? "Updating…" : "Update password"}
-          </button>
-        </div>
+        ) : (
+          <>
+            <p className="text-sm text-ink-secondary">
+              <span className="font-medium text-ink">Off.</span> Turn it on and a stolen password is no longer enough to get into your account. You&apos;ll need an
+              authenticator app on your phone.
+            </p>
+            <button type="button" onClick={() => setAdding(true)} className="glass-btn glass-btn-primary">
+              <Shield size={13} /> Set up two-step sign-in
+            </button>
+          </>
+        )}
       </div>
     </CardShell>
   );
