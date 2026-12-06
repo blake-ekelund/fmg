@@ -1,21 +1,20 @@
 "use client";
 
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { Fragment, useMemo, useState } from "react";
 import { BadgeCheck, Check, ChevronDown, ChevronRight, Loader2, RotateCcw, Search, Star, X } from "lucide-react";
 import clsx from "clsx";
 import {
   Pager,
   ReviewLinksButton,
-  SearchBox,
+  GlassSearch,
   SkeletonRows,
   Stars,
   StoreBadge,
-  TableHead,
+  GlassTableHead,
   TableMessage,
   ago,
   authHeader,
-  selectCls,
-  type StoreFilter,
   type StoreKey,
 } from "./shared";
 
@@ -42,6 +41,11 @@ export type ProductReview = {
 const PAGE_SIZE = 25;
 
 type StatusFilter = "all" | ReviewStatus;
+const STATUS_KEYS: ReviewStatus[] = ["pending", "approved", "rejected"];
+const STORE_OPTIONS = [
+  { value: "sassy", label: "Sassy" },
+  { value: "ni", label: "NI" },
+];
 type SortKey = "newest" | "oldest" | "lowest" | "highest";
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
@@ -97,16 +101,17 @@ export default function ProductReviewsView({
 }) {
   const [query, setQuery] = useState("");
   // null = not chosen yet: open on the pending pile when there is one.
-  const [statusSel, setStatusSel] = useState<StatusFilter | null>(null);
-  const [storeFilter, setStoreFilter] = useState<StoreFilter>("all");
+  // Ticked statuses and stores; none ticked means all.
+  const [statusSel, setStatusSel] = useState<ReviewStatus[] | null>(null);
+  const [storeSel, setStoreSel] = useState<string[]>([]);
   const [sort, setSort] = useState<SortKey>("newest");
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
 
   const inStore = useMemo(
-    () => (storeFilter === "all" ? rows : rows.filter((r) => r.store === storeFilter)),
-    [rows, storeFilter],
+    () => (storeSel.length ? rows.filter((r) => storeSel.includes(r.store)) : rows),
+    [rows, storeSel],
   );
 
   const counts = useMemo(() => {
@@ -115,12 +120,14 @@ export default function ProductReviewsView({
     return c;
   }, [inStore]);
 
-  const status: StatusFilter = statusSel ?? (counts.pending > 0 ? "pending" : "all");
+  const statuses: ReviewStatus[] = useMemo(() => statusSel ?? (counts.pending > 0 ? ["pending"] : []), [statusSel, counts.pending]);
+  /** Looking at the pending pile and nothing else. */
+  const pendingOnly = statuses.length === 1 && statuses[0] === "pending";
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = inStore.filter((r) => {
-      if (status !== "all" && r.status !== status) return false;
+      if (statuses.length && !statuses.includes(r.status)) return false;
       if (!q) return true;
       return [r.title, r.body, r.display_name, r.email, r.product_name, r.part]
         .filter(Boolean)
@@ -133,7 +140,7 @@ export default function ProductReviewsView({
       if (sort === "highest") return b.rating - a.rating || t(b) - t(a);
       return t(b) - t(a);
     });
-  }, [inStore, query, status, sort]);
+  }, [inStore, query, statuses, sort]);
 
   const summary = useMemo(() => {
     if (!inStore.length) return null;
@@ -176,9 +183,9 @@ export default function ProductReviewsView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         {lead}
-        <SearchBox
+        <GlassSearch
           value={query}
           onChange={(v) => {
             setQuery(v);
@@ -186,34 +193,29 @@ export default function ProductReviewsView({
           }}
           placeholder="Search review, name, email, product…"
         />
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatusSel(e.target.value as StatusFilter);
+        <MultiSelectFilter
+          selected={statuses}
+          onChange={(v) => {
+            setStatusSel(STATUS_KEYS.filter((k) => v.includes(k)));
             resetPage();
           }}
-          className={selectCls}
-          aria-label="Status"
-        >
-          <option value="pending">Pending ({counts.pending})</option>
-          <option value="approved">Approved ({counts.approved})</option>
-          <option value="rejected">Rejected ({counts.rejected})</option>
-          <option value="all">All ({counts.all})</option>
-        </select>
-        <select
-          value={storeFilter}
-          onChange={(e) => {
-            setStoreFilter(e.target.value as StoreFilter);
+          options={STATUS_KEYS.map((k) => ({ value: k, label: `${STATUS_LABEL[k]} (${counts[k]})` }))}
+          placeholder={`All statuses (${counts.all})`}
+          searchPlaceholder="Type a status…"
+          noun="statuses"
+        />
+        <MultiSelectFilter
+          selected={storeSel}
+          onChange={(v) => {
+            setStoreSel(v);
             resetPage();
           }}
-          className={selectCls}
-          aria-label="Store"
-        >
-          <option value="all">Both stores</option>
-          <option value="sassy">Sassy</option>
-          <option value="ni">NI</option>
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={selectCls} aria-label="Sort">
+          options={STORE_OPTIONS}
+          placeholder="Both stores"
+          searchPlaceholder="Type a store…"
+          noun="stores"
+        />
+        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary" aria-label="Sort">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
           <option value="lowest">Lowest rating</option>
@@ -224,9 +226,9 @@ export default function ProductReviewsView({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-xs">
-          <TableHead cols={COLS} />
+          <GlassTableHead cols={COLS} />
           {loading ? (
             <SkeletonRows cols={COLS.length} />
           ) : notReady ? (
@@ -242,36 +244,34 @@ export default function ProductReviewsView({
           ) : pageItems.length === 0 ? (
             <TableMessage
               cols={COLS.length}
-              icon={status === "pending" && !query ? <Check size={18} /> : <Search size={18} />}
-              title={status === "pending" && !query ? "All caught up" : "No reviews match"}
+              icon={pendingOnly && !query ? <Check size={18} /> : <Search size={18} />}
+              title={pendingOnly && !query ? "All caught up" : "No reviews match"}
             >
               <button
                 type="button"
                 onClick={() => {
                   setQuery("");
-                  setStatusSel("all");
-                  setStoreFilter("all");
+                  setStatusSel([]);
+                  setStoreSel([]);
                   resetPage();
                 }}
-                className="text-sm font-medium text-gray-900 underline-offset-2 hover:underline"
+                className="text-sm font-medium text-ink underline-offset-2 hover:underline"
               >
                 Show all reviews
               </button>
             </TableMessage>
           ) : (
-            <tbody>
-              {pageItems.map((r, idx) => {
+            <tbody className="glass-rows">
+              {pageItems.map((r) => {
                 const open = openId === r.id;
                 const busy = saving === r.id;
-                const last = idx === pageItems.length - 1;
                 return (
                   <Fragment key={r.id}>
                     <tr
                       onClick={() => setOpenId(open ? null : r.id)}
                       className={clsx(
-                        "cursor-pointer align-top transition-colors hover:bg-gray-50",
-                        open && "bg-gray-50",
-                        (!last || open) && "border-b border-gray-50",
+                        "cursor-pointer align-top transition-colors hover:bg-white/70",
+                        open && "bg-brand-50/60",
                       )}
                     >
                       <td className="py-2.5 pl-3 pr-0 text-gray-300">
@@ -334,7 +334,7 @@ export default function ProductReviewsView({
                       </td>
                     </tr>
                     {open ? (
-                      <tr className={clsx("bg-gray-50/60", !last && "border-b border-gray-100")}>
+                      <tr className="bg-brand-50/40">
                         <td />
                         <td colSpan={COLS.length - 1} className="px-3 pb-4 pt-1">
                           <ReviewDetail

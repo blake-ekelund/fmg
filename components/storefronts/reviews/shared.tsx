@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Link2, Star } from "lucide-react";
+import { Check, Copy, Link2, Search, Star, X } from "lucide-react";
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -85,22 +85,11 @@ export function ViewSwitch({
     { key: "store", label: "Store feedback" },
   ];
   return (
-    <div role="tablist" aria-label="Kind of feedback" className="inline-flex shrink-0 rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+    <div className="glass-seg shrink-0" role="group" aria-label="Kind of feedback">
       {opts.map((o) => {
-        const on = view === o.key;
         const n = counts[o.key] ?? 0;
         return (
-          <button
-            key={o.key}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(o.key)}
-            className={clsx(
-              "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition",
-              on ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800",
-            )}
-          >
+          <button key={o.key} type="button" aria-pressed={view === o.key} onClick={() => onChange(o.key)} className="glass-btn">
             {o.label}
             {n > 0 ? (
               <span
@@ -117,7 +106,48 @@ export function ViewSwitch({
   );
 }
 
-export { selectCls, SearchBox, TableHead, SkeletonRows, TableMessage, Pager, ErrorBar } from "@/components/listPage";
+/** The toolbar's search box, in glass. */
+export function GlassSearch({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative min-w-[200px] max-w-[360px] flex-1">
+      <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="glass-input w-full pl-9 pr-8 placeholder:text-ink-subtle"
+      />
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear search"
+          className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded p-1 text-ink-subtle hover:text-ink"
+        >
+          <X size={12} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Table header on glass. */
+export function GlassTableHead({ cols }: { cols: { label: string; className?: string }[] }) {
+  return (
+    <thead>
+      <tr className="glass-table-head text-left text-[10px] uppercase tracking-wider text-ink-muted">
+        {cols.map((c, i) => (
+          <th key={i} className={clsx("px-3 py-2.5 font-medium", c.className)}>
+            {c.label}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
+export { SkeletonRows, TableMessage, Pager, ErrorBar } from "@/components/listPage";
 
 
 /* ─── Review links ────────────────────────────────────────────────────────
@@ -170,13 +200,13 @@ export function ReviewLinksButton() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800"
+        className="glass-btn glass-btn-primary"
       >
-        <Link2 size={14} />
+        <Link2 size={15} />
         Review links
       </button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-1.5 w-[380px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+        <div className="glass-menu absolute right-0 z-30 mt-2 w-[380px] p-3">
           <div className="text-sm font-medium text-gray-900">Ask for reviews</div>
           <p className="mt-0.5 text-xs text-gray-500">
             Every review lands here as pending. Add <span className="font-mono">&amp;o=</span> plus the order id to mark it a

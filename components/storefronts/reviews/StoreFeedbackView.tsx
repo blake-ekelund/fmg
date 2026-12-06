@@ -1,5 +1,6 @@
 "use client";
 
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -22,17 +23,15 @@ import clsx from "clsx";
 import { NEGATIVE_TAGS, PERSONALITY_TAGS } from "@/lib/storefrontFeedback";
 import {
   Pager,
-  SearchBox,
+  GlassSearch,
   SkeletonRows,
   Stars,
   StoreBadge,
   STORE_LABEL,
-  TableHead,
+  GlassTableHead,
   TableMessage,
   ago,
   authHeader,
-  selectCls,
-  type StoreFilter,
   type StoreKey,
 } from "./shared";
 
@@ -60,14 +59,19 @@ export type Feedback = {
 const PAGE_SIZE = 25;
 
 type ListKey = "all" | FeedbackStatus | "bugs" | "quotes";
-const LISTS: { key: ListKey; label: string }[] = [
+/** The lists that can be ticked; several ticked shows feedback in any of them. */
+type PickKey = Exclude<ListKey, "all">;
+const LISTS: { key: PickKey; label: string }[] = [
   { key: "new", label: "To read" },
   { key: "bugs", label: "Reported a problem" },
   { key: "quotes", label: "Testimonials" },
   { key: "reviewed", label: "Read" },
   { key: "actioned", label: "Done" },
   { key: "archived", label: "Archived" },
-  { key: "all", label: "All" },
+];
+const STORE_OPTIONS = [
+  { value: "sassy", label: "Sassy" },
+  { value: "ni", label: "NI" },
 ];
 
 /* The stored statuses keep their names; these are the words people see. */
@@ -132,8 +136,9 @@ export default function StoreFeedbackView({
   lead: React.ReactNode;
 }) {
   const [query, setQuery] = useState("");
-  const [listSel, setListSel] = useState<ListKey | null>(null);
-  const [storeFilter, setStoreFilter] = useState<StoreFilter>("all");
+  // Ticked lists and stores; none ticked means all.
+  const [listSel, setListSel] = useState<PickKey[] | null>(null);
+  const [storeSel, setStoreSel] = useState<string[]>([]);
   const [sort, setSort] = useState<SortKey>("newest");
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -146,8 +151,8 @@ export default function StoreFeedbackView({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const inStore = useMemo(
-    () => (storeFilter === "all" ? rows : rows.filter((r) => r.store === storeFilter)),
-    [rows, storeFilter],
+    () => (storeSel.length ? rows.filter((r) => storeSel.includes(r.store)) : rows),
+    [rows, storeSel],
   );
 
   const counts = useMemo(() => {
@@ -164,7 +169,9 @@ export default function StoreFeedbackView({
     return c;
   }, [inStore]);
 
-  const list: ListKey = listSel ?? (counts.new > 0 ? "new" : "all");
+  const lists: PickKey[] = useMemo(() => listSel ?? (counts.new > 0 ? ["new"] : []), [listSel, counts.new]);
+  /** The one list being looked at, when it is just one. */
+  const list: ListKey | null = lists.length === 1 ? lists[0] : lists.length === 0 ? "all" : null;
 
   const summary = useMemo(() => {
     const rated = inStore.filter((r) => r.ux_rating);
@@ -194,13 +201,11 @@ export default function StoreFeedbackView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const out = inStore.filter((r) => {
-      if (list === "bugs") {
-        if (!r.had_issues) return false;
-      } else if (list === "quotes") {
-        if (!r.consent_publish || !quoteOf(r)) return false;
-      } else if (list !== "all" && r.status !== list) {
+      if (
+        lists.length &&
+        !lists.some((k) => (k === "bugs" ? !!r.had_issues : k === "quotes" ? r.consent_publish && !!quoteOf(r) : r.status === k))
+      )
         return false;
-      }
       if (!q) return true;
       return [r.personality, r.issues, r.recommendations, r.name, r.email, r.code, r.internal_note, ...(r.personality_tags ?? [])]
         .filter(Boolean)
@@ -214,7 +219,7 @@ export default function StoreFeedbackView({
       if (sort === "highest") return (b.ux_rating ?? -1) - (a.ux_rating ?? -1) || t(b) - t(a);
       return t(b) - t(a);
     });
-  }, [inStore, query, list, sort]);
+  }, [inStore, query, lists, sort]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -284,9 +289,9 @@ export default function StoreFeedbackView({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         {lead}
-        <SearchBox
+        <GlassSearch
           value={query}
           onChange={(v) => {
             setQuery(v);
@@ -294,35 +299,30 @@ export default function StoreFeedbackView({
           }}
           placeholder="Search answers, name, email, code…"
         />
-        <select
-          value={list}
-          onChange={(e) => {
-            setListSel(e.target.value as ListKey);
+        <MultiSelectFilter
+          selected={lists}
+          onChange={(v) => {
+            setListSel(LISTS.map((l) => l.key).filter((k) => v.includes(k)));
             resetPage();
           }}
-          className={selectCls}
-          aria-label="Which feedback"
-        >
-          {LISTS.map((l) => (
-            <option key={l.key} value={l.key}>
-              {l.label} ({counts[l.key]})
-            </option>
-          ))}
-        </select>
-        <select
-          value={storeFilter}
-          onChange={(e) => {
-            setStoreFilter(e.target.value as StoreFilter);
+          options={LISTS.map((l) => ({ value: l.key, label: `${l.label} (${counts[l.key]})` }))}
+          placeholder={`All feedback (${counts.all})`}
+          searchPlaceholder="Type a list…"
+          noun="lists"
+          title="Which feedback to show"
+        />
+        <MultiSelectFilter
+          selected={storeSel}
+          onChange={(v) => {
+            setStoreSel(v);
             resetPage();
           }}
-          className={selectCls}
-          aria-label="Store"
-        >
-          <option value="all">Both stores</option>
-          <option value="sassy">Sassy</option>
-          <option value="ni">NI</option>
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={selectCls} aria-label="Sort">
+          options={STORE_OPTIONS}
+          placeholder="Both stores"
+          searchPlaceholder="Type a store…"
+          noun="stores"
+        />
+        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary" aria-label="Sort">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
           <option value="lowest">Lowest rating</option>
@@ -335,10 +335,8 @@ export default function StoreFeedbackView({
             aria-expanded={wordsOpen}
             disabled={tagTally.length === 0}
             title={tagTally.length ? "How shoppers describe the store" : "No words picked yet"}
-            className={clsx(
-              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition disabled:opacity-40",
-              wordsOpen ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300",
-            )}
+            aria-pressed={wordsOpen}
+            className="glass-btn"
           >
             <BarChart3 size={14} />
             Shopper words
@@ -347,10 +345,10 @@ export default function StoreFeedbackView({
       </div>
 
       {wordsOpen && tagTally.length > 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
+        <div className="glass-card p-4">
           <div className="flex items-baseline gap-2">
-            <div className="text-sm font-medium text-gray-900">How shoppers describe the store</div>
-            <div className="text-xs text-gray-400">times each word was picked · red ones are complaints</div>
+            <div className="text-sm font-medium text-ink">How shoppers describe the store</div>
+            <div className="text-xs text-ink-subtle">times each word was picked · red ones are complaints</div>
           </div>
           <div className="mt-3 grid gap-x-8 gap-y-1.5 md:grid-cols-2">
             {tagTally.map(({ tag, n }) => {
@@ -358,9 +356,9 @@ export default function StoreFeedbackView({
               return (
                 <div key={tag} className="flex items-center gap-3">
                   <span className={clsx("w-28 shrink-0 truncate text-xs", bad ? "text-red-600" : "text-gray-600")}>{tag}</span>
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-brand-900/8">
                     <div
-                      className={clsx("h-full rounded-full", bad ? "bg-red-400" : "bg-gray-700")}
+                      className={clsx("h-full rounded-full", bad ? "bg-red-400" : "bg-brand-700")}
                       style={{ width: `${(n / tagMax) * 100}%` }}
                     />
                   </div>
@@ -372,9 +370,9 @@ export default function StoreFeedbackView({
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-xs">
-          <TableHead cols={COLS} />
+          <GlassTableHead cols={COLS} />
           {loading ? (
             <SkeletonRows cols={COLS.length} />
           ) : notReady ? (
@@ -411,30 +409,28 @@ export default function StoreFeedbackView({
                 type="button"
                 onClick={() => {
                   setQuery("");
-                  setListSel("all");
-                  setStoreFilter("all");
+                  setListSel([]);
+                  setStoreSel([]);
                   resetPage();
                 }}
-                className="mt-1 text-sm font-medium text-gray-900 underline-offset-2 hover:underline"
+                className="mt-1 text-sm font-medium text-ink underline-offset-2 hover:underline"
               >
                 Show all feedback
               </button>
             </TableMessage>
           ) : (
-            <tbody>
-              {pageItems.map((r, idx) => {
+            <tbody className="glass-rows">
+              {pageItems.map((r) => {
                 const open = openId === r.id;
                 const busy = saving === r.id;
-                const last = idx === pageItems.length - 1;
                 const spentOn = r.code ? redeemed[r.code] : undefined;
                 return (
                   <Fragment key={r.id}>
                     <tr
                       onClick={() => setOpenId(open ? null : r.id)}
                       className={clsx(
-                        "cursor-pointer align-top transition-colors hover:bg-gray-50",
-                        open && "bg-gray-50",
-                        (!last || open) && "border-b border-gray-50",
+                        "cursor-pointer align-top transition-colors hover:bg-white/70",
+                        open && "bg-brand-50/60",
                       )}
                     >
                       <td className="py-2.5 pl-3 pr-0 text-gray-300">
@@ -504,7 +500,7 @@ export default function StoreFeedbackView({
                       </td>
                     </tr>
                     {open ? (
-                      <tr className={clsx("bg-gray-50/60", !last && "border-b border-gray-100")}>
+                      <tr className="bg-brand-50/40">
                         <td />
                         <td colSpan={COLS.length - 1} className="px-3 pb-4 pt-1">
                           <FeedbackDetail
