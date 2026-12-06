@@ -20,12 +20,10 @@ import {
   AlertTriangle,
   UserPlus,
   Check,
-  Building2,
-  Globe2,
-  MailWarning,
-  Download,
   X,
 } from "lucide-react";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
+import DownloadIcon from "@/components/ui/DownloadIcon";
 import { SEED_REPS, authHeader, cityLine, hasMailingAddress, isSeed, loadReps } from "./repShared";
 import RepAvatar from "./RepAvatar";
 import type { SalesRep } from "./reps";
@@ -66,9 +64,6 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "phone", label: "Phone" },
 ];
 
-const controlCls =
-  "rounded-lg border border-line bg-surface px-2 py-1.5 text-[11px] text-ink-secondary transition focus:border-brand-400 focus:outline-none";
-
 export default function SalesTeamPage() {
   const router = useRouter();
 
@@ -78,7 +73,10 @@ export default function SalesTeamPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
-  const [agency, setAgency] = useState<string>("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [agency, setAgency] = useState<string[]>([]);
+  const [territory, setTerritory] = useState<string[]>([]);
+  const [stateSel, setStateSel] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
     key: "name",
@@ -151,21 +149,31 @@ export default function SalesTeamPage() {
      dedicated option they'd only ever be reachable under "All agencies". */
   const unassigned = useMemo(() => reps.filter((r) => !r.agency).length, [reps]);
 
-  /* If the selected agency stops existing — the last unassigned rep gets an
-     agency, or an agency's last rep is deleted — the <select> would strand on
-     a value with no matching <option> and show an empty table. Fall back. */
-  useEffect(() => {
-    if (reps.length === 0 || agency === "all") return;
-    const exists = agency === NO_AGENCY ? unassigned > 0 : agencies.includes(agency);
-    if (!exists) setAgency("all");
-  }, [reps.length, agency, agencies, unassigned]);
+  const territories = useMemo(
+    () => Array.from(new Set(reps.map((r) => r.territory).filter(Boolean))).sort(),
+    [reps],
+  );
+  const stateList = useMemo(
+    () => Array.from(new Set(reps.map((r) => r.state).filter(Boolean))).sort(),
+    [reps],
+  );
+
+  /* A ticked choice can stop existing: the last unassigned rep gets an agency,
+     or an agency's last rep is deleted. Ignore ticks with nothing behind them,
+     so the table never strands on a filter nobody can see. */
+  const agencyOn = useMemo(
+    () => agency.filter((a) => (a === NO_AGENCY ? unassigned > 0 : agencies.includes(a))),
+    [agency, agencies, unassigned],
+  );
+  const territoryOn = useMemo(() => territory.filter((t) => territories.includes(t)), [territory, territories]);
+  const stateOn = useMemo(() => stateSel.filter((x) => stateList.includes(x)), [stateSel, stateList]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return reps.filter((r) => {
-      if (agency === NO_AGENCY) {
-        if (r.agency) return false;
-      } else if (agency !== "all" && r.agency !== agency) return false;
+      if (agencyOn.length && !agencyOn.includes(r.agency || NO_AGENCY)) return false;
+      if (territoryOn.length && !territoryOn.includes(r.territory)) return false;
+      if (stateOn.length && !stateOn.includes(r.state)) return false;
       if (q) {
         const hay = [r.name, r.agency, r.territory, r.address, r.city, r.state, r.zip, r.email]
           .filter(Boolean)
@@ -175,7 +183,7 @@ export default function SalesTeamPage() {
       }
       return true;
     });
-  }, [reps, query, agency]);
+  }, [reps, query, agencyOn, territoryOn, stateOn]);
 
   /* Blanks always sink to the bottom, in either direction — a directory sorted
      by Phone should lead with the reps who have one, not with the gaps. */
@@ -275,16 +283,13 @@ export default function SalesTeamPage() {
       setListBusy(false);
     }
   }
-  const states = useMemo(
-    () => new Set(reps.map((r) => r.state).filter(Boolean)).size,
-    [reps],
-  );
-
-  const isFiltered = query.trim() !== "" || agency !== "all";
+  const isFiltered = query.trim() !== "" || agencyOn.length + territoryOn.length + stateOn.length > 0;
 
   function clearFilters() {
     setQuery("");
-    setAgency("all");
+    setAgency([]);
+    setTerritory([]);
+    setStateSel([]);
     setPage(0);
   }
 
@@ -294,20 +299,6 @@ export default function SalesTeamPage() {
         title="Rep Directory"
         description="Every sales rep and agency — search, edit, email, and send portal invites."
       />
-      {/* ─── Summary strip (desktop only — on a phone the roster itself is
-             the point, and four counters push it below the fold) ─── */}
-      <div className="hidden gap-2 sm:grid sm:grid-cols-4">
-        <Stat icon={Users} label="Reps" value={reps.length} />
-        <Stat icon={Building2} label="Agencies" value={agencies.length} />
-        <Stat icon={Globe2} label="States" value={states} />
-        <Stat
-          icon={MailWarning}
-          label="No email"
-          value={reps.filter((r) => !r.email).length}
-          muted
-        />
-      </div>
-
       {loadError && (
         <Banner tone="critical" icon={AlertTriangle}>
           {loadError}
@@ -333,14 +324,11 @@ export default function SalesTeamPage() {
         </Banner>
       )}
 
-      {/* ─── Toolbar ─── */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Mobile: search fills the row and the Email CTA sits beside it. */}
+      {/* ─── Toolbar: every control is the same glass and height ─── */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {/* Mobile: search fills the row and the Email button sits beside it. */}
         <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle"
-          />
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
           <input
             value={query}
             onChange={(e) => {
@@ -348,57 +336,65 @@ export default function SalesTeamPage() {
               setPage(0);
             }}
             placeholder="Search name, agency, territory, address"
-            className="w-full rounded-lg border border-line bg-surface py-2 pl-8 pr-3 text-[11px] text-ink placeholder:text-ink-subtle transition focus:border-brand-400 focus:outline-none sm:py-1.5"
+            aria-label="Search reps"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle max-md:text-base"
           />
         </div>
 
-        {/* Agency filter is desktop-only — search already covers agency names. */}
-        <select
-          value={agency}
-          onChange={(e) => {
-            setAgency(e.target.value);
-            setPage(0);
-          }}
-          className={`hidden sm:block ${controlCls}`}
-        >
-          <option value="all">All agencies</option>
-          {agencies.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-          {/* Only worth an option when there's actually something behind it. */}
-          {unassigned > 0 && (
-            <option value={NO_AGENCY}>No agency ({unassigned})</option>
-          )}
-        </select>
-
-        {isFiltered && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="hidden items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] text-ink-muted transition hover:text-ink sm:inline-flex"
-          >
-            <X size={11} /> Clear
-          </button>
-        )}
-
-        <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
-          {/* Count is desktop-only; on mobile the Email button already carries
-              the selection count and the roster speaks for itself. */}
-          <span className="hidden text-[11px] text-ink-subtle sm:inline">
-            {filtered.length} rep{filtered.length === 1 ? "" : "s"}
-            {selected.size > 0 && (
-              <span className="text-brand-700"> · {selected.size} selected</span>
-            )}
-          </span>
-          {!readOnly && (
+        {/* Filters are desktop-only: on a phone, search already covers them. */}
+        <div className="hidden items-center gap-2.5 sm:flex">
+          <MultiSelectFilter
+            selected={agencyOn}
+            onChange={(v) => {
+              setAgency(v);
+              setPage(0);
+            }}
+            options={[
+              ...agencies.map((a) => ({ value: a, label: a })),
+              // Only worth a row when there is something behind it.
+              ...(unassigned > 0 ? [{ value: NO_AGENCY, label: `No agency (${unassigned})` }] : []),
+            ]}
+            placeholder="All agencies"
+            searchPlaceholder="Type an agency…"
+            noun="agencies"
+          />
+          <MultiSelectFilter
+            selected={territoryOn}
+            onChange={(v) => {
+              setTerritory(v);
+              setPage(0);
+            }}
+            options={territories.map((t) => ({ value: t, label: t }))}
+            placeholder="All territories"
+            searchPlaceholder="Type a territory…"
+            noun="territories"
+          />
+          <MultiSelectFilter
+            selected={stateOn}
+            onChange={(v) => {
+              setStateSel(v);
+              setPage(0);
+            }}
+            options={stateList.map((x) => ({ value: x, label: x }))}
+            placeholder="All states"
+            searchPlaceholder="Type a state…"
+            noun="states"
+          />
+          {isFiltered && (
             <button
               type="button"
-              onClick={() => setFormOpen(true)}
-              className="hidden min-h-9 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink sm:inline-flex"
+              onClick={clearFilters}
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted transition hover:text-ink"
             >
-              <Plus size={12} />
+              <X size={12} /> Clear filters
+            </button>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2.5 sm:ml-auto">
+          {!readOnly && (
+            <button type="button" onClick={() => setFormOpen(true)} className="glass-btn !hidden sm:!inline-flex">
+              <Plus size={15} className="icon-turn" />
               Add rep
             </button>
           )}
@@ -411,23 +407,21 @@ export default function SalesTeamPage() {
                 ? `Download the mailing addresses of the ${selected.size} ticked rep${selected.size === 1 ? "" : "s"} as an Excel file`
                 : "Download the mailing addresses of every rep shown as an Excel file"
             }
-            className="hidden min-h-9 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-line-strong hover:text-ink disabled:opacity-40 sm:inline-flex"
+            className="glass-btn !hidden sm:!inline-flex"
           >
-            {listBusy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+            {listBusy ? <Loader2 size={15} className="animate-spin" /> : <DownloadIcon size={15} />}
             Mailing list
           </button>
           <button
             type="button"
             onClick={() => setEmailOpen(true)}
             disabled={selected.size === 0}
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-lg bg-brand-700 px-2.5 text-[11px] font-medium text-white transition hover:bg-brand-800 disabled:opacity-40 disabled:hover:bg-brand-700 sm:px-3 sm:py-1.5"
+            className="glass-btn glass-btn-primary shrink-0"
           >
-            <Mail size={12} />
+            <Mail size={15} />
             <span>Email{selected.size > 0 ? ` ${selected.size}` : ""}</span>
-            {/* The "rep(s)" tail is desktop-only so the mobile CTA stays compact. */}
-            <span className="hidden sm:inline">
-              rep{selected.size === 1 ? "" : "s"}
-            </span>
+            {/* The "rep(s)" tail is desktop-only so the mobile button stays compact. */}
+            <span className="hidden sm:inline">rep{selected.size === 1 ? "" : "s"}</span>
           </button>
         </div>
       </div>
@@ -437,13 +431,13 @@ export default function SalesTeamPage() {
         <ListSkeleton card rows={8} />
       ) : (
         /* Panel chrome is desktop-only; on mobile each rep is a standalone card. */
-        <div className="md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-surface md:shadow-card">
+        <div className="glass-card overflow-hidden max-md:contents">
           {/* Desktop: full table. Below md it becomes a card list — an 860px
               table in a horizontal scroller is unusable on a phone. */}
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[860px] text-[11px]">
               <thead>
-                <tr className="border-b border-line bg-surface-muted text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-subtle">
+                <tr className="glass-table-head text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
                   <th className="w-9 px-3 py-2">
                     <input
                       type="checkbox"
@@ -465,7 +459,7 @@ export default function SalesTeamPage() {
                   <th className="w-20 px-3 py-2 text-right">Portal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="glass-rows">
                 {pageItems.map((r) => {
                   const id = r.id as string;
                   const isSel = selected.has(id);
@@ -476,7 +470,7 @@ export default function SalesTeamPage() {
                       onClick={() => router.push(`/sales-team/${id}`)}
                       className={
                         "group cursor-pointer transition-colors " +
-                        (isSel ? "bg-brand-50/60" : "hover:bg-surface-muted")
+                        (isSel ? "bg-brand-50/70" : "hover:bg-white/70")
                       }
                     >
                       {/* Selection is checkbox-only now that the row itself
@@ -561,7 +555,7 @@ export default function SalesTeamPage() {
                                 "inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-medium transition " +
                                 (inviteState[id] === "done"
                                   ? "text-positive"
-                                  : "text-ink-muted hover:bg-surface-sunken hover:text-ink")
+                                  : "text-ink-muted hover:bg-white hover:text-ink")
                               }
                               title={`Invite ${r.name} to the rep portal`}
                             >
@@ -621,8 +615,7 @@ export default function SalesTeamPage() {
                 <li
                   key={id}
                   className={
-                    "rounded-xl border bg-surface shadow-card transition-colors " +
-                    (isSel ? "border-brand-300 bg-brand-50/60" : "border-line")
+                    "glass-card transition-colors " + (isSel ? "ring-2 ring-brand-400/60" : "")
                   }
                 >
                   <div className="flex items-start gap-2.5 px-3 py-3">
@@ -685,7 +678,7 @@ export default function SalesTeamPage() {
               );
             })}
             {filtered.length === 0 && (
-              <li className="rounded-xl border border-line bg-surface px-3 py-12 text-center shadow-card">
+              <li className="glass-card px-3 py-12 text-center">
                 <Users size={20} className="mx-auto mb-2 text-ink-subtle" />
                 <p className="text-[11px] font-medium text-ink-secondary">
                   No reps match your search.
@@ -705,16 +698,21 @@ export default function SalesTeamPage() {
 
           {/* Pagination */}
           {filtered.length > 0 && (
-            <div className="mt-2 flex items-center justify-between rounded-xl border border-line bg-surface px-3 py-2 text-[10px] text-ink-muted md:mt-0 md:rounded-none md:border-0 md:border-t md:border-line">
+            <div className="glass-table-foot mt-2 flex items-center justify-between px-3 py-2 text-[11px] text-ink-muted max-md:rounded-xl md:mt-0 md:px-4 md:py-2.5">
               <span>
-                {from}–{to} of {filtered.length}
+                Showing {from}–{to} of {filtered.length} rep{filtered.length === 1 ? "" : "s"}
+                {selected.size > 0 && <span className="font-medium text-brand-700"> · {selected.size} selected</span>}
+                <span className="hidden text-ink-subtle sm:inline">
+                  {" "}
+                  · {reps.length} reps, {agencies.length} agencies, {stateList.length} states in all
+                </span>
               </span>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   disabled={safePage === 0}
-                  className="inline-flex items-center gap-0.5 rounded border border-line px-1.5 py-1 font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-40"
+                  className="inline-flex items-center gap-0.5 rounded-lg border border-white/90 bg-white/70 px-2 py-1 font-medium text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
                 >
                   <ChevronLeft size={11} /> Prev
                 </button>
@@ -725,7 +723,7 @@ export default function SalesTeamPage() {
                   type="button"
                   onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
                   disabled={safePage >= pageCount - 1}
-                  className="inline-flex items-center gap-0.5 rounded border border-line px-1.5 py-1 font-medium text-ink-secondary transition hover:bg-surface-muted disabled:opacity-40"
+                  className="inline-flex items-center gap-0.5 rounded-lg border border-white/90 bg-white/70 px-2 py-1 font-medium text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
                 >
                   Next <ChevronRight size={11} />
                 </button>
@@ -809,37 +807,6 @@ function SortableTh({
         )}
       </button>
     </th>
-  );
-}
-
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  muted,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: number;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
-      <span
-        className={
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg " +
-          (muted ? "bg-surface-sunken text-ink-muted" : "bg-brand-50 text-brand-700")
-        }
-      >
-        <Icon size={14} />
-      </span>
-      <div className="min-w-0 leading-tight">
-        <div className="text-[15px] font-semibold tabular text-ink">{value}</div>
-        <div className="text-[10px] font-medium uppercase tracking-[0.1em] text-ink-subtle">
-          {label}
-        </div>
-      </div>
-    </div>
   );
 }
 
