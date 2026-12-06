@@ -18,6 +18,8 @@ export default function MultiSelectFilter({
   placeholder,
   searchPlaceholder = "Search…",
   noun = "selected",
+  allLabel,
+  title,
 }: {
   selected: string[];
   onChange: (values: string[]) => void;
@@ -25,6 +27,9 @@ export default function MultiSelectFilter({
   placeholder: string;
   searchPlaceholder?: string;
   noun?: string;
+  /** Adds a first row that ticks every choice at once, e.g. "Missing anything". */
+  allLabel?: string;
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -57,10 +62,15 @@ export default function MultiSelectFilter({
     onChange(Array.from(next));
   }
 
+  const realCount = options.filter((o) => o.value !== "").length;
+  const allOn = !!allLabel && realCount > 0 && selected.length === realCount;
+
   const label =
     selected.length === 0
       ? placeholder
-      : selected.length === 1
+      : allOn
+        ? allLabel
+        : selected.length === 1
         ? options.find((o) => o.value === selected[0])?.label ?? selected[0]
         : `${selected.length} ${noun}`;
 
@@ -72,8 +82,9 @@ export default function MultiSelectFilter({
         aria-expanded={open}
         data-active={selected.length > 0}
         className="glass-btn w-full"
+        title={title}
       >
-        {label}
+        <span className="truncate">{label}</span>
         <ChevronDown size={14} className={clsx("ml-auto opacity-60", open && "rotate-180")} />
       </button>
 
@@ -101,6 +112,23 @@ export default function MultiSelectFilter({
           </div>
 
           <div className="max-h-56 overflow-y-auto py-1">
+            {allLabel && !query.trim() && realCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => onChange(allOn ? [] : options.filter((o) => o.value !== "").map((o) => o.value))}
+                className="flex w-full items-center gap-2 border-b border-brand-900/8 px-3 py-1.5 text-left hover:bg-brand-50/80"
+              >
+                <span
+                  className={clsx(
+                    "flex h-3.5 w-3.5 items-center justify-center rounded border",
+                    allOn ? "border-brand-700 bg-brand-700 text-white" : "border-gray-300",
+                  )}
+                >
+                  {allOn && <Check size={10} strokeWidth={3} />}
+                </span>
+                <span className="text-xs font-medium text-gray-700">{allLabel}</span>
+              </button>
+            ) : null}
             {filtered.length === 0 ? (
               <div className="px-3 py-2 text-xs text-gray-400">No matches</div>
             ) : (

@@ -26,6 +26,7 @@ import CreateProductModal from "./CreateProductModal";
 import { REQUIRED_PHOTO_TAGS } from "./photoTags";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { Pager } from "@/components/listPage";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import type { CompareRow, SiteListing } from "@/lib/marketplaceCompare";
 import type { Brand } from "@/types/brand";
 
@@ -38,7 +39,9 @@ type SalesLookup = Record<
 
 /* ─── Filter types ─── */
 
-type StatusFilter = "current" | "archived" | "all";
+/** Ticked statuses. None, or both, means every product. */
+type StatusKey = "current" | "archived";
+const STATUS_KEYS: StatusKey[] = ["current", "archived"];
 type TrendFilter = "all" | Trend;
 
 /* Trends offered in the multiselect, ordered by TREND_CONFIG.rank. */
@@ -53,8 +56,8 @@ type SortKey = "part" | "display_name" | "brand" | "fragrance" | "size" | "produ
 type SiteKey = "faire" | "markettime";
 type SyncLookup = Record<string, { faire: SiteListing | null; markettime: SiteListing | null }>;
 type SyncState = { rows: SyncLookup | null; down: Partial<Record<SiteKey, string>>; error: string | null };
-type SyncFilter = "all" | "differs" | "faire" | "markettime";
-const SYNC_FILTERS: SyncFilter[] = ["all", "differs", "faire", "markettime"];
+/** Sites ticked in the sync filter: a product shows if it differs on any of them. */
+const SYNC_SITES: SiteKey[] = ["faire", "markettime"];
 const SITE_NAME: Record<SiteKey, string> = { faire: "Faire", markettime: "MarketTime" };
 
 /** Sort rank: differences first, then matches, then not listed. */
@@ -137,13 +140,15 @@ export default function ProductListPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("current");
+  const [statusSel, setStatusSel] = useState<StatusKey[]>(["current"]);
+  // One status ticked narrows the list; none or both shows everything.
+  const status = statusSel.length === 1 ? statusSel[0] : "all";
   // Multiselect: empty set == all trends (keeps "cleared" and "everything" as one state).
   const [trendSel, setTrendSel] = useState<Set<Trend>>(new Set());
   // Media kinds the product must be missing (any of). Empty == filter off.
   const [mediaSel, setMediaSel] = useState<Set<MediaKind>>(new Set());
   // Products whose MarketTime or Faire listing differs from FMG.
-  const [syncFilter, setSyncFilter] = useState<SyncFilter>("all");
+  const [syncSel, setSyncSel] = useState<SiteKey[]>([]);
 
   const [sortKey, setSortKey] = useState<SortKey>("part");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -169,11 +174,14 @@ export default function ProductListPage() {
     const sp = new URLSearchParams(qs);
     setQuery(sp.get("q") ?? "");
     const st = sp.get("status");
-    if (st === "current" || st === "archived" || st === "all") setStatus(st);
+    // "all" is how older links say both.
+    if (st === "all") setStatusSel([]);
+    else if (st === "archived") setStatusSel(["archived"]);
     setTrendSel(parseList(sp.get("trend"), TREND_OPTIONS));
     setMediaSel(parseList(sp.get("media"), ALL_MEDIA_KINDS));
-    const sy = sp.get("sync") as SyncFilter | null;
-    if (sy && SYNC_FILTERS.includes(sy)) setSyncFilter(sy);
+    // "differs" is how older links say either site.
+    const sy = sp.get("sync");
+    setSyncSel(sy === "differs" ? [...SYNC_SITES] : [...parseList(sy, SYNC_SITES)]);
     const sk = sp.get("sort") as SortKey | null;
     if (sk && SORT_KEYS.includes(sk)) setSortKey(sk);
     if (sp.get("dir") === "desc") setSortDir("desc");
@@ -190,7 +198,7 @@ export default function ProductListPage() {
     if (status !== "current") sp.set("status", status);
     if (trendSel.size) sp.set("trend", [...trendSel].join(","));
     if (mediaSel.size) sp.set("media", [...mediaSel].join(","));
-    if (syncFilter !== "all") sp.set("sync", syncFilter);
+    if (syncSel.length) sp.set("sync", syncSel.length === SYNC_SITES.length ? "differs" : syncSel.join(","));
     if (sortKey !== "part") sp.set("sort", sortKey);
     if (sortDir !== "asc") sp.set("dir", sortDir);
     if (page > 0) sp.set("page", String(page + 1));
@@ -202,7 +210,7 @@ export default function ProductListPage() {
     if (next !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, "", next);
     }
-  }, [urlReady, query, status, trendSel, mediaSel, syncFilter, sortKey, sortDir, page]);
+  }, [urlReady, query, status, trendSel, mediaSel, syncSel, sortKey, sortDir, page]);
 
   /* Any change to what's listed, or its order, starts again at page 1. */
   useEffect(() => {
@@ -212,7 +220,7 @@ export default function ProductListPage() {
       return;
     }
     setPage(0);
-  }, [urlReady, query, status, trendSel, mediaSel, syncFilter, sortKey, sortDir, brand]);
+  }, [urlReady, query, status, trendSel, mediaSel, syncSel, sortKey, sortDir, brand]);
 
   /* Sales data for trend calculation */
   const [salesLookup, setSalesLookup] = useState<SalesLookup>({});
@@ -436,9 +444,9 @@ export default function ProductListPage() {
       except: "status" | "trend" | "needsMedia" | null,
     ): boolean => {
       // Like search, the sync choice applies to every count.
-      if (syncFilter !== "all") {
+      if (syncSel.length) {
         const off = (site: SiteKey) => (listingOf(p.part, site)?.differences ?? 0) > 0;
-        if (syncFilter === "differs" ? !off("faire") && !off("markettime") : !off(syncFilter)) return false;
+        if (!syncSel.some(off)) return false;
       }
       // Search always applies (it's not one of the pill dimensions).
       if (q) {
@@ -462,7 +470,7 @@ export default function ProductListPage() {
       return true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, status, trendSel, mediaSel, syncFilter, sync, salesLookup, mediaLookup]);
+  }, [query, status, trendSel, mediaSel, syncSel, sync, salesLookup, mediaLookup]);
 
   /* ─── Pill counts (cross-filtered) ───────────────────────────────────
      Each pill's count = how many rows would show if you clicked it,
@@ -571,7 +579,7 @@ export default function ProductListPage() {
 
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [brandScoped, query, status, trendSel, mediaSel, syncFilter, sync, mediaUpdated, salesLookup, sortKey, sortDir, mediaLookup]);
+  }, [brandScoped, query, status, trendSel, mediaSel, syncSel, sync, mediaUpdated, salesLookup, sortKey, sortDir, mediaLookup]);
 
   /* ─── Pagination ─── */
 
@@ -630,45 +638,73 @@ export default function ProductListPage() {
           />
         </div>
 
-        {/* Status dropdown */}
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as StatusFilter)}
-          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
+        {/* Status: tick one to narrow, both (or neither) for every product */}
+        <MultiSelectFilter
+          selected={statusSel}
+          onChange={(v) => setStatusSel(STATUS_KEYS.filter((k) => v.includes(k)))}
+          options={[
+            { value: "current", label: `Current (${counts.current})` },
+            { value: "archived", label: `Archived (${counts.archived})` },
+          ]}
+          placeholder={`Current and archived (${counts.all})`}
+          searchPlaceholder="Type a status…"
+          noun="statuses"
           title="Filter by product status"
-        >
-          <option value="current">Current ({counts.current})</option>
-          <option value="archived">Archived ({counts.archived})</option>
-          <option value="all">All ({counts.all})</option>
-        </select>
-
-        {/* Trend multiselect */}
-        <TrendMultiSelect
-          selected={trendSel}
-          counts={counts.trend}
-          totalCount={counts.trend.all}
-          onChange={setTrendSel}
         />
 
-        {/* Needs media multiselect — missing any of the checked kinds */}
-        <NeedsMediaMultiSelect
-          selected={mediaSel}
-          counts={counts.media}
-          onChange={setMediaSel}
+        {/* Trend */}
+        <MultiSelectFilter
+          selected={[...trendSel]}
+          onChange={(v) => setTrendSel(new Set(TREND_OPTIONS.filter((t) => v.includes(t))))}
+          options={TREND_OPTIONS.map((t) => ({ value: t, label: `${TREND_CONFIG[t].label} (${counts.trend[t]})` }))}
+          placeholder="All trends"
+          searchPlaceholder="Type a trend…"
+          noun="trends"
+          title="Filter by trend"
+        />
+
+        {/* Needs media: products missing ANY of the ticked kinds */}
+        <MultiSelectFilter
+          selected={[...mediaSel]}
+          onChange={(v) => setMediaSel(new Set(ALL_MEDIA_KINDS.filter((k) => v.includes(k))))}
+          options={MEDIA_KINDS.map((m) => ({ value: m.kind, label: `Missing ${m.label.toLowerCase()} (${counts.media[m.kind]})` }))}
+          placeholder="Needs media"
+          searchPlaceholder="Type what's missing…"
+          noun="missing"
+          allLabel={`Missing anything (${counts.media.any})`}
+          title="Show products missing specific media"
         />
 
         {/* MarketTime / Faire listings that differ from FMG */}
-        <select
-          value={syncFilter}
-          onChange={(e) => setSyncFilter(e.target.value as SyncFilter)}
-          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
+        <MultiSelectFilter
+          selected={syncSel}
+          onChange={(v) => setSyncSel(SYNC_SITES.filter((k) => v.includes(k)))}
+          options={[
+            { value: "faire", label: "Differs on Faire" },
+            { value: "markettime", label: "Differs on MarketTime" },
+          ]}
+          placeholder="All sync states"
+          searchPlaceholder="Type a site…"
+          noun="sites differ"
+          allLabel="Differs on any site"
           title="Show products whose MarketTime or Faire listing differs from FMG"
-        >
-          <option value="all">All sync states</option>
-          <option value="differs">Differs on any site</option>
-          <option value="faire">Differs on Faire</option>
-          <option value="markettime">Differs on MarketTime</option>
-        </select>
+        />
+
+        {statusSel.join() !== "current" || trendSel.size || mediaSel.size || syncSel.length || query ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setStatusSel(["current"]);
+              setTrendSel(new Set());
+              setMediaSel(new Set());
+              setSyncSel([]);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            Reset filters
+          </button>
+        ) : null}
 
         {/* Add product (pushed right) */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -879,258 +915,6 @@ export default function ProductListPage() {
         onClose={() => setCreateOpen(false)}
         onCreated={load}
       />
-    </div>
-  );
-}
-
-/* ─── Trend multiselect dropdown ───────────────────────────────────────
-   Empty selection == all trends. Counts reflect every other active filter
-   (search/status/needs-media), matching the cross-filtered pill behavior. */
-
-function TrendMultiSelect({
-  selected,
-  counts,
-  totalCount,
-  onChange,
-}: {
-  selected: Set<Trend>;
-  counts: Record<TrendFilter, number>;
-  totalCount: number;
-  onChange: (next: Set<Trend>) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  function toggle(t: Trend) {
-    const next = new Set(selected);
-    if (next.has(t)) next.delete(t);
-    else next.add(t);
-    onChange(next);
-  }
-
-  const label =
-    selected.size === 0
-      ? "All trends"
-      : selected.size === 1
-        ? TREND_CONFIG[[...selected][0]].label
-        : `${selected.size} trends`;
-
-  return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="true"
-        className="glass-btn min-w-[130px]"
-        data-active={selected.size > 0}
-        title="Filter by trend"
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown
-          size={14}
-          className={clsx(
-            "ml-auto shrink-0 opacity-60",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-
-      {open && (
-        <div className="glass-menu absolute left-0 z-30 mt-2 min-w-[200px] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onChange(new Set())}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {selected.size === 0 && <Check size={14} className="text-brand-700" />}
-            </span>
-            <span
-              className={clsx(
-                "flex-1",
-                selected.size === 0 ? "font-medium text-gray-900" : "text-gray-600",
-              )}
-            >
-              All trends
-            </span>
-            <span className="text-xs tabular-nums text-gray-400">{totalCount}</span>
-          </button>
-
-          <div className="border-t border-brand-900/8">
-            {TREND_OPTIONS.map((t) => {
-              const cfg = TREND_CONFIG[t];
-              const TrendIcon = cfg.icon;
-              const on = selected.has(t);
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => toggle(t)}
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-                >
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-brand-700" />}
-                  </span>
-                  <TrendIcon size={13} className={clsx("shrink-0", cfg.color)} />
-                  <span
-                    className={clsx(
-                      "flex-1",
-                      on ? "font-medium text-gray-900" : "text-gray-600",
-                    )}
-                  >
-                    {cfg.label}
-                  </span>
-                  <span className="text-xs tabular-nums text-gray-400">
-                    {counts[t]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ─── Needs-media multiselect ─────────────────────────────────────────
-   Empty selection == filter off. "Missing anything" checks every kind.
-   A product shows if it's missing ANY checked kind. */
-
-function NeedsMediaMultiSelect({
-  selected,
-  counts,
-  onChange,
-}: {
-  selected: Set<MediaKind>;
-  counts: Record<MediaKind | "any", number>;
-  onChange: (next: Set<MediaKind>) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  function toggle(k: MediaKind) {
-    const next = new Set(selected);
-    if (next.has(k)) next.delete(k);
-    else next.add(k);
-    onChange(next);
-  }
-
-  const allOn = selected.size === MEDIA_KINDS.length;
-  const active = selected.size > 0;
-  const label = !active
-    ? "Needs media"
-    : allOn
-      ? "Missing anything"
-      : selected.size === 1
-        ? `Missing ${MEDIA_KINDS.find((m) => selected.has(m.kind))!.label}`
-        : `Missing ${selected.size} types`;
-
-  return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="true"
-        className="glass-btn min-w-[130px]"
-        data-active={active}
-        title="Show products missing specific media"
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown
-          size={14}
-          className={clsx(
-            "ml-auto shrink-0 opacity-60",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-
-      {open && (
-        <div className="glass-menu absolute left-0 z-30 mt-2 min-w-[220px] overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onChange(allOn ? new Set() : new Set(ALL_MEDIA_KINDS))}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {allOn && <Check size={14} className="text-brand-700" />}
-            </span>
-            <span className={clsx("flex-1", allOn ? "font-medium text-gray-900" : "text-gray-600")}>
-              Missing anything
-            </span>
-            <span className="text-xs tabular-nums text-gray-400">{counts.any}</span>
-          </button>
-
-          <div className="border-t border-brand-900/8">
-            {MEDIA_KINDS.map(({ kind, label: kLabel }) => {
-              const on = selected.has(kind);
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => toggle(kind)}
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-                >
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-brand-700" />}
-                  </span>
-                  <span className={clsx("flex-1", on ? "font-medium text-gray-900" : "text-gray-600")}>
-                    {kLabel}
-                  </span>
-                  <span className="text-xs tabular-nums text-gray-400">{counts[kind]}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {active && (
-            <button
-              type="button"
-              onClick={() => onChange(new Set())}
-              className="w-full border-t border-brand-900/8 px-3 py-2 text-left text-xs text-ink-muted hover:bg-brand-50/80"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
