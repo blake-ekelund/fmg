@@ -7,18 +7,24 @@
  *
  * Account mapping: suggested from the chart on Accounting → Chart of Accounts
  * (accounts that exist in both the current QBD and the proposed QBO chart).
- * The CPA should confirm SALES in particular — if Fishbowl already books Faire
- * orders as invoices (Ship → Invoice under each retailer), the credit belongs
- * on the receivable the invoices created, not on Gross Sales again.
+ * Sales are NOT credited to Gross Sales: Fishbowl already books each Faire
+ * order as an invoice under its retailer (Ship → Invoice: A/R vs Gross Sales),
+ * so the entry credits Accounts Receivable once per customer payment, with
+ * the customer as the line's Name, to clear that invoice. Shipping reimbursed
+ * still credits Freight Revenue — the CPA should confirm that one, since ops
+ * add a freight line to the Fishbowl invoice by hand.
  */
 
-import { FAIRE_JE_COLUMNS, FAIRE_JE_LABELS, type FaireJeColumn, type FairePayout } from "./fairePayouts";
+import { FAIRE_JE_COLUMNS, FAIRE_JE_LABELS, type FaireJeColumn, type FairePayout, type FairePayoutOrder } from "./fairePayouts";
 
 export type JeAccount = { number: string | null; name: string };
 
 /** Where each payout column books. Positive column = money in. */
-export const FAIRE_JE_ACCOUNTS: Record<FaireJeColumn | "net", JeAccount> = {
+export const FAIRE_JE_ACCOUNTS: Record<FaireJeColumn | "net" | "receivable", JeAccount> = {
   net: { number: "10000", name: "BMO - Checking - 9664" },
+  /** Where each customer payment's sales book (QuickBooks has no number on this account). */
+  receivable: { number: null, name: "Accounts Receivable" },
+  /** Only used when lines are built without the payments behind them. */
   grossSales: { number: "40000", name: "Gross Sales" },
   brandDiscounts: { number: "41300", name: "Deductions:Discounts - Product" },
   commission: { number: "60030", name: "Commissions:Faire Commissions" },
@@ -37,6 +43,10 @@ export type JeLine = {
   key: FaireJeColumn | "net";
   account: JeAccount;
   description: string;
+  /** The QuickBooks customer the line belongs to — set on Accounts Receivable lines. */
+  name?: string;
+  /** The Faire order number the line pays — set on Accounts Receivable lines. */
+  order?: string;
   debit: number;
   credit: number;
 };
@@ -47,10 +57,17 @@ export type JeLine = {
  * reimbursed) and a debit when it took money out (commission, fees, discounts,
  * subsidy). Zero lines are dropped. Debits always equal credits because the
  * columns sum to the net.
+ *
+ * With `payments`, sales are credited to Accounts Receivable one line per
+ * customer payment (Name = the customer) instead of one Gross Sales line.
  */
-export function journalLines(columns: Record<FaireJeColumn, number>, net: number): JeLine[] {
+export function journalLines(
+  columns: Record<FaireJeColumn, number>,
+  net: number,
+  payments?: Pick<FairePayoutOrder, "retailer" | "displayId" | "columns">[],
+): JeLine[] {
   const lines: JeLine[] = [];
-  const push = (key: FaireJeColumn | "net", description: string, amount: number) => {
+  const push = (key: FaireJeColumn | "net", description: string, amount: number, customer?: { name: string; order: string }) => {
     const cents = Math.round(amount * 100);
     if (!cents) return;
     // The deposit debits the bank; a column that brought money in credits, one that took it out debits.
@@ -58,14 +75,19 @@ export function journalLines(columns: Record<FaireJeColumn, number>, net: number
     const abs = Math.abs(cents) / 100;
     lines.push({
       key,
-      account: FAIRE_JE_ACCOUNTS[key],
+      account: customer ? FAIRE_JE_ACCOUNTS.receivable : FAIRE_JE_ACCOUNTS[key],
       description,
+      ...(customer ?? {}),
       debit: asDebit ? abs : 0,
       credit: asDebit ? 0 : abs,
     });
   };
   push("net", "Faire deposit", net);
-  for (const c of FAIRE_JE_COLUMNS) push(c, `Faire ${FAIRE_JE_LABELS[c].toLowerCase().replace(/^faire /, "")}`, columns[c]);
+  for (const c of FAIRE_JE_COLUMNS) {
+    if (c === "grossSales" && payments?.length) {
+      for (const o of payments) push(c, `Faire order ${o.displayId}`, o.columns.grossSales, { name: o.retailer, order: o.displayId });
+    } else push(c, `Faire ${FAIRE_JE_LABELS[c].toLowerCase().replace(/^faire /, "")}`, columns[c]);
+  }
   return lines;
 }
 
@@ -113,7 +135,7 @@ export function buildJournalEntry(payouts: FairePayout[]): Pick<FaireJournalEntr
     payoutDates: dates,
     columns,
     net,
-    lines: journalLines(columns, net),
+    lines: journalLines(columns, net, entryPayments({ payouts })),
   };
 }
 

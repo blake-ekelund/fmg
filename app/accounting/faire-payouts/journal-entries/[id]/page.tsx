@@ -143,18 +143,20 @@ export default function FaireJournalEntryPage() {
                 <thead>
                   <tr className="bg-[#0b2a4a] text-white text-xs">
                     <th className={`${th} text-left`}>Account</th>
+                    <th className={`${th} text-left`}>Name</th>
                     <th className={`${th} text-left`}>Description</th>
                     <th className={`${th} text-right`}>Debit</th>
                     <th className={`${th} text-right`}>Credit</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {je.lines.map((l) => (
-                    <tr key={l.key} className="border-t border-gray-100">
+                  {je.lines.map((l, i) => (
+                    <tr key={`${l.key}-${l.order ?? i}`} className="border-t border-gray-100">
                       <td className="px-2.5 py-1.5">
                         {l.account.number && <span className="mr-2 font-mono text-xs text-gray-500">{l.account.number}</span>}
-                        <span className={l.account.number ? "text-gray-900" : "font-medium text-amber-700"}>{l.account.name}</span>
+                        <span className={l.key === "other" ? "font-medium text-amber-700" : "text-gray-900"}>{l.account.name}</span>
                       </td>
+                      <td className="px-2.5 py-1.5 text-gray-900">{l.name ?? ""}</td>
                       <td className="px-2.5 py-1.5 text-gray-600">{l.description}</td>
                       <td className="px-2.5 py-1.5 text-right">{l.debit ? money(l.debit) : ""}</td>
                       <td className="px-2.5 py-1.5 text-right">{l.credit ? money(l.credit) : ""}</td>
@@ -163,7 +165,7 @@ export default function FaireJournalEntryPage() {
                 </tbody>
                 <tfoot className="border-t-2 border-gray-300">
                   <tr className="bg-yellow-100 font-semibold text-gray-900">
-                    <td className="px-2.5 py-1.5" colSpan={2}>
+                    <td className="px-2.5 py-1.5" colSpan={3}>
                       Total {totals.debit === totals.credit ? "— balanced" : ""}
                     </td>
                     <td className="px-2.5 py-1.5 text-right">{money(totals.debit)}</td>
@@ -172,7 +174,7 @@ export default function FaireJournalEntryPage() {
                 </tfoot>
               </table>
             </div>
-            {je.lines.some((l) => !l.account.number) && (
+            {je.lines.some((l) => l.key === "other") && (
               <p className="inline-flex items-start gap-1.5 text-xs text-amber-800">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                 Faire paid differently from its itemised costs on some orders (adjustments it doesn&apos;t break out) — choose the account for

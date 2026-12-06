@@ -35,7 +35,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-06",
     title: "Faire Payouts lists each customer payment",
     body:
-      "Faire Payouts now shows one row per customer payment (each paid order) instead of one row per day. Tick, search and make journal entries for individual customers. Days already marked entered stay marked.",
+      "Faire Payouts now shows one row per customer payment (each paid order) instead of one row per day. Tick, search and make journal entries for individual customers. Journal entries credit each customer's Accounts Receivable, with the customer named on the line. Days already marked entered stay marked.",
     href: "/accounting/faire-payouts",
     linkLabel: "Open Faire Payouts",
   },

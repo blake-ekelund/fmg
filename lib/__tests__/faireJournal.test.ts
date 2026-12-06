@@ -4,7 +4,12 @@ import type { FairePayout } from "../fairePayouts";
 
 const payout = (date: string, cols: Partial<FairePayout["columns"]>, net: number, orders = 1): FairePayout => ({
   date,
-  orders: Array.from({ length: orders }, (_, i) => ({ displayId: `${date}-${i}` })) as FairePayout["orders"],
+  // All of the day's sales sit on its first order; the rest are zero.
+  orders: Array.from({ length: orders }, (_, i) => ({
+    displayId: `${date}-${i}`,
+    retailer: `Shop ${date}-${i}`,
+    columns: { grossSales: i === 0 ? (cols.grossSales ?? 0) : 0 },
+  })) as FairePayout["orders"],
   columns: {
     grossSales: 0,
     brandDiscounts: 0,
@@ -53,6 +58,20 @@ describe("Faire journal entry", () => {
     expect(je.memo).toBe("Faire payments 2026-11-06 to 2026-11-10 — 9 customer payments");
     const t = jeTotals(je.lines);
     expect(t.debit).toBe(t.credit);
+  });
+
+  it("credits each customer's Accounts Receivable instead of Gross Sales", () => {
+    const je = buildJournalEntry([
+      payout("2026-11-06", { grossSales: 100, commission: -15 }, 85),
+      payout("2026-11-10", { grossSales: 200, commission: -30 }, 170),
+    ]);
+    expect(je.lines.some((l) => l.account.name === "Gross Sales")).toBe(false);
+    expect(je.lines.filter((l) => l.account.name === "Accounts Receivable").map((l) => [l.name, l.order, l.credit])).toEqual([
+      ["Shop 2026-11-06-0", "2026-11-06-0", 100],
+      ["Shop 2026-11-10-0", "2026-11-10-0", 200],
+    ]);
+    const t = jeTotals(je.lines);
+    expect(t).toEqual({ debit: 300, credit: 300 });
   });
 
   it("refuses an empty selection", () => {
