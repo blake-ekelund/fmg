@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       const me = await requireStaffAnyStep(request);
       // The owner's own second step must have been passed: this is the way around someone else's.
       if (!me || me.access !== "owner" || me.aal !== "aal2") {
-        return NextResponse.json({ error: "Only an owner who has signed in with two-step sign-in can reset someone else's." }, { status: 403 });
+        return NextResponse.json({ error: "Only an owner who has signed in with two-step sign-in can reset someone else's. Turn yours on in Settings, sign in again with your code, then try again." }, { status: 403 });
       }
       if (typeof body.userId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.userId)) return NextResponse.json({ error: "Send the person's id." }, { status: 400 });
       return NextResponse.json({ removed: await resetTwoStep(body.userId) });

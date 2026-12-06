@@ -15,11 +15,13 @@ import {
   Store,
   Handshake,
   CircleHelp,
+  ShieldOff,
 } from "lucide-react";
 import clsx from "clsx";
 
 import { supabase } from "@/lib/supabaseClient";
 import { isStaffProfile } from "@/lib/staff";
+import { securityCall } from "@/components/auth/SecurityForms";
 
 /* ─── Types ─── */
 
@@ -121,6 +123,12 @@ export default function TeamSection() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TeamMember | null>(null);
 
+  // Two-step sign-in reset (owners only): for someone who lost their phone.
+  const [resetTarget, setResetTarget] = useState<TeamMember | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetDone, setResetDone] = useState<string | null>(null);
+  const [resetError, setResetError] = useState<string | null>(null);
+
   const loadMembers = useCallback(async () => {
     setLoading(true);
 
@@ -189,6 +197,33 @@ export default function TeamSection() {
     loadMembers();
   }
 
+  function closeReset() {
+    setResetTarget(null);
+    setResetDone(null);
+    setResetError(null);
+  }
+
+  async function resetTwoStep() {
+    if (!resetTarget) return;
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      const { removed } = await securityCall<{ removed: number }>("POST", {
+        action: "reset-two-step",
+        userId: resetTarget.id,
+      });
+      setResetDone(
+        removed > 0
+          ? `${resetTarget.first_name}'s two-step sign-in is reset. They sign in with their password and can set it up again in Settings.`
+          : `${resetTarget.first_name} didn't have two-step sign-in set up, so there was nothing to reset.`
+      );
+    } catch (e) {
+      setResetError(e instanceof Error ? e.message : "The reset didn't go through. Try again.");
+    } finally {
+      setResetBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -233,7 +268,7 @@ export default function TeamSection() {
 
       {/* Members table */}
       <div className="rounded-[1.375rem] border border-white/95 bg-white/80 shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(16_41_58/0.035),0_22px_48px_-24px_rgb(16_41_58/0.3)] overflow-hidden">
-        <div className="hidden md:grid grid-cols-[1fr_180px_130px_36px] gap-3 px-4 py-2.5 border-b border-brand-900/6 bg-brand-50/50">
+        <div className="hidden md:grid grid-cols-[1fr_180px_130px_52px] gap-3 px-4 py-2.5 border-b border-brand-900/6 bg-brand-50/50">
           <span className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Member</span>
           <span className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Email</span>
           <span className="text-[10px] font-medium text-ink-subtle uppercase tracking-wider">Role</span>
@@ -252,11 +287,13 @@ export default function TeamSection() {
               const isOwner = member.access === "owner";
               // Reps, and any role this page doesn't know, are changed elsewhere.
               const canEdit = canManage && !isMe && !isOwner && STAFF_ROLES.includes(member.access);
+              // Your own is turned off in Settings; reps don't use two-step sign-in.
+              const canReset = currentAccess === "owner" && !isMe && member.access !== "rep";
 
               return (
                 <div
                   key={member.id}
-                  className="grid grid-cols-1 md:grid-cols-[1fr_180px_130px_36px] gap-2 md:gap-3 px-4 py-3 items-center group hover:bg-white transition"
+                  className="grid grid-cols-1 md:grid-cols-[1fr_180px_130px_52px] gap-2 md:gap-3 px-4 py-3 items-center group hover:bg-white transition"
                 >
                   {/* Name */}
                   <div className="flex items-center gap-3 min-w-0">
@@ -306,11 +343,23 @@ export default function TeamSection() {
                   </div>
 
                   {/* Actions */}
-                  <div>
+                  <div className="flex items-center justify-end gap-2.5">
+                    {canReset && (
+                      <button
+                        onClick={() => setResetTarget(member)}
+                        title="Reset two-step sign-in"
+                        aria-label={`Reset two-step sign-in for ${member.first_name}`}
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-ink-subtle hover:text-ink transition"
+                      >
+                        <ShieldOff size={13} />
+                      </button>
+                    )}
                     {canEdit && (
                       <button
                         onClick={() => setDeleteTarget(member)}
-                        className="opacity-0 group-hover:opacity-100 text-ink-subtle hover:text-red-500 transition"
+                        title="Remove from the team"
+                        aria-label={`Remove ${member.first_name}`}
+                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-ink-subtle hover:text-red-500 transition"
                       >
                         <Trash2 size={13} />
                       </button>
@@ -326,6 +375,38 @@ export default function TeamSection() {
       {/* Invite Modal */}
       {inviteOpen && (
         <InviteModal onClose={() => setInviteOpen(false)} onInvited={loadMembers} />
+      )}
+
+      {/* Reset two-step sign-in */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => !resetBusy && closeReset()} />
+          <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6 space-y-4">
+            <h3 className="text-sm font-semibold text-ink">{resetDone ? "Two-step sign-in" : "Reset two-step sign-in?"}</h3>
+            {resetDone ? (
+              <>
+                <p className="text-xs text-ink-muted">{resetDone}</p>
+                <div className="flex justify-end">
+                  <button onClick={closeReset} className="px-4 py-2 rounded-lg bg-brand-900 text-white text-sm font-medium hover:bg-brand-800 transition">Done</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-ink-muted">
+                  Use this when <span className="font-medium text-ink-secondary">{resetTarget.first_name}</span> ({resetTarget.email}) has lost or replaced their phone.
+                  Their authenticator app stops working for FMG, they sign in with just their password, and they set up two-step sign-in again in Settings.
+                </p>
+                {resetError && <p className="text-xs text-red-600">{resetError}</p>}
+                <div className="flex justify-end gap-2">
+                  <button onClick={closeReset} disabled={resetBusy} className="px-4 py-2 rounded-lg text-sm font-medium text-ink-muted hover:text-ink transition">Cancel</button>
+                  <button onClick={resetTwoStep} disabled={resetBusy} className="px-4 py-2 rounded-lg bg-brand-900 text-white text-sm font-medium hover:bg-brand-800 transition disabled:opacity-60">
+                    {resetBusy ? "Resetting…" : "Reset"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Delete Confirmation */}

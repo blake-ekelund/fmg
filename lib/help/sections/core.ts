@@ -530,6 +530,7 @@ With it on, signing in takes your password and then a 6-digit code from an authe
 - **Turn it on:** Settings → **Password & sign-in** → **Set up two-step sign-in**. Scan the square code with the app, type the 6-digit code it shows, click **Turn on two-step sign-in**.
 - From then on, after your password FMG shows **Enter your code**. Type the code the app shows for FMG.
 - **New or lost phone:** ask an owner to reset two-step sign-in on your account, then set it up again.
+- **Owners, to reset someone's:** Company → **Team**, hover over the person's row and click the crossed-out shield, then **Reset**. You must have signed in with your own two-step code first. The person then signs in with just their password and sets it up again in Settings.
 - When FMG requires it for the whole team, anyone who hasn't set it up is taken through it the next time they sign in, and it can no longer be turned off. Anyone whose password predates the rules, or has run out, is asked to choose a new one at the same time.
 
 **Company** (owner and admin only)
