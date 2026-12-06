@@ -4,31 +4,33 @@ import { TableSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, RefreshCw, Search } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import { faireReceived, type FairePayout } from "@/lib/fairePayouts";
+import { faireReceived, type FairePayment } from "@/lib/fairePayouts";
 import type { FaireJournalEntry } from "@/lib/faireJournal";
 import { downloadFaireJournalXlsx } from "@/lib/faireJournalXlsx";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
 
-/* Faire payouts — the orders Faire paid each day — as journal entries. Select
-   payouts, download their entries, and tick them "Entered in QBO" once they're
-   in QuickBooks. Data: /api/accounting/faire-payouts (synced hourly from the
-   Faire API; Refresh pulls the latest now). */
+/* Faire customer payments — one row per order Faire paid (Faire pays each
+   order on its own). Select payments, make a journal entry for them, and tick
+   them "Entered in QBO" once they're in QuickBooks. Data:
+   /api/accounting/faire-payouts (synced hourly from the Faire API; Refresh
+   pulls the latest now). */
 
 const API = "/api/accounting/faire-payouts";
 const PAGE_SIZE = 25;
-const payoutHref = (date: string) => `/accounting/faire-payouts/${date}`;
+const paymentHref = (order: string) => `/accounting/faire-payouts/${encodeURIComponent(order)}`;
 const JE_LIST = "/accounting/faire-payouts/journal-entries";
 const jeHref = (id: string) => `${JE_LIST}/${id}`;
 
-/** Everything Faire nets out of a payout (= net − what it paid in). */
-const faireCosts = (p: FairePayout) => p.net - faireReceived(p.columns);
+/** Everything Faire nets out of a payment (= net − what it paid in). */
+const faireCosts = (p: FairePayment) => p.net - faireReceived(p.columns);
 
 export default function FairePayoutsPage() {
   const router = useRouter();
-  const [payouts, setPayouts] = useState<FairePayout[]>([]);
+  const [payments, setPayments] = useState<FairePayment[]>([]);
   const [ready, setReady] = useState(true);
+  const [ticksReady, setTicksReady] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,18 +39,26 @@ export default function FairePayoutsPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [view, setView] = useState<"open" | "all">("open");
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(API, { headers: await authHeader(), cache: "no-store" });
-      const j = (await res.json()) as { ready?: boolean; payouts?: FairePayout[]; lastSyncedAt?: string | null; error?: string };
-      if (!res.ok) throw new Error(j.error ?? "Couldn't load payouts.");
+      const j = (await res.json()) as {
+        ready?: boolean;
+        ticksReady?: boolean;
+        payments?: FairePayment[];
+        lastSyncedAt?: string | null;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(j.error ?? "Couldn't load the payments. Reload the page to try again.");
       setReady(j.ready !== false);
-      setPayouts(j.payouts ?? []);
+      setTicksReady(j.ticksReady !== false);
+      setPayments(j.payments ?? []);
       setLastSyncedAt(j.lastSyncedAt ?? null);
     } catch (e) {
-      setErrors([e instanceof Error ? e.message : "Couldn't load payouts."]);
+      setErrors([e instanceof Error ? e.message : "Couldn't load the payments. Reload the page to try again."]);
     } finally {
       setLoading(false);
     }
@@ -64,42 +74,44 @@ export default function FairePayoutsPage() {
     try {
       const res = await fetch(`${API}?refresh=1`, { method: "POST", headers: await authHeader() });
       const j = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(j.error ?? "Couldn't refresh from Faire.");
+      if (!res.ok) throw new Error(j.error ?? "Couldn't refresh from Faire. Try again in a minute.");
       await load();
     } catch (e) {
-      setErrors([e instanceof Error ? e.message : "Couldn't refresh from Faire."]);
+      setErrors([e instanceof Error ? e.message : "Couldn't refresh from Faire. Try again in a minute."]);
     } finally {
       setRefreshing(false);
     }
   };
 
-  /** One journal entry for the selected payouts: saves it, downloads its .xlsx, and opens it. */
+  /** One journal entry for the selected payments: saves it, downloads its .xlsx, and opens it. */
   const createJournalEntry = async () => {
-    const dates = [...selected];
+    const orders = [...selected];
     setCreating(true);
     setErrors([]);
     try {
       const res = await fetch("/api/accounting/faire-journal-entries", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify({ dates }),
+        body: JSON.stringify({ orders }),
       });
       const j = (await res.json().catch(() => ({}))) as { entry?: FaireJournalEntry; error?: string };
-      if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't create the journal entry.");
+      if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't create the journal entry. Try again.");
       downloadFaireJournalXlsx(j.entry);
       router.push(jeHref(j.entry.id));
     } catch (e) {
-      setErrors([e instanceof Error ? e.message : "Couldn't create the journal entry."]);
+      setErrors([e instanceof Error ? e.message : "Couldn't create the journal entry. Try again."]);
       setCreating(false);
     }
   };
 
   /** Tick / untick "Entered in QBO"; updates the rows at once and rolls back on failure. */
-  const setInQbo = async (dates: string[], entered: boolean) => {
-    if (!dates.length) return;
-    const before = payouts;
-    setPayouts((list) =>
-      list.map((p) => (dates.includes(p.date) ? { ...p, qboEnteredAt: entered ? new Date().toISOString() : null, qboEnteredBy: entered ? "You" : null } : p)),
+  const setInQbo = async (orders: string[], entered: boolean) => {
+    if (!orders.length) return;
+    const before = payments;
+    setPayments((list) =>
+      list.map((p) =>
+        orders.includes(p.displayId) ? { ...p, qboEnteredAt: entered ? new Date().toISOString() : null, qboEnteredBy: entered ? "You" : null } : p,
+      ),
     );
     setSaving(true);
     setErrors([]);
@@ -107,32 +119,39 @@ export default function FairePayoutsPage() {
       const res = await fetch(API, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify({ dates, entered }),
+        body: JSON.stringify({ orders, entered }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(j.error ?? "Couldn't save that.");
+      if (!res.ok) throw new Error(j.error ?? "Couldn't save that. Try again.");
       setSelected(new Set());
     } catch (e) {
-      setPayouts(before);
-      setErrors([e instanceof Error ? e.message : "Couldn't save that."]);
+      setPayments(before);
+      setErrors([e instanceof Error ? e.message : "Couldn't save that. Try again."]);
     } finally {
       setSaving(false);
     }
   };
 
-  const shown = useMemo(() => (view === "open" ? payouts.filter((p) => !p.qboEnteredAt) : payouts), [payouts, view]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return payments.filter(
+      (p) =>
+        (view === "all" || !p.qboEnteredAt) &&
+        (!q || p.retailer.toLowerCase().includes(q) || p.displayId.toLowerCase().includes(q) || p.payoutDate.includes(q)),
+    );
+  }, [payments, view, query]);
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = shown.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-  const selectedPayouts = payouts.filter((p) => selected.has(p.date));
-  const openCount = payouts.filter((p) => !p.qboEnteredAt).length;
-  const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.date));
+  const selectedPayments = payments.filter((p) => selected.has(p.displayId));
+  const openCount = payments.filter((p) => !p.qboEnteredAt).length;
+  const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.displayId));
 
-  const toggle = (date: string) =>
+  const toggle = (order: string) =>
     setSelected((s) => {
       const next = new Set(s);
-      if (next.has(date)) next.delete(date);
-      else next.add(date);
+      if (next.has(order)) next.delete(order);
+      else next.add(order);
       return next;
     });
 
@@ -143,11 +162,11 @@ export default function FairePayoutsPage() {
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-4">
       <PageMeta
         title="Faire Payouts"
-        description="What Faire paid each day, as journal entries — select payouts and mark them entered in QuickBooks."
+        description="Every customer payment Faire has paid, one per order — select payments, make a journal entry, and mark them entered in QuickBooks."
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 text-sm">
+        <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 text-sm">
           {(["open", "all"] as const).map((v) => (
             <button
               key={v}
@@ -157,10 +176,24 @@ export default function FairePayoutsPage() {
               }}
               className={`rounded-md px-3 py-1 font-medium ${view === v ? "bg-white shadow-sm text-gray-900" : "text-gray-600 hover:text-gray-900"}`}
             >
-              {v === "open" ? `Not in QBO (${openCount})` : `All (${payouts.length})`}
+              {v === "open" ? `Not in QBO (${openCount})` : `All (${payments.length})`}
             </button>
           ))}
         </div>
+        <label className="relative mr-auto">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(0);
+            }}
+            placeholder="Search customer or order"
+            aria-label="Search customer or order"
+            className="w-64 rounded-lg bg-white py-1.5 pl-8 pr-3 text-sm ring-1 ring-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0b2a4a]/40"
+          />
+        </label>
         <span className="text-xs text-gray-500">
           {lastSyncedAt ? `Synced from Faire ${new Date(lastSyncedAt).toLocaleString()}` : "Not synced from Faire yet"}
         </span>
@@ -175,7 +208,13 @@ export default function FairePayoutsPage() {
       {!ready && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           Faire Payouts needs a database update first — run <span className="font-mono">supabase db push</span> (migration
-          20261111010000). The first sync then pulls about 13 months of Faire payouts.
+          20261111010000). The first sync then pulls about 13 months of Faire payments.
+        </div>
+      )}
+      {ready && !ticksReady && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Payments can be viewed, but ticking them or making journal entries needs a database update first — run{" "}
+          <span className="font-mono">supabase db push</span> (migration 20261206020000). Ticks already made carry over.
         </div>
       )}
 
@@ -190,16 +229,16 @@ export default function FairePayoutsPage() {
       {selected.size > 0 && (
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-xl bg-[#0b2a4a] px-4 py-2.5 text-sm text-white shadow-lg">
           <span className="font-medium">
-            {selected.size} payout{selected.size === 1 ? "" : "s"} selected · net $
-            {money(selectedPayouts.reduce((s, p) => s + Math.round(p.net * 100), 0) / 100)}
+            {selected.size} payment{selected.size === 1 ? "" : "s"} selected · net $
+            {money(selectedPayments.reduce((s, p) => s + Math.round(p.net * 100), 0) / 100)}
           </span>
           <button
             onClick={() => void createJournalEntry()}
-            disabled={creating || selectedPayouts.some((p) => p.journalEntry)}
+            disabled={creating || !ticksReady || selectedPayments.some((p) => p.journalEntry)}
             title={
-              selectedPayouts.some((p) => p.journalEntry)
-                ? "Some selected payouts are already in a journal entry"
-                : "Save one journal entry for these payouts and download it (.xlsx)"
+              selectedPayments.some((p) => p.journalEntry)
+                ? "Some selected payments are already in a journal entry"
+                : "Save one journal entry for these payments and download it (.xlsx)"
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-yellow-300 px-3 py-1 font-medium text-[#0b2a4a] hover:bg-yellow-200 disabled:opacity-50"
           >
@@ -207,12 +246,12 @@ export default function FairePayoutsPage() {
           </button>
           <button
             onClick={() => void setInQbo([...selected], true)}
-            disabled={saving}
+            disabled={saving || !ticksReady}
             className="inline-flex items-center gap-1.5 rounded-md bg-green-500 px-3 py-1 font-medium text-white hover:bg-green-600 disabled:opacity-60"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Mark entered in QBO
           </button>
-          {selectedPayouts.some((p) => p.qboEnteredAt) && (
+          {selectedPayments.some((p) => p.qboEnteredAt) && (
             <button onClick={() => void setInQbo([...selected], false)} disabled={saving} className="text-white/80 underline hover:text-white">
               Mark not entered
             </button>
@@ -237,16 +276,16 @@ export default function FairePayoutsPage() {
                     setSelected((s) => {
                       const next = new Set(s);
                       for (const p of visible) {
-                        if (allVisibleSelected) next.delete(p.date);
-                        else next.add(p.date);
+                        if (allVisibleSelected) next.delete(p.displayId);
+                        else next.add(p.displayId);
                       }
                       return next;
                     })
                   }
                 />
               </th>
-              {["Payout", "Orders", "Units", "Sales", "Shipping Reimb.", "Received", "Faire Costs", "Net Payout", "QuickBooks"].map((h, i) => (
-                <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${i >= 1 && i <= 7 ? "text-right" : "text-left"}`}>
+              {["Paid", "Customer", "Units", "Sales", "Shipping Reimb.", "Received", "Faire Costs", "Net Payment", "QuickBooks"].map((h, i) => (
+                <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${i >= 2 && i <= 7 ? "text-right" : "text-left"}`}>
                   {h}
                 </th>
               ))}
@@ -261,36 +300,36 @@ export default function FairePayoutsPage() {
                   <td colSpan={10} className="px-3 py-10 text-center text-sm text-gray-500">
                     {!ready
                       ? "Waiting for the database update."
-                      : payouts.length === 0
-                        ? "No payouts yet — click Refresh from Faire."
-                        : "Every payout is entered in QBO."}
+                      : payments.length === 0
+                        ? "No payments yet — click Refresh from Faire."
+                        : query.trim()
+                          ? "No payments match that search."
+                          : "Every payment is entered in QBO."}
                   </td>
                 </tr>
               ) : (
                 visible.map((p, idx) => (
                   <tr
-                    key={p.date}
-                    className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${selected.has(p.date) ? "bg-yellow-50" : idx % 2 ? "bg-gray-50/60" : ""}`}
-                    onClick={() => router.push(payoutHref(p.date))}
+                    key={p.displayId}
+                    className={`border-t border-gray-200 cursor-pointer hover:bg-yellow-50 ${selected.has(p.displayId) ? "bg-yellow-50" : idx % 2 ? "bg-gray-50/60" : ""}`}
+                    onClick={() => router.push(paymentHref(p.displayId))}
                   >
                     <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
-                        aria-label={`Select ${p.date}`}
+                        aria-label={`Select ${p.retailer}, order ${p.displayId}`}
                         className="h-4 w-4 accent-[#0b2a4a]"
-                        checked={selected.has(p.date)}
-                        onChange={() => toggle(p.date)}
+                        checked={selected.has(p.displayId)}
+                        onChange={() => toggle(p.displayId)}
                       />
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap font-medium">
-                      <Link href={payoutHref(p.date)} onClick={(e) => e.stopPropagation()} className="text-[#0b2a4a] hover:underline">
-                        {shortDate(p.date)}
+                    <td className="px-3 py-2 whitespace-nowrap text-gray-700">{shortDate(p.payoutDate)}</td>
+                    <td className="px-3 py-2 font-medium">
+                      <Link href={paymentHref(p.displayId)} onClick={(e) => e.stopPropagation()} className="text-[#0b2a4a] hover:underline">
+                        {p.retailer}
                       </Link>
-                      <div className="max-w-[260px] truncate text-xs font-normal text-gray-500">
-                        {[...new Set(p.orders.map((o) => o.retailer))].join(", ")}
-                      </div>
+                      <div className="font-mono text-xs font-normal text-gray-500">{p.displayId}</div>
                     </td>
-                    <td className="px-3 py-2 text-right">{p.orders.length}</td>
                     <td className="px-3 py-2 text-right">{p.units.toLocaleString()}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">$ {money(p.columns.grossSales)}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap text-gray-700">$ {money(p.columns.shippingReimbursed)}</td>
@@ -305,7 +344,7 @@ export default function FairePayoutsPage() {
                       )}
                       {p.qboEnteredAt ? (
                         <button
-                          onClick={() => void setInQbo([p.date], false)}
+                          onClick={() => void setInQbo([p.displayId], false)}
                           title={`Entered by ${p.qboEnteredBy ?? "someone"} on ${shortDate(p.qboEnteredAt.slice(0, 10))} — click to undo`}
                           className="inline-flex items-center gap-1 font-medium text-green-700 hover:underline"
                         >
@@ -313,8 +352,8 @@ export default function FairePayoutsPage() {
                         </button>
                       ) : (
                         <button
-                          onClick={() => void setInQbo([p.date], true)}
-                          disabled={!ready}
+                          onClick={() => void setInQbo([p.displayId], true)}
+                          disabled={!ready || !ticksReady}
                           className="rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700 ring-1 ring-gray-200 hover:bg-gray-200 disabled:opacity-50"
                         >
                           Mark entered
@@ -329,17 +368,22 @@ export default function FairePayoutsPage() {
         </table>
       </div>
 
-      {shown.length > PAGE_SIZE && (
+      {!loading && shown.length > 0 && (
         <div className="flex items-center justify-end gap-2 text-sm text-gray-600">
-          <span>
-            {safePage * PAGE_SIZE + 1}–{Math.min(shown.length, (safePage + 1) * PAGE_SIZE)} of {shown.length}
+          <span className="mr-auto">
+            Showing {safePage * PAGE_SIZE + 1}–{Math.min(shown.length, (safePage + 1) * PAGE_SIZE)} of {shown.length} payment
+            {shown.length === 1 ? "" : "s"}
           </span>
-          <button onClick={() => setPage(safePage - 1)} disabled={safePage === 0} className={btn} aria-label="Previous page">
-            <ChevronLeft size={14} />
-          </button>
-          <button onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} className={btn} aria-label="Next page">
-            <ChevronRight size={14} />
-          </button>
+          {shown.length > PAGE_SIZE && (
+            <>
+              <button onClick={() => setPage(safePage - 1)} disabled={safePage === 0} className={btn} aria-label="Previous page">
+                <ChevronLeft size={14} />
+              </button>
+              <button onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} className={btn} aria-label="Next page">
+                <ChevronRight size={14} />
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -18,7 +18,8 @@ import {
  *                  so it also shows on the task list and the calendar: created
  *                  on the first business day of the month, due the 15th (or the
  *                  business day before), and it stays here until marked paid.
- *   • faire        Faire payout days not yet ticked "entered in QuickBooks".
+ *   • faire        Faire customer payments (paid orders) not yet ticked
+ *                  "entered in QuickBooks".
  */
 
 export type AccountingAmazonItem = {
@@ -35,10 +36,10 @@ export type AccountingCommissionItem = {
 };
 
 export type AccountingFaire = {
-  /** Un-entered payout days in the last RECENT_DAYS. */
+  /** Un-entered customer payments paid in the last RECENT_DAYS. */
   recentCount: number;
   recentTotal: number;
-  /** Un-entered payout days older than that. */
+  /** Un-entered customer payments older than that. */
   olderCount: number;
   latestDate: string | null;
 };
@@ -74,40 +75,49 @@ async function loadAmazon(today: string): Promise<AccountingAmazonItem[]> {
 }
 
 async function loadFaire(today: string): Promise<AccountingFaire | null> {
-  const totals = new Map<string, number>();
+  // The tick lives on each payment (migration 20261206020000). Until that is
+  // applied, fall back to the old per-day ticks in faire_payouts.
+  let perPayment = true;
+  const rows: Row[] = [];
   // Paged: a response is capped, and paging needs a stable order.
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabaseServer
       .from("faire_payout_orders")
-      .select("display_id, payout_date, net")
+      .select(perPayment ? "display_id, payout_date, net, qbo_entered_at" : "display_id, payout_date, net")
       .order("display_id")
       .range(from, from + 999);
     if (error) {
+      if (perPayment && /qbo_entered_at/i.test(error.message)) {
+        perPayment = false;
+        rows.length = 0;
+        from = -1000;
+        continue;
+      }
       if (missingTable(error.message)) return null;
       throw new Error(error.message);
     }
-    for (const r of (data ?? []) as Row[]) {
-      const day = String(r.payout_date ?? "");
-      if (day) totals.set(day, (totals.get(day) ?? 0) + (Number(r.net) || 0));
-    }
+    rows.push(...((data ?? []) as unknown as Row[]));
     if ((data ?? []).length < 1000) break;
   }
-  if (totals.size === 0) return null;
+  if (rows.length === 0) return null;
 
-  const { data: ticks, error: tickErr } = await supabaseServer
-    .from("faire_payouts")
-    .select("payout_date, qbo_entered_at");
-  if (tickErr && !missingTable(tickErr.message)) throw new Error(tickErr.message);
-  const entered = new Set(
-    ((ticks ?? []) as Row[]).filter((t) => t.qbo_entered_at).map((t) => String(t.payout_date)),
-  );
+  const enteredDays = new Set<string>();
+  if (!perPayment) {
+    const { data: ticks, error: tickErr } = await supabaseServer
+      .from("faire_payouts")
+      .select("payout_date, qbo_entered_at");
+    if (tickErr && !missingTable(tickErr.message)) throw new Error(tickErr.message);
+    for (const t of (ticks ?? []) as Row[]) if (t.qbo_entered_at) enteredDays.add(String(t.payout_date));
+  }
 
   const cutoff = new Date(new Date(`${today}T00:00:00Z`).getTime() - RECENT_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
   const out: AccountingFaire = { recentCount: 0, recentTotal: 0, olderCount: 0, latestDate: null };
-  for (const [day, net] of totals) {
-    if (entered.has(day)) continue;
+  for (const r of rows) {
+    const day = String(r.payout_date ?? "");
+    const net = Number(r.net) || 0;
+    if (!day || (perPayment ? !!r.qbo_entered_at : enteredDays.has(day))) continue;
     if (day >= cutoff) {
       out.recentCount += 1;
       out.recentTotal += net;

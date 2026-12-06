@@ -6,13 +6,13 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, Trash2 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import { jeTotals, type FaireJournalEntry } from "@/lib/faireJournal";
+import { entryPayments, jeTotals, type FaireJournalEntry } from "@/lib/faireJournal";
 import { FAIRE_FLOW_COLUMNS, faireFlowValue } from "@/lib/fairePayouts";
 import { downloadFaireJournalXlsx } from "@/lib/faireJournalXlsx";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
 
 /* One Faire journal entry — the documentation of what was booked: header,
-   debit/credit lines, the payouts it covers and every order behind them (as
+   debit/credit lines and every customer payment it covers (as
    they were when the entry was made). Downloads as .xlsx; tick it once it's
    in QuickBooks. */
 
@@ -60,25 +60,26 @@ export default function FaireJournalEntryPage() {
   };
 
   const remove = async () => {
-    if (!je || !window.confirm(`Delete ${je.number}? Its payouts can then go into another entry.${je.qboEnteredAt ? "\n\nIt's marked entered in QBO — delete it there too if it's wrong." : ""}`))
+    if (!je || !window.confirm(`Delete ${je.number}? Its payments can then go into another entry.${je.qboEnteredAt ? "\n\nIt's marked entered in QBO — delete it there too if it's wrong." : ""}`))
       return;
     setBusy("delete");
     const res = await fetch(`${API}?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: await authHeader() });
     if (!res.ok) {
       setBusy(null);
-      return setError("Couldn't delete it.");
+      return setError("Couldn't delete it. Reload the page and try again.");
     }
     router.push("/accounting/faire-payouts/journal-entries");
   };
 
   const totals = je ? jeTotals(je.lines) : null;
+  const payments = je ? entryPayments(je) : [];
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium bg-white ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:pointer-events-none";
   const th = "px-2.5 py-1.5 font-semibold whitespace-nowrap";
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-5">
-      <PageMeta title={je ? `${je.number} · Faire` : "Faire Journal Entry"} description="A Faire journal entry: lines, payouts and orders." />
+      <PageMeta title={je ? `${je.number} · Faire` : "Faire Journal Entry"} description="A Faire journal entry: its lines and the customer payments it covers." />
 
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/accounting/faire-payouts/journal-entries" className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
@@ -182,16 +183,15 @@ export default function FaireJournalEntryPage() {
 
           <section className="space-y-2">
             <h3 className="text-sm font-semibold text-gray-900">
-              Detail — {je.payouts.length} payout{je.payouts.length === 1 ? "" : "s"},{" "}
-              {je.payouts.reduce((s, p) => s + p.orders.length, 0)} orders
+              Detail — {payments.length} customer payment{payments.length === 1 ? "" : "s"}
             </h3>
             <div className="overflow-x-auto rounded-lg border border-gray-300 bg-white">
               <table className="w-full text-xs tabular-nums">
                 <thead>
                   <tr className="bg-[#0b2a4a] text-white">
-                    <th className={`${th} text-left`}>Payout</th>
+                    <th className={`${th} text-left`}>Paid</th>
                     <th className={`${th} text-left`}>Order</th>
-                    <th className={`${th} text-left`}>Retailer</th>
+                    <th className={`${th} text-left`}>Customer</th>
                     {FAIRE_FLOW_COLUMNS.map((c) => (
                       <th key={c.key} className={`${th} text-right ${c.key === "received" ? "border-l border-white/20" : ""}`}>
                         {c.label}
@@ -201,19 +201,14 @@ export default function FaireJournalEntryPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {je.payouts.flatMap((p) =>
-                    p.orders.map((o, i) => (
-                      <tr key={o.displayId} className={`border-t ${i === 0 ? "border-gray-300" : "border-gray-100"}`}>
-                        <td className="px-2.5 py-1 whitespace-nowrap">
-                          {i === 0 ? (
-                            <Link href={`/accounting/faire-payouts/${p.date}`} className="text-[#0b2a4a] hover:underline">
-                              {shortDate(p.date)}
-                            </Link>
-                          ) : (
-                            ""
-                          )}
+                  {payments.map((o, i) => (
+                      <tr key={o.displayId} className={`border-t border-gray-100 ${i % 2 ? "bg-gray-50/60" : ""}`}>
+                        <td className="px-2.5 py-1 whitespace-nowrap">{shortDate(o.payoutDate)}</td>
+                        <td className="px-2.5 py-1 font-mono whitespace-nowrap">
+                          <Link href={`/accounting/faire-payouts/${encodeURIComponent(o.displayId)}`} className="text-[#0b2a4a] hover:underline">
+                            {o.displayId}
+                          </Link>
                         </td>
-                        <td className="px-2.5 py-1 font-mono whitespace-nowrap">{o.displayId}</td>
                         <td className="px-2.5 py-1 text-gray-700">{o.retailer}</td>
                         {FAIRE_FLOW_COLUMNS.map((c) => {
                           const v = faireFlowValue(o.columns, c.key);
@@ -229,8 +224,7 @@ export default function FaireJournalEntryPage() {
                         })}
                         <td className="px-2.5 py-1 text-right whitespace-nowrap font-semibold">{money(o.net)}</td>
                       </tr>
-                    )),
-                  )}
+                  ))}
                 </tbody>
                 <tfoot className="border-t-2 border-gray-300">
                   <tr className="bg-yellow-100 font-semibold text-gray-900">

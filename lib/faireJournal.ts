@@ -1,5 +1,6 @@
 /**
- * Faire journal entries: one entry covering one or more Faire payouts, with
+ * Faire journal entries: one entry covering one or more Faire customer
+ * payments (paid orders, snapshotted grouped by the day Faire paid them), with
  * debit/credit lines against FMG's chart of accounts. Pure — the store saves a
  * snapshot (lib/faireJournalStore.ts), the pages render it, and the .xlsx is
  * built from it (lib/faireJournalXlsx.ts).
@@ -73,7 +74,7 @@ export type FaireJournalEntry = {
   id: string;
   /** "FAIRE-JE-0001". */
   number: string;
-  /** The entry's date — the latest payout it covers (YYYY-MM-DD). */
+  /** The entry's date — the latest day a payment in it was paid (YYYY-MM-DD). */
   date: string;
   memo: string;
   createdAt: string;
@@ -84,13 +85,17 @@ export type FaireJournalEntry = {
   columns: Record<FaireJeColumn, number>;
   net: number;
   lines: JeLine[];
-  /** Snapshot of the payouts (with their orders) at the time the entry was made. */
+  /** Snapshot of the customer payments (orders), grouped by paid day, at the time the entry was made. */
   payouts: FairePayout[];
 };
 
-/** Totals across payouts → the entry's columns, net, memo, date and lines. */
+/** The customer payments (orders) an entry covers, in the order Faire paid them. */
+export const entryPayments = (je: Pick<FaireJournalEntry, "payouts">) =>
+  [...je.payouts].sort((a, b) => a.date.localeCompare(b.date)).flatMap((p) => p.orders);
+
+/** Totals across the payments (grouped by paid day) → the entry's columns, net, memo, date and lines. */
 export function buildJournalEntry(payouts: FairePayout[]): Pick<FaireJournalEntry, "date" | "memo" | "payoutDates" | "columns" | "net" | "lines"> {
-  if (!payouts.length) throw new Error("Select at least one payout.");
+  if (!payouts.length) throw new Error("Select at least one payment.");
   const dates = payouts.map((p) => p.date).sort();
   const cents = Object.fromEntries(FAIRE_JE_COLUMNS.map((c) => [c, 0])) as Record<FaireJeColumn, number>;
   let netCents = 0;
@@ -104,7 +109,7 @@ export function buildJournalEntry(payouts: FairePayout[]): Pick<FaireJournalEntr
   const span = dates.length === 1 ? dates[0] : `${dates[0]} to ${dates[dates.length - 1]}`;
   return {
     date: dates[dates.length - 1],
-    memo: `Faire payouts ${span} — ${dates.length} payout${dates.length === 1 ? "" : "s"}, ${orders} order${orders === 1 ? "" : "s"}`,
+    memo: `Faire payments ${span} — ${orders} customer payment${orders === 1 ? "" : "s"}`,
     payoutDates: dates,
     columns,
     net,

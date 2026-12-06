@@ -18,9 +18,9 @@ export const runtime = "nodejs";
  *
  * GET                         → { ready, entries }  (newest first, no payout snapshots)
  * GET ?id=<uuid>               → { entry }  (with the payouts/orders snapshot)
- * POST { dates[] }             → { entry }  (one entry for those payouts; refuses payouts already in one)
- * PATCH { id, entered }        → tick / untick "Entered in QBO" (the entry and its payouts)
- * DELETE ?id=<uuid>            → delete the entry; its payouts become free again
+ * POST { orders[] }            → { entry }  (one entry for those customer payments; refuses any already in one)
+ * PATCH { id, entered }        → tick / untick "Entered in QBO" (the entry and its payments)
+ * DELETE ?id=<uuid>            → delete the entry; its payments become free again
  *
  * Owner/admin — the same gate as Faire Payouts.
  */
@@ -52,10 +52,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await authorize(request);
   if (!user) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-  const body = (await request.json().catch(() => ({}))) as { dates?: unknown };
-  if (!Array.isArray(body.dates)) return NextResponse.json({ error: "Send { dates: [...] }." }, { status: 400 });
+  const body = (await request.json().catch(() => ({}))) as { orders?: unknown };
+  if (!Array.isArray(body.orders)) return NextResponse.json({ error: "Send { orders: [...] }." }, { status: 400 });
   try {
-    return NextResponse.json({ entry: await createFaireJournalEntry(body.dates.map(String), user.id) });
+    return NextResponse.json({ entry: await createFaireJournalEntry(body.orders.map(String), user.id) });
   } catch (e) {
     return fail(e, "Couldn't create the journal entry.", 400);
   }

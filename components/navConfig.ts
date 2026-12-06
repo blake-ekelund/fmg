@@ -356,7 +356,7 @@ export const navSections: readonly NavSection[] = [
         roles: ["owner", "admin"],
       },
       {
-        // Faire payouts (orders Faire paid each day) → journal entries; tick when entered in QBO.
+        // Faire customer payments (one per paid order) → journal entries; tick when entered in QBO.
         label: "Faire Payouts",
         href: "/accounting/faire-payouts",
         icon: Receipt,

@@ -50,7 +50,7 @@ describe("Faire journal entry", () => {
     expect(je.date).toBe("2026-11-10");
     expect(je.payoutDates).toEqual(["2026-11-06", "2026-11-10"]);
     expect(je.net).toBe(1876.43);
-    expect(je.memo).toBe("Faire payouts 2026-11-06 to 2026-11-10 — 2 payouts, 9 orders");
+    expect(je.memo).toBe("Faire payments 2026-11-06 to 2026-11-10 — 9 customer payments");
     const t = jeTotals(je.lines);
     expect(t.debit).toBe(t.credit);
   });

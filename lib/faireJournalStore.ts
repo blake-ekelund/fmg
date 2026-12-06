@@ -1,16 +1,20 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { buildJournalEntry, type FaireJournalEntry, type JeLine } from "@/lib/faireJournal";
-import { getFairePayout } from "@/lib/fairePayoutsStore";
-import type { FaireJeColumn, FairePayout } from "@/lib/fairePayouts";
+import { getFairePaymentsByIds } from "@/lib/fairePayoutsStore";
+import { groupPayouts, type FaireJeColumn, type FairePayout, type FairePayoutOrder } from "@/lib/fairePayouts";
 
 /**
  * Saved Faire journal entries (faire_journal_entries, migration
- * 20261111020000). Creating one snapshots the selected payouts and links each
- * payout to it, so a payout can't land in two entries.
+ * 20261111020000). Creating one snapshots the selected customer payments
+ * (grouped by the day Faire paid them) and links each payment to it
+ * (faire_payout_orders.journal_entry_id, migration 20261206020000), so a
+ * payment can't land in two entries.
  */
 
 type Row = Record<string, unknown>;
-const missing = (msg?: string) => !!msg && /faire_journal|journal_entry_id|schema cache|does not exist/i.test(msg);
+const missing = (msg?: string) => !!msg && /faire_journal|schema cache|does not exist/i.test(msg);
+const missingLink = (msg?: string) => !!msg && /journal_entry_id|qbo_entered/i.test(msg);
+const LINK_NOT_READY = "Faire customer payments need a database update first — migration 20261206020000 needs a db push.";
 const NOT_READY = "Faire journal entries aren't switched on yet — migration 20261111020000 needs a db push.";
 
 import { jeNumber } from "@/lib/faireJournal";
@@ -70,27 +74,36 @@ export async function getFaireJournalEntry(id: string): Promise<FaireJournalEntr
   return fromRow(data as Row, people, true);
 }
 
-/** One entry for the selected payouts; refuses payouts already in an entry. */
-export async function createFaireJournalEntry(dates: string[], userId: string): Promise<FaireJournalEntry> {
-  const wanted = [...new Set(dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
-  if (!wanted.length) throw new Error("Select at least one payout.");
+/** One entry for the selected customer payments (Faire order numbers); refuses payments already in an entry. */
+export async function createFaireJournalEntry(orderIds: string[], userId: string): Promise<FaireJournalEntry> {
+  const wanted = [...new Set(orderIds.map((i) => i.trim()).filter(Boolean))];
+  if (!wanted.length) throw new Error("Select at least one payment.");
 
-  const { data: linked, error: linkErr } = await supabaseServer
-    .from("faire_payouts")
-    .select("payout_date, journal_entry_id")
-    .in("payout_date", wanted)
-    .not("journal_entry_id", "is", null);
-  if (linkErr) throw new Error(missing(linkErr.message) ? NOT_READY : linkErr.message);
-  if (linked?.length) {
-    throw new Error(`Already in a journal entry: ${linked.map((r) => r.payout_date).join(", ")}. Deselect them or delete that entry first.`);
+  const payments = await getFairePaymentsByIds(wanted);
+  const found = new Set(payments.map((p) => p.displayId));
+  const lost = wanted.filter((i) => !found.has(i));
+  if (lost.length) throw new Error(`No Faire payment found for ${lost.join(", ")}. Click Refresh from Faire and select them again.`);
+  const taken = payments.filter((p) => p.journalEntry);
+  if (taken.length) {
+    throw new Error(
+      `Already in a journal entry: ${taken.map((p) => `${p.retailer} (${p.displayId}, ${p.journalEntry?.number})`).join(", ")}. Deselect them or delete that entry first.`,
+    );
   }
 
-  const payouts: FairePayout[] = [];
-  for (const d of wanted) {
-    const p = await getFairePayout(d);
-    if (!p) throw new Error(`No Faire payout on ${d}.`);
-    payouts.push(p);
-  }
+  // The snapshot holds the bare orders (no ticks), grouped by the day Faire paid them.
+  const orders: FairePayoutOrder[] = payments.map((p) => ({
+    orderId: p.orderId,
+    displayId: p.displayId,
+    retailer: p.retailer,
+    paidAt: p.paidAt,
+    payoutDate: p.payoutDate,
+    state: p.state,
+    lines: p.lines,
+    columns: p.columns,
+    net: p.net,
+    damagedReported: p.damagedReported,
+  }));
+  const payouts: FairePayout[] = groupPayouts(orders);
   const je = buildJournalEntry(payouts);
 
   const { data, error } = await supabaseServer
@@ -107,50 +120,38 @@ export async function createFaireJournalEntry(dates: string[], userId: string): 
     })
     .select("*")
     .single();
-  if (error || !data) throw new Error(missing(error?.message) ? NOT_READY : (error?.message ?? "Couldn't save the entry."));
+  if (error || !data) throw new Error(missing(error?.message) ? NOT_READY : (error?.message ?? "Couldn't save the entry. Try again."));
 
-  const { error: upErr } = await supabaseServer.from("faire_payouts").upsert(
-    wanted.map((d) => ({ payout_date: d, journal_entry_id: data.id, updated_at: new Date().toISOString() })),
-    { onConflict: "payout_date" },
-  );
+  let upErr: { message: string } | null = null;
+  for (let i = 0; i < wanted.length && !upErr; i += 200) {
+    ({ error: upErr } = await supabaseServer
+      .from("faire_payout_orders")
+      .update({ journal_entry_id: data.id })
+      .in("display_id", wanted.slice(i, i + 200)));
+  }
   if (upErr) {
+    // Deleting the entry clears any payments already linked (FK on delete set null).
     await supabaseServer.from("faire_journal_entries").delete().eq("id", data.id);
-    throw new Error(upErr.message);
+    throw new Error(missingLink(upErr.message) ? LINK_NOT_READY : upErr.message);
   }
   const people = await firstNames([userId]);
   return fromRow(data as Row, people, true);
 }
 
-/** Tick / untick "Entered in QBO" on an entry — and on every payout it covers. */
+/** Tick / untick "Entered in QBO" on an entry — and on every customer payment it covers. */
 export async function setFaireJournalEntryInQbo(id: string, entered: boolean, userId: string): Promise<void> {
   const now = new Date().toISOString();
-  const { data, error } = await supabaseServer
-    .from("faire_journal_entries")
-    .update({ qbo_entered_at: entered ? now : null, qbo_entered_by: entered ? userId : null })
-    .eq("id", id)
-    .select("payout_dates")
-    .maybeSingle();
+  const tick = { qbo_entered_at: entered ? now : null, qbo_entered_by: entered ? userId : null };
+  const { data, error } = await supabaseServer.from("faire_journal_entries").update(tick).eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(missing(error.message) ? NOT_READY : error.message);
-  if (!data) throw new Error("No such journal entry.");
-  const dates = ((data.payout_dates as string[] | null) ?? []).map(String);
-  if (dates.length) {
-    const { error: pErr } = await supabaseServer.from("faire_payouts").upsert(
-      dates.map((d) => ({
-        payout_date: d,
-        journal_entry_id: id,
-        qbo_entered_at: entered ? now : null,
-        qbo_entered_by: entered ? userId : null,
-        updated_at: now,
-      })),
-      { onConflict: "payout_date" },
-    );
-    if (pErr) throw new Error(pErr.message);
-  }
+  if (!data) throw new Error("No such journal entry — it may have been deleted. Go back to Faire Journal Entries.");
+  const { error: pErr } = await supabaseServer.from("faire_payout_orders").update(tick).eq("journal_entry_id", id);
+  if (pErr) throw new Error(missingLink(pErr.message) ? LINK_NOT_READY : pErr.message);
 }
 
-/** Delete an entry; its payouts become free to go in another one (their QBO ticks stay). */
+/** Delete an entry; its payments become free to go in another one (their QBO ticks stay). */
 export async function deleteFaireJournalEntry(id: string): Promise<void> {
-  await supabaseServer.from("faire_payouts").update({ journal_entry_id: null }).eq("journal_entry_id", id);
+  await supabaseServer.from("faire_payout_orders").update({ journal_entry_id: null }).eq("journal_entry_id", id);
   const { error } = await supabaseServer.from("faire_journal_entries").delete().eq("id", id);
   if (error) throw new Error(missing(error.message) ? NOT_READY : error.message);
 }

@@ -6,7 +6,7 @@ import { FAIRE_FLOW_COLUMNS, faireFlowValue } from "./fairePayouts";
  * A Faire journal entry as an .xlsx:
  *  - "Journal Entry": the single entry — number, date, memo, then one line per
  *    account with debit/credit and balanced totals.
- *  - "Detail": every order behind it (payout day, order, retailer, each
+ *  - "Detail": every customer payment in it (paid day, order, customer, each
  *    payout column, net) with a total row that equals the entry.
  * Amounts are real numbers (2-dp format), so the sheet adds up in Excel.
  */
@@ -30,7 +30,8 @@ export function faireJournalWorkbook(je: FaireJournalEntry): XLSX.WorkBook {
     ["Date", je.date],
     ["Memo", je.memo],
     ["Created", `${je.createdAt.slice(0, 10)}${je.createdBy ? ` by ${je.createdBy}` : ""}`],
-    ["Payouts", je.payoutDates.join(", ")],
+    ["Customer payments", je.payouts.reduce((s, p) => s + p.orders.length, 0)],
+    ["Paid on", je.payoutDates.join(", ")],
     [],
     ["Account #", "Account", "Description", "Debit", "Credit"],
   ];
@@ -40,7 +41,7 @@ export function faireJournalWorkbook(je: FaireJournalEntry): XLSX.WorkBook {
   setMoney(sheet1, firstLine, firstLine + lines.length, [3, 4]);
   sheet1["!cols"] = [{ wch: 11 }, { wch: 44 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
 
-  const detailHead = ["Payout date", "Order", "Retailer", "Paid at", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payout"];
+  const detailHead = ["Paid", "Order", "Customer", "Paid at", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payment"];
   const orders = je.payouts.flatMap((p) =>
     p.orders.map((o) => [p.date, o.displayId, o.retailer, o.paidAt, ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(o.columns, c.key)), o.net]),
   );

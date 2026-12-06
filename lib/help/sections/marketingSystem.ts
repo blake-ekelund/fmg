@@ -457,45 +457,47 @@ Click **Original file**.
     title: "Faire Payouts",
     section: "Accounting",
     summary:
-      "What Faire paid each day, ready to book: select payouts, create a numbered journal entry (.xlsx), and tick them off once they're entered in QuickBooks.",
+      "Every customer payment Faire has paid, one row per order: select payments, create a numbered journal entry (.xlsx), and tick them off once they're entered in QuickBooks.",
     body: `## What it's for
-Faire pays us for wholesale orders after taking its commission and fees. This page lists each day's payout — every order Faire paid that day (Central time) — so it can be booked and checked against the bank deposit. Owner and admin only.
+Faire pays us for wholesale orders after taking its commission and fees, and it pays each order on its own. This page lists every one of those customer payments — one row per paid order — so each can be booked against its customer. Owner and admin only.
 
-Nothing on this page sends anything to QuickBooks. You enter the journal entry in QuickBooks yourself, then tick it here so everyone can see it's done.
+Nothing on this page sends anything to QuickBooks. You enter the payment in QuickBooks yourself, then tick it here so everyone can see it's done.
 
 ## What's on the page
-- **Not in QBO (N)** / **All (N)** — switch between payouts still to enter and every payout.
+- **Not in QBO (N)** / **All (N)** — switch between payments still to enter and every payment.
+- **Search customer or order** — type part of a customer's name, an order number or a date (2026-11-10).
 - "Synced from Faire …" — when the numbers were last pulled. They refresh every hour on their own.
 - **Journal entries** — opens the list of journal entries already made.
 - **Refresh from Faire** — pulls the latest paid orders now.
-- **Table columns**: **Payout** (the date, with the retailers underneath), **Orders**, **Units**, **Sales**, **Shipping Reimb.**, **Received** (Sales + Shipping Reimb.), **Faire Costs** (everything Faire took out), **Net Payout** (what was deposited) and **QuickBooks**.
-- The **QuickBooks** column shows the journal entry number (for example FAIRE-JE-0001 — click to open it) when the payout is in one, and either a **Mark entered** button or a green **Entered in QBO**.
-- 25 payouts per page, with arrows under the table.
-- Click a row to open that day's payout.
+- **Table columns**: **Paid** (the day Faire paid it), **Customer** (with the Faire order number underneath), **Units**, **Sales**, **Shipping Reimb.**, **Received** (Sales + Shipping Reimb.), **Faire Costs** (everything Faire took out), **Net Payment** (what Faire paid for that order) and **QuickBooks**.
+- The **QuickBooks** column shows the journal entry number (for example FAIRE-JE-0001 — click to open it) when the payment is in one, and either a **Mark entered** button or a green **Entered in QBO**.
+- 25 payments per page, with arrows under the table.
+- Click a row to open that payment.
 
 ## How to…
 ### Create a journal entry
-1. Tick the box beside each payout the entry should cover (the box in the heading ticks the whole page). A dark bar shows how many are selected and their net total.
+1. Tick the box beside each payment the entry should cover (the box in the heading ticks the whole page). A dark bar shows how many are selected and their net total.
 2. Click **Create journal entry (.xlsx)**.
-3. One entry covering those payouts is saved with the next number, its spreadsheet downloads, and the entry's page opens.
+3. One entry covering those payments is saved with the next number, its spreadsheet downloads, and the entry's page opens.
 4. Enter it in QuickBooks, then click **Mark entered in QBO**.
 
-The button is greyed out if any ticked payout is already in a journal entry — untick it, or delete that entry first.
+For an entry for a single customer payment, tick just that one. The button is greyed out if any ticked payment is already in a journal entry — untick it, or delete that entry first.
 
-### Mark payouts entered in QuickBooks
-- One payout: click **Mark entered** on its row.
+### Mark payments entered in QuickBooks
+- One payment: click **Mark entered** on its row.
 - Several: tick them and click **Mark entered in QBO** in the dark bar.
-- It records your name and the date, and the payout drops off the **Not in QBO** view.
+- It records your name and the date, and the payment drops off the **Not in QBO** view.
 
 ### Undo a tick
-Click the green **Entered in QBO** on the row (hover it to see who ticked it and when), or tick the payouts and click **Mark not entered**.
+Click the green **Entered in QBO** on the row (hover it to see who ticked it and when), or tick the payments and click **Mark not entered**.
 
-### Check a payout against the bank
-Compare **Net Payout** with the deposit, then click the row to see the orders behind it.
+### Check payments against the bank
+Faire can send several payments as one deposit. Search for the date (for example 2026-11-10), tick the whole page, and compare the net total in the dark bar with the deposit.
 
 ## Good to know
-- The first sync brings in about 13 months of payouts.
-- "No payouts yet — click Refresh from Faire" appears before the first sync; "Every payout is entered in QBO" means the **Not in QBO** view is empty.
+- The first sync brings in about 13 months of payments.
+- This page used to show one row per day. Days that were marked entered, or put in a journal entry, carried over to each payment from that day.
+- "No payments yet — click Refresh from Faire" appears before the first sync; "Every payment is entered in QBO" means the **Not in QBO** view is empty.
 - **Clear** in the dark bar unticks everything.`,
   },
   {
@@ -503,13 +505,13 @@ Compare **Net Payout** with the deposit, then click the row to see the orders be
     title: "Faire Journal Entries",
     section: "Accounting",
     summary:
-      "Every journal entry made from Faire payouts, newest first, with its number, net deposit and whether it's been entered in QuickBooks.",
+      "Every journal entry made from Faire customer payments, newest first, with its number, net deposit and whether it's been entered in QuickBooks.",
     body: `## What it's for
 The record of what was booked for Faire. Each row is one journal entry made on Faire Payouts. Reach it with the **Journal entries** button on Faire Payouts. Owner and admin only.
 
 ## What's on the page
 - **Faire Payouts** back link.
-- **Table columns**: **Entry** (the number, e.g. FAIRE-JE-0001), **Date** (the latest payout it covers), **Memo** (the payout dates and how many payouts and orders), **Payouts** (how many it covers), **Net Deposit**, **Created** (who and when) and **QuickBooks** — green **Entered in QBO** or amber **Not entered**.
+- **Table columns**: **Entry** (the number, e.g. FAIRE-JE-0001), **Date** (the latest day a payment in it was paid), **Memo** (the dates and how many customer payments it covers), **Net Deposit**, **Created** (who and when) and **QuickBooks** — green **Entered in QBO** or amber **Not entered**.
 - Click a row to open the entry.
 
 ## How to…
@@ -517,7 +519,7 @@ The record of what was booked for Faire. Each row is one journal entry made on F
 Look down the **QuickBooks** column for **Not entered**, and click the row to open it.
 
 ### Make a new entry
-Entries aren't made here. Go back to **Faire Payouts**, tick the payouts and click **Create journal entry (.xlsx)**.
+Entries aren't made here. Go back to **Faire Payouts**, tick the payments and click **Create journal entry (.xlsx)**.
 
 ## Good to know
 - This list can't be searched, sorted or edited. Ticking, downloading and deleting happen on the entry's own page.`,
@@ -527,66 +529,64 @@ Entries aren't made here. Go back to **Faire Payouts**, tick the payouts and cli
     title: "Faire journal entry",
     section: "Accounting",
     summary:
-      "One Faire journal entry: its debit and credit lines by account, the payouts and orders behind it, the .xlsx download, the Entered in QBO tick and Delete.",
+      "One Faire journal entry: its debit and credit lines by account, the customer payments it covers, the .xlsx download, the Entered in QBO tick and Delete.",
     body: `## What it's for
-The documentation for one journal entry — what to key into QuickBooks and the orders that back it up. Opened from Faire Journal Entries, from the entry number on Faire Payouts, or automatically right after you create one. Owner and admin only.
+The documentation for one journal entry — what to key into QuickBooks and the customer payments that back it up. Opened from Faire Journal Entries, from the entry number on Faire Payouts, or automatically right after you create one. Owner and admin only.
 
 ## What's on the page
 - **Faire Journal Entries** back link, and three buttons: **Download .xlsx**, **Mark entered in QBO** (or green **Entered in QBO**) and **Delete**.
 - A summary: the entry number, its **Date**, the **Net deposit**, the memo, who created it and when, and whether it's entered in QBO.
 - **Journal entry** table — **Account**, **Description**, **Debit**, **Credit**. The deposit is a debit to the bank account; sales and shipping reimbursed are credits; commission, processing fees, discounts and shipping subsidy are debits. The yellow **Total** row says "balanced" when debits equal credits.
-- **Detail** table — every order in the entry: **Payout** (click the date to open that payout), **Order**, **Retailer**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
+- **Detail** table — every customer payment in the entry: **Paid**, **Order** (click the number to open that payment), **Customer**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
 
 ## How to…
 ### Enter it in QuickBooks
 1. Click **Download .xlsx** if you want the spreadsheet again (it has a "Journal Entry" sheet and a "Detail" sheet).
 2. Key the lines into QuickBooks using the account numbers shown.
-3. Click **Mark entered in QBO**. The payouts it covers are ticked too.
+3. Click **Mark entered in QBO**. The payments it covers are ticked too.
 
 ### Undo the tick
-Click the green **Entered in QBO**. The entry and its payouts go back to not entered.
+Click the green **Entered in QBO**. The entry and its payments go back to not entered.
 
 ### Delete an entry made by mistake
 1. Click **Delete** and confirm.
-2. The entry is removed **for good** and its payouts can go into a new entry. Ticks already on those payouts stay as they are.
+2. The entry is removed **for good** and its payments can go into a new entry. Ticks already on those payments stay as they are.
 3. If it was already entered in QuickBooks, delete it there too — this page doesn't touch QuickBooks.
 
 ## Good to know
 - An amber line in the accounts column reading "Faire adjustments — choose an account" means Faire paid differently from its itemised costs on some orders. Pick the account for that line yourself when you enter it.
-- The orders are shown as they were when the entry was made; a later Faire sync doesn't change a saved entry.
+- The payments are shown as they were when the entry was made; a later Faire sync doesn't change a saved entry.
 - The account numbers are suggestions from the chart of accounts; confirm them with the CPA, the Sales line especially.`,
   },
   {
-    path: "/accounting/faire-payouts/[date]",
-    title: "Faire payout (one day)",
+    path: "/accounting/faire-payouts/[order]",
+    title: "Faire customer payment",
     section: "Accounting",
     summary:
-      "One day's Faire payout: what Faire paid in, the costs it took out, the net deposit, every order behind it and what sold by SKU.",
+      "One Faire customer payment: what Faire paid in for the order, the costs it took out, the net payment and what sold by SKU.",
     body: `## What it's for
-Shows exactly what makes up one day's Faire deposit, so it can be checked against the bank and the Faire portal. Opened by clicking a row on Faire Payouts. Owner and admin only.
+Shows exactly what makes up Faire's payment for one customer's order, so it can be entered against that customer. Opened by clicking a row on Faire Payouts. Owner and admin only.
 
 ## What's on the page
-- **Faire Payouts** back link, and three buttons: **Journal entry**, **Orders** and **Mark entered in QBO** (or green **Entered in QBO**).
-- A summary: "Paid" and the date, the **Net payout**, how many orders and units, and whether it's entered in QBO (and by whom).
-- **Journal entry** — **Sales** and **Shipping Reimbursed** add up to **Total received**; under **Faire costs** are **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy** and **Other**, adding up to **Total costs**; the yellow line is the **Net payout**.
-- **Orders** — one row per order: **Order**, **Retailer**, the same columns as above, and **Net**, with a **Payout total** row.
+- **Faire Payouts** back link, and two buttons: **Payment** and **Mark entered in QBO** (or green **Entered in QBO**).
+- A summary: the customer, the Faire order number, the day it was paid, the **Net payment**, the units, whether it's entered in QBO (and by whom) and the journal entry it's in, if any.
+- **Payment** — **Sales** and **Shipping Reimbursed** add up to **Total received**; under **Faire costs** are **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy** and **Other**, adding up to **Total costs**; the yellow line is the **Net payment**.
 - **Products sold** — **SKU**, **Product**, **Qty** and **Sales**. Testers carry a small "tester" tag.
 
 ## How to…
 ### Download the numbers
-- **Journal entry** downloads this payout's totals as a CSV file.
-- **Orders** downloads the order-by-order table as a CSV file.
+**Payment** downloads this payment's figures as a CSV file.
 
 ### Mark it entered in QuickBooks
 Click **Mark entered in QBO**. To undo, click the green **Entered in QBO**.
 
 ### Make a numbered journal entry for it
-That is done from the Faire Payouts list: tick the payout (alone or with others) and click **Create journal entry (.xlsx)**.
+That is done from the Faire Payouts list: tick the payment (alone or with others) and click **Create journal entry (.xlsx)**.
 
 ## Good to know
-- A payout is every order Faire paid that day, by Central time.
+- Faire pays each order on its own; several payments can reach the bank as one deposit on the same day.
 - An amber note appears when **Other** isn't zero — it's what Faire paid differently from its itemised costs (adjustments it doesn't break out).
-- If Faire reported damaged or missing items, the amount is shown for information only; it isn't deducted from this payout.
+- If Faire reported damaged or missing items, the amount is shown for information only; it isn't deducted from this payment.
 - Ticking here doesn't send anything to QuickBooks.`,
   },
 

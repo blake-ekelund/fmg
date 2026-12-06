@@ -1,11 +1,13 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { faireConfigured, listFaireOrdersRaw } from "@/lib/faire";
-import { groupPayouts, payoutOrderFromFaire, type FairePayout, type FairePayoutOrder } from "@/lib/fairePayouts";
+import { orderUnits, payoutOrderFromFaire, sortPayments, type FairePayment, type FairePayoutOrder } from "@/lib/fairePayouts";
 import { jeNumber } from "@/lib/faireJournal";
 
 /**
- * Accounting → Faire Payouts: payouts rebuilt from paid Faire orders (see
- * lib/fairePayouts.ts for the math), plus the "Entered in QBO" ticks.
+ * Accounting → Faire Payouts: one customer payment per paid Faire order (see
+ * lib/fairePayouts.ts for the math), each with its own "Entered in QBO" tick
+ * and journal-entry link (columns on faire_payout_orders, migration
+ * 20261206020000 — the sync below never writes them).
  *
  * Walking the Faire API takes ~90s (it pages 50 orders at a time by
  * updated_at and pulls every touched order back to 2019), so the hourly cron
@@ -102,110 +104,116 @@ export async function syncFairePayoutOrders(opts?: { full?: boolean }): Promise<
   return { checked: raw.length, saved: rows.length, since: since.toISOString() };
 }
 
-/** Payout day → the entry it's in, for the payouts list. */
-async function payoutJournalLinks(): Promise<Map<string, { id: string; number: string }>> {
-  const { data, error } = await supabaseServer
-    .from("faire_payouts")
-    .select("payout_date, journal_entry_id, faire_journal_entries(seq)")
-    .not("journal_entry_id", "is", null);
+const TICKS_NOT_READY = "Faire customer payments need a database update first — migration 20261206020000 needs a db push.";
+const missingTickCols = (msg?: string) => !!msg && /qbo_entered|journal_entry_id/i.test(msg);
+const validIds = (ids: string[]) => [...new Set(ids.map((i) => i.trim()).filter((i) => /^[A-Za-z0-9_-]{1,40}$/.test(i)))];
+
+/** Journal entry id → its number, for the payments list. */
+async function journalNumbers(): Promise<Map<string, string>> {
+  const { data, error } = await supabaseServer.from("faire_journal_entries").select("id, seq");
   if (error) return new Map(); // not migrated yet → no links
-  return new Map(
-    ((data ?? []) as Row[]).map((r) => {
-      const je = (Array.isArray(r.faire_journal_entries) ? r.faire_journal_entries[0] : r.faire_journal_entries) as Row | null;
-      return [String(r.payout_date), { id: String(r.journal_entry_id), number: jeNumber(Number(je?.seq ?? 0)) }];
+  return new Map(((data ?? []) as Row[]).map((r) => [String(r.id), jeNumber(Number(r.seq ?? 0))]));
+}
+
+async function firstNames(ids: unknown[]): Promise<Map<string, string>> {
+  const userIds = [...new Set(ids.filter((u): u is string => typeof u === "string"))];
+  const people = new Map<string, string>();
+  if (userIds.length) {
+    const { data } = await supabaseServer.from("profiles").select("id, first_name").in("id", userIds);
+    for (const p of (data ?? []) as Row[]) people.set(String(p.id), String(p.first_name ?? ""));
+  }
+  return people;
+}
+
+/** faire_payout_orders rows → customer payments, newest first. */
+async function toPayments(rows: Row[]): Promise<FairePayment[]> {
+  const [people, numbers] = await Promise.all([firstNames(rows.map((r) => r.qbo_entered_by)), journalNumbers()]);
+  return sortPayments(
+    rows.map((r) => {
+      const o = r.payout as FairePayoutOrder;
+      const je = s(r.journal_entry_id);
+      return {
+        ...o,
+        units: orderUnits(o),
+        qboEnteredAt: s(r.qbo_entered_at),
+        qboEnteredBy: people.get(String(r.qbo_entered_by)) || null,
+        journalEntry: je ? { id: je, number: numbers.get(je) ?? "Journal entry" } : null,
+      };
     }),
   );
 }
 
-/** QBO ticks by payout day, with who ticked them. */
-async function loadTicks(): Promise<Map<string, { at: string | null; by: string | null }>> {
-  const { data, error } = await supabaseServer.from("faire_payouts").select("payout_date, qbo_entered_at, qbo_entered_by");
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Row[];
-  const userIds = [...new Set(rows.map((r) => r.qbo_entered_by).filter((u): u is string => typeof u === "string"))];
-  const people = new Map<string, string>();
-  if (userIds.length) {
-    const { data: profiles } = await supabaseServer.from("profiles").select("id, first_name").in("id", userIds);
-    for (const p of (profiles ?? []) as Row[]) people.set(String(p.id), String(p.first_name ?? ""));
-  }
-  return new Map(
-    rows.map((r) => [
-      String(r.payout_date),
-      { at: (r.qbo_entered_at as string | null) ?? null, by: people.get(String(r.qbo_entered_by)) || null },
-    ]),
-  );
-}
-
-export async function listFairePayouts(): Promise<{
+export async function listFairePayments(): Promise<{
   /** False until migration 20261111010000 is pushed. */
   ready: boolean;
-  payouts: FairePayout[];
+  /** False until migration 20261206020000 is pushed (payments list, but can't be ticked). */
+  ticksReady: boolean;
+  payments: FairePayment[];
   /** When the newest order was copied from Faire (null = never synced). */
   lastSyncedAt: string | null;
 }> {
   const floor = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000).toISOString().slice(0, 10);
-  const orders: FairePayoutOrder[] = [];
+  const rows: Row[] = [];
   let lastSyncedAt: string | null = null;
   // Paged: PostgREST caps a response at 1,000 rows (and needs a stable order to page).
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabaseServer
       .from("faire_payout_orders")
-      .select("display_id, payout, synced_at")
+      .select("*")
       .gte("payout_date", floor)
       .order("display_id")
       .range(from, from + 999);
     if (error) {
-      if (missingTable(error.message)) return { ready: false, payouts: [], lastSyncedAt: null };
+      if (missingTable(error.message)) return { ready: false, ticksReady: false, payments: [], lastSyncedAt: null };
       throw new Error(error.message);
     }
     for (const r of (data ?? []) as Row[]) {
-      orders.push(r.payout as FairePayoutOrder);
+      rows.push(r);
       const at = String(r.synced_at ?? "");
       if (at && (!lastSyncedAt || at > lastSyncedAt)) lastSyncedAt = at;
     }
     if ((data ?? []).length < 1000) break;
   }
-  const [ticks, links] = await Promise.all([loadTicks(), payoutJournalLinks()]);
-  const payouts = groupPayouts(orders).map((p) => {
-    const t = ticks.get(p.date);
-    return { ...p, qboEnteredAt: t?.at ?? null, qboEnteredBy: t?.by ?? null, journalEntry: links.get(p.date) ?? null };
-  });
-  return { ready: true, payouts, lastSyncedAt };
+  const ticksReady = rows.length === 0 || "qbo_entered_at" in rows[0];
+  return { ready: true, ticksReady, payments: await toPayments(rows), lastSyncedAt };
 }
 
-export async function getFairePayout(date: string): Promise<FairePayout | null> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const { data, error } = await supabaseServer
-    .from("faire_payout_orders")
-    .select("payout")
-    .eq("payout_date", date);
-  if (error) {
-    if (missingTable(error.message)) return null;
-    throw new Error(error.message);
+/** Customer payments by Faire order number (display id); unknown ones are left out. */
+export async function getFairePaymentsByIds(ids: string[]): Promise<FairePayment[]> {
+  const wanted = validIds(ids);
+  const rows: Row[] = [];
+  for (let i = 0; i < wanted.length; i += 200) {
+    const { data, error } = await supabaseServer
+      .from("faire_payout_orders")
+      .select("*")
+      .in("display_id", wanted.slice(i, i + 200));
+    if (error) {
+      if (missingTable(error.message)) return [];
+      throw new Error(error.message);
+    }
+    rows.push(...((data ?? []) as Row[]));
   }
-  const [p] = groupPayouts(((data ?? []) as Row[]).map((r) => r.payout as FairePayoutOrder));
-  if (!p) return null;
-  const [ticks, links] = await Promise.all([loadTicks(), payoutJournalLinks()]);
-  const t = ticks.get(date);
-  return { ...p, qboEnteredAt: t?.at ?? null, qboEnteredBy: t?.by ?? null, journalEntry: links.get(date) ?? null };
+  return toPayments(rows);
 }
 
-/** Tick / untick "entered in QBO" for one or more payout days. */
-export async function setFairePayoutsInQbo(dates: string[], entered: boolean, userId: string): Promise<void> {
-  const valid = dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
-  if (!valid.length) throw new Error("No payout dates given.");
+export async function getFairePayment(id: string): Promise<FairePayment | null> {
+  return (await getFairePaymentsByIds([id]))[0] ?? null;
+}
+
+/** Tick / untick "entered in QBO" for one or more customer payments (by Faire order number). */
+export async function setFairePaymentsInQbo(ids: string[], entered: boolean, userId: string): Promise<void> {
+  const valid = validIds(ids);
+  if (!valid.length) throw new Error("No payments given — tick at least one and try again.");
   const now = new Date().toISOString();
-  const { error } = await supabaseServer.from("faire_payouts").upsert(
-    valid.map((d) => ({
-      payout_date: d,
-      qbo_entered_at: entered ? now : null,
-      qbo_entered_by: entered ? userId : null,
-      updated_at: now,
-    })),
-    { onConflict: "payout_date" },
-  );
-  if (error) {
-    if (missingTable(error.message)) throw new Error("Faire payouts aren't switched on yet — migration 20261111010000 needs a db push.");
-    throw new Error(error.message);
+  for (let i = 0; i < valid.length; i += 200) {
+    const { error } = await supabaseServer
+      .from("faire_payout_orders")
+      .update({ qbo_entered_at: entered ? now : null, qbo_entered_by: entered ? userId : null })
+      .in("display_id", valid.slice(i, i + 200));
+    if (error) {
+      if (missingTickCols(error.message)) throw new Error(TICKS_NOT_READY);
+      if (missingTable(error.message)) throw new Error("Faire payouts aren't switched on yet — migration 20261111010000 needs a db push.");
+      throw new Error(error.message);
+    }
   }
 }

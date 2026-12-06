@@ -5,8 +5,10 @@
  *
  * Faire's API has no payouts endpoint, but every order carries its own payout
  * breakdown (`payout_costs`) and the moment Faire paid it
- * (`payment_initiated_at`). A payout here = the orders Faire paid on one day
- * (Central time) — the deposit that lands in the bank.
+ * (`payment_initiated_at`). Faire pays each order on its own, so the page
+ * lists one customer payment per paid order (FairePayment). Grouping by the
+ * Central-time day (FairePayout) survives only as the shape journal entries
+ * snapshot their payments in.
  *
  * The arithmetic, verified 2026-11-11 against 183 paid orders (182 tie to the
  * cent; the last has an unitemised deduction, which lands in Other):
@@ -114,6 +116,26 @@ export type FairePayout = {
   journalEntry?: { id: string; number: string } | null;
 };
 
+/**
+ * One customer payment: a paid order with its "In QBO" tick. This is what the
+ * Faire Payouts page lists — Faire pays each order on its own.
+ */
+export type FairePayment = FairePayoutOrder & {
+  units: number;
+  qboEnteredAt: string | null;
+  qboEnteredBy: string | null;
+  /** The saved journal entry this payment is in (lib/faireJournalStore.ts), if any. */
+  journalEntry: { id: string; number: string } | null;
+};
+
+/** Units on an order, testers left out. */
+export const orderUnits = (o: Pick<FairePayoutOrder, "lines">) =>
+  (o.lines ?? []).filter((l) => !l.tester).reduce((u, l) => u + l.quantity, 0);
+
+/** Customer payments, newest first. */
+export const sortPayments = <T extends Pick<FairePayoutOrder, "paidAt" | "displayId">>(list: T[]): T[] =>
+  [...list].sort((a, b) => b.paidAt.localeCompare(a.paidAt) || a.displayId.localeCompare(b.displayId));
+
 const zeroCols = () => Object.fromEntries(FAIRE_JE_COLUMNS.map((c) => [c, 0])) as Record<FaireJeColumn, number>;
 
 /** YYYY-MM-DD of an instant in Central time. */
@@ -194,7 +216,7 @@ export function groupPayouts(orders: FairePayoutOrder[]): FairePayout[] {
         orders: [...os].sort((a, b) => a.paidAt.localeCompare(b.paidAt)),
         columns: Object.fromEntries(FAIRE_JE_COLUMNS.map((k) => [k, sum[k] / 100])) as Record<FaireJeColumn, number>,
         net: netCents / 100,
-        units: os.reduce((s, o) => s + o.lines.filter((l) => !l.tester).reduce((u, l) => u + l.quantity, 0), 0),
+        units: os.reduce((s, o) => s + orderUnits(o), 0),
       };
     });
 }
@@ -215,16 +237,16 @@ export function payoutBySku(p: Pick<FairePayout, "orders">): { sku: string; prod
     .map((r) => ({ sku: r.sku, product: r.product, quantity: r.quantity, sales: r.cents / 100, tester: r.tester }));
 }
 
-/** Every payout column for a set of payouts — income, Total Received, costs, net — the CSV the entries are keyed from. */
-export function payoutsCsvRows(payouts: FairePayout[]): string[][] {
+/** Every column for a set of customer payments — income, Total Received, costs, net — one row each. */
+export function paymentsCsvRows(payments: FairePayoutOrder[]): string[][] {
   return [
-    ["Payout date", "Orders", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payout", "Retailers"],
-    ...payouts.map((p) => [
-      p.date,
-      String(p.orders.length),
-      ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(p.columns, c.key).toFixed(2)),
-      p.net.toFixed(2),
-      [...new Set(p.orders.map((o) => o.retailer))].join("; "),
+    ["Paid", "Order", "Customer", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payment"],
+    ...payments.map((o) => [
+      o.payoutDate,
+      o.displayId,
+      o.retailer,
+      ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(o.columns, c.key).toFixed(2)),
+      o.net.toFixed(2),
     ]),
   ];
 }

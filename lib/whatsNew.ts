@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-faire-customer-payments",
+    date: "2026-12-06",
+    title: "Faire Payouts lists each customer payment",
+    body:
+      "Faire Payouts now shows one row per customer payment (each paid order) instead of one row per day. Tick, search and make journal entries for individual customers. Days already marked entered stay marked.",
+    href: "/accounting/faire-payouts",
+    linkLabel: "Open Faire Payouts",
+  },
+  {
     id: "2026-12-06-sign-in-lock",
     date: "2026-12-06",
     title: "Sign-in locks after 10 wrong passwords",

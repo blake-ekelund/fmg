@@ -39,7 +39,7 @@ export default function FaireJournalEntriesPage() {
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-4">
-      <PageMeta title="Faire Journal Entries" description="Every journal entry made from Faire payouts — what went to QuickBooks, and when." />
+      <PageMeta title="Faire Journal Entries" description="Every journal entry made from Faire customer payments — what went to QuickBooks, and when." />
 
       <Link href="/accounting/faire-payouts" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
         <ArrowLeft size={14} /> Faire Payouts
@@ -57,22 +57,22 @@ export default function FaireJournalEntriesPage() {
         <table className="w-full text-sm tabular-nums">
           <thead>
             <tr className="bg-[#0b2a4a] text-white">
-              {["Entry", "Date", "Memo", "Payouts", "Net Deposit", "Created", "QuickBooks"].map((h, i) => (
-                <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${i === 3 || i === 4 ? "text-right" : "text-left"}`}>
+              {["Entry", "Date", "Memo", "Net Deposit", "Created", "QuickBooks"].map((h, i) => (
+                <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${i === 3 ? "text-right" : "text-left"}`}>
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
           {loading ? (
-            <TableSkeleton cols={7} />
+            <TableSkeleton cols={6} />
           ) : (
             <tbody>
               {entries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-10 text-center text-sm text-gray-500">
+                  <td colSpan={6} className="px-3 py-10 text-center text-sm text-gray-500">
                     No journal entries yet — on <Link href="/accounting/faire-payouts" className="font-medium underline">Faire Payouts</Link>,
-                    select payouts and click <span className="font-medium">Create journal entry</span>.
+                    select payments and click <span className="font-medium">Create journal entry</span>.
                   </td>
                 </tr>
               ) : (
@@ -89,7 +89,6 @@ export default function FaireJournalEntriesPage() {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">{shortDate(e.date)}</td>
                     <td className="px-3 py-2 text-gray-700">{e.memo}</td>
-                    <td className="px-3 py-2 text-right">{e.payoutDates.length}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">$ {money(e.net)}</td>
                     <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
                       {[e.createdBy, shortDate(e.createdAt.slice(0, 10))].filter(Boolean).join(" · ")}

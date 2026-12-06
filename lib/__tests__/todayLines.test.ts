@@ -35,7 +35,7 @@ describe("the Today view", () => {
     });
     expect(lines[1].text).toBe("2 posts go out soon and need your OK; January's plan is ready for your OK");
     expect(lines[2].text).toBe("1 new shop wants to carry us and 3 reviews to publish");
-    expect(lines[3].text).toBe("Commissions due Tuesday, Dec 15 and 1 Faire payout day to enter in QuickBooks");
+    expect(lines[3].text).toBe("Commissions due Tuesday, Dec 15 and 1 Faire payment to enter in QuickBooks");
     expect(lines[5].text).toBe("1 customer is waiting for a person to reply");
     expect(needsCount(lines)).toBe(7);
     expect(todaySummary(lines)).toBe("Sales are ahead of last year. Start with marketing.");

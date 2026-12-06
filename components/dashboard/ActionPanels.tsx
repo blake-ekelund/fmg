@@ -532,8 +532,8 @@ export function AccountingPanel({
             <AccountingRow
               title={
                 faire.recentCount > 0
-                  ? `Faire payouts · ${faire.recentCount} to enter (${money(faire.recentTotal)})`
-                  : `Faire payouts · ${faire.olderCount} older to enter`
+                  ? `Faire payments · ${faire.recentCount} to enter (${money(faire.recentTotal)})`
+                  : `Faire payments · ${faire.olderCount} older to enter`
               }
               detail={[
                 faire.recentCount > 0 ? "Last 30 days, not in QuickBooks yet" : "Not in QuickBooks yet",

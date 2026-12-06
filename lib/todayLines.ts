@@ -129,7 +129,7 @@ export function todayLines(i: TodayInput): TodayLine[] {
     const cParts = [
       c.commissionsDue ? `Commissions due ${dayText(c.commissionsDue)}` : "",
       c.amazonDue ? plural(c.amazonDue, "Amazon payout to enter", "Amazon payouts to enter") : "",
-      c.faireDays ? plural(c.faireDays, "Faire payout day to enter in QuickBooks", "Faire payout days to enter in QuickBooks") : "",
+      c.faireDays ? plural(c.faireDays, "Faire payment to enter in QuickBooks", "Faire payments to enter in QuickBooks") : "",
     ].filter(Boolean);
     lines.push({
       area: "accounting",

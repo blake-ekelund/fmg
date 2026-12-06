@@ -2,47 +2,44 @@
 
 import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Loader2 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import {
-  FAIRE_FLOW_COLUMNS,
-  FAIRE_JE_LABELS,
-  faireFlowValue,
-  payoutBySku,
-  payoutsCsvRows,
-  type FaireJeColumn,
-  type FairePayout,
-} from "@/lib/fairePayouts";
+import { FAIRE_JE_LABELS, paymentsCsvRows, payoutBySku, type FaireJeColumn, type FairePayment } from "@/lib/fairePayouts";
 import { authHeader, downloadFile, money, shortDate } from "@/components/accounting/amazonSettlementParts";
 
-/* One Faire payout (the orders Faire paid on one day): its journal entry, the
-   orders behind it (retailer, sales, commission, fees, shipping), and what sold
-   by SKU. Tick "Entered in QBO" once the entry is in QuickBooks. */
+/* One Faire customer payment (one paid order): what Faire paid in, the costs
+   it took out, the net, and what sold by SKU. Tick "Entered in QBO" once it's
+   in QuickBooks. */
 
 const API = "/api/accounting/faire-payouts";
+const LIST = "/accounting/faire-payouts";
 
-export default function FairePayoutPage() {
-  const { date } = useParams<{ date: string }>();
-  const [p, setP] = useState<FairePayout | null>(null);
+export default function FairePaymentPage() {
+  const { order } = useParams<{ order: string }>();
+  const router = useRouter();
+  const [p, setP] = useState<FairePayment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Old links pointed at a whole day (/2026-11-10); those pages are gone.
+  const oldDayLink = /^\d{4}-\d{2}-\d{2}$/.test(order);
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`${API}?date=${encodeURIComponent(date)}`, { headers: await authHeader(), cache: "no-store" });
-      const j = (await res.json()) as { payout?: FairePayout; error?: string };
-      if (!res.ok || !j.payout) throw new Error(j.error ?? "Couldn't load this payout.");
-      setP(j.payout);
+      const res = await fetch(`${API}?order=${encodeURIComponent(order)}`, { headers: await authHeader(), cache: "no-store" });
+      const j = (await res.json()) as { payment?: FairePayment; error?: string };
+      if (!res.ok || !j.payment) throw new Error(j.error ?? "Couldn't load this payment. Go back to Faire Payouts and open it again.");
+      setP(j.payment);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't load this payout.");
+      setError(e instanceof Error ? e.message : "Couldn't load this payment. Go back to Faire Payouts and open it again.");
     }
-  }, [date]);
+  }, [order]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (oldDayLink) router.replace(LIST);
+    else void load();
+  }, [load, oldDayLink, router]);
 
   const setInQbo = async (entered: boolean) => {
     if (!p) return;
@@ -52,42 +49,26 @@ export default function FairePayoutPage() {
       const res = await fetch(API, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify({ dates: [p.date], entered }),
+        body: JSON.stringify({ orders: [p.displayId], entered }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(j.error ?? "Couldn't save that.");
+      if (!res.ok) throw new Error(j.error ?? "Couldn't save that. Try again.");
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that.");
+      setError(e instanceof Error ? e.message : "Couldn't save that. Try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  const skus = useMemo(() => (p ? payoutBySku(p) : []), [p]);
-  const damaged = p ? p.orders.reduce((s, o) => s + o.damagedReported, 0) : 0;
+  const skus = useMemo(() => (p ? payoutBySku({ orders: [p] }) : []), [p]);
 
-  // Journal entry read as a payout: what Faire pays in (sales + the shipping it
-  // reimburses), less the costs it nets out, equals the deposit.
+  // Read as a payment: what Faire pays in (sales + the shipping it reimburses),
+  // less the costs it nets out, equals what it paid for this order.
   const incomeRows: FaireJeColumn[] = ["grossSales", "shippingReimbursed"];
   const costRows: FaireJeColumn[] = ["brandDiscounts", "commission", "processingFees", "shippingSubsidy", "other"];
   const incomeTotal = p ? incomeRows.reduce((s, c) => s + p.columns[c], 0) : 0;
   const costTotal = p ? costRows.reduce((s, c) => s + p.columns[c], 0) : 0;
-
-  const downloadOrders = () => {
-    if (!p) return;
-    downloadFile(`faire-payout-${p.date}-orders.csv`, [
-      ["Order", "Retailer", "Paid", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net"],
-      ...p.orders.map((o) => [
-        o.displayId,
-        o.retailer,
-        o.paidAt,
-        ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(o.columns, c.key).toFixed(2)),
-        o.net.toFixed(2),
-      ]),
-      ["Total", "", "", ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(p.columns, c.key).toFixed(2)), p.net.toFixed(2)],
-    ]);
-  };
 
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium bg-white ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:pointer-events-none";
@@ -96,21 +77,18 @@ export default function FairePayoutPage() {
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-5">
       <PageMeta
-        title={p ? `Faire Payout · ${shortDate(p.date)}` : "Faire Payout"}
-        description="One Faire payout's journal entry, the orders behind it, and what sold."
+        title={p ? `Faire Payment · ${p.retailer}` : "Faire Payment"}
+        description="One Faire customer payment: what Faire paid for the order, the costs it took out, and what sold."
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/accounting/faire-payouts" className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
+        <Link href={LIST} className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
           <ArrowLeft size={14} /> Faire Payouts
         </Link>
         {p && (
           <>
-            <button onClick={() => downloadFile(`faire-journal-entry-${p.date}.csv`, payoutsCsvRows([p]))} className={btn}>
-              <Download size={14} /> Journal entry
-            </button>
-            <button onClick={downloadOrders} className={btn}>
-              <Download size={14} /> Orders
+            <button onClick={() => downloadFile(`faire-payment-${p.displayId}.csv`, paymentsCsvRows([p]))} className={btn}>
+              <Download size={14} /> Payment
             </button>
             {p.qboEnteredAt ? (
               <button onClick={() => void setInQbo(false)} disabled={saving} className={`${btn} text-green-700`} title="Click to undo">
@@ -132,31 +110,39 @@ export default function FairePayoutPage() {
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
       {!p ? (
-        !error && (
-          <ListSkeleton card rows={8} avatar={false} />
-        )
+        !error && <ListSkeleton card rows={8} avatar={false} />
       ) : (
         <>
           <div className="rounded-xl border border-gray-200 bg-white px-4 py-3 space-y-1">
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-              <h2 className="text-lg font-semibold text-gray-900">Paid {shortDate(p.date)}</h2>
+              <h2 className="text-lg font-semibold text-gray-900">{p.retailer}</h2>
               <span className="text-sm text-gray-600">
-                Net payout <span className="font-medium text-gray-900">${money(p.net)}</span>
+                Order <span className="font-mono text-gray-900">{p.displayId}</span>
               </span>
+              <span className="text-sm text-gray-600">Paid {shortDate(p.payoutDate)}</span>
               <span className="text-sm text-gray-600">
-                {p.orders.length} order{p.orders.length === 1 ? "" : "s"} · {p.units.toLocaleString()} units
+                Net payment <span className="font-medium text-gray-900">${money(p.net)}</span>
               </span>
+              <span className="text-sm text-gray-600">{p.units.toLocaleString()} units</span>
             </div>
             <div className="text-xs text-gray-500">
               {p.qboEnteredAt
                 ? `Entered in QBO by ${p.qboEnteredBy ?? "someone"} on ${shortDate(p.qboEnteredAt.slice(0, 10))}`
                 : "Not entered in QBO yet"}
-              {" · "}A payout is every order Faire paid that day (Central time); check it against the deposit and the Faire portal.
+              {p.journalEntry && (
+                <>
+                  {" · "}In journal entry{" "}
+                  <Link href={`${LIST}/journal-entries/${p.journalEntry.id}`} className="font-mono text-[#0b2a4a] hover:underline">
+                    {p.journalEntry.number}
+                  </Link>
+                </>
+              )}
+              {" · "}Faire pays each order on its own; several can land in the bank as one deposit on the same day.
             </div>
           </div>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-900">Journal entry</h3>
+            <h3 className="text-sm font-semibold text-gray-900">Payment</h3>
             <div className="overflow-hidden rounded-lg border border-gray-300 bg-white max-w-md">
               <table className="w-full text-sm tabular-nums">
                 <tbody>
@@ -186,77 +172,23 @@ export default function FairePayoutPage() {
                     <td className="px-3 py-1.5 text-right whitespace-nowrap">{money(costTotal)}</td>
                   </tr>
                   <tr className="bg-yellow-100 font-semibold text-gray-900">
-                    <td className="px-3 py-2">Net payout</td>
+                    <td className="px-3 py-2">Net payment</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">{money(p.net)}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            {(Math.abs(p.columns.other) >= 0.005 || damaged > 0) && (
+            {(Math.abs(p.columns.other) >= 0.005 || p.damagedReported > 0) && (
               <p className="inline-flex items-start gap-1.5 text-xs text-amber-800">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                 <span>
                   {Math.abs(p.columns.other) >= 0.005 &&
                     `Other ${money(p.columns.other)} is what Faire paid differently from the itemised costs (adjustments Faire doesn't break out). `}
-                  {damaged > 0 &&
-                    `Faire reported $${money(damaged)} of damaged/missing items — shown for information; it isn't deducted from this payout.`}
+                  {p.damagedReported > 0 &&
+                    `Faire reported $${money(p.damagedReported)} of damaged/missing items — shown for information; it isn't deducted from this payment.`}
                 </span>
               </p>
             )}
-          </section>
-
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-900">Orders</h3>
-            <div className="overflow-x-auto rounded-lg border border-gray-300 bg-white">
-              <table className="w-full text-xs tabular-nums">
-                <thead>
-                  <tr className="bg-[#0b2a4a] text-white">
-                    <th className={`${th} text-left`}>Order</th>
-                    <th className={`${th} text-left`}>Retailer</th>
-                    {FAIRE_FLOW_COLUMNS.map((c) => (
-                      <th key={c.key} className={`${th} text-right ${c.key === "received" ? "border-l border-white/20" : ""}`}>
-                        {c.label}
-                      </th>
-                    ))}
-                    <th className={`${th} text-right`}>Net</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.orders.map((o, i) => (
-                    <tr key={o.displayId} className={`border-t border-gray-100 ${i % 2 ? "bg-gray-50/60" : ""}`}>
-                      <td className="px-2.5 py-1 font-mono whitespace-nowrap">{o.displayId}</td>
-                      <td className="px-2.5 py-1 text-gray-700">{o.retailer}</td>
-                      {FAIRE_FLOW_COLUMNS.map((c) => {
-                        const v = faireFlowValue(o.columns, c.key);
-                        const sub = c.key === "received";
-                        return (
-                          <td
-                            key={c.key}
-                            className={`px-2.5 py-1 text-right whitespace-nowrap ${sub ? "border-l border-gray-200 bg-gray-50/60 font-medium text-gray-900" : "text-gray-800"}`}
-                          >
-                            {v === 0 && !sub ? <span className="text-gray-300">–</span> : money(v)}
-                          </td>
-                        );
-                      })}
-                      <td className="px-2.5 py-1 text-right whitespace-nowrap font-semibold">{money(o.net)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot className="border-t-2 border-gray-300">
-                  <tr className="bg-yellow-100 font-semibold text-gray-900">
-                    <td className="px-2.5 py-1.5" colSpan={2}>
-                      Payout total
-                    </td>
-                    {FAIRE_FLOW_COLUMNS.map((c) => (
-                      <td key={c.key} className={`px-2.5 py-1.5 text-right whitespace-nowrap ${c.key === "received" ? "border-l border-gray-300" : ""}`}>
-                        {money(faireFlowValue(p.columns, c.key))}
-                      </td>
-                    ))}
-                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(p.net)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
           </section>
 
           <section className="space-y-2">
