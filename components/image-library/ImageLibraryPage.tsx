@@ -28,6 +28,21 @@ import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import PageMeta from "@/components/PageMeta";
 import { displayName, fileName } from "./format";
 import type { LibraryFolder, LibraryImage, ShareScope } from "./types";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
+
+/** Filter choices: who can see an image, and what it is still missing. */
+const SCOPE_OPTIONS: { value: ShareScope; label: string }[] = [
+  { value: "third_party", label: "Shared with reps" },
+  { value: "internal", label: "Internal only" },
+];
+type Missing = "alt" | "title" | "description";
+const MISSING_OPTIONS: { value: Missing; label: string }[] = [
+  { value: "alt", label: "No alt text" },
+  { value: "title", label: "No title" },
+  { value: "description", label: "No description" },
+];
+const isMissing = (i: LibraryImage, m: Missing) =>
+  !(m === "alt" ? i.altText : m === "title" ? i.title : i.description)?.trim();
 
 
 /** Where library uploads land when no folder is open (an inbox; see the API). */
@@ -78,7 +93,6 @@ function writable(f: LibraryFolder | undefined): boolean {
   return !!f && !f.readOnly && !f.id.startsWith("~") && f.id !== ROOT;
 }
 
-type ScopeFilter = "all" | ShareScope;
 
 /** Is this drag carrying library images (vs. files from the desktop)? */
 function isImageDrag(e: React.DragEvent): boolean {
@@ -132,7 +146,9 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const [query, setQuery] = useState("");
   /** null = library home (top-level folders + every library image). */
   const [folder, setFolder] = useState<string | null>(null);
-  const [scope, setScope] = useState<ScopeFilter>("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [scope, setScope] = useState<ShareScope[]>([]);
+  const [missing, setMissing] = useState<Missing[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
   const [selected, setSelected] = useState<LibraryImage | null>(null);
   const [visible, setVisible] = useState(BATCH);
@@ -551,13 +567,14 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         // Home lists library images; product photos live in their folders.
         return false;
       }
-      if (scope !== "all" && i.shareScope !== scope) return false;
+      if (scope.length && !scope.includes(i.shareScope)) return false;
+      if (missing.length && !missing.some((m) => isMissing(i, m))) return false;
       return true;
     });
-  }, [images, query, folder, scope, pathName]);
+  }, [images, query, folder, scope, missing, pathName]);
 
   // Start each folder / search / filter back at the first batch.
-  useEffect(() => setVisible(BATCH), [folder, query, scope]);
+  useEffect(() => setVisible(BATCH), [folder, query, scope, missing]);
 
   const pickable = filtered.filter(canChange);
   const tooSmall = (i: LibraryImage) => {
@@ -586,7 +603,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         key={f.id}
         onClick={() => openFolder(f.id)}
         {...folderDropProps(f.id)}
-        className={`group flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white text-left shadow-sm transition hover:border-gray-300 hover:shadow ${
+        className={`group flex flex-col overflow-hidden rounded-2xl border border-white/90 bg-white/75 text-left shadow-sm ring-1 ring-brand-900/5 transition hover:bg-white hover:shadow-md ${
           dragging && !droppable ? "opacity-40" : ""
         }`}
       >
@@ -676,7 +693,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           <nav className="flex min-w-0 flex-wrap items-center gap-1">
             <button
               onClick={() => openFolder(parentOf(folder))}
-              className="mr-1 rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              className="mr-1 rounded-lg p-1.5 text-ink-muted hover:bg-white/80 hover:text-ink"
               aria-label="Back"
             >
               <ArrowLeft size={16} />
@@ -719,9 +736,9 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           {canEdit && (!folder || canNestHere) && (
             <button
               onClick={() => setNewFolderOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
+              className="glass-btn"
             >
-              <FolderPlus size={14} />
+              <FolderPlus size={15} className="icon-folder" />
               New folder
             </button>
           )}
@@ -730,9 +747,9 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
               onClick={() => fileRef.current?.click()}
               disabled={uploading}
               title={`Uploads go into ${pathName(uploadTarget)}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800 disabled:opacity-50"
+              className="glass-btn glass-btn-primary"
             >
-              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
               {uploading ? "Uploading…" : "Upload"}
             </button>
           )}
@@ -784,7 +801,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             e.preventDefault();
             void handleCreateFolder();
           }}
-          className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm"
+          className="glass-card mt-4 flex flex-wrap items-center gap-2.5 p-3"
         >
           <input
             autoFocus
@@ -794,12 +811,12 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             onKeyDown={(e) => e.key === "Escape" && setNewFolderOpen(false)}
             placeholder={newFolderParent ? `New folder in ${nameOf(newFolderParent)}` : "Folder name"}
             maxLength={60}
-            className="min-w-[240px] flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
+            className="glass-input min-w-[240px] flex-1 px-3 placeholder:text-ink-subtle"
           />
           <button
             type="submit"
             disabled={folderBusy || !newFolderName.trim()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40"
+            className="glass-btn glass-btn-primary"
           >
             {folderBusy && <Loader2 size={16} className="animate-spin" />}
             Create
@@ -807,7 +824,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           <button
             type="button"
             onClick={() => setNewFolderOpen(false)}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="glass-btn"
           >
             Cancel
           </button>
@@ -837,7 +854,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
 
       {/* Images */}
       <section className="mt-8">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
           <h2 className="mr-auto text-xs font-semibold uppercase tracking-wider text-gray-500">
             {searching ? "Search results" : subfolders.length > 0 ? "All images" : "Images"}
             {!loading && filtered.length > 0 && (
@@ -846,35 +863,51 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           </h2>
 
           <div className="relative w-full sm:w-64">
-            <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search images"
-              className="w-full rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm shadow-sm focus:border-gray-400 focus:outline-none"
+              aria-label="Search images"
+              className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
             />
           </div>
 
-          <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as ScopeFilter)}
-            aria-label="Show"
-            className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm focus:border-gray-400 focus:outline-none"
-          >
-            <option value="all">All images</option>
-            <option value="third_party">Shared with reps</option>
-            <option value="internal">Internal only</option>
-          </select>
+          <MultiSelectFilter
+            selected={scope}
+            onChange={(v) => setScope(SCOPE_OPTIONS.map((o) => o.value).filter((k) => v.includes(k)))}
+            options={SCOPE_OPTIONS}
+            placeholder="Any sharing"
+            searchPlaceholder="Type who can see it…"
+            noun="sharing"
+            title="Who the image is shared with"
+          />
+          <MultiSelectFilter
+            selected={missing}
+            onChange={(v) => setMissing(MISSING_OPTIONS.map((o) => o.value).filter((k) => v.includes(k)))}
+            options={MISSING_OPTIONS}
+            placeholder="Any details"
+            searchPlaceholder="Type what's missing…"
+            noun="missing"
+            title="Show images that are missing alt text, a title or a description"
+          />
+          {scope.length + missing.length > 0 || query ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setScope([]);
+                setMissing([]);
+              }}
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              <X size={12} /> Clear filters
+            </button>
+          ) : null}
 
           {!pick && pickable.length > 0 && !selecting && (
-            <button
-              onClick={() => setSelecting(true)}
-              className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
-            >
+            <button onClick={() => setSelecting(true)} className="glass-btn">
               Select
             </button>
           )}
@@ -956,7 +989,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-200 bg-white py-14 text-center">
+          <div className="glass-card flex flex-col items-center justify-center py-14 text-center">
             <ImageIcon size={24} className="mb-3 text-gray-300" />
             <p className="text-sm font-medium text-gray-800">
               {searching ? "Nothing found" : folder ? "No images here yet" : "No images yet"}
@@ -991,7 +1024,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
               const isPicked = selecting && picked.has(img.path);
               const isDragging = dragging?.includes(img.path) ?? false;
               return (
-                <div key={img.path} className={`group overflow-hidden rounded-xl border bg-white shadow-sm transition hover:shadow ${isPicked ? "border-violet-500" : "border-gray-200 hover:border-gray-300"} ${isDragging ? "opacity-30" : ""}`}>
+                <div key={img.path} className={`group overflow-hidden rounded-2xl border bg-white/75 shadow-sm transition hover:bg-white hover:shadow-md ${isPicked ? "border-violet-500 ring-2 ring-violet-400/50" : "border-white/90 ring-1 ring-brand-900/5"} ${isDragging ? "opacity-30" : ""}`}>
                   <button
                     draggable={isLibrary && !pick && canChange(img)}
                     onDragStart={isLibrary && !pick && canChange(img) ? (e) => onImageDragStart(e, img) : undefined}
@@ -1101,7 +1134,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             <div className="mt-6 flex flex-col items-center gap-1.5">
               <button
                 onClick={() => setVisible((v) => v + BATCH * 2)}
-                className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+                className="glass-btn"
               >
                 Show more
               </button>
