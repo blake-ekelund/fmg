@@ -525,6 +525,11 @@ A password has to have at least 12 characters, with an upper-case letter, a lowe
 - A password runs out after a year. Settings shows when yours was last changed and how many days it has left.
 - After changing it you can't change it again for a day. If you forget it in that time, use **Forgot?** on the sign-in page; that always works.
 
+## Too many wrong passwords
+Ten wrong passwords in a row lock that account's sign-in for 30 minutes. While it is locked even the right password is refused, and the sign-in page says how many minutes are left. From the eighth wrong try the page warns how many are left.
+- **To get in sooner:** click **Forgot?** on the sign-in page and set a new password from the email. That lifts the lock straight away.
+- A correct sign-in sets the count back to zero.
+
 ## Two-step sign-in
 With it on, signing in takes your password and then a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy all work).
 - **Turn it on:** Settings → **Password & sign-in** → **Set up two-step sign-in**. Scan the square code with the app, type the 6-digit code it shows, click **Turn on two-step sign-in**.

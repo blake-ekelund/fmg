@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-sign-in-lock",
+    date: "2026-12-06",
+    title: "Sign-in locks after 10 wrong passwords",
+    body:
+      "Ten wrong passwords in a row now lock that account's sign-in for 30 minutes. To get back in sooner, click Forgot? on the sign-in page and set a new password.",
+  },
+  {
     id: "2026-12-06-two-step-sign-in",
     date: "2026-12-06",
     title: "Two-step sign-in and stronger passwords",

@@ -21,6 +21,7 @@
  */
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { clearSignInLock } from "@/lib/signInLock";
 import {
   PASSWORD_HISTORY,
   PASSWORD_MAX_AGE_DAYS,
@@ -119,6 +120,9 @@ export async function changePassword(input: { userId: string; password: string; 
     // Supabase's own check (a leaked or too-weak password) reads fine as it is.
     throw new PasswordRefused(/same|different from the old/i.test(error.message) ? "That is your current password. Choose a new one." : `The password wasn't saved: ${error.message}`);
   }
+
+  // A new password (this is how "Forgot?" ends) lifts a sign-in lock.
+  await clearSignInLock(p.email).catch(() => {});
 
   if (ready) {
     const history = [fingerprint(input.password), ...(state?.history ?? [])].slice(0, PASSWORD_HISTORY);

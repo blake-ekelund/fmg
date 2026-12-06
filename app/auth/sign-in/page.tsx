@@ -29,15 +29,30 @@ export default function SignInPage() {
     setLoading(true);
     setError(null);
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    // Through FMG's server, which counts wrong passwords and locks the account after ten (lib/signInLock.ts).
+    const res = await fetch("/api/auth/sign-in", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    }).catch(() => null);
+    const answer = (await res?.json().catch(() => null)) as { access_token?: string; refresh_token?: string; error?: string } | null;
+
+    if (!res?.ok || !answer?.access_token || !answer.refresh_token) {
+      setLoading(false);
+      setError(answer?.error ?? "Sign-in didn't go through. Check your connection and try again.");
+      return;
+    }
+
+    const { data, error } = await supabase.auth.setSession({
+      access_token: answer.access_token,
+      refresh_token: answer.refresh_token,
     });
 
     setLoading(false);
 
-    if (error) {
-      setError(error.message);
+    if (error || !data.user) {
+      setError(`Sign-in didn't finish: ${error?.message ?? "no session came back"}. Try again.`);
       return;
     }
 
