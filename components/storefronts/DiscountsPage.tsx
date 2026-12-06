@@ -24,6 +24,7 @@ import {
   listPageCls,
 } from "@/components/listPage";
 import { useBrand } from "@/components/BrandContext";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { SAGE_DISCOUNT_EVENT } from "@/components/HelpAssistant";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import DiscountWizard from "./discounts/DiscountWizard";
@@ -55,6 +56,11 @@ const STATUS_RANK: Record<Status, number> = { active: 0, scheduled: 1, expired: 
 
 const PAGE_SIZE = 25;
 
+/** The two kinds of code: one everyone types, or a batch of one-time codes. */
+type Kind = "shared" | "single";
+const KINDS: Kind[] = ["shared", "single"];
+const kindOf = (d: Discount): Kind => (d.unique_codes ? "single" : "shared");
+
 
 export default function DiscountsPage() {
   const { brand: storeFilter } = useBrand(); // global toggle in the top bar: "all" | "Sassy" | "NI"
@@ -80,7 +86,9 @@ export default function DiscountsPage() {
 
   // List controls
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<Status | "all">("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [statusFilter, setStatusFilter] = useState<Status[]>([]);
+  const [kindFilter, setKindFilter] = useState<Kind[]>([]);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [page, setPage] = useState(0);
@@ -123,7 +131,7 @@ export default function DiscountsPage() {
   // Any change to what's listed goes back to the first page.
   useEffect(() => {
     setPage(0);
-  }, [storeFilter, statusFilter, query]);
+  }, [storeFilter, statusFilter, kindFilter, query]);
 
   const metricFor = useCallback(
     (d: Discount): Metric => {
@@ -164,6 +172,12 @@ export default function DiscountsPage() {
     return c;
   }, [inStore]);
 
+  const kindCounts = useMemo(() => {
+    const c: Record<Kind, number> = { shared: 0, single: 0 };
+    for (const d of inStore) c[kindOf(d)] += 1;
+    return c;
+  }, [inStore]);
+
   const totals = useMemo(
     () =>
       inStore.reduce(
@@ -183,7 +197,8 @@ export default function DiscountsPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = inStore.filter((d) => {
-      if (statusFilter !== "all" && statusOf(d) !== statusFilter) return false;
+      if (statusFilter.length && !statusFilter.includes(statusOf(d))) return false;
+      if (kindFilter.length && !kindFilter.includes(kindOf(d))) return false;
       if (!q) return true;
       return (
         d.code.toLowerCase().includes(q) ||
@@ -225,7 +240,7 @@ export default function DiscountsPage() {
       });
     }
     return rows;
-  }, [inStore, statusFilter, query, sortKey, sortDir, metricFor]);
+  }, [inStore, statusFilter, kindFilter, query, sortKey, sortDir, metricFor]);
 
   const shownTotals = useMemo(
     () =>
@@ -245,7 +260,12 @@ export default function DiscountsPage() {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const clampedPage = Math.min(page, pageCount - 1);
   const paged = filtered.slice(clampedPage * PAGE_SIZE, clampedPage * PAGE_SIZE + PAGE_SIZE);
-  const isFiltering = query.trim() !== "" || statusFilter !== "all";
+  const isFiltering = query.trim() !== "" || statusFilter.length + kindFilter.length > 0;
+  function clearFilters() {
+    setQuery("");
+    setStatusFilter([]);
+    setKindFilter([]);
+  }
 
   const detail = detailId ? (discounts.find((d) => d.id === detailId) ?? null) : null;
   const editing = wizard?.editingId ? (discounts.find((d) => d.id === wizard.editingId) ?? null) : null;
@@ -329,11 +349,6 @@ export default function DiscountsPage() {
     );
   }
 
-  const STATUS_TABS: { key: Status | "all"; label: string; count: number }[] = [
-    { key: "all", label: "All", count: inStore.length },
-    ...STATUS_ORDER.map((s) => ({ key: s, label: STATUS_LABEL[s], count: statusCounts[s] })),
-  ];
-
   /** The row's own buttons must not also open the drawer. */
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -368,7 +383,7 @@ export default function DiscountsPage() {
 
       {/* One toolbar row, like Products. Status counts follow the store
           toggle in the top bar; usage totals live in the table footer. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-[200px] max-w-[420px] flex-1">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
           <input
@@ -389,18 +404,31 @@ export default function DiscountsPage() {
             </button>
           ) : null}
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as Status | "all")}
-          className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary"
-          aria-label="Status"
-        >
-          {STATUS_TABS.map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.key === "all" ? "All statuses" : t.label} ({t.count})
-            </option>
-          ))}
-        </select>
+        <MultiSelectFilter
+          selected={statusFilter}
+          onChange={(v) => setStatusFilter(STATUS_ORDER.filter((k) => v.includes(k)))}
+          options={STATUS_ORDER.map((k) => ({ value: k, label: `${STATUS_LABEL[k]} (${statusCounts[k]})` }))}
+          placeholder="All statuses"
+          searchPlaceholder="Type a status…"
+          noun="statuses"
+        />
+        <MultiSelectFilter
+          selected={kindFilter}
+          onChange={(v) => setKindFilter(KINDS.filter((k) => v.includes(k)))}
+          options={[
+            { value: "shared", label: `Shared code (${kindCounts.shared})` },
+            { value: "single", label: `Single-use codes (${kindCounts.single})` },
+          ]}
+          placeholder="All code types"
+          searchPlaceholder="Type a code type…"
+          noun="types"
+          title="A shared code everyone types, or a batch of one-time codes"
+        />
+        {isFiltering ? (
+          <button type="button" onClick={clearFilters} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
+            <X size={12} /> Clear filters
+          </button>
+        ) : null}
         <div className="ml-auto shrink-0">
           {canEdit ? (
             <button type="button" onClick={() => setWizard({ editingId: null })} className="glass-btn glass-btn-primary">
@@ -449,10 +477,7 @@ export default function DiscountsPage() {
               {isFiltering ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setStatusFilter("all");
-                  }}
+                  onClick={clearFilters}
                   className="mt-1.5 text-xs font-medium text-brand-700 hover:underline"
                 >
                   Clear filters
