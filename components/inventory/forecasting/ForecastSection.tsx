@@ -653,7 +653,7 @@ export default function ForecastSection({
             title="Pull a fresh Fishbowl snapshot, update the storefronts from Point B, and re-read Point B live (changes nothing in Fishbowl or Point B)"
             className="glass-btn ml-auto shrink-0 md:ml-0"
           >
-            <RefreshCw size={15} className={clsx(refreshState === "running" && "animate-spin")} />
+            <RefreshCw size={15} className={clsx("icon-spin", refreshState === "running" && "animate-spin")} />
             {refreshState === "running" ? "Refreshing…" : "Refresh inventory"}
           </button>
           <ViewOnlyBadge />

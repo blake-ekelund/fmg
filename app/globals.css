@@ -1076,6 +1076,14 @@ main:has(.app-full-height) + .app-footer {
 .glass-btn:hover:not(:disabled) > svg.icon-turn {
   animation: glass-icon-turn 3.6s ease-in-out infinite;
 }
+/* A refresh icon goes all the way round, once every couple of seconds. */
+.glass-btn:hover:not(:disabled) > svg.icon-spin {
+  animation: glass-icon-spin 1.8s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+@keyframes glass-icon-spin {
+  0% { transform: rotate(0); }
+  70%, 100% { transform: rotate(360deg); }
+}
 .glass-btn:hover:not(:disabled) > svg.icon-slide-left {
   animation: glass-icon-left 2.4s ease-in-out infinite;
 }
