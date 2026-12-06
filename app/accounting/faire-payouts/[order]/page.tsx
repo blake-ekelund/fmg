@@ -131,7 +131,7 @@ export default function FairePaymentPage() {
                 : "Not entered in QBO yet"}
               {p.journalEntry && (
                 <>
-                  {" · "}In journal entry{" "}
+                  {" · "}In deposit{" "}
                   <Link href={`${LIST}/journal-entries/${p.journalEntry.id}`} className="font-mono text-[#0b2a4a] hover:underline">
                     {p.journalEntry.number}
                   </Link>

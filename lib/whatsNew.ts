@@ -35,7 +35,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-06",
     title: "Faire Payouts lists each customer payment",
     body:
-      "Faire Payouts now shows one row per customer payment (each paid order) instead of one row per day. Tick, search and make journal entries for individual customers. Journal entries credit each customer's Accounts Receivable, with the customer named on the line. Days already marked entered stay marked.",
+      "Faire Payouts now shows one row per customer payment (each paid order) instead of one row per day. Tick and search individual customers, then click Create deposit: it lists the payment to receive from each customer against their Fishbowl invoice, and the deposit lines (commission, fees, freight difference) that bring it to what Faire sent. Days already marked entered stay marked.",
     href: "/accounting/faire-payouts",
     linkLabel: "Open Faire Payouts",
   },

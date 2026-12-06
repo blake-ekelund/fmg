@@ -37,8 +37,8 @@ export const FAIRE_JE_ACCOUNTS: Record<FaireJeColumn | "net" | "receivable", JeA
   other: { number: null, name: "Faire adjustments — choose an account" },
 };
 
-/** "FAIRE-JE-0001" from the entry's sequence number. */
-export const jeNumber = (seq: number) => `FAIRE-JE-${String(seq).padStart(4, "0")}`;
+/** "FAIRE-DEP-0001" from the entry's sequence number. */
+export const jeNumber = (seq: number) => `FAIRE-DEP-${String(seq).padStart(4, "0")}`;
 
 export const accountLabel = (a: JeAccount) => (a.number ? `${a.number} ${a.name}` : a.name);
 
@@ -119,7 +119,7 @@ export function journalLines(
 /** A saved journal entry (faire_journal_entries), with the payouts it covers snapshotted. */
 export type FaireJournalEntry = {
   id: string;
-  /** "FAIRE-JE-0001". */
+  /** "FAIRE-DEP-0001". */
   number: string;
   /** The entry's date — the latest day a payment in it was paid (YYYY-MM-DD). */
   date: string;
@@ -156,7 +156,7 @@ export function buildJournalEntry(payouts: FairePayout[]): Pick<FaireJournalEntr
   const span = dates.length === 1 ? dates[0] : `${dates[0]} to ${dates[dates.length - 1]}`;
   return {
     date: dates[dates.length - 1],
-    memo: `Faire payments ${span} — ${orders} customer payment${orders === 1 ? "" : "s"}`,
+    memo: `Faire deposit ${span} — ${orders} customer payment${orders === 1 ? "" : "s"}`,
     payoutDates: dates,
     columns,
     net,
@@ -168,3 +168,82 @@ export const jeTotals = (lines: JeLine[]) => ({
   debit: lines.reduce((s, l) => s + Math.round(l.debit * 100), 0) / 100,
   credit: lines.reduce((s, l) => s + Math.round(l.credit * 100), 0) / 100,
 });
+
+/* ───────────────────── Receive payments + deposit ─────────────────────
+ * How an entry is keyed into QuickBooks. A debit/credit journal entry can't do
+ * the job (it doesn't close the customer's invoice, and QuickBooks Desktop
+ * takes only one A/R line per entry), so the entry is presented as the two
+ * QuickBooks steps instead:
+ *
+ *   1. Receive Payment per customer, for the Fishbowl invoice total, into
+ *      Undeposited Funds — this closes the invoice.
+ *   2. One Make Deposit that takes those payments out of Undeposited Funds,
+ *      with a line per Faire cost (negative) and one for the freight
+ *      difference, so the deposit equals what Faire actually sent.
+ */
+
+/** Where the Faire deposit lands. */
+export const FAIRE_BANK_ACCOUNT: JeAccount = { number: "10000", name: "BMO - Checking - 9664" };
+/** Where Receive Payment puts the money until the deposit is made. */
+export const FAIRE_UNDEPOSITED_ACCOUNT: JeAccount = { number: "12000", name: "Undeposited Funds" };
+
+export type FaireReceipt = {
+  /** Faire order number. */
+  order: string;
+  /** The customer to receive the payment from (Fishbowl's name when the invoice was found). */
+  customer: string;
+  /** Fishbowl SO numbers = the invoices to apply the payment to. Empty when none was found. */
+  soNums: string[];
+  paidOn: string;
+  /** The payment to receive: the invoice total (or Faire's sales + shipping when no invoice was found). */
+  amount: number;
+  invoiceFound: boolean;
+};
+
+export type FaireDepositLine = {
+  key: FaireJeColumn | "freightDifference";
+  account: JeAccount;
+  description: string;
+  /** Signed: negative lines reduce the deposit. */
+  amount: number;
+};
+
+export type FaireDepositSheet = {
+  receipts: FaireReceipt[];
+  /** Total of the payments received (what sits in Undeposited Funds). */
+  received: number;
+  /** The other deposit lines — Faire's costs and the freight difference. */
+  lines: FaireDepositLine[];
+  /** The deposit total = what Faire sent = the entry's net. */
+  deposit: number;
+};
+
+/** The two QuickBooks steps for an entry: payments to receive, then the deposit. */
+export function depositSheet(je: Pick<FaireJournalEntry, "payouts" | "columns" | "net">): FaireDepositSheet {
+  const c = (n: number) => Math.round((n || 0) * 100);
+  const receipts: FaireReceipt[] = entryPayments(je).map((o) => ({
+    order: o.displayId,
+    customer: o.invoice?.customer ?? o.retailer,
+    soNums: o.invoice?.soNums ?? [],
+    paidOn: o.payoutDate,
+    amount: (o.invoice ? c(o.invoice.total) : c(o.columns.grossSales) + c(o.columns.shippingReimbursed)) / 100,
+    invoiceFound: !!o.invoice,
+  }));
+  const received = receipts.reduce((s, r) => s + c(r.amount), 0);
+  const lines: FaireDepositLine[] = [];
+  const push = (key: FaireDepositLine["key"], account: JeAccount, description: string, cents: number) => {
+    if (cents) lines.push({ key, account, description, amount: cents / 100 });
+  };
+  // What Faire paid in (sales + shipping) above or below the invoices is almost always freight.
+  push(
+    "freightDifference",
+    FAIRE_JE_ACCOUNTS.shippingReimbursed,
+    "Faire paid vs invoiced (freight difference)",
+    c(je.columns.grossSales) + c(je.columns.shippingReimbursed) - received,
+  );
+  for (const k of FAIRE_JE_COLUMNS) {
+    if (k === "grossSales" || k === "shippingReimbursed") continue;
+    push(k, FAIRE_JE_ACCOUNTS[k], `Faire ${FAIRE_JE_LABELS[k].toLowerCase().replace(/^faire /, "")}`, c(je.columns[k]));
+  }
+  return { receipts, received: received / 100, lines, deposit: (received + lines.reduce((s, l) => s + c(l.amount), 0)) / 100 };
+}

@@ -40,12 +40,12 @@ export async function GET(request: Request) {
     const id = new URL(request.url).searchParams.get("id");
     if (id) {
       const entry = await getFaireJournalEntry(id);
-      if (!entry) return NextResponse.json({ error: "No such journal entry." }, { status: 404 });
+      if (!entry) return NextResponse.json({ error: "No such deposit. Go back to Faire Deposits and open it from the list." }, { status: 404 });
       return NextResponse.json({ entry });
     }
     return NextResponse.json(await listFaireJournalEntries());
   } catch (e) {
-    return fail(e, "Couldn't load journal entries.");
+    return fail(e, "Couldn't load the deposits. Reload the page to try again.");
   }
 }
 
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   try {
     return NextResponse.json({ entry: await createFaireJournalEntry(body.orders.map(String), user.id) });
   } catch (e) {
-    return fail(e, "Couldn't create the journal entry.", 400);
+    return fail(e, "Couldn't create the deposit. Try again.", 400);
   }
 }
 
@@ -72,7 +72,7 @@ export async function PATCH(request: Request) {
     await setFaireJournalEntryInQbo(body.id, body.entered, user.id);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return fail(e, "Couldn't save that.");
+    return fail(e, "Couldn't save that. Try again.");
   }
 }
 
@@ -84,6 +84,6 @@ export async function DELETE(request: Request) {
     await deleteFaireJournalEntry(id);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return fail(e, "Couldn't delete it.");
+    return fail(e, "Couldn't delete it. Reload the page and try again.");
   }
 }

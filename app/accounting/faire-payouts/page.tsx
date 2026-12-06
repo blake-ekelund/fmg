@@ -12,7 +12,7 @@ import { downloadFaireJournalXlsx } from "@/lib/faireJournalXlsx";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
 
 /* Faire customer payments — one row per order Faire paid (Faire pays each
-   order on its own). Select payments, make a journal entry for them, and tick
+   order on its own). Select payments, make a deposit sheet for them, and tick
    them "Entered in QBO" once they're in QuickBooks. Data:
    /api/accounting/faire-payouts (synced hourly from the Faire API; Refresh
    pulls the latest now). */
@@ -83,7 +83,7 @@ export default function FairePayoutsPage() {
     }
   };
 
-  /** One journal entry for the selected payments: saves it, downloads its .xlsx, and opens it. */
+  /** One deposit sheet for the selected payments: saves it, downloads its .xlsx, and opens it. */
   const createJournalEntry = async () => {
     const orders = [...selected];
     setCreating(true);
@@ -95,11 +95,11 @@ export default function FairePayoutsPage() {
         body: JSON.stringify({ orders }),
       });
       const j = (await res.json().catch(() => ({}))) as { entry?: FaireJournalEntry; error?: string };
-      if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't create the journal entry. Try again.");
+      if (!res.ok || !j.entry) throw new Error(j.error ?? "Couldn't create the deposit. Try again.");
       downloadFaireJournalXlsx(j.entry);
       router.push(jeHref(j.entry.id));
     } catch (e) {
-      setErrors([e instanceof Error ? e.message : "Couldn't create the journal entry. Try again."]);
+      setErrors([e instanceof Error ? e.message : "Couldn't create the deposit. Try again."]);
       setCreating(false);
     }
   };
@@ -162,7 +162,7 @@ export default function FairePayoutsPage() {
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-4">
       <PageMeta
         title="Faire Payouts"
-        description="Every customer payment Faire has paid, one per order — select payments, make a journal entry, and mark them entered in QuickBooks."
+        description="Every customer payment Faire has paid, one per order — select payments, make a deposit sheet, and mark them entered in QuickBooks."
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -198,7 +198,7 @@ export default function FairePayoutsPage() {
           {lastSyncedAt ? `Synced from Faire ${new Date(lastSyncedAt).toLocaleString()}` : "Not synced from Faire yet"}
         </span>
         <Link href={JE_LIST} className={btn}>
-          <BookOpen size={14} /> Journal entries
+          <BookOpen size={14} /> Deposits
         </Link>
         <button onClick={() => void refresh()} disabled={refreshing || !ready} className={btn} title="Pull the latest paid orders from Faire">
           {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh from Faire
@@ -213,7 +213,7 @@ export default function FairePayoutsPage() {
       )}
       {ready && !ticksReady && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Payments can be viewed, but ticking them or making journal entries needs a database update first — run{" "}
+          Payments can be viewed, but ticking them or making deposits needs a database update first — run{" "}
           <span className="font-mono">supabase db push</span> (migration 20261206020000). Ticks already made carry over.
         </div>
       )}
@@ -237,12 +237,12 @@ export default function FairePayoutsPage() {
             disabled={creating || !ticksReady || selectedPayments.some((p) => p.journalEntry)}
             title={
               selectedPayments.some((p) => p.journalEntry)
-                ? "Some selected payments are already in a journal entry"
-                : "Save one journal entry for these payments and download it (.xlsx)"
+                ? "Some selected payments are already in a deposit"
+                : "Save one deposit for these payments — the payments to receive and the deposit lines — and download it (.xlsx)"
             }
             className="inline-flex items-center gap-1.5 rounded-md bg-yellow-300 px-3 py-1 font-medium text-[#0b2a4a] hover:bg-yellow-200 disabled:opacity-50"
           >
-            {creating ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Create journal entry (.xlsx)
+            {creating ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} Create deposit (.xlsx)
           </button>
           <button
             onClick={() => void setInQbo([...selected], true)}

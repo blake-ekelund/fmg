@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, Trash2 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import { entryPayments, jeTotals, type FaireJournalEntry } from "@/lib/faireJournal";
+import { FAIRE_BANK_ACCOUNT, FAIRE_UNDEPOSITED_ACCOUNT, depositSheet, entryPayments, type FaireJournalEntry } from "@/lib/faireJournal";
 import { FAIRE_FLOW_COLUMNS, faireFlowValue } from "@/lib/fairePayouts";
 import { downloadFaireJournalXlsx } from "@/lib/faireJournalXlsx";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
@@ -71,7 +71,7 @@ export default function FaireJournalEntryPage() {
     router.push("/accounting/faire-payouts/journal-entries");
   };
 
-  const totals = je ? jeTotals(je.lines) : null;
+  const sheet = je ? depositSheet(je) : null;
   const payments = je ? entryPayments(je) : [];
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium bg-white ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:pointer-events-none";
@@ -79,11 +79,11 @@ export default function FaireJournalEntryPage() {
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-5">
-      <PageMeta title={je ? `${je.number} · Faire` : "Faire Journal Entry"} description="A Faire journal entry: its lines and the customer payments it covers." />
+      <PageMeta title={je ? `${je.number} · Faire` : "Faire Deposit"} description="A Faire deposit: the customer payments to receive and the deposit lines." />
 
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/accounting/faire-payouts/journal-entries" className="mr-auto inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
-          <ArrowLeft size={14} /> Faire Journal Entries
+          <ArrowLeft size={14} /> Faire Deposits
         </Link>
         {je && (
           <>
@@ -112,7 +112,7 @@ export default function FaireJournalEntryPage() {
 
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-      {!je || !totals ? (
+      {!je || !sheet ? (
         !error && (
           <ListSkeleton card rows={8} avatar={false} />
         )
@@ -123,7 +123,7 @@ export default function FaireJournalEntryPage() {
               <h2 className="font-mono text-lg font-semibold text-gray-900">{je.number}</h2>
               <span className="text-sm text-gray-600">Date {shortDate(je.date)}</span>
               <span className="text-sm text-gray-600">
-                Net deposit <span className="font-medium text-gray-900">${money(je.net)}</span>
+                Deposit <span className="font-medium text-gray-900">${money(je.net)}</span>
               </span>
             </div>
             <div className="text-sm text-gray-700">{je.memo}</div>
@@ -137,44 +137,108 @@ export default function FaireJournalEntryPage() {
           </div>
 
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold text-gray-900">Journal entry</h3>
+            <h3 className="text-sm font-semibold text-gray-900">Step 1 — Receive payments</h3>
+            <p className="text-xs text-gray-600">
+              In QuickBooks, receive a payment from each customer for the amount shown, apply it to the invoice, and deposit it to{" "}
+              <span className="font-medium text-gray-900">
+                {FAIRE_UNDEPOSITED_ACCOUNT.number} {FAIRE_UNDEPOSITED_ACCOUNT.name}
+              </span>
+              .
+            </p>
             <div className="overflow-x-auto rounded-lg border border-gray-300 bg-white">
               <table className="w-full text-sm tabular-nums">
                 <thead>
                   <tr className="bg-[#0b2a4a] text-white text-xs">
-                    <th className={`${th} text-left`}>Account</th>
-                    <th className={`${th} text-left`}>Name</th>
-                    <th className={`${th} text-left`}>Description</th>
-                    <th className={`${th} text-right`}>Debit</th>
-                    <th className={`${th} text-right`}>Credit</th>
+                    <th className={`${th} text-left`}>Customer</th>
+                    <th className={`${th} text-left`}>Invoice (Fishbowl SO)</th>
+                    <th className={`${th} text-left`}>Faire order</th>
+                    <th className={`${th} text-left`}>Paid</th>
+                    <th className={`${th} text-right`}>Payment</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {je.lines.map((l, i) => (
-                    <tr key={`${l.key}-${l.order ?? i}`} className="border-t border-gray-100">
+                  {sheet.receipts.map((r, i) => (
+                    <tr key={r.order} className={`border-t border-gray-100 ${i % 2 ? "bg-gray-50/60" : ""}`}>
+                      <td className="px-2.5 py-1.5 text-gray-900">{r.customer}</td>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap">
+                        {r.invoiceFound ? r.soNums.join(", ") : <span className="font-medium text-amber-700">Not found in Fishbowl</span>}
+                      </td>
+                      <td className="px-2.5 py-1.5 font-mono text-xs whitespace-nowrap text-gray-600">{r.order}</td>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap text-gray-600">{shortDate(r.paidOn)}</td>
+                      <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(r.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-gray-300">
+                  <tr className="bg-gray-50 font-semibold text-gray-900">
+                    <td className="px-2.5 py-1.5" colSpan={4}>
+                      Payments received — in Undeposited Funds
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(sheet.received)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {sheet.receipts.some((r) => !r.invoiceFound) && (
+              <p className="inline-flex items-start gap-1.5 text-xs text-amber-800">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                No Fishbowl order carries that Faire order number yet, so there is no invoice to apply the payment to and the amount is
+                Faire&apos;s sales plus shipping. Once the order is in Fishbowl, delete this deposit and create it again.
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold text-gray-900">Step 2 — Make the deposit</h3>
+            <p className="text-xs text-gray-600">
+              Deposit those payments to{" "}
+              <span className="font-medium text-gray-900">
+                {FAIRE_BANK_ACCOUNT.number} {FAIRE_BANK_ACCOUNT.name}
+              </span>{" "}
+              and add the lines below, so the deposit equals what Faire sent.
+            </p>
+            <div className="overflow-x-auto rounded-lg border border-gray-300 bg-white max-w-3xl">
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="bg-[#0b2a4a] text-white text-xs">
+                    <th className={`${th} text-left`}>From account</th>
+                    <th className={`${th} text-left`}>Memo</th>
+                    <th className={`${th} text-right`}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-gray-100">
+                    <td className="px-2.5 py-1.5">
+                      <span className="mr-2 font-mono text-xs text-gray-500">{FAIRE_UNDEPOSITED_ACCOUNT.number}</span>
+                      <span className="text-gray-900">{FAIRE_UNDEPOSITED_ACCOUNT.name}</span>
+                    </td>
+                    <td className="px-2.5 py-1.5 text-gray-600">
+                      The {sheet.receipts.length} payment{sheet.receipts.length === 1 ? "" : "s"} received in step 1
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(sheet.received)}</td>
+                  </tr>
+                  {sheet.lines.map((l) => (
+                    <tr key={l.key} className="border-t border-gray-100">
                       <td className="px-2.5 py-1.5">
                         {l.account.number && <span className="mr-2 font-mono text-xs text-gray-500">{l.account.number}</span>}
                         <span className={l.key === "other" ? "font-medium text-amber-700" : "text-gray-900"}>{l.account.name}</span>
                       </td>
-                      <td className="px-2.5 py-1.5 text-gray-900">{l.name ?? ""}</td>
                       <td className="px-2.5 py-1.5 text-gray-600">{l.description}</td>
-                      <td className="px-2.5 py-1.5 text-right">{l.debit ? money(l.debit) : ""}</td>
-                      <td className="px-2.5 py-1.5 text-right">{l.credit ? money(l.credit) : ""}</td>
+                      <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(l.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="border-t-2 border-gray-300">
                   <tr className="bg-yellow-100 font-semibold text-gray-900">
-                    <td className="px-2.5 py-1.5" colSpan={3}>
-                      Total {totals.debit === totals.credit ? "— balanced" : ""}
+                    <td className="px-2.5 py-1.5" colSpan={2}>
+                      Deposit total {Math.abs(sheet.deposit - je.net) < 0.005 ? "— matches what Faire sent" : `— Faire sent ${money(je.net)}`}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right">{money(totals.debit)}</td>
-                    <td className="px-2.5 py-1.5 text-right">{money(totals.credit)}</td>
+                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{money(sheet.deposit)}</td>
                   </tr>
                 </tfoot>
               </table>
             </div>
-            {je.lines.some((l) => l.key === "other") && (
+            {sheet.lines.some((l) => l.key === "other") && (
               <p className="inline-flex items-start gap-1.5 text-xs text-amber-800">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                 Faire paid differently from its itemised costs on some orders (adjustments it doesn&apos;t break out) — choose the account for

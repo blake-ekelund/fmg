@@ -137,7 +137,7 @@ async function toPayments(rows: Row[]): Promise<FairePayment[]> {
         units: orderUnits(o),
         qboEnteredAt: s(r.qbo_entered_at),
         qboEnteredBy: people.get(String(r.qbo_entered_by)) || null,
-        journalEntry: je ? { id: je, number: numbers.get(je) ?? "Journal entry" } : null,
+        journalEntry: je ? { id: je, number: numbers.get(je) ?? "Deposit" } : null,
       };
     }),
   );

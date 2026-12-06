@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 const missing = (msg?: string) => !!msg && /faire_journal|schema cache|does not exist/i.test(msg);
 const missingLink = (msg?: string) => !!msg && /journal_entry_id|qbo_entered/i.test(msg);
 const LINK_NOT_READY = "Faire customer payments need a database update first — migration 20261206020000 needs a db push.";
-const NOT_READY = "Faire journal entries aren't switched on yet — migration 20261111020000 needs a db push.";
+const NOT_READY = "Faire deposits aren't switched on yet — migration 20261111020000 needs a db push.";
 
 import { jeNumber } from "@/lib/faireJournal";
 export { jeNumber };
@@ -107,7 +107,7 @@ export async function createFaireJournalEntry(orderIds: string[], userId: string
   const taken = payments.filter((p) => p.journalEntry);
   if (taken.length) {
     throw new Error(
-      `Already in a journal entry: ${taken.map((p) => `${p.retailer} (${p.displayId}, ${p.journalEntry?.number})`).join(", ")}. Deselect them or delete that entry first.`,
+      `Already in a deposit: ${taken.map((p) => `${p.retailer} (${p.displayId}, ${p.journalEntry?.number})`).join(", ")}. Deselect them or delete that deposit first.`,
     );
   }
 
@@ -144,7 +144,7 @@ export async function createFaireJournalEntry(orderIds: string[], userId: string
     })
     .select("*")
     .single();
-  if (error || !data) throw new Error(missing(error?.message) ? NOT_READY : (error?.message ?? "Couldn't save the entry. Try again."));
+  if (error || !data) throw new Error(missing(error?.message) ? NOT_READY : (error?.message ?? "Couldn't save the deposit. Try again."));
 
   let upErr: { message: string } | null = null;
   for (let i = 0; i < wanted.length && !upErr; i += 200) {
@@ -168,7 +168,7 @@ export async function setFaireJournalEntryInQbo(id: string, entered: boolean, us
   const tick = { qbo_entered_at: entered ? now : null, qbo_entered_by: entered ? userId : null };
   const { data, error } = await supabaseServer.from("faire_journal_entries").update(tick).eq("id", id).select("id").maybeSingle();
   if (error) throw new Error(missing(error.message) ? NOT_READY : error.message);
-  if (!data) throw new Error("No such journal entry — it may have been deleted. Go back to Faire Journal Entries.");
+  if (!data) throw new Error("No such deposit — it may have been deleted. Go back to Faire Deposits.");
   const { error: pErr } = await supabaseServer.from("faire_payout_orders").update(tick).eq("journal_entry_id", id);
   if (pErr) throw new Error(missingLink(pErr.message) ? LINK_NOT_READY : pErr.message);
 }

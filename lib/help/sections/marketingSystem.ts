@@ -457,7 +457,7 @@ Click **Original file**.
     title: "Faire Payouts",
     section: "Accounting",
     summary:
-      "Every customer payment Faire has paid, one row per order: select payments, create a numbered journal entry (.xlsx), and tick them off once they're entered in QuickBooks.",
+      "Every customer payment Faire has paid, one row per order: select payments, create a numbered deposit sheet (.xlsx), and tick them off once they're entered in QuickBooks.",
     body: `## What it's for
 Faire pays us for wholesale orders after taking its commission and fees, and it pays each order on its own. This page lists every one of those customer payments — one row per paid order — so each can be booked against its customer. Owner and admin only.
 
@@ -467,21 +467,21 @@ Nothing on this page sends anything to QuickBooks. You enter the payment in Quic
 - **Not in QBO (N)** / **All (N)** — switch between payments still to enter and every payment.
 - **Search customer or order** — type part of a customer's name, an order number or a date (2026-11-10).
 - "Synced from Faire …" — when the numbers were last pulled. They refresh every hour on their own.
-- **Journal entries** — opens the list of journal entries already made.
+- **Deposits** — opens the list of deposits already made.
 - **Refresh from Faire** — pulls the latest paid orders now.
 - **Table columns**: **Paid** (the day Faire paid it), **Customer** (with the Faire order number underneath), **Units**, **Sales**, **Shipping Reimb.**, **Received** (Sales + Shipping Reimb.), **Faire Costs** (everything Faire took out), **Net Payment** (what Faire paid for that order) and **QuickBooks**.
-- The **QuickBooks** column shows the journal entry number (for example FAIRE-JE-0001 — click to open it) when the payment is in one, and either a **Mark entered** button or a green **Entered in QBO**.
+- The **QuickBooks** column shows the deposit number (for example FAIRE-DEP-0001 — click to open it) when the payment is in one, and either a **Mark entered** button or a green **Entered in QBO**.
 - 25 payments per page, with arrows under the table.
 - Click a row to open that payment.
 
 ## How to…
-### Create a journal entry
-1. Tick the box beside each payment the entry should cover (the box in the heading ticks the whole page). A dark bar shows how many are selected and their net total.
-2. Click **Create journal entry (.xlsx)**.
-3. One entry covering those payments is saved with the next number, its spreadsheet downloads, and the entry's page opens.
+### Create a deposit
+1. Tick the box beside each payment the deposit should cover — normally every payment that landed in the bank together (the box in the heading ticks the whole page). A dark bar shows how many are selected and their net total.
+2. Click **Create deposit (.xlsx)**.
+3. One deposit covering those payments is saved with the next number, its spreadsheet downloads, and its page opens. It lists the payment to receive from each customer and the deposit lines.
 4. Enter it in QuickBooks, then click **Mark entered in QBO**.
 
-For an entry for a single customer payment, tick just that one. The button is greyed out if any ticked payment is already in a journal entry — untick it, or delete that entry first.
+The button is greyed out if any ticked payment is already in a deposit — untick it, or delete that deposit first.
 
 ### Mark payments entered in QuickBooks
 - One payment: click **Mark entered** on its row.
@@ -496,70 +496,72 @@ Faire can send several payments as one deposit. Search for the date (for example
 
 ## Good to know
 - The first sync brings in about 13 months of payments.
-- This page used to show one row per day. Days that were marked entered, or put in a journal entry, carried over to each payment from that day.
+- This page used to show one row per day. Days that were marked entered carried over to each payment from that day.
 - "No payments yet — click Refresh from Faire" appears before the first sync; "Every payment is entered in QBO" means the **Not in QBO** view is empty.
 - **Clear** in the dark bar unticks everything.`,
   },
   {
     path: "/accounting/faire-payouts/journal-entries",
-    title: "Faire Journal Entries",
+    title: "Faire Deposits",
     section: "Accounting",
     summary:
-      "Every journal entry made from Faire customer payments, newest first, with its number, net deposit and whether it's been entered in QuickBooks.",
+      "Every deposit sheet made from Faire customer payments, newest first, with its number, deposit total and whether it's been entered in QuickBooks.",
     body: `## What it's for
-The record of what was booked for Faire. Each row is one journal entry made on Faire Payouts. Reach it with the **Journal entries** button on Faire Payouts. Owner and admin only.
+The record of what was booked for Faire. Each row is one deposit made on Faire Payouts. Reach it with the **Deposits** button on Faire Payouts. Owner and admin only.
 
 ## What's on the page
 - **Faire Payouts** back link.
-- **Table columns**: **Entry** (the number, e.g. FAIRE-JE-0001), **Date** (the latest day a payment in it was paid), **Memo** (the dates and how many customer payments it covers), **Net Deposit**, **Created** (who and when) and **QuickBooks** — green **Entered in QBO** or amber **Not entered**.
-- Click a row to open the entry.
+- **Table columns**: **Deposit** (the number, e.g. FAIRE-DEP-0001), **Date** (the latest day a payment in it was paid), **Memo** (the dates and how many customer payments it covers), **Deposit Total**, **Created** (who and when) and **QuickBooks** — green **Entered in QBO** or amber **Not entered**.
+- Click a row to open the deposit.
 
 ## How to…
 ### Find what still needs entering in QuickBooks
 Look down the **QuickBooks** column for **Not entered**, and click the row to open it.
 
-### Make a new entry
-Entries aren't made here. Go back to **Faire Payouts**, tick the payments and click **Create journal entry (.xlsx)**.
+### Make a new deposit
+Deposits aren't made here. Go back to **Faire Payouts**, tick the payments and click **Create deposit (.xlsx)**.
 
 ## Good to know
-- This list can't be searched, sorted or edited. Ticking, downloading and deleting happen on the entry's own page.`,
+- This list can't be searched, sorted or edited. Ticking, downloading and deleting happen on the deposit's own page.`,
   },
   {
     path: "/accounting/faire-payouts/journal-entries/[id]",
-    title: "Faire journal entry",
+    title: "Faire deposit",
     section: "Accounting",
     summary:
-      "One Faire journal entry: its debit and credit lines by account, the customer payments it covers, the .xlsx download, the Entered in QBO tick and Delete.",
+      "One Faire deposit: the payment to receive from each customer, the deposit lines that bring it to what Faire sent, the .xlsx download, the Entered in QBO tick and Delete.",
     body: `## What it's for
-The documentation for one journal entry — what to key into QuickBooks and the customer payments that back it up. Opened from Faire Journal Entries, from the entry number on Faire Payouts, or automatically right after you create one. Owner and admin only.
+The worksheet for entering Faire money in QuickBooks. Fishbowl already invoices each Faire order to its customer but never records the payment, so it is done here in two QuickBooks steps: receive each customer's payment, then make one deposit. Opened from Faire Deposits, from the deposit number on Faire Payouts, or automatically right after you create one. Owner and admin only.
 
 ## What's on the page
-- **Faire Journal Entries** back link, and three buttons: **Download .xlsx**, **Mark entered in QBO** (or green **Entered in QBO**) and **Delete**.
-- A summary: the entry number, its **Date**, the **Net deposit**, the memo, who created it and when, and whether it's entered in QBO.
-- **Journal entry** table — **Account**, **Name**, **Description**, **Debit**, **Credit**. What Faire paid is a debit to **Undeposited Funds** (the same place Fishbowl puts every other customer payment); recording the bank deposit in QuickBooks then moves it to the bank. Each customer payment is one **Accounts Receivable** credit for the total of its Fishbowl invoice, with the Fishbowl customer in **Name** and the Faire order and Fishbowl SO numbers in **Description** — this clears the invoice Fishbowl already posted for that customer. One **Freight Revenue** line, "Faire paid vs invoiced (freight difference)", carries whatever Faire paid in above or below the invoices. Commission, processing fees, discounts and shipping subsidy are debits. The yellow **Total** row says "balanced" when debits equal credits.
-- **Detail** table — every customer payment in the entry: **Paid**, **Order** (click the number to open that payment), **Customer**, **Fishbowl SO**, **Invoice**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
+- **Faire Deposits** back link, and three buttons: **Download .xlsx**, **Mark entered in QBO** (or green **Entered in QBO**) and **Delete**.
+- A summary: the deposit number, its **Date**, the **Deposit** amount (what Faire sent), the memo, who created it and when, and whether it's entered in QBO.
+- **Step 1 — Receive payments** — one row per customer: **Customer** (as Fishbowl names them), **Invoice (Fishbowl SO)**, **Faire order**, **Paid** and **Payment** (the invoice total). The bottom row is the total now sitting in Undeposited Funds.
+- **Step 2 — Make the deposit** — **From account**, **Memo** and **Amount**: the payments from Undeposited Funds, then a line for each Faire cost (commission, processing fees, discounts, shipping subsidy — these are negative) and one for the freight difference. The yellow **Deposit total** says "matches what Faire sent".
+- **Detail** table — every customer payment: **Paid**, **Order** (click the number to open that payment), **Customer**, **Fishbowl SO**, **Invoice**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
 
 ## How to…
 ### Enter it in QuickBooks
-1. Click **Download .xlsx** if you want the spreadsheet again (it has a "Journal Entry" sheet and a "Detail" sheet).
-2. Key the lines into QuickBooks using the account numbers shown.
-3. Click **Mark entered in QBO**. The payments it covers are ticked too.
+1. For each row in step 1, receive a payment from that customer for the **Payment** amount, apply it to the invoice shown, and deposit it to Undeposited Funds.
+2. Make one deposit to the bank account named in step 2: select those payments, then add each line under them with its account and amount (negative amounts as shown).
+3. Check the deposit total equals the yellow **Deposit total**, and that it matches the bank.
+4. Click **Mark entered in QBO**. The payments it covers are ticked too.
 
 ### Undo the tick
-Click the green **Entered in QBO**. The entry and its payments go back to not entered.
+Click the green **Entered in QBO**. The deposit and its payments go back to not entered.
 
-### Delete an entry made by mistake
+### Delete a deposit made by mistake
 1. Click **Delete** and confirm.
-2. The entry is removed **for good** and its payments can go into a new entry. Ticks already on those payments stay as they are.
+2. The deposit is removed **for good** and its payments can go into a new one. Ticks already on those payments stay as they are.
 3. If it was already entered in QuickBooks, delete it there too — this page doesn't touch QuickBooks.
 
 ## Good to know
-- An amber line in the accounts column reading "Faire adjustments — choose an account" means Faire paid differently from its itemised costs on some orders. Pick the account for that line yourself when you enter it.
-- The payments are shown as they were when the entry was made; a later Faire sync doesn't change a saved entry.
-- The account numbers are suggestions from the chart of accounts; confirm them with the CPA.
-- In QuickBooks, an Accounts Receivable line needs the customer in the Name field. The name shown is the customer on the Fishbowl order.
-- The **Detail** table shows each payment's **Fishbowl SO** and **Invoice** total. An amber **Not found** means no Fishbowl order carries that Faire order number yet; its line uses Faire's sales plus shipping and says so. Wait for the order to reach Fishbowl, then delete and re-create the entry.
-- When an order shipped in parts, the Fishbowl orders for it are added together.`,
+- **Freight difference**: the invoice carries the freight ops added; Faire reimburses its own shipping amount. The gap between what Faire paid in and the invoices goes on one Freight Revenue line.
+- Amber **Not found in Fishbowl** means no Fishbowl order carries that Faire order number yet, so there is no invoice to apply the payment to. Wait for the order to reach Fishbowl, then delete the deposit and create it again.
+- When an order shipped in parts, its Fishbowl orders are listed together and the payment is their total.
+- An amber account reading "Faire adjustments — choose an account" means Faire paid differently from its itemised costs on some orders. Pick the account for that line yourself.
+- The payments are shown as they were when the deposit was made; a later sync doesn't change a saved deposit.
+- The account numbers are suggestions from the chart of accounts; confirm them with the CPA.`,
   },
   {
     path: "/accounting/faire-payouts/[order]",
@@ -572,7 +574,7 @@ Shows exactly what makes up Faire's payment for one customer's order, so it can 
 
 ## What's on the page
 - **Faire Payouts** back link, and two buttons: **Payment** and **Mark entered in QBO** (or green **Entered in QBO**).
-- A summary: the customer, the Faire order number, the day it was paid, the **Net payment**, the units, whether it's entered in QBO (and by whom) and the journal entry it's in, if any.
+- A summary: the customer, the Faire order number, the day it was paid, the **Net payment**, the units, whether it's entered in QBO (and by whom) and the deposit it's in, if any.
 - **Payment** — **Sales** and **Shipping Reimbursed** add up to **Total received**; under **Faire costs** are **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy** and **Other**, adding up to **Total costs**; the yellow line is the **Net payment**.
 - **Products sold** — **SKU**, **Product**, **Qty** and **Sales**. Testers carry a small "tester" tag.
 
@@ -583,8 +585,8 @@ Shows exactly what makes up Faire's payment for one customer's order, so it can 
 ### Mark it entered in QuickBooks
 Click **Mark entered in QBO**. To undo, click the green **Entered in QBO**.
 
-### Make a numbered journal entry for it
-That is done from the Faire Payouts list: tick the payment (alone or with others) and click **Create journal entry (.xlsx)**.
+### Put it in a deposit
+That is done from the Faire Payouts list: tick the payment (alone or with others) and click **Create deposit (.xlsx)**.
 
 ## Good to know
 - Faire pays each order on its own; several payments can reach the bank as one deposit on the same day.

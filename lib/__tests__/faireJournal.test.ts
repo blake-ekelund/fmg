@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildJournalEntry, jeTotals, journalLines } from "../faireJournal";
+import { buildJournalEntry, depositSheet, jeTotals, journalLines } from "../faireJournal";
 import type { FairePayout } from "../fairePayouts";
 
 const payout = (date: string, cols: Partial<FairePayout["columns"]>, net: number, orders = 1): FairePayout => ({
@@ -55,7 +55,7 @@ describe("Faire journal entry", () => {
     expect(je.date).toBe("2026-11-10");
     expect(je.payoutDates).toEqual(["2026-11-06", "2026-11-10"]);
     expect(je.net).toBe(1876.43);
-    expect(je.memo).toBe("Faire payments 2026-11-06 to 2026-11-10 — 9 customer payments");
+    expect(je.memo).toBe("Faire deposit 2026-11-06 to 2026-11-10 — 9 customer payments");
     const t = jeTotals(je.lines);
     expect(t.debit).toBe(t.credit);
   });
@@ -97,6 +97,36 @@ describe("Faire journal entry", () => {
     expect(lines[1].description).toBe("Faire order A · SO 24192");
     expect(lines[2].description).toMatch(/no Fishbowl invoice found/);
     expect(jeTotals(lines)).toEqual({ debit: 440, credit: 440 });
+  });
+
+  it("lays an entry out as payments to receive plus a deposit that equals what Faire sent", () => {
+    const cols = { brandDiscounts: 0, processingFees: 0, shippingSubsidy: 0, other: 0 };
+    const order = (displayId: string, retailer: string, grossSales: number, ship: number, invoice: unknown) =>
+      ({ displayId, retailer, payoutDate: "2026-12-04", columns: { grossSales, shippingReimbursed: ship, commission: 0, ...cols }, invoice }) as never;
+    const sheet = depositSheet({
+      columns: { grossSales: 400, shippingReimbursed: 40, commission: -60, processingFees: -11.6, brandDiscounts: 0, shippingSubsidy: 0, other: 0 },
+      net: 368.4,
+      payouts: [
+        {
+          date: "2026-12-04",
+          orders: [
+            order("A", "Faire name", 250, 24.45, { total: 260.45, soNums: ["24192"], customer: "LITTLE EGG HARBOR SOAP" }),
+            order("B", "Shop B", 150, 15.55, null),
+          ],
+        } as never,
+      ],
+    });
+    expect(sheet.receipts.map((r) => [r.customer, r.soNums.join(), r.amount, r.invoiceFound])).toEqual([
+      ["LITTLE EGG HARBOR SOAP", "24192", 260.45, true],
+      ["Shop B", "", 165.55, false],
+    ]);
+    expect(sheet.received).toBe(426);
+    expect(sheet.lines.map((l) => [l.account.number, l.amount])).toEqual([
+      ["40300", 14],
+      ["60030", -60],
+      ["65210", -11.6],
+    ]);
+    expect(sheet.deposit).toBe(368.4);
   });
 
   it("refuses an empty selection", () => {

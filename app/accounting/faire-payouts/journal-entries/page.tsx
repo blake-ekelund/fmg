@@ -10,7 +10,7 @@ import type { FaireJournalEntry } from "@/lib/faireJournal";
 import { authHeader, money, shortDate } from "@/components/accounting/amazonSettlementParts";
 
 /* Every Faire journal entry made on Faire Payouts (select payouts → Create
-   journal entry), newest first — the record of what went to QuickBooks. */
+   deposit), newest first — the record of what went to QuickBooks. */
 
 const jeHref = (id: string) => `/accounting/faire-payouts/journal-entries/${id}`;
 
@@ -26,11 +26,11 @@ export default function FaireJournalEntriesPage() {
       try {
         const res = await fetch("/api/accounting/faire-journal-entries", { headers: await authHeader(), cache: "no-store" });
         const j = (await res.json()) as { ready?: boolean; entries?: FaireJournalEntry[]; error?: string };
-        if (!res.ok) throw new Error(j.error ?? "Couldn't load journal entries.");
+        if (!res.ok) throw new Error(j.error ?? "Couldn't load the deposits. Reload the page to try again.");
         setReady(j.ready !== false);
         setEntries(j.entries ?? []);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't load journal entries.");
+        setError(e instanceof Error ? e.message : "Couldn't load the deposits. Reload the page to try again.");
       } finally {
         setLoading(false);
       }
@@ -39,7 +39,7 @@ export default function FaireJournalEntriesPage() {
 
   return (
     <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto space-y-4">
-      <PageMeta title="Faire Journal Entries" description="Every journal entry made from Faire customer payments — what went to QuickBooks, and when." />
+      <PageMeta title="Faire Deposits" description="Every deposit sheet made from Faire customer payments — what went to QuickBooks, and when." />
 
       <Link href="/accounting/faire-payouts" className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900">
         <ArrowLeft size={14} /> Faire Payouts
@@ -47,7 +47,7 @@ export default function FaireJournalEntriesPage() {
 
       {!ready && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Journal entries need a database update first — run <span className="font-mono">supabase db push</span> (migration
+          Deposits need a database update first — run <span className="font-mono">supabase db push</span> (migration
           20261111020000).
         </div>
       )}
@@ -57,7 +57,7 @@ export default function FaireJournalEntriesPage() {
         <table className="w-full text-sm tabular-nums">
           <thead>
             <tr className="bg-[#0b2a4a] text-white">
-              {["Entry", "Date", "Memo", "Net Deposit", "Created", "QuickBooks"].map((h, i) => (
+              {["Deposit", "Date", "Memo", "Deposit Total", "Created", "QuickBooks"].map((h, i) => (
                 <th key={h} className={`px-3 py-2 font-semibold whitespace-nowrap ${i === 3 ? "text-right" : "text-left"}`}>
                   {h}
                 </th>
@@ -71,8 +71,8 @@ export default function FaireJournalEntriesPage() {
               {entries.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-3 py-10 text-center text-sm text-gray-500">
-                    No journal entries yet — on <Link href="/accounting/faire-payouts" className="font-medium underline">Faire Payouts</Link>,
-                    select payments and click <span className="font-medium">Create journal entry</span>.
+                    No deposits yet — on <Link href="/accounting/faire-payouts" className="font-medium underline">Faire Payouts</Link>,
+                    select payments and click <span className="font-medium">Create deposit</span>.
                   </td>
                 </tr>
               ) : (
