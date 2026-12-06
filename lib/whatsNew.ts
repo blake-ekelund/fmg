@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-05-customer-service-glass",
+    date: "2026-12-05",
+    title: "Customer Service has a new look",
+    body:
+      "The inbox now matches the rest of the portal: three glass panels for the queue, the conversation and the customer. A customer who has waited 15 minutes shows in red. Reading back up a conversation no longer gets pulled to the bottom when a new message arrives; a New message button appears instead. Messages sent close together read as one turn, and the reply box holds Reply / Note and Send in one place.",
+    href: "/customer-service",
+  },
+  {
     id: "2026-12-05-products-sync-columns",
     date: "2026-12-05",
     title: "See which sites match, on the Products list",

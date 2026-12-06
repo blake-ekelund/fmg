@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   Bot,
   Camera,
@@ -184,7 +185,7 @@ const STATUS_LABEL: Record<Status, string> = {
 };
 
 const STATUS_CHIP: Record<Status, string> = {
-  bot: "bg-gray-100 text-gray-600",
+  bot: "bg-brand-900/6 text-ink-secondary",
   needs_human: "bg-amber-100 text-amber-800",
   human: "bg-emerald-50 text-emerald-700",
   closed: "bg-sky-50 text-sky-700",
@@ -230,11 +231,36 @@ const who = (c: { name: string | null; email: string | null }) =>
 
 const storeName = (s: string) => (s === "ni" ? "Natural Inspirations" : "Sassy");
 
+/** Minutes since a moment. */
+const minsSince = (iso: string) => Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+
+/** Up to two initials for the round badge beside a name. */
+function initials(c: { name: string | null; email: string | null }): string {
+  const src = (c.name || c.email || "").trim();
+  if (!src) return "?";
+  const parts = src.split(/[\s@._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (c.name && parts[1] ? parts[1][0] : "")).toUpperCase() || "?";
+}
+
+/** The round badge: initials, tinted by store. */
+function Avatar({ c, size = "md" }: { c: { name: string | null; email: string | null; store?: string }; size?: "md" | "lg" }) {
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-semibold ring-1 ring-white ${
+        size === "lg" ? "h-12 w-12 text-base" : "h-9 w-9 text-xs"
+      } ${c.store === "sassy" ? "bg-pink-100 text-pink-800" : "bg-brand-100 text-brand-800"}`}
+    >
+      {initials(c)}
+    </span>
+  );
+}
+
 function StoreChip({ store }: { store: string }) {
   return (
     <span
       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-        store === "ni" ? "bg-violet-50 text-violet-700" : "bg-pink-50 text-pink-700"
+        store === "ni" ? "bg-brand-100 text-brand-800" : "bg-pink-50 text-pink-700"
       }`}
     >
       {store === "ni" ? "NI" : "Sassy"}
@@ -259,7 +285,7 @@ function PhotoGrid({ items }: { items: Attachment[] }) {
             <img
               src={a.url}
               alt={a.name || "Customer photo"}
-              className="h-28 w-28 rounded-lg border border-gray-200 object-cover transition hover:opacity-90"
+              className="h-28 w-28 rounded-xl border border-white object-cover shadow-sm transition hover:opacity-90"
             />
           </a>
         ) : (
@@ -290,7 +316,7 @@ function ToolTrace({ tools }: { tools: ToolCall[] }) {
         {open ? "Hide" : "Show"} what the AI looked up ({tools.length})
       </button>
       {open ? (
-        <div className="mt-1.5 space-y-2 rounded-lg bg-gray-50 p-2.5 text-left">
+        <div className="mt-1.5 space-y-2 rounded-xl border border-white bg-white/60 p-2.5 text-left">
           {tools.map((t, i) => (
             <div key={i}>
               <div className="text-[11px] font-medium text-gray-600">{t.tool}</div>
@@ -362,6 +388,11 @@ export default function ConversationsPage() {
   const suggestSeq = useRef(0);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Follow new messages only while the reader is at the bottom; reading back
+  // up the thread gets a "New message" button instead of being pulled down.
+  const atBottom = useRef(true);
+  const scrolledFor = useRef<string | null>(null);
+  const [newBelow, setNewBelow] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 300);
@@ -538,6 +569,8 @@ export default function ConversationsPage() {
     setThreadMissing(false);
     setDraft("");
     setIsNote(false);
+    setNewBelow(false);
+    scrolledFor.current = null;
     const url = new URL(window.location.href);
     if (openId) url.searchParams.set("open", openId);
     else url.searchParams.delete("open");
@@ -560,9 +593,32 @@ export default function ConversationsPage() {
   // Jump to the newest message when a thread opens or something new arrives —
   // but not on every refresh, which would yank you down while reading back.
   const lastMessageId = thread[thread.length - 1]?.id;
+  const toBottom = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    atBottom.current = true;
+    setNewBelow(false);
+  }, []);
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [lastMessageId, threadOf?.id]);
+    const id = threadOf?.id ?? null;
+    if (!id || !lastMessageId) return;
+    const opened = scrolledFor.current !== id;
+    scrolledFor.current = id;
+    if (opened || atBottom.current) toBottom();
+    else setNewBelow(true);
+  }, [lastMessageId, threadOf?.id, toBottom]);
+  // The reply box grows and shrinks (suggested replies, a long draft). While
+  // the reader is at the bottom, the newest message stays in view through that.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [threadOf?.id]);
 
   const matches = useCallback(
     (c: Conversation) => {
@@ -676,6 +732,7 @@ export default function ConversationsPage() {
     const ok = await postTo(openId, { action: isNote ? "note" : "reply", text });
     if (ok) {
       setDraft("");
+      atBottom.current = true; // what you just sent should be in view
       await loadThread(openId);
       void reload();
       if (!isNote) setVersion((v) => v + 1);
@@ -727,7 +784,7 @@ export default function ConversationsPage() {
     return (
       <div className="p-6 md:px-8">
         <PageMeta title="Customer Service" description="Chats from the Sassy and Natural Inspirations stores." />
-        <div className="rounded-xl border border-dashed border-gray-200 px-6 py-12 text-center">
+        <div className="glass-card px-6 py-12 text-center">
           <MessageSquare size={24} className="mx-auto text-gray-300" />
           <h2 className="mt-3 text-sm font-medium text-gray-900">
             Conversation tables aren&apos;t set up yet
@@ -745,7 +802,7 @@ export default function ConversationsPage() {
   }
 
   return (
-    <div className="app-full-height flex h-[calc(100dvh-4rem)] bg-white md:h-[calc(100dvh-3.5rem)]">
+    <div className="app-full-height flex h-[calc(100dvh-4rem)] gap-3 p-2 md:h-[calc(100dvh-4.5rem)] md:px-6 md:pb-4 md:pt-3">
       <PageMeta
         title="Customer Service"
         description="Chats from the Sassy and Natural Inspirations stores. Replying takes the chat from the AI."
@@ -755,25 +812,25 @@ export default function ConversationsPage() {
       <aside
         className={`${
           openId ? "hidden md:flex" : "flex"
-        } w-full shrink-0 flex-col border-r border-gray-200 md:w-[22rem]`}
+        } glass-card w-full shrink-0 flex-col overflow-hidden md:w-[22rem]`}
       >
-        <div className="space-y-2.5 border-b border-gray-100 p-3">
+        <div className="space-y-2.5 border-b border-brand-900/8 p-3">
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
-              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search name, email, phone…"
                 aria-label="Search conversations"
-                className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-7 text-sm focus:border-gray-400 focus:outline-none"
+                className="glass-input w-full pl-9 pr-8 placeholder:text-ink-subtle"
               />
               {query ? (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear search"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:text-gray-700"
+                  className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded p-0.5 text-ink-subtle hover:text-ink"
                 >
                   <X size={13} />
                 </button>
@@ -781,7 +838,7 @@ export default function ConversationsPage() {
             </div>
           </div>
 
-          <div role="tablist" aria-label="Queue" className="grid grid-cols-4 gap-0.5 rounded-lg bg-gray-100 p-0.5">
+          <div role="group" aria-label="Queue" className="glass-seg w-full">
             {QUEUES.map((q) => {
               const on = queue === q.status;
               const n = q.status === "closed" ? null : counts[q.status];
@@ -790,19 +847,17 @@ export default function ConversationsPage() {
                 <button
                   key={q.status}
                   type="button"
-                  role="tab"
-                  aria-selected={on}
+                  aria-pressed={on}
                   title={q.hint}
                   onClick={() => pickQueue(q.status)}
-                  className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-1.5 text-xs font-medium transition ${
-                    on ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
-                  }`}
+                  className="glass-btn grow"
+                  style={{ padding: "0 0.25rem", fontSize: "0.75rem", gap: "0.3rem" }}
                 >
                   {q.label}
                   {n ? (
                     <span
                       className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums leading-4 ${
-                        alert ? "bg-amber-500 text-white" : "bg-gray-200 text-gray-600"
+                        alert ? "bg-amber-500 text-white" : on ? "bg-white/25 text-white" : "bg-brand-900/8 text-ink-secondary"
                       }`}
                     >
                       {n}
@@ -815,7 +870,7 @@ export default function ConversationsPage() {
         </div>
 
         {error ? (
-          <div className="flex items-start gap-2 border-b border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <div className="flex items-start gap-2 border-b border-red-100 bg-red-50/80 px-3 py-2 text-xs text-red-700">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
             {error}
           </div>
@@ -826,14 +881,16 @@ export default function ConversationsPage() {
             <ListSkeleton rows={8} label="Loading conversations…" />
           ) : list.length === 0 ? (
             <div className="px-6 py-14 text-center">
-              <CheckCircle2 size={22} className="mx-auto text-gray-300" />
-              <p className="mt-2 text-sm text-gray-500">
+              <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-brand-100/80 text-brand-700">
+                <CheckCircle2 size={20} />
+              </span>
+              <p className="mt-3 text-sm font-medium text-ink">
                 {debounced ? `Nothing here matches “${debounced}”.` : activeQueue.empty}
               </p>
-              {!debounced ? <p className="mt-1 text-xs text-gray-400">{activeQueue.hint}</p> : null}
+              {!debounced ? <p className="mt-1 text-xs text-ink-muted">{activeQueue.hint}</p> : null}
             </div>
           ) : (
-            <ul className={queue === "closed" && resolvedLoading ? "opacity-50" : ""}>
+            <ul className={`glass-rows ${queue === "closed" && resolvedLoading ? "opacity-50" : ""}`}>
               {list.map((c) => (
                 <li key={c.id}>
                   <QueueRow
@@ -851,7 +908,7 @@ export default function ConversationsPage() {
         </div>
 
         {queue === "closed" && resolvedTotal ? (
-          <div className="flex items-center gap-2 border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+          <div className="glass-table-foot flex items-center gap-2 px-3 py-2 text-xs text-ink-muted">
             <span className="tabular-nums">
               {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, resolvedTotal)} of{" "}
               {resolvedTotal.toLocaleString()}
@@ -862,7 +919,7 @@ export default function ConversationsPage() {
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0 || resolvedLoading}
                 aria-label="Previous page"
-                className="rounded-md border border-gray-200 p-1 text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                className="rounded-lg border border-white bg-white/70 p-1 text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
               >
                 <ChevronLeft size={14} />
               </button>
@@ -874,7 +931,7 @@ export default function ConversationsPage() {
                 onClick={() => setPage((p) => p + 1)}
                 disabled={page + 1 >= pages || resolvedLoading}
                 aria-label="Next page"
-                className="rounded-md border border-gray-200 p-1 text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                className="rounded-lg border border-white bg-white/70 p-1 text-ink-secondary shadow-sm transition hover:bg-white disabled:opacity-40"
               >
                 <ChevronRight size={14} />
               </button>
@@ -884,13 +941,13 @@ export default function ConversationsPage() {
       </aside>
 
       {/* ───────────── Conversation ───────────── */}
-      <section className={`${openId ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col bg-gray-50/60`}>
+      <section className={`${openId ? "flex" : "hidden md:flex"} glass-card relative min-w-0 flex-1 flex-col overflow-hidden`}>
         {!openId ? (
           <Overview conversions={conversions} ratings={ratings} waiting={counts.needs_human} />
         ) : threadMissing ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-gray-400">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
             That conversation no longer exists.
-            <button type="button" onClick={() => setOpenId(null)} className="text-gray-700 underline">
+            <button type="button" onClick={() => setOpenId(null)} className="glass-btn">
               Back to the inbox
             </button>
           </div>
@@ -900,19 +957,22 @@ export default function ConversationsPage() {
           </div>
         ) : (
           <>
-            <header className="border-b border-gray-200 bg-white px-4 py-3">
-              <div className="flex items-start gap-2">
+            <div className="border-b border-brand-900/8 px-4 py-3">
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setOpenId(null)}
                   aria-label="Back to the inbox"
-                  className="-ml-1 rounded-lg p-1 text-gray-500 hover:bg-gray-100 md:hidden"
+                  className="-ml-1 rounded-lg p-1 text-ink-muted hover:bg-white/70 md:hidden"
                 >
                   <ArrowLeft size={18} />
                 </button>
+                <span className="hidden sm:block">
+                  <Avatar c={threadOf} />
+                </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <h2 className="truncate text-base font-semibold text-gray-900">{who(threadOf)}</h2>
+                    <h2 className="truncate text-base font-semibold text-ink">{who(threadOf)}</h2>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_CHIP[threadOf.status]}`}>
                       {STATUS_LABEL[threadOf.status]}
                       {threadOf.status === "human" && threadOf.assigned_to && agents[threadOf.assigned_to]
@@ -925,7 +985,7 @@ export default function ConversationsPage() {
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-gray-500">
+                  <p className="mt-0.5 truncate text-xs text-ink-muted">
                     {storeName(threadOf.store)}
                     {threadOf.channel === "wholesale" ? " · Wholesale" : ""}
                     <span className="xl:hidden">
@@ -934,59 +994,59 @@ export default function ConversationsPage() {
                     </span>
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
                   {threadOf.status === "human" ? (
                     <>
                       <button
                         type="button"
                         onClick={() => void move(threadOf.id, "bot")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                        className="glass-btn"
                         title="The AI answers this conversation again"
                       >
-                        <Bot size={13} /> <span className="hidden sm:inline">Back to AI</span>
+                        <Bot size={15} /> <span className="hidden lg:inline">Back to AI</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void askResolved()}
                         disabled={asking}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        className="glass-btn"
                         title="Asks the customer if it's resolved. They get Yes / No buttons; Yes closes it and asks them to rate you. Uses what's in the reply box as the question, if anything."
                       >
-                        <CircleHelp size={13} /> {asking ? "Asking…" : "Ask if resolved"}
+                        <CircleHelp size={15} /> <span className="hidden lg:inline">{asking ? "Asking…" : "Ask if resolved"}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void move(threadOf.id, "closed")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800"
+                        className="glass-btn glass-btn-primary"
                       >
-                        <Check size={13} /> Mark resolved
+                        <Check size={15} /> Mark resolved
                       </button>
                     </>
                   ) : threadOf.status === "closed" ? (
                     <button
                       type="button"
                       onClick={() => void move(threadOf.id, "human")}
-                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                      className="glass-btn"
                       title="Reopens it and assigns it to you"
                     >
-                      <RotateCcw size={13} /> Reopen
+                      <RotateCcw size={15} /> Reopen
                     </button>
                   ) : (
                     <>
                       <button
                         type="button"
                         onClick={() => void move(threadOf.id, "closed")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50"
+                        className="glass-btn"
                       >
-                        <Check size={13} /> <span className="hidden sm:inline">Mark resolved</span>
+                        <Check size={15} /> <span className="hidden sm:inline">Mark resolved</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => void move(threadOf.id, "human")}
-                        className="inline-flex items-center gap-1 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800"
+                        className="glass-btn glass-btn-primary"
                         title="Assigns it to you; the AI stops replying"
                       >
-                        <Headphones size={13} /> {threadOf.status === "bot" ? "Take over" : "Take it"}
+                        <Headphones size={15} /> {threadOf.status === "bot" ? "Take over" : "Take it"}
                       </button>
                     </>
                   )}
@@ -997,34 +1057,51 @@ export default function ConversationsPage() {
                   onClick={() => setOpenId(null)}
                   aria-label="Close conversation"
                   title="Close (Esc)"
-                  className="hidden shrink-0 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 md:block"
+                  className="hidden shrink-0 rounded-lg p-1.5 text-ink-subtle transition hover:bg-white/70 hover:text-ink md:block"
                 >
                   <X size={16} />
                 </button>
               </div>
-            </header>
+            </div>
 
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-              <div className="mx-auto max-w-3xl space-y-3">
+            <div
+              ref={scrollRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+                if (atBottom.current && newBelow) setNewBelow(false);
+              }}
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+            >
+              <div className="mx-auto max-w-3xl">
                 {thread.map((m, i) => {
-                  const newDay =
-                    i === 0 ||
-                    new Date(thread[i - 1].created_at).toDateString() !==
-                      new Date(m.created_at).toDateString();
+                  const prev = thread[i - 1];
+                  const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
+                  // Messages from the same person a few minutes apart read as one turn.
+                  const joined =
+                    !newDay &&
+                    !!prev &&
+                    prev.role === m.role &&
+                    (m.role === "user" || m.role === "assistant" || m.role === "agent") &&
+                    prev.author_name === m.author_name &&
+                    prev.kind === m.kind &&
+                    new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < 5 * 60_000;
                   return (
-                    <div key={m.id} className="space-y-3">
+                    <div key={m.id} className={i === 0 ? "" : joined ? "mt-1" : "mt-3.5"}>
                       {newDay ? (
-                        <p className="text-center text-[11px] font-medium text-gray-400">
-                          {dayLabel(m.created_at)}
+                        <p className="mb-3.5 text-center">
+                          <span className="inline-block rounded-full border border-white bg-white/65 px-2.5 py-0.5 text-[11px] font-medium text-ink-muted shadow-sm">
+                            {dayLabel(m.created_at)}
+                          </span>
                         </p>
                       ) : null}
-                      <Bubble m={m} />
+                      <Bubble m={m} joined={joined} />
                     </div>
                   );
                 })}
 
                 {threadOf.status === "closed" ? (
-                  <p className="rounded-lg bg-sky-50 px-3 py-2 text-center text-xs text-sky-900">
+                  <p className="mt-4 rounded-xl border border-white bg-sky-50/80 px-3 py-2 text-center text-xs text-sky-900">
                     <span className="font-medium">
                       {(threadOf.resolved_by && RESOLVED_BY[threadOf.resolved_by]) || "Resolved"}
                       {threadOf.resolved_at ? ` · ${clock(threadOf.resolved_at)}` : ""}
@@ -1032,47 +1109,29 @@ export default function ConversationsPage() {
                     {threadOf.resolution ? ` · ${threadOf.resolution}` : ""}
                   </p>
                 ) : threadOf.customer_resolved === false ? (
-                  <p className="rounded-lg bg-rose-50 px-3 py-2 text-center text-xs text-rose-800">
+                  <p className="mt-4 rounded-xl border border-white bg-rose-50/80 px-3 py-2 text-center text-xs text-rose-800">
                     The customer said they still need help.
                   </p>
                 ) : null}
               </div>
             </div>
 
+            {newBelow ? (
+              <div className="pointer-events-none relative h-0">
+                <button
+                  type="button"
+                  onClick={() => toBottom(true)}
+                  className="glass-btn glass-btn-primary pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2"
+                  style={{ height: "2rem", fontSize: "0.75rem" }}
+                >
+                  <ArrowDown size={13} /> New message
+                </button>
+              </div>
+            ) : null}
+
             {/* Composer. The right gap below xl keeps Send clear of Ask Sage. */}
-            <div className="border-t border-gray-200 bg-white px-4 pb-[4.5rem] pt-2.5 md:pb-3 md:pr-40 xl:pr-4">
+            <div className="border-t border-brand-900/8 bg-white/35 px-4 pb-[4.5rem] pt-3 md:pb-3 md:pr-40 xl:pr-4">
               <div className="mx-auto max-w-3xl">
-                <div className="mb-1.5 flex items-center gap-3 text-xs">
-                  <div className="flex gap-0.5 rounded-md bg-gray-100 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setIsNote(false)}
-                      className={`rounded px-2 py-0.5 font-medium ${
-                        !isNote ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
-                      }`}
-                    >
-                      Reply
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsNote(true)}
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium ${
-                        isNote ? "bg-amber-100 text-amber-900 shadow-sm" : "text-gray-500"
-                      }`}
-                    >
-                      <StickyNote size={11} /> Note
-                    </button>
-                  </div>
-                  <span className="truncate text-gray-400">
-                    {isNote
-                      ? "Only the team sees notes."
-                      : threadOf.status === "human"
-                        ? "The customer sees this in their chat."
-                        : threadOf.status === "closed"
-                          ? "Replying reopens this and assigns it to you."
-                          : "Replying takes this from the AI and assigns it to you."}
-                  </span>
-                </div>
                 {/* Ready-made replies. Picking one fills the box; nothing sends until you do. */}
                 {!isNote && threadOf.status !== "closed" && !draft.trim() && (
                   <div className="mb-2">
@@ -1099,9 +1158,9 @@ export default function ConversationsPage() {
                               type="button"
                               onClick={() => pickSuggestion(r.text)}
                               title="Put this in the reply box"
-                              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-left transition hover:border-gray-400 hover:bg-gray-50"
+                              className="rounded-xl border border-white bg-white/75 px-3 py-2 text-left shadow-sm ring-1 ring-brand-900/5 transition hover:-translate-y-px hover:bg-white hover:ring-brand-500/35"
                             >
-                              <span className="block text-[11px] font-semibold text-gray-900">{r.label}</span>
+                              <span className="block text-[11px] font-semibold text-brand-800">{r.label}</span>
                               <span className="mt-0.5 line-clamp-3 block text-xs text-gray-600">{r.text}</span>
                             </button>
                           ))}
@@ -1116,7 +1175,7 @@ export default function ConversationsPage() {
                         <button
                           type="button"
                           onClick={() => openId && void fetchSuggestions(openId, suggestKey)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-medium text-gray-600 hover:border-gray-400"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-white bg-white/75 px-3 py-1 text-[11px] font-medium text-ink-secondary shadow-sm ring-1 ring-brand-900/5 transition hover:bg-white hover:ring-brand-500/35"
                         >
                           <Sparkles size={11} className="text-amber-500" /> Suggest replies
                         </button>
@@ -1124,7 +1183,14 @@ export default function ConversationsPage() {
                     )}
                   </div>
                 )}
-                <div className="flex items-end gap-2">
+                {/* One box: what you type on top, who sees it and Send underneath. */}
+                <div
+                  className={`rounded-2xl border shadow-sm transition focus-within:ring-2 ${
+                    isNote
+                      ? "border-amber-200 bg-amber-50/90 focus-within:ring-amber-300/60"
+                      : "border-white bg-white/85 ring-1 ring-brand-900/5 focus-within:ring-brand-500/35"
+                  }`}
+                >
                   <textarea
                     ref={composerRef}
                     value={draft}
@@ -1137,34 +1203,57 @@ export default function ConversationsPage() {
                     }}
                     rows={2}
                     placeholder={isNote ? "Write a note for the team…" : `Reply to ${threadOf.name?.split(" ")[0] || "the customer"}…`}
-                    className={`max-h-48 min-h-[3.25rem] flex-1 resize-y rounded-xl border px-3 py-2 text-sm focus:outline-none ${
-                      isNote
-                        ? "border-amber-200 bg-amber-50 focus:border-amber-400"
-                        : "border-gray-200 focus:border-gray-400"
-                    }`}
+                    className="block max-h-48 min-h-[3.25rem] w-full resize-y bg-transparent px-3.5 pt-3 text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
                   />
-                  <button
-                    type="button"
-                    onClick={() => void send()}
-                    disabled={!draft.trim() || sending}
-                    className={`inline-flex h-[3.25rem] items-center gap-1.5 rounded-xl px-4 text-sm font-medium text-white transition-opacity disabled:opacity-40 ${
-                      isNote ? "bg-amber-600" : "bg-gray-900"
-                    }`}
-                  >
-                    {sending ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : isNote ? (
-                      <StickyNote size={14} />
-                    ) : (
-                      <Send size={14} />
-                    )}
-                    {isNote ? "Save" : "Send"}
-                  </button>
+                  <div className="flex items-center gap-2.5 px-2.5 pb-2.5 pt-1 text-xs">
+                    <div className="flex shrink-0 gap-0.5 rounded-lg bg-brand-900/6 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsNote(false)}
+                        aria-pressed={!isNote}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          !isNote ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        Reply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsNote(true)}
+                        aria-pressed={isNote}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                          isNote ? "bg-amber-200 text-amber-900 shadow-sm" : "text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <StickyNote size={11} /> Note
+                      </button>
+                    </div>
+                    <span className={`min-w-0 flex-1 truncate ${isNote ? "text-amber-800" : "text-ink-muted"}`}>
+                      {isNote
+                        ? "Only the team sees notes."
+                        : threadOf.status === "human"
+                          ? "The customer sees this in their chat."
+                          : threadOf.status === "closed"
+                            ? "Replying reopens this and assigns it to you."
+                            : "Replying takes this from the AI and assigns it to you."}
+                    </span>
+                    <span className="hidden shrink-0 text-[11px] text-ink-subtle lg:block">Enter to {isNote ? "save" : "send"} · Shift+Enter for a new line</span>
+                    <button
+                      type="button"
+                      onClick={() => void send()}
+                      disabled={!draft.trim() || sending}
+                      className={isNote ? "glass-btn shrink-0" : "glass-btn glass-btn-primary shrink-0"}
+                      style={isNote ? { background: "#d97706", color: "#fff", borderColor: "#d97706" } : undefined}
+                    >
+                      {sending ? <Loader2 size={14} className="animate-spin" /> : isNote ? <StickyNote size={14} /> : <Send size={14} />}
+                      {isNote ? "Save" : "Send"}
+                    </button>
+                  </div>
                 </div>
                 {/* Modify this response: rewrite whatever is in the box. */}
                 {!isNote && draft.trim() && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted">
                       <Sparkles size={11} className="text-amber-500" /> Modify this response
                     </span>
                     {["Shorter", "Warmer", "More formal"].map((q) => (
@@ -1173,7 +1262,7 @@ export default function ConversationsPage() {
                         type="button"
                         disabled={modifying}
                         onClick={() => void modifyDraft(q)}
-                        className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-600 hover:border-gray-400 disabled:opacity-50"
+                        className="rounded-full border border-white bg-white/75 px-2.5 py-0.5 text-[11px] text-ink-secondary shadow-sm ring-1 ring-brand-900/5 transition hover:bg-white hover:ring-brand-500/35 disabled:opacity-50"
                       >
                         {q}
                       </button>
@@ -1189,15 +1278,12 @@ export default function ConversationsPage() {
                       }}
                       disabled={modifying}
                       placeholder="or say how, e.g. offer to send a replacement"
-                      className="min-w-[180px] flex-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[11px] focus:border-gray-400 focus:outline-none disabled:opacity-50"
+                      className="min-w-[180px] flex-1 rounded-full border border-white bg-white/75 px-3 py-0.5 text-[11px] shadow-sm ring-1 ring-brand-900/5 focus:outline-none focus:ring-brand-500/40 disabled:opacity-50"
                     />
                     {modifying && <Loader2 size={12} className="animate-spin text-gray-400" />}
                   </div>
                 )}
                 {suggestError && !isNote && <p className="mt-1 text-[11px] text-rose-600">{suggestError}</p>}
-                <p className="mt-1 hidden text-[11px] text-gray-400 md:block">
-                  Enter to {isNote ? "save" : "send"} · Shift+Enter for a new line
-                </p>
               </div>
             </div>
           </>
@@ -1206,9 +1292,16 @@ export default function ConversationsPage() {
 
       {/* ───────────── Customer ───────────── */}
       {openId && threadOf ? (
-        <aside className="hidden w-72 shrink-0 flex-col overflow-y-auto border-l border-gray-200 bg-white pb-24 xl:flex">
-          <Panel title="Customer">
-            <p className="text-sm font-medium text-gray-900">{who(threadOf)}</p>
+        <aside className="glass-card hidden w-72 shrink-0 flex-col overflow-y-auto pb-24 xl:flex">
+          <div className="flex flex-col items-center border-b border-brand-900/6 px-4 pb-4 pt-5 text-center">
+            <Avatar c={threadOf} size="lg" />
+            <p className="mt-2.5 max-w-full truncate text-sm font-semibold text-ink">{who(threadOf)}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted">
+              <StoreChip store={threadOf.store} />
+              {threadOf.channel === "wholesale" ? "Wholesale" : "Shopper"}
+            </p>
+          </div>
+          <Panel title="Contact">
             {threadOf.email ? (
               <ContactLine
                 icon={<Mail size={13} />}
@@ -1304,7 +1397,7 @@ export default function ConversationsPage() {
                     <button
                       type="button"
                       onClick={() => setOpenId(r.id)}
-                      className="w-full rounded-lg px-2 py-1.5 text-left hover:bg-gray-50"
+                      className="w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-white/70"
                     >
                       <p className="line-clamp-2 text-xs text-gray-800">{r.subject || "(no message)"}</p>
                       <p className="mt-0.5 text-[11px] text-gray-400">
@@ -1324,8 +1417,8 @@ export default function ConversationsPage() {
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="border-b border-gray-100 px-4 py-3.5">
-      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">{title}</h3>
+    <section className="border-b border-brand-900/6 px-4 py-3.5 last:border-b-0">
+      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">{title}</h3>
       {children}
     </section>
   );
@@ -1373,13 +1466,13 @@ function ContactLine({
 }
 
 /** One message in the transcript. Customer on the left, us on the right. */
-function Bubble({ m }: { m: Message }) {
+function Bubble({ m, joined = false }: { m: Message; joined?: boolean }) {
   if (m.role === "system") {
     return <p className="text-center text-[11px] italic text-gray-400">{m.content}</p>;
   }
   if (m.role === "note") {
     return (
-      <div className="mx-auto max-w-xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+      <div className="mx-auto max-w-xl rounded-xl border border-amber-200/80 bg-amber-50/85 px-3 py-2 shadow-sm">
         <p className="flex items-center gap-1 text-[11px] font-medium text-amber-700">
           <StickyNote size={11} /> Note · {m.author_name ?? "Team"} · {timeOnly(m.created_at)}
         </p>
@@ -1392,7 +1485,7 @@ function Bubble({ m }: { m: Message }) {
   return (
     <div className={fromShopper ? "flex justify-start" : "flex justify-end"}>
       <div className="max-w-[78%]">
-        <p className={`mb-0.5 flex items-center gap-1 text-[11px] text-gray-400 ${fromShopper ? "" : "justify-end"}`}>
+        <p className={`mb-1 items-center gap-1 text-[11px] text-ink-subtle ${joined ? "hidden" : "flex"} ${fromShopper ? "" : "justify-end"}`}>
           {fromShopper ? (
             "Customer"
           ) : m.role === "agent" ? (
@@ -1412,12 +1505,13 @@ function Bubble({ m }: { m: Message }) {
         {m.attachments?.length ? <PhotoGrid items={m.attachments} /> : null}
         {showText ? (
           <div
-            className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+            title={clock(m.created_at)}
+            className={`w-fit whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
               fromShopper
-                ? "rounded-bl-sm border border-gray-200 bg-white text-gray-800"
+                ? "rounded-bl-md border border-white bg-white/90 text-ink shadow-sm ring-1 ring-brand-900/5"
                 : m.role === "agent"
-                  ? "rounded-br-sm bg-emerald-600 text-white"
-                  : "rounded-br-sm bg-gray-200/70 text-gray-800"
+                  ? "ml-auto rounded-br-md bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-sm"
+                  : "ml-auto rounded-br-md border border-white/70 bg-brand-900/7 text-ink"
             }`}
           >
             {m.content}
@@ -1445,45 +1539,53 @@ function QueueRow({
 }) {
   const closed = c.status === "closed";
   const stamp = closed ? c.resolved_at ?? c.last_message_at : c.last_message_at;
+  const waiting = c.status === "needs_human";
+  // A quarter of an hour unanswered is long for a chat: it turns red.
+  const overdue = waiting && minsSince(stamp) >= 15;
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-current={active ? "true" : undefined}
-      className={`relative block w-full border-b border-gray-100 px-3.5 py-3 text-left transition-colors ${
-        active ? "bg-gray-100" : "hover:bg-gray-50"
+      className={`relative flex w-full gap-3 px-3.5 py-3 text-left transition-colors ${
+        active ? "bg-white/85" : "hover:bg-white/55"
       }`}
     >
-      {active ? <span className="absolute inset-y-0 left-0 w-[3px] bg-gray-900" /> : null}
-      <div className="flex items-baseline gap-2">
+      {active ? <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-brand-600" /> : null}
+      <span className="relative mt-0.5 h-9">
+        <Avatar c={c} />
         {c.agent_unread ? (
-          <span className="h-2 w-2 shrink-0 self-center rounded-full bg-amber-500" title="New message from the customer" />
+          <span
+            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white"
+            title="New message from the customer"
+          />
         ) : null}
+      </span>
+      <span className="block min-w-0 flex-1">
+      <div className="flex items-baseline gap-2">
         <span
-          className={`min-w-0 flex-1 truncate text-sm ${
-            c.agent_unread ? "font-semibold text-gray-900" : "font-medium text-gray-800"
-          }`}
+          className={`min-w-0 flex-1 truncate text-sm text-ink ${c.agent_unread ? "font-semibold" : "font-medium"}`}
         >
           {who(c)}
         </span>
         <span
           className={`shrink-0 text-[11px] tabular-nums ${
-            c.status === "needs_human" ? "font-medium text-amber-700" : "text-gray-400"
+            overdue ? "font-semibold text-red-600" : waiting ? "font-medium text-amber-700" : "text-ink-subtle"
           }`}
           title={clock(stamp)}
         >
-          {c.status === "needs_human" ? `waiting ${ago(stamp)}` : ago(stamp)}
+          {waiting ? `waiting ${ago(stamp)}` : ago(stamp)}
         </span>
       </div>
-      <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${c.agent_unread ? "text-gray-800" : "text-gray-500"}`}>
+      <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${c.agent_unread ? "text-ink-secondary" : "text-ink-muted"}`}>
         {c.subject || "(no message yet)"}
       </p>
       {closed && c.resolution ? (
         <p className="mt-1 line-clamp-1 text-xs text-sky-800">→ {c.resolution}</p>
       ) : null}
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-subtle">
         <StoreChip store={c.store} />
-        {c.channel === "wholesale" ? <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">Wholesale</span> : null}
+        {c.channel === "wholesale" ? <span className="rounded bg-brand-900/6 px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">Wholesale</span> : null}
         {c.refund_requested ? (
           <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">Refund</span>
         ) : null}
@@ -1523,6 +1625,7 @@ function QueueRow({
               : ""}
         </span>
       </div>
+      </span>
     </button>
   );
 }
@@ -1542,31 +1645,37 @@ function Overview({
     <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto p-8">
       <div className="w-full max-w-xl">
         <div className="text-center">
-          <MessageSquare size={26} className="mx-auto text-gray-300" />
-          <h2 className="mt-3 text-base font-semibold text-gray-900">
+          <span
+            className={`mx-auto grid h-14 w-14 place-items-center rounded-full ring-1 ring-white ${
+              waiting > 0 ? "bg-amber-100 text-amber-700" : "bg-brand-100/80 text-brand-700"
+            }`}
+          >
+            {waiting > 0 ? <Headphones size={24} /> : <MessageSquare size={24} />}
+          </span>
+          <h2 className="mt-4 text-lg font-semibold text-ink">
             {waiting > 0
               ? `${waiting} ${waiting === 1 ? "customer is" : "customers are"} waiting`
               : "Nobody is waiting"}
           </h2>
-          <p className="mt-1 text-sm text-gray-500">Pick a conversation on the left to read it and reply.</p>
+          <p className="mt-1 text-sm text-ink-muted">Pick a conversation on the left to read it and reply.</p>
         </div>
 
         {s && conversions?.ready ? (
           <div className="mt-8">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
               Chat, last {conversions.days} days
             </p>
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200">
+            <div className="grid grid-cols-2 gap-2.5">
               {[
                 { label: "Chats", value: s.chats.toLocaleString(), sub: "conversations started" },
                 { label: "Added to bag", value: pct(s.chatsWithAdd, s.chats), sub: `${s.chatsWithAdd} chats · ${usd(s.addValue)}` },
                 { label: "Ordered after chat", value: pct(s.orders, s.chats), sub: `${s.orders} orders · ${s.paidOrders} paid` },
                 { label: "Paid revenue", value: usd(s.paidRevenue), sub: "from chat-assisted orders" },
               ].map((k) => (
-                <div key={k.label} className="bg-white px-4 py-3">
-                  <p className="text-xs text-gray-500">{k.label}</p>
-                  <p className="mt-0.5 text-xl font-semibold tabular-nums text-gray-900">{k.value}</p>
-                  <p className="text-[11px] text-gray-400">{k.sub}</p>
+                <div key={k.label} className="rounded-2xl border border-white bg-white/65 px-4 py-3 shadow-sm ring-1 ring-brand-900/5">
+                  <p className="text-xs text-ink-muted">{k.label}</p>
+                  <p className="mt-0.5 text-xl font-semibold tabular-nums text-ink">{k.value}</p>
+                  <p className="text-[11px] text-ink-subtle">{k.sub}</p>
                 </div>
               ))}
             </div>
@@ -1575,14 +1684,14 @@ function Overview({
 
         {ratings.length ? (
           <div className="mt-6">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
               Customer ratings, last 90 days
             </p>
             <div className="flex flex-wrap gap-1.5">
               {ratings.map((r) => (
                 <span
                   key={r.agentId}
-                  className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1 rounded-full border border-white bg-white/70 px-2.5 py-1 text-xs shadow-sm ring-1 ring-brand-900/5"
                 >
                   <span className="font-medium text-gray-800">{r.name}</span>
                   <span className="text-amber-500">★</span>
