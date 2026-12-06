@@ -53,6 +53,10 @@ The record (`staff_offboardings`) keeps when the person left, when FMG access
 was removed, when each system was closed, and whether it was all inside the 24
 hours. It is given to Amazon on request.
 
+If a removed person later needs access again, an owner or admin gives a role
+back from their offboarding record (Settings → Team → Removed people). The
+record keeps who did it, when, and as what role.
+
 A change of job that needs less access is handled the same day by changing the
 person's role.
 

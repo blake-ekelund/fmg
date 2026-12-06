@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { OffboardRefused, listOffboardings, offboard, setOffboardItem } from "@/lib/offboarding";
+import { OffboardRefused, listOffboardings, offboard, restoreAccess, setOffboardItem } from "@/lib/offboarding";
 
 export const runtime = "nodejs";
 
@@ -11,6 +11,7 @@ export const runtime = "nodejs";
  * GET  /api/auth/offboarding                                         { ready, open, closed }
  * POST /api/auth/offboarding { action: "start", userId, leftAt?, notes? }   remove someone's access now and open their checklist
  * POST /api/auth/offboarding { action: "item", id, key, state }             mark a checklist item: "done", "na" or null
+ * POST /api/auth/offboarding { action: "restore", id, role? }               give a removed person a role again
  */
 async function manager(request: Request) {
   const me = await requireInternalUser(request);
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const me = await manager(request);
   if (!me) return NextResponse.json({ error: REFUSED }, { status: 403 });
-  const body = (await request.json().catch(() => null)) as { action?: string; userId?: unknown; leftAt?: unknown; notes?: unknown; id?: unknown; key?: unknown; state?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { action?: string; userId?: unknown; leftAt?: unknown; notes?: unknown; id?: unknown; key?: unknown; state?: unknown; role?: unknown } | null;
 
   try {
     const { data: profile } = await supabaseServer.from("profiles").select("*").eq("id", me.id).maybeSingle();
@@ -50,6 +51,10 @@ export async function POST(request: Request) {
       if (typeof body.id !== "string" || !UUID.test(body.id) || typeof body.key !== "string") return NextResponse.json({ error: "Choose an item on the checklist." }, { status: 400 });
       const state = body.state === "done" || body.state === "na" ? body.state : null;
       return NextResponse.json({ record: await setOffboardItem({ id: body.id, key: body.key, state, by: name }) });
+    }
+    if (body?.action === "restore") {
+      if (typeof body.id !== "string" || !UUID.test(body.id)) return NextResponse.json({ error: "Choose who to give access back to." }, { status: 400 });
+      return NextResponse.json({ record: await restoreAccess({ id: body.id, role: typeof body.role === "string" ? body.role : null, by: { id: me.id, name } }) });
     }
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (e) {

@@ -539,6 +539,7 @@ When someone leaves, their access has to be gone everywhere within 24 hours.
 - Until every line is marked, an amber strip at the top of Team shows how many are left and how much of the 24 hours remains. It turns red when the 24 hours have passed, and the bell reminds owners.
 - **Offboarding records** downloads every offboarding with its times as a spreadsheet file, which is the record to show an auditor.
 - You can't remove yourself or an owner. To remove an owner, change their role first.
+- **To give someone their access back:** at the top of Team click **Removed people**, then **Give access back** on their row, choose the role (it starts at the one they had) and confirm. They can sign in again straight away with the password they had. Their two-step sign-in and Outlook connection were removed when they left, so they set those up again in Settings. Accounts you closed in other systems are not reopened.
 
 ## Access review (owners)
 Every 90 days an owner checks that everyone who can sign in still needs to. Settings → **Team** shows a strip at the top with when the last review was signed off and when the next is due; it turns amber when one is due, and the bell reminds owners from two weeks before.

@@ -240,7 +240,7 @@ export default function TeamSection() {
       {currentAccess === "owner" && <AccessReview myId={currentUserId} onChanged={() => { loadMembers(); setOffboardKey((k) => k + 1); }} />}
 
       {/* People being offboarded, with their 24-hour checklists */}
-      {canManage && <Offboardings refreshKey={offboardKey} openId={offboardOpenId} onOpened={clearOffboardOpen} />}
+      {canManage && <Offboardings refreshKey={offboardKey} openId={offboardOpenId} onOpened={clearOffboardOpen} onRestored={loadMembers} />}
 
       {/* Roles overview */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2">

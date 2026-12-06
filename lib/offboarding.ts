@@ -19,9 +19,17 @@
  *
  * Until migration 20261206040000 is applied, step 1 still happens and no
  * record is kept.
+ *
+ * GIVING ACCESS BACK (restoreAccess): a removed person's profile is still
+ * there without a role, so an owner or admin can put a role back on it from
+ * their offboarding record. The record keeps who did it and when, and stops
+ * counting as open. They sign in with the password they had; two-step sign-in
+ * and their Outlook mailbox have to be set up again by them. The restore
+ * columns come from migration 20261206050000; without it the role is still
+ * given back and the fact is written into the record's notes instead.
  */
 import { supabaseServer } from "@/lib/supabaseServer";
-import { isStaffProfile } from "@/lib/staff";
+import { STAFF_ROLES, isStaffProfile } from "@/lib/staff";
 import { resetTwoStep } from "@/lib/staffSecurity";
 
 export const OFFBOARD_HOURS = 24;
@@ -63,6 +71,10 @@ export type Offboarding = {
   checklist: OffboardItem[];
   completedAt: string | null;
   notes: string | null;
+  /** Set when their access was given back (restoreAccess). */
+  restoredAt: string | null;
+  restoredByName: string | null;
+  restoredRole: string | null;
   /** left_at + 24 hours. */
   dueAt: string;
   /** Items still to mark. */
@@ -74,8 +86,10 @@ export type Offboarding = {
 type Row = {
   id: string; user_id: string | null; name: string; email: string | null; role: string | null; left_at: string; started_at: string;
   started_by_name: string; source: string; fmg_removed_at: string | null; checklist: unknown; completed_at: string | null; notes: string | null;
+  restored_at?: string | null; restored_by_name?: string | null; restored_role?: string | null;
 };
-const COLS = "id, user_id, name, email, role, left_at, started_at, started_by_name, source, fmg_removed_at, checklist, completed_at, notes";
+// "*" so the list still loads before the restore columns exist (migration 20261206050000).
+const COLS = "*";
 
 export function toOffboarding(r: Row, now = Date.now()): Offboarding {
   const checklist = Array.isArray(r.checklist) ? (r.checklist as OffboardItem[]) : [];
@@ -84,6 +98,7 @@ export function toOffboarding(r: Row, now = Date.now()): Offboarding {
   return {
     id: r.id, userId: r.user_id, name: r.name, email: r.email, role: r.role, leftAt: r.left_at, startedAt: r.started_at,
     startedByName: r.started_by_name, source: r.source, fmgRemovedAt: r.fmg_removed_at, checklist, completedAt: r.completed_at, notes: r.notes,
+    restoredAt: r.restored_at ?? null, restoredByName: r.restored_by_name ?? null, restoredRole: r.restored_role ?? null,
     dueAt: new Date(dueMs).toISOString(),
     remaining: checklist.filter((i) => !i.state).length,
     late: finished > dueMs,
@@ -167,7 +182,9 @@ export async function listOffboardings(): Promise<{ ready: boolean; open: Offboa
   const { data, error } = await supabaseServer.from(TABLE).select(COLS).order("started_at", { ascending: false }).limit(200);
   if (error) return { ready: false, open: [], closed: [] };
   const all = ((data ?? []) as Row[]).map((r) => toOffboarding(r));
-  return { ready: true, open: all.filter((o) => !o.completedAt), closed: all.filter((o) => o.completedAt) };
+  // Someone whose access was given back has nothing left to close.
+  const isOpen = (o: Offboarding) => !o.completedAt && !o.restoredAt;
+  return { ready: true, open: all.filter(isOpen), closed: all.filter((o) => !isOpen(o)) };
 }
 
 /** Mark one checklist item Done, Didn't have it, or not yet (null). The record closes when none are left. */
@@ -187,4 +204,46 @@ export async function setOffboardItem(input: { id: string; key: string; state: I
   const upd = await supabaseServer.from(TABLE).update({ checklist, completed_at }).eq("id", input.id).select(COLS).single();
   if (upd.error || !upd.data) throw new Error(`That wasn't saved: ${upd.error?.message ?? "no answer from the database"}. Try again.`);
   return toOffboarding(upd.data as Row);
+}
+
+/** The roles a removed person can be given back: any staff role but owner, or rep for someone who was a rep. */
+export function restorableRoles(previous: string | null): string[] {
+  return previous === "rep" ? ["rep"] : STAFF_ROLES.filter((r) => r !== "owner");
+}
+
+/** Give a removed person a role again, from their offboarding record. */
+export async function restoreAccess(input: { id: string; role?: string | null; by: { id: string; name: string } }): Promise<Offboarding> {
+  const { data, error } = await supabaseServer.from(TABLE).select(COLS).eq("id", input.id).maybeSingle();
+  if (error || !data) throw new OffboardRefused("That offboarding couldn't be found. Reload the page.");
+  const row = data as Row;
+  if (row.restored_at) throw new OffboardRefused(`${row.name}'s access was already given back. Reload the page.`);
+  if (!row.user_id) throw new OffboardRefused("This record isn't linked to an account, so access can't be given back from here. They need a new account: ask the developer to add them.");
+
+  const role = input.role || row.role || "";
+  if (!restorableRoles(row.role).includes(role)) throw new OffboardRefused("Choose a role from the list.");
+
+  const { data: prof } = await supabaseServer.from("profiles").select("*").eq("id", row.user_id).maybeSingle();
+  const p = prof as { id: string; first_name: string | null; access: string | null } | null;
+  if (!p) throw new OffboardRefused(`${row.name}'s account no longer exists, so there is nothing to give access back to. They need a new account: ask the developer to add them.`);
+  if (p.access) throw new OffboardRefused(`${row.name} already has access again. Reload the page.`);
+  // Staff are recognised by a role AND a name (lib/staff.ts): without a name the role would do nothing.
+  if (role !== "rep" && !p.first_name?.trim()) throw new OffboardRefused(`${row.name}'s account has no first name, so a role wouldn't take effect. Ask the developer to fix the account.`);
+
+  const set = await supabaseServer.from("profiles").update({ access: role }).eq("id", p.id);
+  if (set.error) throw new Error(`Their access was NOT given back: ${set.error.message}. Try again.`);
+
+  const at = new Date().toISOString();
+  let saved = await supabaseServer.from(TABLE).update({ restored_at: at, restored_by_name: input.by.name, restored_role: role }).eq("id", row.id).select(COLS).single();
+  if (saved.error) {
+    // The restore columns aren't there yet: keep the fact in the notes so the record is still true.
+    const note = `Access given back as ${role} on ${at} by ${input.by.name}.`;
+    saved = await supabaseServer.from(TABLE).update({ notes: [row.notes, note].filter(Boolean).join("\n"), completed_at: row.completed_at ?? at }).eq("id", row.id).select(COLS).single();
+  }
+  if (saved.error || !saved.data) {
+    console.error("[security] access given back but the record wasn't updated", row.id, saved.error?.message);
+    return toOffboarding({ ...row, restored_at: at, restored_by_name: input.by.name, restored_role: role });
+  }
+  const out = toOffboarding(saved.data as Row);
+  // Before the migration the columns don't come back; say it was restored anyway so the screen is right.
+  return out.restoredAt ? out : { ...out, restoredAt: at, restoredByName: input.by.name, restoredRole: role };
 }

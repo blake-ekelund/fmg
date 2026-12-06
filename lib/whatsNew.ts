@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-06",
     title: "Removing someone now comes with a 24-hour checklist",
     body:
-      "Removing someone on Settings, then Team, takes their FMG access away at once without deleting anything they made, then gives you a checklist of the other systems to close within 24 hours. Team shows how much time is left until it is finished.",
+      "Removing someone on Settings, then Team, takes their FMG access away at once without deleting anything they made, then gives you a checklist of the other systems to close within 24 hours. Team shows how much time is left until it is finished. Removed people lists everyone taken off, with Give access back if they return.",
     href: "/settings?section=team",
   },
   {

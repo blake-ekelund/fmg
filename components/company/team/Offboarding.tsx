@@ -8,11 +8,14 @@
  *  - Offboardings (default): a strip per person still being offboarded, with
  *    how long is left of the 24 hours, and the checklist of other systems to
  *    close. Finished ones download as a spreadsheet file (the evidence).
+ *    "Removed people" lists everyone taken off the team, each with a button
+ *    to give their access back.
  */
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
-import { Check, Download, UserMinus, X } from "lucide-react";
+import { Check, ChevronDown, Download, UserMinus, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { STAFF_ROLES } from "@/lib/staff";
 import type { ItemState, Offboarding } from "@/lib/offboarding";
 
 type Listing = { ready: boolean; open: Offboarding[]; closed: Offboarding[] };
@@ -49,14 +52,23 @@ function localNow(): string {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin", user: "User", sales: "Sales", marketing: "Marketing", operations: "Operations", investor: "Investor", rep: "Outside rep", owner: "Owner",
+};
+const roleLabel = (r: string | null) => (r ? ROLE_LABEL[r] ?? r : "No role");
+/** The same rule the server applies (lib/offboarding.ts restorableRoles). */
+const rolesFor = (previous: string | null): string[] => (previous === "rep" ? ["rep"] : STAFF_ROLES.filter((r) => r !== "owner"));
+
+const isOpen = (o: Offboarding) => !o.completedAt && !o.restoredAt;
+
 const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 function downloadRecords(records: Offboarding[]) {
-  const head = ["Person", "Email", "Role", "Left / FMG told", "FMG access removed", "Removed by", "Due (24 hours)", "All closed", "In time", "System", "Outcome", "Marked", "Marked by", "Notes"];
+  const head = ["Person", "Email", "Role", "Left / FMG told", "FMG access removed", "Removed by", "Due (24 hours)", "All closed", "In time", "Access given back", "System", "Outcome", "Marked", "Marked by", "Notes"];
   const rows = records.flatMap((o) =>
     o.checklist.map((i) => [
       o.name, o.email, o.role, when(o.leftAt), when(o.fmgRemovedAt), o.startedByName, when(o.dueAt), o.completedAt ? when(o.completedAt) : "Still open",
-      o.late ? "No" : o.completedAt ? "Yes" : "", i.label, i.state === "done" ? "Access closed" : i.state === "na" ? "Didn't have it" : "Not yet", when(i.at), i.by, o.notes,
+      o.late ? "No" : o.completedAt ? "Yes" : "", o.restoredAt ? `${when(o.restoredAt)} as ${roleLabel(o.restoredRole)} by ${o.restoredByName ?? ""}` : "", i.label, i.state === "done" ? "Access closed" : i.state === "na" ? "Didn't have it" : "Not yet", when(i.at), i.by, o.notes,
     ]),
   );
   const csv = [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
@@ -157,11 +169,28 @@ export function OffboardStart({
 
 /* ─── People being offboarded ─── */
 
-export default function Offboardings({ refreshKey, openId, onOpened }: { refreshKey: number; openId: string | null; onOpened: () => void }) {
+export default function Offboardings({
+  refreshKey,
+  openId,
+  onOpened,
+  onRestored,
+}: {
+  refreshKey: number;
+  openId: string | null;
+  onOpened: () => void;
+  /** Someone has a role again: the Team list needs reloading. */
+  onRestored: () => void;
+}) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [restoring, setRestoring] = useState<Offboarding | null>(null);
+  const [restoreRole, setRestoreRole] = useState("");
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restored, setRestored] = useState<Offboarding | null>(null);
 
   const load = useCallback(() => {
     call<Listing>("GET").then(setListing).catch(() => setListing(null));
@@ -179,17 +208,42 @@ export default function Offboardings({ refreshKey, openId, onOpened }: { refresh
     }
   }, [openId, listing, onOpened]);
 
+  /** Swap one record in the list for its newer self. */
+  const put = (record: Offboarding) =>
+    setListing((l) => {
+      if (!l) return l;
+      const all = [...l.open, ...l.closed].map((x) => (x.id === record.id ? record : x));
+      return { ...l, open: all.filter(isOpen), closed: all.filter((x) => !isOpen(x)) };
+    });
+
+  async function giveBack() {
+    if (!restoring) return;
+    setRestoreBusy(true);
+    setRestoreError(null);
+    try {
+      const { record } = await call<{ record: Offboarding }>("POST", { action: "restore", id: restoring.id, role: restoreRole });
+      put(record);
+      setRestored(record);
+      onRestored();
+    } catch (e) {
+      setRestoreError(e instanceof Error ? e.message : "Their access wasn't given back. Try again.");
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
+  const closeRestore = () => {
+    setRestoring(null);
+    setRestored(null);
+    setRestoreError(null);
+  };
+
   async function mark(o: Offboarding, key: string, state: ItemState) {
     setSaving(key);
     setError(null);
     try {
       const { record } = await call<{ record: Offboarding }>("POST", { action: "item", id: o.id, key, state });
-      setListing((l) => {
-        if (!l) return l;
-        const others = [...l.open, ...l.closed].filter((x) => x.id !== record.id);
-        const all = [record, ...others];
-        return { ...l, open: all.filter((x) => !x.completedAt), closed: all.filter((x) => x.completedAt) };
-      });
+      put(record);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That wasn't saved. Try again.");
     } finally {
@@ -198,7 +252,15 @@ export default function Offboardings({ refreshKey, openId, onOpened }: { refresh
   }
 
   if (!listing || (!listing.open.length && !listing.closed.length)) return null;
-  const shown = [...listing.open, ...listing.closed].find((o) => o.id === current) ?? null;
+  const everyone = [...listing.open, ...listing.closed].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const shown = everyone.find((o) => o.id === current) ?? null;
+  // Each person once, by their latest removal, and only while they are still off the team.
+  const seen = new Set<string>();
+  const removedPeople = everyone.filter((o) => {
+    if (!o.userId || seen.has(o.userId)) return false;
+    seen.add(o.userId);
+    return !o.restoredAt;
+  });
 
   return (
     <>
@@ -223,12 +285,90 @@ export default function Offboardings({ refreshKey, openId, onOpened }: { refresh
             </div>
           );
         })}
-        {listing.closed.length > 0 && (
-          <button onClick={() => downloadRecords([...listing.open, ...listing.closed])} className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition hover:text-ink">
-            <Download size={12} /> Offboarding records ({listing.closed.length} finished{listing.open.length ? `, ${listing.open.length} open` : ""})
-          </button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {removedPeople.length > 0 && (
+            <button onClick={() => setShowRemoved((v) => !v)} aria-expanded={showRemoved} className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition hover:text-ink">
+              <ChevronDown size={12} className={clsx("transition-transform", showRemoved && "rotate-180")} /> Removed people ({removedPeople.length})
+            </button>
+          )}
+          {listing.closed.length > 0 && (
+            <button onClick={() => downloadRecords(everyone)} className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition hover:text-ink">
+              <Download size={12} /> Offboarding records ({listing.closed.length} finished{listing.open.length ? `, ${listing.open.length} open` : ""})
+            </button>
+          )}
+        </div>
+        {showRemoved && removedPeople.length > 0 && (
+          <div className="divide-y divide-brand-900/6 overflow-hidden rounded-xl border border-brand-900/8 bg-white/70">
+            {removedPeople.map((o) => (
+              <div key={o.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-ink">{o.name}</div>
+                  <div className="truncate text-xs text-ink-muted">Was {roleLabel(o.role)} · removed {when(o.fmgRemovedAt ?? o.startedAt)} by {o.startedByName}</div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button onClick={() => { setCurrent(o.id); setError(null); }} className="rounded-lg border border-brand-900/10 bg-white px-3 py-1.5 text-xs font-medium text-ink-muted transition hover:text-ink">
+                    Checklist
+                  </button>
+                  <button
+                    onClick={() => { setRestoring(o); setRestored(null); setRestoreError(null); setRestoreRole(rolesFor(o.role).includes(o.role ?? "") ? o.role! : rolesFor(o.role)[0]); }}
+                    className="rounded-lg border border-brand-900/10 bg-white px-3 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-white hover:shadow-sm"
+                  >
+                    Give access back
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
+
+      {restoring && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => !restoreBusy && closeRestore()} />
+          <div role="dialog" aria-modal="true" aria-label="Give access back" className="relative mx-4 w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+            {restored ? (
+              <>
+                <h3 className="text-sm font-semibold text-ink">{restored.name} is back on the team</h3>
+                <p className="text-xs text-ink-muted">
+                  They have the {roleLabel(restored.restoredRole)} role again and sign in with the password they had; if they&apos;ve forgotten it, <span className="font-medium text-ink-secondary">Forgot?</span> on the sign-in page sets a new one.
+                  Two-step sign-in and their Outlook connection were removed when they left, so they set those up again in Settings.
+                  Accounts closed in other systems are not reopened from here.
+                </p>
+                <div className="flex justify-end">
+                  <button onClick={closeRestore} className="rounded-lg bg-brand-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-800">Done</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-sm font-semibold text-ink">Give {restoring.name} access back?</h3>
+                <p className="text-xs text-ink-muted">
+                  <span className="font-medium text-ink-secondary">{restoring.name}</span> ({restoring.email}) can sign in to FMG again straight away, with the role you choose. Everything they made is still there.
+                </p>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-ink-secondary">Role</span>
+                  <select
+                    value={restoreRole}
+                    onChange={(e) => setRestoreRole(e.target.value)}
+                    disabled={rolesFor(restoring.role).length === 1}
+                    className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand-500/25"
+                  >
+                    {rolesFor(restoring.role).map((r) => (
+                      <option key={r} value={r}>{roleLabel(r)}{r === restoring.role ? " (what they had)" : ""}</option>
+                    ))}
+                  </select>
+                </label>
+                {restoreError && <p className="text-xs text-red-600">{restoreError}</p>}
+                <div className="flex justify-end gap-2">
+                  <button onClick={closeRestore} disabled={restoreBusy} className="rounded-lg px-4 py-2 text-sm font-medium text-ink-muted transition hover:text-ink">Cancel</button>
+                  <button onClick={giveBack} disabled={restoreBusy} className="rounded-lg bg-brand-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-800 disabled:opacity-60">
+                    {restoreBusy ? "Giving access back…" : "Give access back"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {shown && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
