@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import SlidersIcon from "@/components/ui/SlidersIcon";
 import clsx from "clsx";
 import { InventoryStatus } from "./types";
@@ -15,6 +15,9 @@ import { InventoryStatus } from "./types";
  *
  * An empty selection means "all", which keeps the cleared state and the
  * everything state as one thing rather than two that can disagree.
+ *
+ * The menu opens with the cursor in a search box: type to narrow the list,
+ * Enter picks the only match, Escape closes.
  */
 
 export type StatusOption = {
@@ -42,6 +45,7 @@ export default function StatusFilterDropdown({
   className,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,6 +70,9 @@ export default function StatusFilterDropdown({
     else next.add(value);
     onChange(next);
   }
+
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
 
   const label =
     selected.size === 0
@@ -103,57 +110,65 @@ export default function StatusFilterDropdown({
 
       {open && (
         <div className="glass-menu absolute left-0 right-0 z-30 mt-2 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onChange(new Set())}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              {selected.size === 0 && <Check size={14} className="text-brand-700" />}
-            </span>
-            <span
-              className={clsx(
-                "flex-1",
-                selected.size === 0 ? "font-medium text-gray-900" : "text-gray-600",
-              )}
-            >
-              All statuses
-            </span>
-            <span className="text-xs tabular-nums text-gray-400">{totalCount}</span>
-          </button>
+          <div className="border-b border-brand-900/8 p-2">
+            <div className="relative">
+              <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Type a status…"
+                aria-label="Type a status"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && shown.length === 1) toggle(shown[0].value);
+                }}
+                className="w-full rounded-lg border border-white bg-white/80 py-1.5 pl-7 pr-2 text-xs shadow-sm ring-1 ring-brand-900/8 placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+              />
+            </div>
+          </div>
 
-          <div className="border-t border-brand-900/8">
-            {options.map((o) => {
-              const on = selected.has(o.value);
-              return (
-                <button
-                  key={o.value}
-                  type="button"
-                  onClick={() => toggle(o.value)}
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-brand-50/80"
-                >
-                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                    {on && <Check size={14} className="text-brand-700" />}
-                  </span>
-                  <span
-                    className={clsx("h-2 w-2 shrink-0 rounded-full", o.dotClass)}
-                  />
-                  <span
+          <div className="py-1">
+            {shown.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-gray-400">No matches</div>
+            ) : (
+              shown.map((o) => {
+                const on = selected.has(o.value);
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    onClick={() => toggle(o.value)}
+                    aria-pressed={on}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-brand-50/80"
+                  >
+                    <span
                     className={clsx(
-                      "flex-1 capitalize",
-                      on ? "font-medium text-gray-900" : "text-gray-600",
+                      "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border",
+                      on ? "border-brand-700 bg-brand-700 text-white" : "border-gray-300",
                     )}
                   >
-                    {o.label}
+                    {on && <Check size={10} strokeWidth={3} />}
                   </span>
-                  <span className="text-xs tabular-nums text-gray-400">
-                    {counts[o.value]}
-                  </span>
-                </button>
-              );
-            })}
+                    <span className={clsx("h-2 w-2 shrink-0 rounded-full", o.dotClass)} />
+                    <span className="flex-1 text-xs capitalize text-gray-700">{o.label}</span>
+                    <span className="text-xs tabular-nums text-gray-400">{counts[o.value]}</span>
+                  </button>
+                );
+              })
+            )}
           </div>
+
+          {selected.size > 0 && (
+            <div className="border-t border-brand-900/8 p-2">
+              <button
+                type="button"
+                onClick={() => onChange(new Set())}
+                className="w-full rounded-md px-2 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+              >
+                Clear selection
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
