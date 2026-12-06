@@ -15,14 +15,17 @@ import {
   Mail,
   Newspaper,
   RotateCcw,
+  Search,
   Share2,
   Sparkles,
   Target,
   Trash2,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { ListSkeleton } from "@/components/Skeletons";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { KeyDate, MarketingPlan, PlanItem, PlanKind } from "@/lib/marketingPlan";
@@ -66,6 +69,12 @@ const AUDIENCE_CHIP: Record<string, string> = {
   everyone: "bg-gray-100 text-gray-600",
 };
 
+type ItemStatus = PlanItem["status"];
+const STATUS_KEYS: ItemStatus[] = ["planned", "drafted", "done", "skipped"];
+const STATUS_LABEL: Record<ItemStatus, string> = { planned: "Not started", drafted: "Draft ready", done: "Done", skipped: "Skipped" };
+const AUDIENCE_KEYS = ["current", "at_risk", "churned", "everyone"];
+const BRAND_KEYS = ["NI", "Sassy"];
+
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabaseBrowser().auth.getSession();
   const token = data.session?.access_token;
@@ -88,6 +97,12 @@ export default function MarketingPlanPage() {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Each filter holds every choice ticked; none ticked means all.
+  const [kindSel, setKindSel] = useState<PlanKind[]>([]);
+  const [statusSel, setStatusSel] = useState<ItemStatus[]>([]);
+  const [audienceSel, setAudienceSel] = useState<string[]>([]);
+  const [brandSel, setBrandSel] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
 
   // Deep link from Sage or the dashboard: /marketing/plan?month=YYYY-MM
   useEffect(() => {
@@ -154,6 +169,28 @@ export default function MarketingPlanPage() {
 
   const ask = (q: string) => openHelpAssistant(q, { fresh: true });
 
+  const allItems = plan?.items ?? [];
+  const count = (fn: (i: PlanItem) => boolean) => allItems.filter(fn).length;
+  // Kind picks which sections show; the rest narrow the items inside them.
+  const itemFiltersOn = query.trim() !== "" || statusSel.length + audienceSel.length + brandSel.length > 0;
+  const filtersOn = itemFiltersOn || kindSel.length > 0;
+  const matches = (i: PlanItem) => {
+    if (statusSel.length && !statusSel.includes(i.status)) return false;
+    if (audienceSel.length && !(i.audience && audienceSel.includes(i.audience))) return false;
+    // An item for both brands shows under either.
+    if (brandSel.length && i.brand && i.brand !== "both" && !brandSel.includes(i.brand)) return false;
+    const q = query.trim().toLowerCase();
+    return !q || [i.title, i.detail].some((x) => x?.toLowerCase().includes(q));
+  };
+  const shownCount = allItems.filter((i) => (!kindSel.length || kindSel.includes(i.kind)) && matches(i)).length;
+  function clearFilters() {
+    setQuery("");
+    setKindSel([]);
+    setStatusSel([]);
+    setAudienceSel([]);
+    setBrandSel([]);
+  }
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 md:px-8 md:py-8">
       <PageMeta title="Monthly Plan" description="The month's marketing plan: emails, blog, social and website, planned with Sage." />
@@ -164,15 +201,15 @@ export default function MarketingPlanPage() {
           <button
             onClick={() => current && setMonth(shiftMonth(`${current}-01`, -1))}
             aria-label="Previous month"
-            className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 transition hover:bg-gray-50"
+            className="glass-btn" style={{ paddingInline: "0.5rem" }}
           >
             <ChevronLeft size={16} />
           </button>
-          <h2 className="min-w-[9.5rem] text-center text-lg font-semibold text-gray-900">{label || "…"}</h2>
+          <h2 className="min-w-[9.5rem] text-center text-lg font-semibold text-ink">{label || "…"}</h2>
           <button
             onClick={() => current && setMonth(shiftMonth(`${current}-01`, 1))}
             aria-label="Next month"
-            className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-500 transition hover:bg-gray-50"
+            className="glass-btn" style={{ paddingInline: "0.5rem" }}
           >
             <ChevronRight size={16} />
           </button>
@@ -191,20 +228,20 @@ export default function MarketingPlanPage() {
         ) : null}
 
         {plan ? (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => ask(`I'd like to change the ${label} marketing plan.`)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+              className="glass-btn"
             >
-              <Sparkles size={14} /> Change it with Sage
+              <Sparkles size={15} /> Change it with Sage
             </button>
             {plan.status === "draft" && data?.canApprove ? (
               <button
                 onClick={() => void patch({ action: "approve" }, "approve")}
                 disabled={busy === "approve"}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-50"
+                className="glass-btn glass-btn-primary"
               >
-                {busy === "approve" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                {busy === "approve" ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                 Approve plan
               </button>
             ) : null}
@@ -213,21 +250,21 @@ export default function MarketingPlanPage() {
                 onClick={() => void patch({ action: "reopen" }, "approve")}
                 disabled={busy === "approve"}
                 title="Send it back to draft"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                className="glass-btn"
               >
-                <RotateCcw size={13} /> Reopen
+                <RotateCcw size={15} className="icon-spin" /> Reopen
               </button>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
+      {error ? <div className="glass-card px-4 py-3 text-sm text-red-700">{error}</div> : null}
 
       {!data ? (
         <ListSkeleton card rows={6} label="Loading the plan…" />
       ) : !data.ready ? (
-        <div className="rounded-xl border border-dashed border-gray-200 px-6 py-12 text-center">
+        <div className="glass-card px-6 py-12 text-center">
           <CalendarDays size={24} className="mx-auto text-gray-300" />
           <h3 className="mt-3 text-sm font-medium text-gray-900">Monthly plans aren&apos;t switched on yet</h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
@@ -238,7 +275,7 @@ export default function MarketingPlanPage() {
         </div>
       ) : !plan ? (
         <>
-          <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center">
+          <div className="glass-card px-6 py-12 text-center">
             <Sparkles size={26} className="mx-auto text-gray-300" />
             <h3 className="mt-3 text-base font-semibold text-gray-900">No plan for {label} yet</h3>
             <p className="mx-auto mt-1.5 max-w-lg text-sm text-gray-500">
@@ -247,7 +284,7 @@ export default function MarketingPlanPage() {
             </p>
             <button
               onClick={() => ask(`Let's plan our marketing for ${label}.`)}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-gray-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-gray-800"
+              className="glass-btn glass-btn-primary mt-5"
             >
               <Sparkles size={15} /> Plan {monthName} with Sage
             </button>
@@ -257,9 +294,9 @@ export default function MarketingPlanPage() {
       ) : (
         <>
           {/* Goal + progress */}
-          <div className="rounded-2xl border border-gray-200 bg-white p-5">
+          <div className="glass-card p-5">
             <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gray-900 text-white">
+              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-800 text-white">
                 <Target size={15} />
               </span>
               <div className="min-w-0 flex-1">
@@ -276,7 +313,7 @@ export default function MarketingPlanPage() {
                   </span>
                   {plan.created_by_name ? <span>Planned by {plan.created_by_name} with Sage</span> : null}
                 </div>
-                <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-gray-100">
+                <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-brand-900/10">
                   <div className="bg-emerald-500" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
                   <div className="bg-sky-400" style={{ width: `${((progress.moving - progress.done) / progress.total) * 100}%` }} />
                 </div>
@@ -286,37 +323,118 @@ export default function MarketingPlanPage() {
 
           <KeyDates dates={data.keyDates} monthName={monthName} />
 
+          {/* Filters: which parts of the plan to show, and which items inside them */}
+          {allItems.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[180px] max-w-[280px] flex-1">
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search the plan…"
+                  aria-label="Search the plan"
+                  className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+                />
+              </div>
+              <MultiSelectFilter
+                selected={kindSel}
+                onChange={(v) => setKindSel(SECTIONS.map((x) => x.kind).filter((k) => v.includes(k)))}
+                options={SECTIONS.map((x) => ({ value: x.kind, label: `${x.label} (${count((i) => i.kind === x.kind)})` }))}
+                placeholder="All kinds"
+                searchPlaceholder="Type a kind of work…"
+                noun="kinds"
+                title="Filter by kind of work"
+              />
+              <MultiSelectFilter
+                selected={statusSel}
+                onChange={(v) => setStatusSel(STATUS_KEYS.filter((k) => v.includes(k)))}
+                options={STATUS_KEYS.map((k) => ({ value: k, label: `${STATUS_LABEL[k]} (${count((i) => i.status === k)})` }))}
+                placeholder="All statuses"
+                searchPlaceholder="Type a status…"
+                noun="statuses"
+                title="Filter by how far along it is"
+              />
+              <MultiSelectFilter
+                selected={audienceSel}
+                onChange={(v) => setAudienceSel(AUDIENCE_KEYS.filter((k) => v.includes(k)))}
+                options={AUDIENCE_KEYS.map((k) => ({ value: k, label: `${AUDIENCE_LABEL[k]} (${count((i) => i.audience === k)})` }))}
+                placeholder="All customer groups"
+                searchPlaceholder="Type a customer group…"
+                noun="groups"
+                title="Filter by who it is for"
+              />
+              <MultiSelectFilter
+                selected={brandSel}
+                onChange={(v) => setBrandSel(BRAND_KEYS.filter((k) => v.includes(k)))}
+                options={[
+                  { value: "NI", label: "Natural Inspirations" },
+                  { value: "Sassy", label: "Sassy" },
+                ]}
+                placeholder="All brands"
+                searchPlaceholder="Type a brand…"
+                noun="brands"
+                title="Filter by brand"
+              />
+              {filtersOn && (
+                <>
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+                  >
+                    <X size={12} /> Clear filters
+                  </button>
+                  <span className="text-xs text-ink-muted">
+                    Showing {shownCount} of {allItems.length}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+
+          {filtersOn && shownCount === 0 && (
+            <div className="glass-card px-6 py-10 text-center text-sm text-ink-muted">
+              Nothing in this plan matches these filters.{" "}
+              <button type="button" onClick={clearFilters} className="font-medium text-brand-700 hover:underline">
+                Clear filters
+              </button>
+            </div>
+          )}
+
           {SECTIONS.map((s) => {
-            const items = plan.items.filter((i) => i.kind === s.kind).sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
+            if (kindSel.length && !kindSel.includes(s.kind)) return null;
+            const items = plan.items.filter((i) => i.kind === s.kind && matches(i)).sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"));
             const toBuild = items.filter((i) => i.status === "planned").length;
             const Icon = s.icon;
+            // While filtering items, a section with no match just steps aside.
+            if (itemFiltersOn && items.length === 0) return null;
             return (
-              <section key={s.kind} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                <header className="flex items-center gap-2.5 border-b border-gray-100 px-5 py-3">
-                  <Icon size={16} className="text-gray-400" />
-                  <h3 className="text-sm font-semibold text-gray-900">{s.label}</h3>
-                  <span className="rounded-full bg-gray-100 px-2 text-[11px] font-medium tabular-nums text-gray-500">{items.length}</span>
+              <section key={s.kind} className="glass-card overflow-hidden">
+                <header className="glass-table-head flex items-center gap-2.5 px-5 py-3">
+                  <Icon size={16} className="text-ink-subtle" />
+                  <h3 className="text-sm font-semibold text-ink">{s.label}</h3>
+                  <span className="rounded-full bg-brand-900/5 px-2 text-[11px] font-medium tabular-nums text-ink-muted">{items.length}</span>
                   {s.build && toBuild > 0 ? (
                     <button
                       onClick={() => ask(`${s.build} from the ${label} marketing plan.`)}
                       title="Sage builds each one as a draft and links it here. Nothing is sent or published."
-                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/90 bg-white/70 px-3 py-1.5 text-xs font-medium text-ink-secondary shadow-sm transition hover:bg-white"
                     >
                       <Sparkles size={12} /> {s.build} ({toBuild})
                     </button>
                   ) : s.kind === "website" && items.length > 0 ? (
                     <Link
                       href="/storefronts/website"
-                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/90 bg-white/70 px-3 py-1.5 text-xs font-medium text-ink-secondary shadow-sm transition hover:bg-white"
                     >
                       Open the website editor <ExternalLink size={11} />
                     </Link>
                   ) : null}
                 </header>
                 {items.length === 0 ? (
-                  <p className="px-5 py-6 text-sm text-gray-400">{s.empty}</p>
+                  <p className="px-5 py-6 text-sm text-ink-muted">{s.empty}</p>
                 ) : (
-                  <ul className="divide-y divide-gray-100">
+                  <ul className="divide-y divide-brand-900/5">
                     {items.map((it) => (
                       <ItemRow
                         key={it.id}
@@ -340,8 +458,8 @@ export default function MarketingPlanPage() {
 function KeyDates({ dates, monthName }: { dates: KeyDate[]; monthName: string }) {
   if (!dates.length) return null;
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white px-5 py-4">
-      <p className="mb-2.5 flex items-center gap-2 text-xs font-medium text-gray-500">
+    <div className="glass-card px-5 py-4">
+      <p className="mb-2.5 flex items-center gap-2 text-xs font-medium text-ink-muted">
         <CalendarDays size={14} /> Key dates in {monthName}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -349,7 +467,7 @@ function KeyDates({ dates, monthName }: { dates: KeyDate[]; monthName: string })
           <span
             key={`${d.date}-${d.name}`}
             title={d.note}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs text-ink-secondary ring-1 ring-brand-900/5"
           >
             <span className="font-semibold tabular-nums text-gray-900">{shortDate(d.date)}</span>
             {d.name}
@@ -374,7 +492,7 @@ function ItemRow({
   const done = item.status === "done";
   const skipped = item.status === "skipped";
   return (
-    <li className={clsx("group flex items-start gap-3 px-5 py-3.5", skipped && "opacity-50")}>
+    <li className={clsx("group flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-white/70", skipped && "opacity-50")}>
       <button
         onClick={() => onStatus(done ? (item.link ? "drafted" : "planned") : "done")}
         disabled={busy}
@@ -438,7 +556,7 @@ function ItemRow({
         <button
           onClick={() => onStatus(skipped ? "planned" : "skipped")}
           disabled={busy}
-          className="rounded-lg px-2 py-1 text-[11px] font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+          className="rounded-lg px-2 py-1 text-[11px] font-medium text-ink-muted hover:bg-white hover:text-ink hover:shadow-sm"
         >
           {skipped ? "Restore" : "Skip"}
         </button>
