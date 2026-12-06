@@ -46,12 +46,13 @@ export default function CustomersHeader({
         onClick={() => setShowPicker((v) => !v)}
         disabled={downloading}
         title={downloading ? "Exporting…" : "Export to CSV"}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-700 disabled:opacity-50 md:min-h-0 md:px-2.5 md:py-1.5"
+        type="button"
+        className="glass-btn shrink-0"
       >
-        <Download size={14} />
+        <Download size={15} />
         {/* Label is hidden on desktop until lg (space is tight in the toolbar),
             but on phones this button sits in its own row with room to spare. */}
-        <span className="text-xs font-medium md:hidden lg:inline">Export</span>
+        <span className="md:hidden lg:inline">Export</span>
       </button>
 
       {showPicker && (

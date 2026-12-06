@@ -86,18 +86,13 @@ export default function StatusFilter({
       <button
         onClick={() => setOpen((v) => !v)}
         title={exactTitle}
-        className={clsx(
-          "inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition md:min-h-0 md:px-2.5 md:py-1.5",
-          statuses.length > 0
-            ? "border-gray-900 bg-gray-900 text-white"
-            : "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-        )}
+        type="button"
+        aria-expanded={open}
+        data-active={statuses.length > 0}
+        className="glass-btn shrink-0"
       >
         {label}
-        <ChevronDown
-          size={13}
-          className={statuses.length > 0 ? "text-white/70" : "text-gray-400"}
-        />
+        <ChevronDown size={14} className={clsx("opacity-60", open && "rotate-180")} />
       </button>
 
       {/* Right-aligned: this control lives at the right edge of the toolbar, so

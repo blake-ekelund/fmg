@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, X } from "lucide-react";
+import SlidersIcon from "@/components/ui/SlidersIcon";
 import clsx from "clsx";
 import type { CustomerViewMode } from "./constants";
 import CustomersHeader from "./CustomersHeader";
@@ -134,7 +135,7 @@ export default function CustomersFilters({
         <div className="relative w-full md:flex-1 md:min-w-[200px] md:max-w-sm">
           <Search
             size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+            className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle"
           />
           <input
             value={search}
@@ -144,7 +145,7 @@ export default function CustomersFilters({
             }
             // 16px text on mobile — anything smaller makes iOS Safari zoom the
             // viewport on focus and the user has to pinch back out.
-            className="w-full rounded-lg border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-base placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 md:py-1.5 md:text-sm"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle max-md:text-base"
           />
         </div>
 
@@ -159,25 +160,17 @@ export default function CustomersFilters({
 
           {hasAdvanced && (
             <button
+              type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className={clsx(
-                "inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition md:min-h-0 md:px-2.5 md:py-1.5",
-                showAdvanced || advancedActive > 0
-                  ? "bg-gray-900 text-white border-gray-900"
-                  : "bg-white text-gray-500 border-gray-200 hover:border-gray-300",
-              )}
+              aria-expanded={showAdvanced}
+              // Tinted while the extra filters are open or any of them is set.
+              data-active={showAdvanced || advancedActive > 0}
+              className="glass-btn shrink-0"
             >
-              <SlidersHorizontal size={13} />
+              <SlidersIcon size={15} />
               Filters
               {advancedActive > 0 && (
-                <span
-                  className={clsx(
-                    "rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
-                    showAdvanced || advancedActive > 0
-                      ? "bg-white/20"
-                      : "bg-gray-100 text-gray-500",
-                  )}
-                >
+                <span className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-white">
                   {advancedActive}
                 </span>
               )}
