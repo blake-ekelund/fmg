@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { TableSkeleton } from "@/components/Skeletons";
@@ -52,6 +53,10 @@ import {
 type Group = { key: string; set: BundleSet | null; name: string; rows: Bundle[] };
 
 const CLOSED_KEY = "fmg.bundles.closed";
+/** The status filter's extra row: bundles missing something, or with unpublished changes. */
+const NEEDS = "needs";
+/** The set filter's row for bundles that belong to no set. */
+const NO_SET = "__single__";
 
 export default function BundlesPage() {
   const router = useRouter();
@@ -61,7 +66,9 @@ export default function BundlesPage() {
   const [needsMigration, setNeedsMigration] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | BundleStatus | "needs">("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [status, setStatus] = useState<string[]>([]);
+  const [setSel, setSetSel] = useState<string[]>([]);
   const [closed, setClosed] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState<string[]>([]);
@@ -105,18 +112,20 @@ export default function BundlesPage() {
     const q = query.trim().toLowerCase();
     const shown = data.bundles.filter((b) => {
       if (storeFilter !== "all" && b.brand !== storeFilter) return false;
-      if (status === "needs" ? !bundleNeeds(b).length && !b.draft : status !== "all" && b.status !== status) return false;
+      if (status.length && !status.some((k) => (k === NEEDS ? bundleNeeds(b).length > 0 || !!b.draft : b.status === k))) return false;
       const set = data.sets.find((s) => s.id === b.set_id);
+      if (setSel.length && !setSel.includes(set ? set.id : NO_SET)) return false;
       return !q || [b.name, b.slug, set?.name ?? "", ...b.slots.map((s) => s.name)].join(" ").toLowerCase().includes(q);
     });
     const out: Group[] = data.sets
       .filter((s) => storeFilter === "all" || s.brand === storeFilter)
       .map((set) => ({ key: set.id, set, name: set.name, rows: shown.filter((b) => b.set_id === set.id) }))
-      .filter((g) => g.rows.length || (!q && status === "all"));
+      // A set with no scents yet still shows, until something narrows the list.
+      .filter((g) => g.rows.length || (!q && !status.length && !setSel.length));
     const solo = shown.filter((b) => !b.set_id || !data.sets.some((s) => s.id === b.set_id));
     if (solo.length) out.push({ key: "single", set: null, name: data.sets.length ? "Single bundles" : "All bundles", rows: solo });
     return out;
-  }, [data, query, status, storeFilter]);
+  }, [data, query, status, setSel, storeFilter]);
 
   const visible = groups.flatMap((g) => g.rows.map((b) => b.id));
   const chosen = picked.filter((id) => visible.includes(id));
@@ -155,7 +164,11 @@ export default function BundlesPage() {
 
   const canEdit = useCanEditCatalog(); // customer care sees bundles but never changes them
   const ready = !!data?.setsReady && canEdit;
-  const missing = data ? data.bundles.filter((b) => bundleNeeds(b).length).length : 0;
+  const inStore = data ? data.bundles.filter((b) => storeFilter === "all" || b.brand === storeFilter) : [];
+  const missing = inStore.filter((b) => bundleNeeds(b).length > 0 || !!b.draft).length;
+  const setsHere = data ? data.sets.filter((s) => storeFilter === "all" || s.brand === storeFilter) : [];
+  const hasSingles = !!data && inStore.some((b) => !b.set_id || !data.sets.some((s) => s.id === b.set_id));
+  const filtersOn = query.trim() !== "" || status.length + setSel.length > 0;
 
   return (
     <div className="w-full space-y-3 px-4 py-4 md:px-8 md:py-5">
@@ -169,20 +182,48 @@ export default function BundlesPage() {
       {error && !needsMigration ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}
       {notice ? <div className="rounded-xl border border-white/90 bg-white/70 px-4 py-3 text-sm text-ink-secondary shadow-sm">{notice}</div> : null}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative w-full max-w-xs">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search bundles or products" aria-label="Search bundles" className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle" />
         </div>
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Show" className={glassSelect}>
-          <option value="all">Every status</option>
-          {STATUS_CHOICES.map((s) => (
-            <option key={s} value={s}>
-              {BUNDLE_STATUS_LABEL[s]}
-            </option>
-          ))}
-          <option value="needs">Needs something{missing ? ` (${missing})` : ""}</option>
-        </select>
+        <MultiSelectFilter
+          selected={status}
+          onChange={setStatus}
+          options={[
+            ...STATUS_CHOICES.map((k) => ({ value: k as string, label: `${BUNDLE_STATUS_LABEL[k]} (${inStore.filter((x) => x.status === k).length})` })),
+            { value: NEEDS, label: `Needs something (${missing})` },
+          ]}
+          placeholder="Every status"
+          searchPlaceholder="Type a status…"
+          noun="statuses"
+        />
+        {setsHere.length ? (
+          <MultiSelectFilter
+            selected={setSel}
+            onChange={setSetSel}
+            options={[
+              ...setsHere.map((x) => ({ value: x.id, label: x.name })),
+              ...(hasSingles ? [{ value: NO_SET, label: "Single bundles" }] : []),
+            ]}
+            placeholder="Every set"
+            searchPlaceholder="Type a set…"
+            noun="sets"
+          />
+        ) : null}
+        {filtersOn ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setStatus([]);
+              setSetSel([]);
+            }}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <X size={12} /> Clear filters
+          </button>
+        ) : null}
         <div className={clsx("ml-auto flex gap-2", !canEdit && "hidden")}>
           <button type="button" disabled={!ready} onClick={() => setDialog("single")} className="glass-btn disabled:opacity-50">
             <Plus size={15} className="icon-turn" /> Single bundle
@@ -251,7 +292,7 @@ export default function BundlesPage() {
             {data.bundles.length
               ? storeFilter !== "all" && !data.bundles.some((b) => b.brand === storeFilter)
                 ? `The store filter in the top bar is set to ${storeFilter}, which has no bundles. Choose All or NI to see them.`
-                : "Nothing matches. Clear the search or the status."
+                : "Nothing matches. Clear the filters to see every bundle."
               : "No bundles yet. Start with New set."}
           </p>
         ) : (
