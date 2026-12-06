@@ -15,9 +15,11 @@ import {
   LayoutGrid,
   List,
   Loader2,
+  AlertTriangle,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Send,
   Share2,
   Trash2,
@@ -28,14 +30,18 @@ import clsx from "clsx";
 import { toast, updateToast } from "@/lib/toast";
 import PageMeta from "@/components/PageMeta";
 import { TableSkeleton } from "@/components/Skeletons";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { useBrand } from "@/components/BrandContext";
 import { BrandPill, formatDateTime, relativeTime } from "@/components/marketing/blog/bits";
 import {
   PLATFORM_LABEL,
+  POST_TYPE_LABEL,
+  SOCIAL_POST_TYPES,
   type MetaConnectionStatus,
   type SocialBrand,
   type SocialPlatform,
   type SocialPost,
+  type SocialPostType,
 } from "@/lib/social/types";
 import { deleteSocialPost, getSocialStatus, listSocialPosts, publishSocialPostNow, updateSocialPost } from "./api";
 import FeedPreview from "./FeedPreview";
@@ -54,21 +60,23 @@ import BulkScheduleDialog from "@/components/ui/BulkScheduleDialog";
  * social-publish cron (every 5 min) sends scheduled posts. The global brand
  * switch scopes the list.
  *
- * Layout: connected accounts → toolbar (status filter + create actions) →
- * banded table, 25 a page, where every per-post action lives on its row.
+ * Layout: connected accounts → toolbar (search, tick-several filters, create
+ * actions) → table, 25 a page, where every per-post action lives on its row.
  */
 
-type Bucket = "all" | "scheduled" | "drafts" | "published" | "attention";
+type StatusBucket = "scheduled" | "drafts" | "published" | "attention";
+/** "all" only names the empty-state copy and the roll-up count. */
+type Bucket = "all" | StatusBucket;
 
 const PAGE_SIZE = 25;
 
-const FILTERS: { value: Bucket; label: string; dot: string }[] = [
-  { value: "all", label: "All", dot: "bg-gray-400" },
-  { value: "scheduled", label: "Scheduled", dot: "bg-emerald-500" },
-  { value: "drafts", label: "Drafts", dot: "bg-amber-400" },
-  { value: "published", label: "Published", dot: "bg-green-600" },
-  { value: "attention", label: "Needs attention", dot: "bg-red-500" },
+const BUCKETS: { value: StatusBucket; label: string }[] = [
+  { value: "scheduled", label: "Scheduled" },
+  { value: "drafts", label: "Drafts" },
+  { value: "published", label: "Published" },
+  { value: "attention", label: "Needs attention" },
 ];
+const PLATFORMS: SocialPlatform[] = ["instagram", "facebook"];
 
 function bucketOf(p: SocialPost): Exclude<Bucket, "all"> {
   if (p.status === "scheduled" || p.status === "publishing") return "scheduled";
@@ -114,7 +122,11 @@ export default function SocialPostsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
-  const [bucket, setBucket] = useState<Bucket>("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [buckets, setBuckets] = useState<StatusBucket[]>([]);
+  const [platformSel, setPlatformSel] = useState<SocialPlatform[]>([]);
+  const [typeSel, setTypeSel] = useState<SocialPostType[]>([]);
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [conn, setConn] = useState<MetaConnectionStatus | null>(null);
   const [connLoading, setConnLoading] = useState(true);
@@ -218,17 +230,38 @@ export default function SocialPostsPage() {
     return c;
   }, [scoped]);
 
+  // With one status ticked the list sorts the way that status reads best.
+  const bucket: Bucket = buckets.length === 1 ? buckets[0] : "all";
+
   const rows = useMemo(() => {
-    const list = bucket === "all" ? [...scoped] : scoped.filter((p) => bucketOf(p) === bucket);
+    const q = query.trim().toLowerCase();
+    const list = scoped.filter((p) => {
+      if (buckets.length && !buckets.includes(bucketOf(p))) return false;
+      if (platformSel.length && !p.platforms.some((pl) => platformSel.includes(pl))) return false;
+      if (typeSel.length && !typeSel.includes(p.post_type)) return false;
+      if (!q) return true;
+      return [p.title, p.caption].some((x) => x?.toLowerCase().includes(q));
+    });
     if (bucket === "scheduled") return list.sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
     if (bucket === "published") {
       return list.sort((a, b) => (b.published_at ?? b.updated_at).localeCompare(a.published_at ?? a.updated_at));
     }
     return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  }, [scoped, bucket]);
+  }, [scoped, buckets, bucket, platformSel, typeSel, query]);
 
-  // Back to page 1 whenever the filter or brand changes; clamp if rows shrink under us.
-  useEffect(() => setPage(0), [bucket, brand]);
+  const filtersOn = query.trim() !== "" || buckets.length + platformSel.length + typeSel.length > 0;
+  const narrowed = query.trim() !== "" || platformSel.length + typeSel.length > 0 || buckets.length > 1;
+  function clearFilters() {
+    setQuery("");
+    setBuckets([]);
+    setPlatformSel([]);
+    setTypeSel([]);
+    setSelected(new Set());
+  }
+  const count = (fn: (p: SocialPost) => boolean) => scoped.filter(fn).length;
+
+  // Back to page 1 whenever a filter or the brand changes; clamp if rows shrink under us.
+  useEffect(() => setPage(0), [buckets, platformSel, typeSel, query, brand]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = rows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -355,11 +388,10 @@ export default function SocialPostsPage() {
       )}
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-      {/* Toolbar: what you're looking at (left), what you can make (right). */}
-      {/* One row on a normal desktop; if it ever wraps, the make-buttons stay right-aligned. */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Toolbar, every control the same glass and height. If it wraps, the make-buttons stay right-aligned. */}
+      <div className="flex flex-wrap items-center gap-2.5">
         {/* List / Calendar — icons with tooltips, to keep the row short */}
-        <div className="flex gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+        <div className="glass-seg shrink-0" role="group" aria-label="View">
           {(
             [
               ["list", "List", List],
@@ -368,75 +400,100 @@ export default function SocialPostsPage() {
           ).map(([v, label, Icon]) => (
             <button
               key={v}
+              type="button"
               onClick={() => switchLayout(v)}
               title={`${label} view`}
               aria-label={`${label} view`}
               aria-pressed={layout === v}
-              className={clsx(
-                "inline-flex h-8 w-9 items-center justify-center rounded-lg transition",
-                layout === v ? "bg-gray-900 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
-              )}
+              className="glass-btn"
             >
-              <Icon size={16} />
+              <Icon size={15} className={v === "list" ? "icon-lines" : undefined} />
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-0.5 rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
-          {FILTERS.map((f) => {
-            const active = bucket === f.value;
-            const n = counts[f.value];
-            const alarm = f.value === "attention" && n > 0;
-            return (
-              <button
-                key={f.value}
-                onClick={() => {
-                  setBucket(f.value);
-                  setSelected(new Set());
-                }}
-                className={clsx(
-                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition",
-                  active ? "bg-gray-900 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
-                )}
-              >
-                {f.value !== "all" && <span className={clsx("h-2 w-2 rounded-full", f.dot)} />}
-                {f.label}
-                <span
-                  className={clsx(
-                    "min-w-[1.5rem] rounded-full px-1.5 py-px text-center text-[11px] font-semibold tabular-nums",
-                    alarm
-                      ? "bg-red-500 text-white"
-                      : active
-                        ? "bg-white/20 text-white"
-                        : "bg-gray-100 text-gray-500",
-                  )}
-                >
-                  {n}
-                </span>
-              </button>
-            );
-          })}
+        <div className="relative min-w-[180px] max-w-[300px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title or caption…"
+            aria-label="Search posts"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+          />
         </div>
-
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <MultiSelectFilter
+          selected={buckets}
+          onChange={(v) => {
+            setBuckets(BUCKETS.map((b) => b.value).filter((k) => v.includes(k)));
+            setSelected(new Set());
+          }}
+          options={BUCKETS.map((b) => ({ value: b.value, label: `${b.label} (${counts[b.value]})` }))}
+          placeholder="All statuses"
+          searchPlaceholder="Type a status…"
+          noun="statuses"
+          title="Filter by status"
+        />
+        <MultiSelectFilter
+          selected={platformSel}
+          onChange={(v) => {
+            setPlatformSel(PLATFORMS.filter((k) => v.includes(k)));
+            setSelected(new Set());
+          }}
+          options={PLATFORMS.map((pl) => ({ value: pl, label: `${PLATFORM_LABEL[pl]} (${count((p) => p.platforms.includes(pl))})` }))}
+          placeholder="All accounts"
+          searchPlaceholder="Type an account…"
+          noun="accounts"
+          title="Filter by where it posts"
+        />
+        <MultiSelectFilter
+          selected={typeSel}
+          onChange={(v) => {
+            setTypeSel(SOCIAL_POST_TYPES.filter((k) => v.includes(k)));
+            setSelected(new Set());
+          }}
+          options={SOCIAL_POST_TYPES.map((t) => ({ value: t, label: `${POST_TYPE_LABEL[t]} (${count((p) => p.post_type === t)})` }))}
+          placeholder="All types"
+          searchPlaceholder="Type a kind of post…"
+          noun="types"
+          title="Filter by kind of post"
+        />
+        {/* Failed posts stay loud even with the status filter folded away. */}
+        {counts.attention > 0 && !(buckets.length === 1 && buckets[0] === "attention") && (
           <button
-            onClick={() => setFeed({ brand: defaultBrand, drafts: false })}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
+            type="button"
+            onClick={() => {
+              // Every failed post, whatever else was filtered.
+              clearFilters();
+              setBuckets(["attention"]);
+            }}
+            title="Show only the posts that failed"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-red-600"
           >
-            <Grid3x3 size={14} />
+            <AlertTriangle size={11} />
+            {counts.attention} need{counts.attention === 1 ? "s" : ""} attention
+          </button>
+        )}
+        {filtersOn && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <X size={12} /> Clear filters
+          </button>
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          <button type="button" onClick={() => setFeed({ brand: defaultBrand, drafts: false })} className="glass-btn">
+            <Grid3x3 size={15} />
             Preview grid
           </button>
-          <button
-            onClick={() => setPlanner({ jobId: null })}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
-          >
-            <LayoutGrid size={14} />
+          <button type="button" onClick={() => setPlanner({ jobId: null })} className="glass-btn">
+            <LayoutGrid size={15} />
             Plan a grid
           </button>
-          <button
-            onClick={() => setWizardOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800"
-          >
-            <Plus size={14} />
+          <button type="button" onClick={() => setWizardOpen(true)} className="glass-btn glass-btn-primary">
+            <Plus size={15} className="icon-turn" />
             New post
           </button>
         </div>
@@ -457,26 +514,33 @@ export default function SocialPostsPage() {
           }}
         />
       ) : loading ? (
-        <div role="status" aria-label="Loading posts…" className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div role="status" aria-label="Loading posts…" className="glass-card overflow-hidden">
           <table className="w-full text-sm">
             <TableSkeleton cols={6} />
           </table>
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-12 text-center">
+        <div className="glass-card px-6 py-12 text-center">
           {bucket === "scheduled" ? (
-            <CalendarClock size={24} className="mx-auto text-gray-300" />
+            <CalendarClock size={24} className="mx-auto text-ink-subtle" />
           ) : (
-            <Share2 size={24} className="mx-auto text-gray-300" />
+            <Share2 size={24} className="mx-auto text-ink-subtle" />
           )}
-          <p className="mx-auto mt-3 max-w-md text-sm text-gray-400">{EMPTY_COPY[bucket]}</p>
+          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
+            {narrowed && scoped.length > 0 ? "No posts match these filters." : EMPTY_COPY[bucket]}
+          </p>
+          {narrowed && scoped.length > 0 && (
+            <button type="button" onClick={clearFilters} className="mt-2 text-xs font-medium text-brand-700 hover:underline">
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="glass-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1000px] text-sm">
               <thead>
-                <tr className="border-b border-gray-200 bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                <tr className="glass-table-head text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                   <th className="w-10 px-4 py-2.5">
                     <input
                       type="checkbox"
@@ -496,7 +560,7 @@ export default function SocialPostsPage() {
                   <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="glass-rows">
                 {pageRows.map((p, i) => (
                   <PostRow
                     key={p.id}
@@ -704,10 +768,10 @@ function Pagination({
     .sort((a, b) => a - b);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-4 py-2.5 text-xs text-gray-500">
+    <div className="glass-table-foot flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs text-ink-muted">
       <span>
-        Showing <span className="font-semibold text-gray-700">{from}–{to}</span> of{" "}
-        <span className="font-semibold text-gray-700">{total}</span> {total === 1 ? "post" : "posts"}
+        Showing <span className="font-semibold text-ink-secondary">{from}–{to}</span> of{" "}
+        <span className="font-semibold text-ink-secondary">{total}</span> {total === 1 ? "post" : "posts"}
       </span>
       {pageCount > 1 && (
         <div className="flex items-center gap-1">
@@ -752,7 +816,7 @@ function PageButton({
       aria-current={active ? "page" : undefined}
       className={clsx(
         "flex h-7 min-w-[1.75rem] items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition",
-        active ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-white hover:shadow-sm",
+        active ? "bg-brand-800 text-white shadow-sm" : "text-ink-secondary hover:bg-white hover:shadow-sm",
         disabled && "pointer-events-none opacity-40",
       )}
     >
@@ -794,8 +858,8 @@ function PostRow({
   return (
     <tr
       className={clsx(
-        "border-b border-gray-100 align-middle transition-colors last:border-0",
-        selected ? "bg-blue-50/70" : "even:bg-gray-50/80 hover:bg-gray-100/60",
+        "align-middle transition-colors",
+        selected ? "bg-brand-50/70" : "hover:bg-white/70",
       )}
     >
       <td className="px-4 py-3">
@@ -832,10 +896,10 @@ function PostRow({
             )}
           </Link>
           <div className="min-w-0 max-w-md">
-            <Link href={href} className="block truncate font-semibold text-gray-900 hover:text-blue-700 hover:underline">
+            <Link href={href} className="block truncate font-semibold text-ink hover:text-brand-700 hover:underline">
               {title || <span className="font-normal text-gray-400">Untitled post</span>}
             </Link>
-            {description && <p className="mt-0.5 line-clamp-1 text-xs text-gray-500">{description}</p>}
+            {description && <p className="mt-0.5 line-clamp-1 text-xs text-ink-muted">{description}</p>}
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
               <BrandPill brand={p.brand} />
               <span className="rounded bg-gray-100 px-1.5 py-0.5 font-medium capitalize text-gray-600">{p.post_type}</span>
@@ -900,7 +964,7 @@ function PostRow({
         {when ? (
           <>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{whenLabel}</div>
-            <div className="text-gray-800">{formatDateTime(when)}</div>
+            <div className="text-ink">{formatDateTime(when)}</div>
             <div className="text-[11px] text-gray-400">{relativeTime(when)}</div>
           </>
         ) : (
@@ -944,7 +1008,7 @@ function RowActions({ post: p, href, actions }: { post: SocialPost; href: string
           href={firstLive}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
+          className="inline-flex items-center gap-1 rounded-lg border border-white/90 bg-white/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary shadow-sm transition hover:bg-white"
         >
           <ExternalLink size={13} /> View post
         </a>
@@ -979,7 +1043,7 @@ function PrimaryAction({ icon, onClick, children }: { icon: React.ReactNode; onC
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-md bg-gray-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-gray-800"
+      className="inline-flex items-center gap-1 rounded-lg bg-brand-800 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-700"
     >
       {icon}
       {children}
@@ -1001,8 +1065,8 @@ function IconAction({
   children: React.ReactNode;
 }) {
   const cls = clsx(
-    "flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition",
-    danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-gray-200/70 hover:text-gray-900",
+    "flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition",
+    danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-white hover:text-ink hover:shadow-sm",
   );
   return href ? (
     <Link href={href} className={cls} title={label} aria-label={label}>

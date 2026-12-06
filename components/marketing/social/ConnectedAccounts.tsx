@@ -217,8 +217,8 @@ function AccountCard({ a }: { a: Account }) {
   );
 
   const cls = clsx(
-    "flex h-[68px] items-center gap-3 rounded-xl border bg-white px-3.5 shadow-sm transition",
-    ok ? "border-gray-200 hover:border-gray-300 hover:shadow" : "border-amber-200 bg-amber-50/50",
+    "flex h-[68px] items-center gap-3 rounded-2xl border px-3.5 shadow-sm transition",
+    ok ? "border-white/90 bg-white/75 ring-1 ring-brand-900/5 hover:bg-white hover:shadow-md" : "border-amber-200 bg-amber-50/50",
   );
 
   return ok && a.url ? (
