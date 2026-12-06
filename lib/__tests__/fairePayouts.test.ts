@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupPayouts, payoutBySku, payoutOrderFromFaire } from "../fairePayouts";
+import { groupPayouts, matchFaireInvoices, payoutBySku, payoutOrderFromFaire } from "../fairePayouts";
 
 const money = (minor: number) => ({ amount_minor: minor, currency: "USD" });
 const order = (over: {
@@ -93,6 +93,22 @@ describe("Faire payout math", () => {
       ["2026-11-08", 1, 16.22],
       ["2026-11-06", 3, 139.52],
     ]);
+  });
+
+  it("matches Fishbowl orders to Faire orders by customer PO, summing split shipments", () => {
+    const m = matchFaireInvoices(
+      ["BE4QR9CBYC", "BYY2GJ8VNM", "ZZZZ"],
+      [
+        { customerpo: "BE4QR9CBYC-1", num: "24556", totalprice: 261.73, status: "Fulfilled", billtoname: "SHOP ONE" },
+        { customerpo: "be4qr9cbyc-2", num: "24557", totalprice: 10.1, status: "Fulfilled", billtoname: "SHOP ONE" },
+        { customerpo: "BYY2GJ8VNM-FAIRE", num: "24659-BO", totalprice: 76.5, status: "Fulfilled", billtoname: "SHOP TWO" },
+        { customerpo: "BYY2GJ8VNM", num: "24660", totalprice: 99, status: "Voided", billtoname: "SHOP TWO" },
+        { customerpo: "BE4QR9CBYCX", num: "1", totalprice: 5, status: "Fulfilled", billtoname: "OTHER" },
+      ],
+    );
+    expect(m.get("BE4QR9CBYC")).toEqual({ total: 271.83, soNums: ["24556", "24557"], customer: "SHOP ONE" });
+    expect(m.get("BYY2GJ8VNM")).toEqual({ total: 76.5, soNums: ["24659-BO"], customer: "SHOP TWO" });
+    expect(m.has("ZZZZ")).toBe(false);
   });
 
   it("totals units and sales by SKU, testers on their own line", () => {

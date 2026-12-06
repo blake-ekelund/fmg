@@ -65,13 +65,38 @@ describe("Faire journal entry", () => {
       payout("2026-11-06", { grossSales: 100, commission: -15 }, 85),
       payout("2026-11-10", { grossSales: 200, commission: -30 }, 170),
     ]);
-    expect(je.lines.some((l) => l.account.name === "Gross Sales")).toBe(false);
+    expect(je.lines.some((l) => /Gross Sales/.test(l.account.name))).toBe(false);
     expect(je.lines.filter((l) => l.account.name === "Accounts Receivable").map((l) => [l.name, l.order, l.credit])).toEqual([
       ["Shop 2026-11-06-0", "2026-11-06-0", 100],
       ["Shop 2026-11-10-0", "2026-11-10-0", 200],
     ]);
     const t = jeTotals(je.lines);
     expect(t).toEqual({ debit: 300, credit: 300 });
+  });
+
+  it("credits A/R for the Fishbowl invoice total and books the freight difference", () => {
+    const cols = { brandDiscounts: 0, processingFees: 0, shippingSubsidy: 0, other: 0 };
+    const lines = journalLines({ grossSales: 400, shippingReimbursed: 40, commission: -60, ...cols }, 380, [
+      // Invoice has $10.45 freight, Faire reimbursed $24.45.
+      {
+        displayId: "A",
+        retailer: "Faire name",
+        columns: { grossSales: 250, shippingReimbursed: 24.45, commission: -37.5, ...cols },
+        invoice: { total: 260.45, soNums: ["24192"], customer: "LITTLE EGG HARBOR SOAP" },
+      },
+      // Never reached Fishbowl: Faire's own figures are used.
+      { displayId: "B", retailer: "Shop B", columns: { grossSales: 150, shippingReimbursed: 15.55, commission: -22.5, ...cols }, invoice: null },
+    ]);
+    expect(lines.map((l) => [l.account.name, l.name ?? "", l.debit, l.credit])).toEqual([
+      ["BMO - Checking - 9664", "", 380, 0],
+      ["Accounts Receivable", "LITTLE EGG HARBOR SOAP", 0, 260.45],
+      ["Accounts Receivable", "Shop B", 0, 165.55],
+      ["Gross Sales:Freight Revenue", "", 0, 14],
+      ["Commissions:Faire Commissions", "", 60, 0],
+    ]);
+    expect(lines[1].description).toBe("Faire order A · SO 24192");
+    expect(lines[2].description).toMatch(/no Fishbowl invoice found/);
+    expect(jeTotals(lines)).toEqual({ debit: 440, credit: 440 });
   });
 
   it("refuses an empty selection", () => {

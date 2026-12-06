@@ -536,8 +536,8 @@ The documentation for one journal entry — what to key into QuickBooks and the 
 ## What's on the page
 - **Faire Journal Entries** back link, and three buttons: **Download .xlsx**, **Mark entered in QBO** (or green **Entered in QBO**) and **Delete**.
 - A summary: the entry number, its **Date**, the **Net deposit**, the memo, who created it and when, and whether it's entered in QBO.
-- **Journal entry** table — **Account**, **Name**, **Description**, **Debit**, **Credit**. The deposit is a debit to the bank account. Sales are credited to **Accounts Receivable**, one line per customer payment, with the customer in **Name** and the Faire order number in **Description** — this clears the invoice Fishbowl already posted for that customer. Shipping reimbursed is a credit; commission, processing fees, discounts and shipping subsidy are debits. The yellow **Total** row says "balanced" when debits equal credits.
-- **Detail** table — every customer payment in the entry: **Paid**, **Order** (click the number to open that payment), **Customer**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
+- **Journal entry** table — **Account**, **Name**, **Description**, **Debit**, **Credit**. The deposit is a debit to the bank account. Each customer payment is one **Accounts Receivable** credit for the total of its Fishbowl invoice, with the Fishbowl customer in **Name** and the Faire order and Fishbowl SO numbers in **Description** — this clears the invoice Fishbowl already posted for that customer. One **Freight Revenue** line, "Faire paid vs invoiced (freight difference)", carries whatever Faire paid in above or below the invoices. Commission, processing fees, discounts and shipping subsidy are debits. The yellow **Total** row says "balanced" when debits equal credits.
+- **Detail** table — every customer payment in the entry: **Paid**, **Order** (click the number to open that payment), **Customer**, **Fishbowl SO**, **Invoice**, **Sales**, **Shipping Reimbursed**, **Total Received**, **Brand Discounts**, **Faire Commission**, **Processing Fees**, **Shipping Subsidy**, **Other** and **Net**, with a **Total** row.
 
 ## How to…
 ### Enter it in QuickBooks
@@ -556,9 +556,10 @@ Click the green **Entered in QBO**. The entry and its payments go back to not en
 ## Good to know
 - An amber line in the accounts column reading "Faire adjustments — choose an account" means Faire paid differently from its itemised costs on some orders. Pick the account for that line yourself when you enter it.
 - The payments are shown as they were when the entry was made; a later Faire sync doesn't change a saved entry.
-- The account numbers are suggestions from the chart of accounts; confirm them with the CPA. Shipping reimbursed especially: if the freight is already on the customer's Fishbowl invoice, that credit belongs on Accounts Receivable too.
-- In QuickBooks, an Accounts Receivable line needs the customer in the Name field, spelled as QuickBooks has it.
-- Entries made before 6 December 2026 credit Gross Sales in one line; delete and re-create one to get the per-customer lines.`,
+- The account numbers are suggestions from the chart of accounts; confirm them with the CPA.
+- In QuickBooks, an Accounts Receivable line needs the customer in the Name field. The name shown is the customer on the Fishbowl order.
+- The **Detail** table shows each payment's **Fishbowl SO** and **Invoice** total. An amber **Not found** means no Fishbowl order carries that Faire order number yet; its line uses Faire's sales plus shipping and says so. Wait for the order to reach Fishbowl, then delete and re-create the entry.
+- When an order shipped in parts, the Fishbowl orders for it are added together.`,
   },
   {
     path: "/accounting/faire-payouts/[order]",

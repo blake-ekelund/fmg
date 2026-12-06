@@ -1,7 +1,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { buildJournalEntry, type FaireJournalEntry, type JeLine } from "@/lib/faireJournal";
 import { getFairePaymentsByIds } from "@/lib/fairePayoutsStore";
-import { groupPayouts, type FaireJeColumn, type FairePayout, type FairePayoutOrder } from "@/lib/fairePayouts";
+import { groupPayouts, matchFaireInvoices, type FaireInvoice, type FaireJeColumn, type FairePayout, type FairePayoutOrder } from "@/lib/fairePayouts";
 
 /**
  * Saved Faire journal entries (faire_journal_entries, migration
@@ -74,6 +74,27 @@ export async function getFaireJournalEntry(id: string): Promise<FaireJournalEntr
   return fromRow(data as Row, people, true);
 }
 
+/**
+ * The Fishbowl invoices behind Faire orders, from the synced sales orders
+ * (sales_orders_current: customer PO = the Faire order number). An order that
+ * hasn't reached Fishbowl, or a failed lookup, is simply missing from the map —
+ * its line then says no invoice was found.
+ */
+async function loadFaireInvoices(displayIds: string[]): Promise<Map<string, FaireInvoice>> {
+  const ids = displayIds.filter((i) => /^[A-Za-z0-9]{4,40}$/.test(i));
+  const rows: Row[] = [];
+  for (let i = 0; i < ids.length; i += 40) {
+    const { data, error } = await supabaseServer
+      .from("sales_orders_current")
+      .select("customerpo, num, totalprice, status, billtoname")
+      .or(ids.slice(i, i + 40).map((id) => `customerpo.ilike.${id}%`).join(","))
+      .order("num");
+    if (error) throw new Error(`Couldn't look up the Fishbowl invoices (${error.message}). Try again in a minute.`);
+    rows.push(...((data ?? []) as Row[]));
+  }
+  return matchFaireInvoices(ids, rows);
+}
+
 /** One entry for the selected customer payments (Faire order numbers); refuses payments already in an entry. */
 export async function createFaireJournalEntry(orderIds: string[], userId: string): Promise<FaireJournalEntry> {
   const wanted = [...new Set(orderIds.map((i) => i.trim()).filter(Boolean))];
@@ -90,7 +111,9 @@ export async function createFaireJournalEntry(orderIds: string[], userId: string
     );
   }
 
-  // The snapshot holds the bare orders (no ticks), grouped by the day Faire paid them.
+  // The snapshot holds the bare orders (no ticks) with the Fishbowl invoice each
+  // one clears, grouped by the day Faire paid them.
+  const invoices = await loadFaireInvoices(payments.map((p) => p.displayId));
   const orders: FairePayoutOrder[] = payments.map((p) => ({
     orderId: p.orderId,
     displayId: p.displayId,
@@ -102,6 +125,7 @@ export async function createFaireJournalEntry(orderIds: string[], userId: string
     columns: p.columns,
     net: p.net,
     damagedReported: p.damagedReported,
+    invoice: invoices.get(p.displayId) ?? null,
   }));
   const payouts: FairePayout[] = groupPayouts(orders);
   const je = buildJournalEntry(payouts);

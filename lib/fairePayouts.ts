@@ -100,7 +100,47 @@ export type FairePayoutOrder = {
   net: number;
   /** Damaged / missing items Faire reported — informational, not deducted. */
   damagedReported: number;
+  /**
+   * The Fishbowl invoice(s) this payment clears — attached when a journal
+   * entry is made (lib/faireJournalStore.ts). null = no Fishbowl order found.
+   */
+  invoice?: FaireInvoice | null;
 };
+
+/** The Fishbowl sales order(s) behind one Faire order: what was invoiced, and to whom. */
+export type FaireInvoice = {
+  /** Sum of the Fishbowl order totals (product + the freight line ops add). */
+  total: number;
+  /** Fishbowl SO numbers (more than one when the order shipped in parts). */
+  soNums: string[];
+  /** The customer as Fishbowl (and so QuickBooks) names it. */
+  customer: string | null;
+};
+
+type SoRow = { customerpo?: unknown; num?: unknown; totalprice?: unknown; status?: unknown; billtoname?: unknown };
+
+/**
+ * Match Fishbowl sales orders to Faire order numbers by customer PO. The PO is
+ * the Faire order number, sometimes with a suffix ("BE4QR9CBYC-1",
+ * "BYY2GJ8VNM-FAIRE"); voided, cancelled and estimate orders are left out.
+ */
+export function matchFaireInvoices(displayIds: string[], sos: SoRow[]): Map<string, FaireInvoice> {
+  const out = new Map<string, FaireInvoice>();
+  const cents = new Map<string, number>();
+  for (const so of sos) {
+    if (/void|cancel|estimate/i.test(String(so.status ?? ""))) continue;
+    const po = String(so.customerpo ?? "").trim().toUpperCase();
+    const id = displayIds.find((d) => po.startsWith(d.toUpperCase()) && !/^[A-Z0-9]/.test(po.slice(d.length)));
+    if (!id) continue;
+    const inv = out.get(id) ?? { total: 0, soNums: [], customer: null };
+    cents.set(id, (cents.get(id) ?? 0) + Math.round((Number(so.totalprice) || 0) * 100));
+    inv.total = (cents.get(id) ?? 0) / 100;
+    inv.soNums.push(String(so.num ?? "").trim());
+    inv.customer ??= String(so.billtoname ?? "").trim() || null;
+    out.set(id, inv);
+  }
+  return out;
+}
 
 export type FairePayout = {
   /** YYYY-MM-DD — the payout's identity (the day Faire paid). */

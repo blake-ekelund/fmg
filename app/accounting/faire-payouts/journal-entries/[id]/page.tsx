@@ -194,6 +194,8 @@ export default function FaireJournalEntryPage() {
                     <th className={`${th} text-left`}>Paid</th>
                     <th className={`${th} text-left`}>Order</th>
                     <th className={`${th} text-left`}>Customer</th>
+                    <th className={`${th} text-left`}>Fishbowl SO</th>
+                    <th className={`${th} text-right`}>Invoice</th>
                     {FAIRE_FLOW_COLUMNS.map((c) => (
                       <th key={c.key} className={`${th} text-right ${c.key === "received" ? "border-l border-white/20" : ""}`}>
                         {c.label}
@@ -211,7 +213,11 @@ export default function FaireJournalEntryPage() {
                             {o.displayId}
                           </Link>
                         </td>
-                        <td className="px-2.5 py-1 text-gray-700">{o.retailer}</td>
+                        <td className="px-2.5 py-1 text-gray-700">{o.invoice?.customer ?? o.retailer}</td>
+                        <td className="px-2.5 py-1 whitespace-nowrap text-gray-700">
+                          {o.invoice ? o.invoice.soNums.join(", ") : o.invoice === null ? <span className="text-amber-700">Not found</span> : ""}
+                        </td>
+                        <td className="px-2.5 py-1 text-right whitespace-nowrap">{o.invoice ? money(o.invoice.total) : ""}</td>
                         {FAIRE_FLOW_COLUMNS.map((c) => {
                           const v = faireFlowValue(o.columns, c.key);
                           const sub = c.key === "received";
@@ -230,7 +236,7 @@ export default function FaireJournalEntryPage() {
                 </tbody>
                 <tfoot className="border-t-2 border-gray-300">
                   <tr className="bg-yellow-100 font-semibold text-gray-900">
-                    <td className="px-2.5 py-1.5" colSpan={3}>
+                    <td className="px-2.5 py-1.5" colSpan={5}>
                       Total
                     </td>
                     {FAIRE_FLOW_COLUMNS.map((c) => (

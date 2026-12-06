@@ -42,18 +42,18 @@ export function faireJournalWorkbook(je: FaireJournalEntry): XLSX.WorkBook {
   setMoney(sheet1, firstLine, firstLine + lines.length, [4, 5]);
   sheet1["!cols"] = [{ wch: 11 }, { wch: 44 }, { wch: 34 }, { wch: 30 }, { wch: 14 }, { wch: 14 }];
 
-  const detailHead = ["Paid", "Order", "Customer", "Paid at", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payment"];
+  const detailHead = ["Paid", "Order", "Customer", "Paid at", "Fishbowl SO", "Invoice total", ...FAIRE_FLOW_COLUMNS.map((c) => c.label), "Net payment"];
   const orders = je.payouts.flatMap((p) =>
-    p.orders.map((o) => [p.date, o.displayId, o.retailer, o.paidAt, ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(o.columns, c.key)), o.net]),
+    p.orders.map((o) => [p.date, o.displayId, o.invoice?.customer ?? o.retailer, o.paidAt, o.invoice?.soNums.join(", ") ?? "", o.invoice ? o.invoice.total : "", ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(o.columns, c.key)), o.net]),
   );
   const sheet2 = XLSX.utils.aoa_to_sheet([
     detailHead,
     ...orders,
-    ["Total", "", "", "", ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(je.columns, c.key)), je.net],
+    ["Total", "", "", "", "", "", ...FAIRE_FLOW_COLUMNS.map((c) => faireFlowValue(je.columns, c.key)), je.net],
   ]);
-  const moneyCols = detailHead.map((_, i) => i).filter((i) => i >= 4);
+  const moneyCols = detailHead.map((_, i) => i).filter((i) => i >= 5);
   setMoney(sheet2, 1, orders.length + 1, moneyCols);
-  sheet2["!cols"] = [{ wch: 12 }, { wch: 13 }, { wch: 34 }, { wch: 22 }, ...moneyCols.map(() => ({ wch: 14 }))];
+  sheet2["!cols"] = [{ wch: 12 }, { wch: 13 }, { wch: 34 }, { wch: 22 }, { wch: 14 }, ...moneyCols.map(() => ({ wch: 14 }))];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet1, "Journal Entry");

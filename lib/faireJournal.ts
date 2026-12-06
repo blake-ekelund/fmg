@@ -7,12 +7,14 @@
  *
  * Account mapping: suggested from the chart on Accounting → Chart of Accounts
  * (accounts that exist in both the current QBD and the proposed QBO chart).
- * Sales are NOT credited to Gross Sales: Fishbowl already books each Faire
- * order as an invoice under its retailer (Ship → Invoice: A/R vs Gross Sales),
- * so the entry credits Accounts Receivable once per customer payment, with
- * the customer as the line's Name, to clear that invoice. Shipping reimbursed
- * still credits Freight Revenue — the CPA should confirm that one, since ops
- * add a freight line to the Fishbowl invoice by hand.
+ * Sales and shipping are NOT credited to revenue: Fishbowl already books each
+ * Faire order as an invoice under its retailer (Ship → Invoice: A/R vs Gross
+ * Sales + the Freight Revenue line ops add), and records no payment for it. So
+ * the entry credits Accounts Receivable once per customer payment for the
+ * Fishbowl invoice total, with the Fishbowl customer as the line's Name, to
+ * clear that invoice. What Faire paid in (sales + shipping reimbursed) rarely
+ * differs from the invoice except on freight, so the difference books to
+ * Freight Revenue on its own line. Checked against 118 Faire orders 2026-12-06.
  */
 
 import { FAIRE_JE_COLUMNS, FAIRE_JE_LABELS, type FaireJeColumn, type FairePayout, type FairePayoutOrder } from "./fairePayouts";
@@ -22,7 +24,7 @@ export type JeAccount = { number: string | null; name: string };
 /** Where each payout column books. Positive column = money in. */
 export const FAIRE_JE_ACCOUNTS: Record<FaireJeColumn | "net" | "receivable", JeAccount> = {
   net: { number: "10000", name: "BMO - Checking - 9664" },
-  /** Where each customer payment's sales book (QuickBooks has no number on this account). */
+  /** Where each customer payment's invoice is cleared (QuickBooks has no number on this account). */
   receivable: { number: null, name: "Accounts Receivable" },
   /** Only used when lines are built without the payments behind them. */
   grossSales: { number: "40000", name: "Gross Sales" },
@@ -58,13 +60,16 @@ export type JeLine = {
  * subsidy). Zero lines are dropped. Debits always equal credits because the
  * columns sum to the net.
  *
- * With `payments`, sales are credited to Accounts Receivable one line per
- * customer payment (Name = the customer) instead of one Gross Sales line.
+ * With `payments`, sales and shipping reimbursed are replaced by one
+ * Accounts Receivable credit per customer payment for its Fishbowl invoice
+ * total (Name = the Fishbowl customer), plus one Freight Revenue line for
+ * whatever Faire paid in above or below the invoices. A payment with no
+ * Fishbowl invoice uses Faire's own sales + shipping, and says so.
  */
 export function journalLines(
   columns: Record<FaireJeColumn, number>,
   net: number,
-  payments?: Pick<FairePayoutOrder, "retailer" | "displayId" | "columns">[],
+  payments?: Pick<FairePayoutOrder, "retailer" | "displayId" | "columns" | "invoice">[],
 ): JeLine[] {
   const lines: JeLine[] = [];
   const push = (key: FaireJeColumn | "net", description: string, amount: number, customer?: { name: string; order: string }) => {
@@ -83,10 +88,29 @@ export function journalLines(
     });
   };
   push("net", "Faire deposit", net);
+  const perCustomer = !!payments?.length;
+  if (payments && perCustomer) {
+    // From the entry's own totals, so the lines balance whatever the payments carry.
+    const paidIn = Math.round(columns.grossSales * 100) + Math.round(columns.shippingReimbursed * 100);
+    let invoiced = 0;
+    for (const o of payments) {
+      const faire = Math.round(o.columns.grossSales * 100) + Math.round((o.columns.shippingReimbursed ?? 0) * 100);
+      const amount = o.invoice ? Math.round(o.invoice.total * 100) : faire;
+      invoiced += amount;
+      push(
+        "grossSales",
+        o.invoice
+          ? `Faire order ${o.displayId} · SO ${o.invoice.soNums.join(", ")}`
+          : `Faire order ${o.displayId} — no Fishbowl invoice found, Faire's sales + shipping used`,
+        amount / 100,
+        { name: o.invoice?.customer ?? o.retailer, order: o.displayId },
+      );
+    }
+    push("shippingReimbursed", "Faire paid vs invoiced (freight difference)", (paidIn - invoiced) / 100);
+  }
   for (const c of FAIRE_JE_COLUMNS) {
-    if (c === "grossSales" && payments?.length) {
-      for (const o of payments) push(c, `Faire order ${o.displayId}`, o.columns.grossSales, { name: o.retailer, order: o.displayId });
-    } else push(c, `Faire ${FAIRE_JE_LABELS[c].toLowerCase().replace(/^faire /, "")}`, columns[c]);
+    if (perCustomer && (c === "grossSales" || c === "shippingReimbursed")) continue;
+    push(c, `Faire ${FAIRE_JE_LABELS[c].toLowerCase().replace(/^faire /, "")}`, columns[c]);
   }
   return lines;
 }
