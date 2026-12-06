@@ -16,6 +16,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Send,
   Trash2,
   X,
@@ -23,6 +24,7 @@ import {
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { TableSkeleton } from "@/components/Skeletons";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useBrand } from "@/components/BrandContext";
 import { toast, updateToast } from "@/lib/toast";
@@ -48,21 +50,22 @@ import { BrandPill, StatusPill, formatDateTime, relativeTime } from "./bits";
  * what's still being written, what's already out. The global brand switch in
  * the top bar scopes the list.
  *
- * Layout matches Social: toolbar (status filter + New post) → banded table,
- * 25 a page, with every per-post action on its row. Rows can also be ticked
+ * Layout: toolbar (search, tick-several status and tag filters, New post) →
+ * table, 25 a page, with every per-post action on its row. Rows can also be ticked
  * (shift-click for a range) to act on several at once.
  */
 
-type Bucket = "all" | "upcoming" | "drafts" | "published" | "archived";
+type StatusBucket = "upcoming" | "drafts" | "published" | "archived";
+/** "all" only names the empty-state copy and the roll-up count. */
+type Bucket = "all" | StatusBucket;
 
 const PAGE_SIZE = 25;
 
-const FILTERS: { value: Bucket; label: string; dot: string }[] = [
-  { value: "all", label: "All", dot: "bg-gray-400" },
-  { value: "upcoming", label: "Scheduled", dot: "bg-emerald-500" },
-  { value: "drafts", label: "Drafts", dot: "bg-amber-400" },
-  { value: "published", label: "Published", dot: "bg-green-600" },
-  { value: "archived", label: "Archived", dot: "bg-gray-300" },
+const BUCKETS: { value: StatusBucket; label: string }[] = [
+  { value: "upcoming", label: "Scheduled" },
+  { value: "drafts", label: "Drafts" },
+  { value: "published", label: "Published" },
+  { value: "archived", label: "Archived" },
 ];
 
 function bucketOf(p: BlogPostSummary): Exclude<Bucket, "all"> {
@@ -112,7 +115,10 @@ export default function BlogPostsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
-  const [bucket, setBucket] = useState<Bucket>("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [buckets, setBuckets] = useState<StatusBucket[]>([]);
+  const [tagSel, setTagSel] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
 
@@ -154,8 +160,25 @@ export default function BlogPostsPage() {
     return c;
   }, [scoped]);
 
+  const tagOptions = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const p of scoped) for (const t of p.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([t, c]) => ({ value: t, label: `${t} (${c})` }));
+  }, [scoped]);
+  // A ticked tag can stop existing (brand switched, post deleted); ignore those.
+  const tagsOn = useMemo(() => tagSel.filter((t) => tagOptions.some((o) => o.value === t)), [tagSel, tagOptions]);
+
+  // With one status ticked the list sorts the way that status reads best.
+  const bucket: Bucket = buckets.length === 1 ? buckets[0] : "all";
+
   const rows = useMemo(() => {
-    const list = bucket === "all" ? [...scoped] : scoped.filter((p) => bucketOf(p) === bucket);
+    const q = query.trim().toLowerCase();
+    const list = scoped.filter((p) => {
+      if (buckets.length && !buckets.includes(bucketOf(p))) return false;
+      if (tagsOn.length && !(p.tags ?? []).some((t) => tagsOn.includes(t))) return false;
+      if (!q) return true;
+      return [p.title, p.seo_meta, ...(p.tags ?? [])].some((x) => x?.toLowerCase().includes(q));
+    });
     if (bucket === "upcoming") return list.sort((a, b) => (a.publish_at ?? "").localeCompare(b.publish_at ?? ""));
     if (bucket === "published") {
       return list.sort((a, b) => (b.published_at ?? b.created_at).localeCompare(a.published_at ?? a.created_at));
@@ -170,9 +193,18 @@ export default function BlogPostsPage() {
       });
     }
     return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  }, [scoped, bucket]);
+  }, [scoped, buckets, bucket, tagsOn, query]);
 
-  useEffect(() => setPage(0), [bucket, brand]);
+  const filtersOn = query.trim() !== "" || buckets.length + tagsOn.length > 0;
+  const narrowed = query.trim() !== "" || tagsOn.length > 0 || buckets.length > 1;
+  function clearFilters() {
+    setQuery("");
+    setBuckets([]);
+    setTagSel([]);
+    setPicked(new Set());
+  }
+
+  useEffect(() => setPage(0), [buckets, tagSel, query, brand]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = rows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -280,68 +312,88 @@ export default function BlogPostsPage() {
         </div>
       )}
 
-      {/* Toolbar: what you're looking at (left), what you can make (right). */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
-          {FILTERS.map((f) => {
-            const active = bucket === f.value;
-            return (
-              <button
-                key={f.value}
-                onClick={() => {
-                  setBucket(f.value);
-                  setPicked(new Set());
-                }}
-                className={clsx(
-                  "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition",
-                  active ? "bg-gray-900 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
-                )}
-              >
-                {f.value !== "all" && <span className={clsx("h-2 w-2 rounded-full", f.dot)} />}
-                {f.label}
-                <span
-                  className={clsx(
-                    "min-w-[1.5rem] rounded-full px-1.5 py-px text-center text-[11px] font-semibold tabular-nums",
-                    active ? "bg-white/20 text-white" : "bg-gray-100 text-gray-500",
-                  )}
-                >
-                  {counts[f.value]}
-                </span>
-              </button>
-            );
-          })}
+      {/* Toolbar, every control the same glass and height */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[200px] max-w-[360px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title, description, tags…"
+            aria-label="Search posts"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+          />
         </div>
+        <MultiSelectFilter
+          selected={buckets}
+          onChange={(v) => {
+            setBuckets(BUCKETS.map((b) => b.value).filter((k) => v.includes(k)));
+            setPicked(new Set());
+          }}
+          options={BUCKETS.map((b) => ({ value: b.value, label: `${b.label} (${counts[b.value]})` }))}
+          placeholder="All statuses"
+          searchPlaceholder="Type a status…"
+          noun="statuses"
+          title="Filter by status"
+        />
+        {tagOptions.length > 0 && (
+          <MultiSelectFilter
+            selected={tagsOn}
+            onChange={(v) => {
+              setTagSel(v);
+              setPicked(new Set());
+            }}
+            options={tagOptions}
+            placeholder="All tags"
+            searchPlaceholder="Type a tag…"
+            noun="tags"
+            title="Filter by tag"
+          />
+        )}
+        {filtersOn && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <X size={12} /> Clear filters
+          </button>
+        )}
 
-        <button
-          onClick={() => setWizardOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-gray-800"
-        >
-          <Plus size={14} />
+        <button type="button" onClick={() => setWizardOpen(true)} className="glass-btn glass-btn-primary ml-auto shrink-0">
+          <Plus size={15} className="icon-turn" />
           New post
         </button>
       </div>
 
       {loading ? (
-        <div role="status" aria-label="Loading posts…" className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div role="status" aria-label="Loading posts…" className="glass-card overflow-hidden">
           <table className="w-full text-sm">
             <TableSkeleton cols={6} />
           </table>
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-12 text-center">
+        <div className="glass-card px-6 py-12 text-center">
           {bucket === "upcoming" ? (
-            <CalendarClock size={24} className="mx-auto text-gray-300" />
+            <CalendarClock size={24} className="mx-auto text-ink-subtle" />
           ) : (
-            <Newspaper size={24} className="mx-auto text-gray-300" />
+            <Newspaper size={24} className="mx-auto text-ink-subtle" />
           )}
-          <p className="mx-auto mt-3 max-w-md text-sm text-gray-400">{EMPTY_COPY[bucket]}</p>
+          <p className="mx-auto mt-3 max-w-md text-sm text-ink-muted">
+            {narrowed && scoped.length > 0 ? "No posts match these filters." : EMPTY_COPY[bucket]}
+          </p>
+          {narrowed && scoped.length > 0 && (
+            <button type="button" onClick={clearFilters} className="mt-2 text-xs font-medium text-brand-700 hover:underline">
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="glass-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] text-sm">
               <thead>
-                <tr className="border-b border-gray-200 bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                <tr className="glass-table-head text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                   <th className="w-10 px-4 py-2.5">
                     <input
                       type="checkbox"
@@ -361,7 +413,7 @@ export default function BlogPostsPage() {
                   <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="glass-rows">
                 {pageRows.map((p, i) => (
                   <PostRow
                     key={p.id}
@@ -516,8 +568,8 @@ function PostRow({
   return (
     <tr
       className={clsx(
-        "border-b border-gray-100 align-middle transition-colors last:border-0",
-        selected ? "bg-blue-50/70" : "even:bg-gray-50/80 hover:bg-gray-100/60",
+        "align-middle transition-colors",
+        selected ? "bg-brand-50/70" : "hover:bg-white/70",
       )}
     >
       <td className="px-4 py-3">
@@ -543,10 +595,10 @@ function PostRow({
             )}
           </Link>
           <div className="min-w-0 max-w-lg">
-            <Link href={href} className="block truncate font-semibold text-gray-900 hover:text-blue-700 hover:underline">
+            <Link href={href} className="block truncate font-semibold text-ink hover:text-brand-700 hover:underline">
               {p.title || <span className="font-normal text-gray-400">Untitled post</span>}
             </Link>
-            {p.seo_meta && <p className="mt-0.5 line-clamp-1 text-xs text-gray-500">{p.seo_meta}</p>}
+            {p.seo_meta && <p className="mt-0.5 line-clamp-1 text-xs text-ink-muted">{p.seo_meta}</p>}
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
               <BrandPill brand={p.brand} />
               {(p.tags ?? []).slice(0, 3).map((t) => (
@@ -568,7 +620,7 @@ function PostRow({
         {when ? (
           <>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{whenLabel}</div>
-            <div className="text-gray-800">{formatDateTime(when)}</div>
+            <div className="text-ink">{formatDateTime(when)}</div>
             <div className={clsx("text-[11px]", p.status === "scheduled" ? "text-emerald-600" : "text-gray-400")}>
               {relativeTime(when)}
             </div>
@@ -578,7 +630,7 @@ function PostRow({
         )}
       </td>
 
-      <td className="whitespace-nowrap px-3 py-3 text-xs text-gray-500">{relativeTime(p.updated_at)}</td>
+      <td className="whitespace-nowrap px-3 py-3 text-xs text-ink-muted">{relativeTime(p.updated_at)}</td>
 
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-1">
@@ -593,7 +645,7 @@ function PostRow({
                   href={live}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-sm transition hover:bg-gray-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/90 bg-white/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary shadow-sm transition hover:bg-white"
                 >
                   <ExternalLink size={13} /> View on site
                 </a>
@@ -654,10 +706,10 @@ function Pagination({
     .sort((a, b) => a - b);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-4 py-2.5 text-xs text-gray-500">
+    <div className="glass-table-foot flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs text-ink-muted">
       <span>
-        Showing <span className="font-semibold text-gray-700">{from}–{to}</span> of{" "}
-        <span className="font-semibold text-gray-700">{total}</span> {total === 1 ? "post" : "posts"}
+        Showing <span className="font-semibold text-ink-secondary">{from}–{to}</span> of{" "}
+        <span className="font-semibold text-ink-secondary">{total}</span> {total === 1 ? "post" : "posts"}
       </span>
       {pageCount > 1 && (
         <div className="flex items-center gap-1">
@@ -702,7 +754,7 @@ function PageButton({
       aria-current={active ? "page" : undefined}
       className={clsx(
         "flex h-7 min-w-[1.75rem] items-center justify-center rounded-md px-1.5 text-xs font-medium tabular-nums transition",
-        active ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-white hover:shadow-sm",
+        active ? "bg-brand-800 text-white shadow-sm" : "text-ink-secondary hover:bg-white hover:shadow-sm",
         disabled && "pointer-events-none opacity-40",
       )}
     >
@@ -715,7 +767,7 @@ function PrimaryAction({ icon, onClick, children }: { icon: React.ReactNode; onC
   return (
     <button
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-md bg-gray-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-gray-800"
+      className="inline-flex items-center gap-1 rounded-lg bg-brand-800 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-700"
     >
       {icon}
       {children}
@@ -737,8 +789,8 @@ function IconAction({
   children: React.ReactNode;
 }) {
   const cls = clsx(
-    "flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition",
-    danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-gray-200/70 hover:text-gray-900",
+    "flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition",
+    danger ? "hover:bg-red-50 hover:text-red-600" : "hover:bg-white hover:text-ink hover:shadow-sm",
   );
   return href ? (
     <Link href={href} className={cls} title={label} aria-label={label}>
