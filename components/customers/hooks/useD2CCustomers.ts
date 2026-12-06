@@ -3,6 +3,9 @@ import { supabase } from "@/lib/supabaseClient";
 import type { D2CCustomer } from "../types";
 import {
   applyLastOrderWindow,
+  applySpendBuckets,
+  type Many,
+  type SpendRange,
   orIlikeClauses,
   planStatusFilter,
   type CustomerStats,
@@ -25,9 +28,10 @@ type Params = {
   statuses: string[];
   states: string[];
   repeatOnly: boolean;
-  spendBucket: D2CSpendBucket;
-  /** Recency bucket over last_order_date. Empty means no restriction. */
-  lastOrder?: LastOrderWindow;
+  /** One choice or several; empty means no restriction. */
+  spendBucket: Many<D2CSpendBucket>;
+  /** Recency buckets over last_order_date. Empty means no restriction. */
+  lastOrder?: Many<LastOrderWindow>;
   sortColumn: string;
   sortDir: "asc" | "desc";
   enabled: boolean;
@@ -57,14 +61,22 @@ interface FilterableD2CQuery<T> {
  * either the paginated list query or the stats / select-all query. Shared so
  * the two stay in sync.
  */
+const D2C_SPEND_RANGES: Record<string, SpendRange> = {
+  lt50: [null, 50],
+  "50to100": [50, 100],
+  "100to250": [100, 250],
+  "250to1000": [250, 1000],
+  "1000plus": [1000, null],
+};
+
 export function applyD2CFilters<T extends FilterableD2CQuery<T>>(
   q: T,
   args: {
     search: string;
     statuses: string[];
     repeatOnly: boolean;
-    spendBucket: D2CSpendBucket;
-    lastOrder?: LastOrderWindow;
+    spendBucket: Many<D2CSpendBucket>;
+    lastOrder?: Many<LastOrderWindow>;
     states?: string[];
   },
 ): T {
@@ -87,24 +99,7 @@ export function applyD2CFilters<T extends FilterableD2CQuery<T>>(
     out = out.gt("lifetime_orders", 1);
   }
   out = applyLastOrderWindow(out, args.lastOrder);
-  switch (args.spendBucket) {
-    case "lt50":
-      out = out.lt("lifetime_revenue", 50);
-      break;
-    case "50to100":
-      out = out.gte("lifetime_revenue", 50).lt("lifetime_revenue", 100);
-      break;
-    case "100to250":
-      out = out.gte("lifetime_revenue", 100).lt("lifetime_revenue", 250);
-      break;
-    case "250to1000":
-      out = out.gte("lifetime_revenue", 250).lt("lifetime_revenue", 1000);
-      break;
-    case "1000plus":
-      out = out.gte("lifetime_revenue", 1000);
-      break;
-  }
-  return out;
+  return applySpendBuckets(out, args.spendBucket, D2C_SPEND_RANGES);
 }
 
 export function useD2CCustomers({

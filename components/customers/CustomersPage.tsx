@@ -88,21 +88,22 @@ export default function CustomersPage({
   /* Status is a multi-select: empty array = "All". The buckets are date
      ranges over last_order_date, so selecting several is a plain union. */
   const [statuses, setStatuses] = useState<string[]>([]);
-  const [channel, setChannel] = useState("");
-  const [agency, setAgency] = useState("");
+  /* Every filter below takes several choices; an empty list means "all". */
+  const [channel, setChannel] = useState<string[]>([]);
+  const [agency, setAgency] = useState<string[]>([]);
   const [states, setStates] = useState<string[]>([]);
 
   /* Repeat-customer + lifetime-spend filters. The spend bucket string values
      differ between D2C (lt50, 50to100, …) and wholesale (lt1k, 1kto5k, …);
      each route mounts its own CustomersPage so the values don't leak across. */
   const [repeatOnly, setRepeatOnly] = useState(false);
-  const [spendBucket, setSpendBucket] = useState<string>("");
+  const [spendBucket, setSpendBucket] = useState<string[]>([]);
 
   /* Email-status filter: bounced / unsubscribed / address-changed. The
      matching customer ids come from the suppression list (small), and ride
      into the server query as an .in() restriction so pagination, counts and
      select-all stay exact. */
-  const [emailFlag, setEmailFlag] = useState("");
+  const [emailFlag, setEmailFlag] = useState<string[]>([]);
   const suppression = useSuppressionFlags();
   const quality = useEmailQuality(viewMode);
   const skips = useCampaignSkips(viewMode);
@@ -110,47 +111,57 @@ export default function CustomersPage({
   /* Recency + open-order filters. Open orders are a wholesale idea only:
      every D2C shopper shares one storefront account in Fishbowl, so an
      open-order lookup by customerid would flag all of them at once. */
-  const [lastOrder, setLastOrder] = useState<LastOrderWindow>("");
+  const [lastOrder, setLastOrder] = useState<LastOrderWindow[]>([]);
   const [openOnly, setOpenOnly] = useState(false);
 
   const emailFlagIds = useMemo(() => {
-    if (!emailFlag) return undefined;
+    if (emailFlag.length === 0) return undefined;
 
-    // Whatever happened on the last send, straight from the recipient rows.
-    if (emailFlag === "campaign_blocked") {
-      if (!skips.loaded) return undefined;
-      const ids = [...skips.byRef.keys()];
-      return ids.length > 0 ? ids : ["__none__"];
-    }
-
-    // Address-quality filters read the contact view, not the suppression list.
-    const issues = QUALITY_FILTERS[emailFlag];
-    if (issues) {
-      if (!quality.loaded) return undefined;
-      const ids: string[] = [];
-      for (const [ref, info] of quality.byRef) {
-        if (issues.includes(info.issue)) ids.push(ref);
+    /** The customers one email status covers; null while its source loads. */
+    const idsFor = (flag: string): string[] | null => {
+      // Whatever happened on the last send, straight from the recipient rows.
+      if (flag === "campaign_blocked") {
+        return skips.loaded ? [...skips.byRef.keys()] : null;
       }
-      return ids.length > 0 ? ids : ["__none__"];
-    }
 
-    if (!suppression.loaded) return undefined;
-    const prefix = `${viewMode === "d2c" ? "d2c" : "wholesale"}:`;
-    const ids: string[] = [];
-    for (const [key, info] of suppression.byCustomer) {
-      if (!key.startsWith(prefix)) continue;
-      const matches =
-        emailFlag === "changed"
-          ? info.addressChanged
-          : emailFlag === "bounced"
-            ? info.source === "bounce" && !info.addressChanged
-            : (info.source === "link" || info.source === "manual" || info.source === "complaint") &&
-              !info.addressChanged;
-      if (matches) ids.push(key.slice(prefix.length));
+      // Address-quality filters read the contact view, not the suppression list.
+      const issues = QUALITY_FILTERS[flag];
+      if (issues) {
+        if (!quality.loaded) return null;
+        const ids: string[] = [];
+        for (const [ref, info] of quality.byRef) {
+          if (issues.includes(info.issue)) ids.push(ref);
+        }
+        return ids;
+      }
+
+      if (!suppression.loaded) return null;
+      const prefix = `${viewMode === "d2c" ? "d2c" : "wholesale"}:`;
+      const ids: string[] = [];
+      for (const [key, info] of suppression.byCustomer) {
+        if (!key.startsWith(prefix)) continue;
+        const matches =
+          flag === "changed"
+            ? info.addressChanged
+            : flag === "bounced"
+              ? info.source === "bounce" && !info.addressChanged
+              : (info.source === "link" || info.source === "manual" || info.source === "complaint") &&
+                !info.addressChanged;
+        if (matches) ids.push(key.slice(prefix.length));
+      }
+      return ids;
+    };
+
+    // Several statuses picked = anyone in any of them.
+    const all = new Set<string>();
+    for (const flag of emailFlag) {
+      const ids = idsFor(flag);
+      if (ids === null) return undefined; // still loading: don't restrict yet
+      for (const id of ids) all.add(id);
     }
     // Filter active but nothing matches → impossible id so the query returns
     // zero rows instead of silently dropping the restriction.
-    return ids.length > 0 ? ids : ["__none__"];
+    return all.size > 0 ? [...all] : ["__none__"];
   }, [emailFlag, suppression, quality, skips, viewMode]);
 
   const [sortColumn, setSortColumn] =
@@ -240,7 +251,7 @@ export default function CustomersPage({
     agency,
     states,
     repeatOnly,
-    spendBucket: spendBucket as WholesaleSpendBucket,
+    spendBucket: spendBucket as WholesaleSpendBucket[],
     lastOrder,
     openOnly,
     sortColumn,
@@ -264,7 +275,7 @@ export default function CustomersPage({
     statuses,
     states,
     repeatOnly,
-    spendBucket: spendBucket as D2CSpendBucket,
+    spendBucket: spendBucket as D2CSpendBucket[],
     lastOrder,
     sortColumn,
     sortDir,
@@ -307,7 +318,7 @@ export default function CustomersPage({
           search,
           statuses,
           repeatOnly,
-          spendBucket: spendBucket as D2CSpendBucket,
+          spendBucket: spendBucket as D2CSpendBucket[],
           states,
           lastOrder,
         });
@@ -333,7 +344,7 @@ export default function CustomersPage({
           channel,
           agency,
           repeatOnly,
-          spendBucket as WholesaleSpendBucket,
+          spendBucket as WholesaleSpendBucket[],
           states,
           // The open-order id list isn't fetched for this query; when the
           // filter is on, the returned ids are intersected with it below.
@@ -465,7 +476,7 @@ export default function CustomersPage({
       search,
       statuses,
       repeatOnly,
-      spendBucket: spendBucket as D2CSpendBucket,
+      spendBucket: spendBucket as D2CSpendBucket[],
       states,
     });
 
@@ -517,7 +528,7 @@ export default function CustomersPage({
       channel,
       agency,
       repeatOnly,
-      spendBucket as WholesaleSpendBucket,
+      spendBucket as WholesaleSpendBucket[],
       states,
     );
 
@@ -621,7 +632,7 @@ export default function CustomersPage({
         setEmailFlag={setEmailFlag}
         emailFlagOptions={EMAIL_FLAG_OPTIONS}
         lastOrder={lastOrder}
-        setLastOrder={(v) => setLastOrder(v as LastOrderWindow)}
+        setLastOrder={(v) => setLastOrder(v as LastOrderWindow[])}
         lastOrderOptions={LAST_ORDER_OPTIONS}
         openOnly={openOnly}
         setOpenOnly={viewMode === "wholesale" ? setOpenOnly : undefined}

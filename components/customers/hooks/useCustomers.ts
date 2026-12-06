@@ -4,6 +4,10 @@ import { useBrand } from "@/components/BrandContext";
 import type { Customer } from "../types";
 import {
   applyLastOrderWindow,
+  applySpendBuckets,
+  asList,
+  type Many,
+  type SpendRange,
   orIlikeClauses,
   planStatusFilter,
   type CustomerStats,
@@ -44,13 +48,14 @@ type Params = {
   search: string;
   /** Selected status buckets. Empty means "All" — no status restriction. */
   statuses: string[];
-  channel: string;
-  agency: string;
+  /** One choice or several; empty means no restriction. */
+  channel: Many<string>;
+  agency: Many<string>;
   states: string[];
   repeatOnly: boolean;
-  spendBucket: WholesaleSpendBucket;
-  /** Recency bucket over last_order_date. Empty means no restriction. */
-  lastOrder?: LastOrderWindow;
+  spendBucket: Many<WholesaleSpendBucket>;
+  /** Recency buckets over last_order_date. Empty means no restriction. */
+  lastOrder?: Many<LastOrderWindow>;
   /** Only customers with a live estimate or in-flight Fishbowl order. */
   openOnly?: boolean;
   sortColumn: string;
@@ -65,18 +70,26 @@ type Params = {
 /* Shared Filter Builder */
 /* -------------------------------------------------- */
 
+const WHOLESALE_SPEND_RANGES: Record<string, SpendRange> = {
+  lt1k: [null, 1000],
+  "1kto5k": [1000, 5000],
+  "5kto25k": [5000, 25000],
+  "25kto100k": [25000, 100000],
+  "100kplus": [100000, null],
+};
+
 export function applyFilters<T extends FilterableQuery<T>>(
   query: T,
   search: string,
   statuses: string[],
-  channel: string,
-  agency?: string,
+  channel: Many<string>,
+  agency?: Many<string>,
   repeatOnly?: boolean,
-  spendBucket?: WholesaleSpendBucket,
+  spendBucket?: Many<WholesaleSpendBucket>,
   states?: string[],
   /** Customers with a live estimate/in-flight order — treated as active. */
   openOrderIds?: string[],
-  lastOrder?: LastOrderWindow,
+  lastOrder?: Many<LastOrderWindow>,
   /** Narrow to the open-order set rather than just treating it as active. */
   openOnly?: boolean,
 ): T {
@@ -89,12 +102,14 @@ export function applyFilters<T extends FilterableQuery<T>>(
     );
   }
 
-  if (channel) {
-    query = query.eq("channel", channel);
+  const channels = asList(channel);
+  if (channels.length > 0) {
+    query = query.in("channel", channels);
   }
 
-  if (agency) {
-    query = query.eq("agency_code", agency);
+  const agencies = asList(agency);
+  if (agencies.length > 0) {
+    query = query.in("agency_code", agencies);
   }
 
   if (states && states.length > 0) {
@@ -131,23 +146,7 @@ export function applyFilters<T extends FilterableQuery<T>>(
     query = query.in("customerid", ids.length > 0 ? ids : ["__none__"]);
   }
 
-  switch (spendBucket) {
-    case "lt1k":
-      query = query.lt("lifetime_revenue", 1000);
-      break;
-    case "1kto5k":
-      query = query.gte("lifetime_revenue", 1000).lt("lifetime_revenue", 5000);
-      break;
-    case "5kto25k":
-      query = query.gte("lifetime_revenue", 5000).lt("lifetime_revenue", 25000);
-      break;
-    case "25kto100k":
-      query = query.gte("lifetime_revenue", 25000).lt("lifetime_revenue", 100000);
-      break;
-    case "100kplus":
-      query = query.gte("lifetime_revenue", 100000);
-      break;
-  }
+  query = applySpendBuckets(query, spendBucket, WHOLESALE_SPEND_RANGES);
 
   return query;
 }

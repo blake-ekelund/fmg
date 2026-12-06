@@ -162,14 +162,80 @@ interface DateFilterable<T> {
   lt: (column: string, value: string | number) => T;
   is: (column: string, value: null) => T;
   not: (column: string, operator: string, value: string) => T;
+  or: (filters: string) => T;
 }
 
-/** Apply a last-order window to either list's query. */
+/** A filter that takes one choice or several. Empty means "no restriction". */
+export type Many<T> = T | T[] | undefined;
+
+/** One-or-many as a clean list (blank choices dropped). */
+export function asList<T extends string>(v: Many<T>): T[] {
+  return (Array.isArray(v) ? v : v ? [v] : []).filter(Boolean) as T[];
+}
+
+/** [from, below) lifetime-revenue range for a spend bucket; null = open end. */
+export type SpendRange = [number | null, number | null];
+
+interface SpendFilterable<T> {
+  gte: (column: string, value: string | number) => T;
+  lt: (column: string, value: string | number) => T;
+  or: (filters: string) => T;
+}
+
+/** Lifetime-spend buckets: one is a plain range, several are a union of ranges. */
+export function applySpendBuckets<T extends SpendFilterable<T>, B extends string>(
+  query: T,
+  buckets: Many<B>,
+  ranges: Record<string, SpendRange>,
+): T {
+  const picked = asList(buckets)
+    .map((b) => ranges[b])
+    .filter((r): r is SpendRange => !!r);
+  if (picked.length === 0) return query;
+  if (picked.length === 1) {
+    const [from, below] = picked[0];
+    let out = query;
+    if (from !== null) out = out.gte("lifetime_revenue", from);
+    if (below !== null) out = out.lt("lifetime_revenue", below);
+    return out;
+  }
+  return query.or(
+    picked
+      .map(([from, below]) => {
+        const parts = [
+          ...(from !== null ? [`lifetime_revenue.gte.${from}`] : []),
+          ...(below !== null ? [`lifetime_revenue.lt.${below}`] : []),
+        ];
+        return parts.length === 2 ? `and(${parts.join(",")})` : parts[0];
+      })
+      .join(","),
+  );
+}
+
+/** Apply one last-order window, or the union of several, to either list's query. */
 export function applyLastOrderWindow<T extends DateFilterable<T>>(
   query: T,
-  window: LastOrderWindow | undefined,
+  windows: Many<LastOrderWindow>,
 ): T {
-  if (!window) return query;
+  const picked = asList(windows);
+  if (picked.length === 0) return query;
+
+  if (picked.length > 1) {
+    const iso = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return `"${d.toISOString()}"`;
+    };
+    const parts: string[] = [];
+    // "Within N days" windows sit inside one another, so the widest covers them all.
+    const widest = Math.max(0, ...picked.map((w) => WINDOW_DAYS[w] ?? 0));
+    if (widest > 0) parts.push(`last_order_date.gte.${iso(widest)}`);
+    if (picked.includes("over12m")) parts.push(`and(last_order_date.lt.${iso(365)},last_order_date.not.is.null)`);
+    if (picked.includes("never")) parts.push("last_order_date.is.null");
+    return parts.length ? query.or(parts.join(",")) : query;
+  }
+
+  const window = picked[0];
 
   if (window === "never") return query.is("last_order_date", null);
 

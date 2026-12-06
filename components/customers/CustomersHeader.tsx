@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Download } from "lucide-react";
+import DownloadIcon from "@/components/ui/DownloadIcon";
 
 /**
  * Compact export-CSV button with a column-picker dropdown. Stats moved into
@@ -49,7 +49,7 @@ export default function CustomersHeader({
         type="button"
         className="glass-btn shrink-0"
       >
-        <Download size={15} className="icon-download" />
+        <DownloadIcon size={15} />
         {/* Label is hidden on desktop until lg (space is tight in the toolbar),
             but on phones this button sits in its own row with room to spare. */}
         <span className="md:hidden lg:inline">Export</span>

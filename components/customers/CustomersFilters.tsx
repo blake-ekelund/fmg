@@ -24,7 +24,7 @@ export default function CustomersFilters({
   channel,
   setChannel,
   channelOptions,
-  agency = "",
+  agency = [],
   setAgency,
   agencyOptions = [],
   states = [],
@@ -32,11 +32,11 @@ export default function CustomersFilters({
   stateOptions = [],
   repeatOnly = false,
   setRepeatOnly,
-  spendBucket = "",
+  spendBucket = [],
   setSpendBucket,
   spendBucketOptions,
-  emailFlag = "",
-  lastOrder = "",
+  emailFlag = [],
+  lastOrder = [],
   setLastOrder,
   lastOrderOptions = [],
   openOnly = false,
@@ -55,31 +55,32 @@ export default function CustomersFilters({
   /** Selected status buckets. Empty means "All". */
   statuses: string[];
   setStatuses: (v: string[]) => void;
-  channel: string;
-  setChannel: (v: string) => void;
+  /** Every filter here takes several choices; an empty list means "all". */
+  channel: string[];
+  setChannel: (v: string[]) => void;
   channelOptions: Option[];
-  agency?: string;
-  setAgency?: (v: string) => void;
+  agency?: string[];
+  setAgency?: (v: string[]) => void;
   agencyOptions?: Option[];
   states?: string[];
   setStates?: (v: string[]) => void;
   stateOptions?: Option[];
   repeatOnly?: boolean;
   setRepeatOnly?: (v: boolean) => void;
-  spendBucket?: string;
-  setSpendBucket?: (v: string) => void;
+  spendBucket?: string[];
+  setSpendBucket?: (v: string[]) => void;
   spendBucketOptions?: SpendOption[];
   /** Email deliverability filter: bounced / unsubscribed / address changed. */
-  emailFlag?: string;
+  emailFlag?: string[];
   /** Recency bucket over the last order date. */
-  lastOrder?: string;
-  setLastOrder?: (v: string) => void;
+  lastOrder?: string[];
+  setLastOrder?: (v: string[]) => void;
   lastOrderOptions?: Option[];
   /** Wholesale only — D2C shoppers share one Fishbowl account, so an
       open-order lookup can't distinguish them. Omit setOpenOnly to hide it. */
   openOnly?: boolean;
   setOpenOnly?: (v: boolean) => void;
-  setEmailFlag?: (v: string) => void;
+  setEmailFlag?: (v: string[]) => void;
   emailFlagOptions?: Option[];
   stats: CustomersStats;
   onDownload: () => void;
@@ -94,13 +95,13 @@ export default function CustomersFilters({
   // Number of advanced filters currently active — surfaced on the toggle so
   // users don't forget they have hidden filters applied.
   const advancedActive =
-    (channel ? 1 : 0) +
+    (channel.length ? 1 : 0) +
     (agency ? 1 : 0) +
     (states.length > 0 ? 1 : 0) +
-    (spendBucket ? 1 : 0) +
+    (spendBucket.length ? 1 : 0) +
     (repeatOnly ? 1 : 0) +
-    (emailFlag ? 1 : 0) +
-    (lastOrder ? 1 : 0) +
+    (emailFlag.length ? 1 : 0) +
+    (lastOrder.length ? 1 : 0) +
     (openOnly ? 1 : 0);
 
   const hasAdvanced =
@@ -114,13 +115,13 @@ export default function CustomersFilters({
     !!setRepeatOnly;
 
   function clearAdvanced() {
-    setChannel("");
-    setAgency?.("");
+    setChannel([]);
+    setAgency?.([]);
     setStates?.([]);
-    setSpendBucket?.("");
+    setSpendBucket?.([]);
     setRepeatOnly?.(false);
-    setEmailFlag?.("");
-    setLastOrder?.("");
+    setEmailFlag?.([]);
+    setLastOrder?.([]);
     setOpenOnly?.(false);
   }
 
@@ -190,22 +191,26 @@ export default function CustomersFilters({
       {showAdvanced && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:flex-wrap md:items-center md:gap-2.5 [&>*]:w-full md:[&>*]:w-auto">
           {viewMode === "wholesale" && channelOptions.length > 0 && (
-            <FilterSelect
-              value={channel}
+            <MultiSelectFilter
+              selected={channel}
               onChange={setChannel}
-              placeholder="All channels"
               options={channelOptions}
+              placeholder="All channels"
+              searchPlaceholder="Type a channel…"
+              noun="channels"
             />
           )}
 
           {viewMode === "wholesale" &&
             agencyOptions.length > 0 &&
             setAgency && (
-              <FilterSelect
-                value={agency}
+              <MultiSelectFilter
+                selected={agency}
                 onChange={setAgency}
-                placeholder="All agencies"
                 options={agencyOptions}
+                placeholder="All agencies"
+                searchPlaceholder="Type an agency…"
+                noun="agencies"
               />
             )}
 
@@ -215,7 +220,7 @@ export default function CustomersFilters({
               onChange={setStates}
               options={stateOptions}
               placeholder="All states"
-              searchPlaceholder="Search states…"
+              searchPlaceholder="Type a state…"
               noun="states"
             />
           )}
@@ -223,29 +228,35 @@ export default function CustomersFilters({
           {setSpendBucket &&
             spendBucketOptions &&
             spendBucketOptions.length > 0 && (
-              <FilterSelect
-                value={spendBucket}
+              <MultiSelectFilter
+                selected={spendBucket}
                 onChange={setSpendBucket}
-                placeholder="Any spend"
                 options={spendBucketOptions}
+                placeholder="Any spend"
+                searchPlaceholder="Type an amount…"
+                noun="spend ranges"
               />
             )}
 
           {setLastOrder && lastOrderOptions.length > 0 && (
-            <FilterSelect
-              value={lastOrder}
+            <MultiSelectFilter
+              selected={lastOrder}
               onChange={setLastOrder}
-              placeholder="Any last order"
               options={lastOrderOptions}
+              placeholder="Any last order"
+              searchPlaceholder="Type a time span…"
+              noun="order windows"
             />
           )}
 
           {setEmailFlag && emailFlagOptions.length > 0 && (
-            <FilterSelect
-              value={emailFlag}
+            <MultiSelectFilter
+              selected={emailFlag}
               onChange={setEmailFlag}
-              placeholder="Any email status"
               options={emailFlagOptions}
+              placeholder="Any email status"
+              searchPlaceholder="Type a status…"
+              noun="email statuses"
             />
           )}
 
@@ -287,33 +298,5 @@ export default function CustomersFilters({
         </div>
       )}
     </div>
-  );
-}
-
-function FilterSelect({
-  value,
-  onChange,
-  placeholder,
-  options,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  options: Option[];
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      data-set={value ? "true" : undefined}
-      className="glass-input cursor-pointer px-3 text-sm font-medium text-ink-secondary data-[set=true]:text-brand-800 data-[set=true]:ring-1 data-[set=true]:ring-brand-500/40"
-    >
-      <option value="">{placeholder}</option>
-      {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
   );
 }

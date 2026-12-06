@@ -42,9 +42,12 @@ export default function MultiSelectFilter({
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   const filtered = useMemo(() => {
+    // A blank value is the old "Any …" entry of a single-choice list; here an
+    // empty selection already means that.
+    const real = options.filter((o) => o.value !== "");
     const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((o) => o.label.toLowerCase().includes(q));
+    if (!q) return real;
+    return real.filter((o) => o.label.toLowerCase().includes(q));
   }, [options, query]);
 
   function toggle(value: string) {
@@ -86,7 +89,13 @@ export default function MultiSelectFilter({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full rounded-md border border-gray-200 bg-white py-1 pl-7 pr-2 text-xs placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                // Open and type straight away; Enter picks the only match.
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && filtered.length === 1) toggle(filtered[0].value);
+                  if (e.key === "Escape") setOpen(false);
+                }}
+                className="w-full rounded-lg border border-white bg-white/80 py-1.5 pl-7 pr-2 text-xs shadow-sm ring-1 ring-brand-900/8 placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/40"
               />
             </div>
           </div>

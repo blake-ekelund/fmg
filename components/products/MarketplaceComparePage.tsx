@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Download, RefreshCw, Search, X } from "lucide-react";
+import { RefreshCw, Search, X } from "lucide-react";
+import DownloadIcon from "@/components/ui/DownloadIcon";
 import PageMeta from "@/components/PageMeta";
 import ProductsViewTabs from "@/components/products/ProductsViewTabs";
 import SlideOver from "@/components/ui/SlideOver";
@@ -408,7 +409,7 @@ export default function MarketplaceComparePage() {
             disabled={!filtered.length}
             className="glass-btn glass-btn-primary"
           >
-            <Download size={15} className="icon-download" />
+            <DownloadIcon size={15} />
             Download
           </button>
         </div>
