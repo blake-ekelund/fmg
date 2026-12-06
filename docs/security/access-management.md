@@ -31,6 +31,15 @@ where it is enforced, so it can be checked.
 | Two-step sign-in (a code from an authenticator app) for everyone | Supabase TOTP; required for all staff when `STAFF_SECURITY_ENFORCE=1` |
 | Ten wrong passwords in a row lock sign-in for 30 minutes | `lib/signInLock.ts`, `staff_sign_in_attempts` |
 
+## 2a. The computers used
+
+Amazon Information is opened only on a computer that is onboarded to Microsoft
+Defender for Business, with anti-malware and the firewall on, the disk
+encrypted and automatic updates on. It is never opened on a shared family
+computer or a public computer. A person is given the owner or admin role only
+after their computer is onboarded. Setup and the list of computers:
+`endpoint-protection-setup.md`.
+
 ## 3. Reviewing access: every 90 days
 
 An owner reviews everyone who can sign in at least every 90 days (Settings →
@@ -70,5 +79,6 @@ spreadsheet file from Settings → Team.
 
 - [ ] Turn on required two-step sign-in for all staff (`STAFF_SECURITY_ENFORCE=1`) once every person has set it up.
 - [ ] Sign off the first access review.
+- [ ] Finish `endpoint-protection-setup.md` for every owner and admin computer (section 2a is not true until then).
 - [ ] Check the list of other systems in section 4 against what FMG actually uses, and correct it in `lib/offboarding.ts`.
 - [ ] Owner approval, with the date.

@@ -22,7 +22,7 @@ delete the sentence; do not leave a claim in that you have not confirmed.
 | # | Question | Ready to answer Yes? |
 |---|---|---|
 | 1 | Incident reporting to security@amazon.com within 24 hours | After the plan is approved |
-| 2 | Network security controls | **Not yet. Needs your facts. The weakest of the five.** |
+| 2 | Network security controls | **No. The hosted side is fine; the team's own computers are not protected or checked. See the route to Yes below.** |
 | 3 | Password rules and MFA | After two-step sign-in is switched to required |
 | 4 | Access restricted by job duties | Yes, today |
 | 5 | Incident response plan: roles, 6-month reviews, 24-hour notification | After the plan is approved |
@@ -60,55 +60,87 @@ force".
 
 ## 2. Does your organization implement the following network security controls: firewalls, IDS/IPS, anti-virus/anti-malware and network segmentation?
 
-**Answer:** Yes, but only once every blank below is filled with something true.
+**Answer today:** No. **Do not answer Yes yet.** The hosted side is in place;
+the team's computers are not.
 
-This is the question I can do least for. Nothing in the FMG Portal's code
-decides it; it depends on how your accounts and computers are set up, which I
-can't see. Below is the honest shape of the answer for a company with no
-servers of its own, with a blank wherever the fact is yours.
+### What is true today (checked 2026-12-06)
 
-**Text to paste:**
+| Control | Hosted systems (where Amazon Information is kept) | The team's computers |
+|---|---|---|
+| Firewall | **Yes.** Vercel Firewall is enabled for the FMG project; only HTTPS reaches the application (plain HTTP is redirected, and browsers are told to use HTTPS only). | **Unknown.** Staff use their own computers at home. Blake's has Windows Firewall on for every network type; nobody has checked the others. |
+| IDS/IPS | **Partly.** Vercel's automatic attack and DDoS mitigation is active. No custom rules. The portal logs every change with who made it and locks sign-in after 10 wrong passwords. | **No.** Nothing detects or blocks intrusion beyond what is built into each computer. |
+| Anti-malware | Not applicable: FMG runs no servers. | **Unknown.** Blake's has Microsoft Defender on with real-time protection (McAfee is installed but off). The others have not been checked. |
+| Segmentation | **Yes.** The database is separate from the application and refuses any read the access rules don't allow; no staff computer connects to it directly; Amazon data is limited to owners and admins. | **No.** Home networks, shared with family devices. |
+
+Still to look up, two settings in the Supabase dashboard (Project Settings →
+Database): whether **Enforce SSL** is on, and whether **Network restrictions**
+limit direct database connections.
+
+### Why this fails as it stands
+
+Amazon's policy counts the computers people use to reach Amazon Information,
+not only the servers. Personal computers on home networks, with security
+software nobody has checked and nothing watching for intrusion, are exactly
+what this question is asking about. Saying Yes on the strength of Vercel alone
+would not survive an audit.
+
+### The shortest honest route to Yes
+
+Only four people can reach Amazon Information: the owners and admins. The
+answer only has to be true for the computers **those four** use.
+
+1. **Decide who really needs it.** Two admin accounts have not signed in since 31 January 2026. If they don't need Amazon data, the first access review removes them and the list is two people.
+2. **Put managed protection on those computers.** Decided 2026-12-06: Microsoft Defender for Business. The steps are in `endpoint-protection-setup.md`. Two things to know first: it does **not** support Windows Home (Blake's computer runs Windows 11 Home and needs the upgrade to Pro), and it puts a personal computer under FMG's management, which each person has to agree to. It covers three of the four controls:
+   - anti-malware that is centrally confirmed to be on and up to date;
+   - a host firewall that a policy keeps on;
+   - endpoint detection and response, which is the intrusion detection and prevention for the computers.
+   Its device list, showing each computer's state, is the evidence.
+3. **Turn on disk encryption** on those computers (BitLocker or Device Encryption on Windows, FileVault on Mac), and automatic updates.
+4. **Write the rule down:** Amazon Information is opened only on a protected computer, never on a shared family computer or over public Wi-Fi without a VPN. (This goes into the Access Management Policy.)
+5. **Check the two Supabase settings** above and turn Enforce SSL on if it is off.
+6. **Keep dated screenshots** of the Vercel firewall page, the Supabase settings and the Defender device list with the security documents.
+
+The alternative, issuing company laptops to those people, answers the question
+more cleanly but costs more and takes longer.
+
+### Text to paste, once steps 1 to 5 are done
 
 > Yes. FMG runs no servers or data centre of its own. Amazon Information is
-> held only in our hosted application, and our controls are:
+> held only in our hosted application and is opened only by the company's
+> owners and administrators, on computers protected as described below.
 >
-> Firewalls: the application runs on Vercel and its database on Supabase.
-> Public traffic reaches only the application over HTTPS, behind Vercel's
-> platform firewall and DDoS protection `[and a web application firewall with
-> these rules: ...]`. The database accepts connections only over TLS
-> `[and direct database connections are limited to these addresses: ...]`.
-> Staff computers run a host firewall `[which one, and who checks it is on]`,
-> and our office network sits behind `[router or firewall make/model]`.
+> Firewalls: the application runs on Vercel behind the Vercel Firewall, and
+> its database on Supabase. Only HTTPS traffic reaches the application; plain
+> HTTP is redirected and HSTS is set. The database accepts only encrypted
+> connections and refuses any read that our access rules do not allow. Every
+> computer used to reach Amazon Information runs a host firewall, managed and
+> monitored through Microsoft Defender for Business.
 >
-> IDS/IPS: `[what detects and blocks intrusion: for example the hosting
-> providers' intrusion detection, the office firewall's intrusion prevention,
-> or an endpoint product]`. In the application, every change is written to an
-> activity log with the person who made it, sign-in is locked for 30 minutes
-> after 10 wrong passwords, and `[who reviews logs and alerts, and how often]`.
+> IDS/IPS: Vercel's firewall and automatic attack mitigation detect and block
+> malicious traffic to the application. On the computers, Microsoft Defender
+> for Business provides endpoint detection and response, attack surface
+> reduction, and automated investigation and remediation, which detect and
+> block intrusion attempts and raise alerts to the company's owner. In the application, every change is logged with the
+> person who made it, and sign-in is locked for 30 minutes after 10 wrong
+> passwords.
 >
-> Anti-virus/anti-malware: every computer used to reach FMG systems runs
-> `[product, for example Microsoft Defender]` with real-time protection and
-> automatic updates, `[and how you know it is on for every person]`.
+> Anti-virus/anti-malware: every computer used to reach Amazon Information
+> runs Microsoft Defender with real-time protection and automatic updates,
+> confirmed centrally in the Defender for Business console.
 >
-> Network segmentation: the database is not reachable from the public internet
-> except through the application's own access controls; the production
-> environment is separate from development; staff computers have no direct
-> network path to the database; `[and the office network keeps guest and
-> staff devices apart]`.
+> Network segmentation: the database is separated from the application and is
+> not reachable by staff computers directly; production is separate from
+> development; and access to Amazon Information is limited to the owner and
+> admin roles at the page, the server and the database.
 
-**True today?** Unknown. What I could confirm from the code: all traffic is
-HTTPS, the database refuses any table read that the access rules don't allow,
-every change is logged with who made it, and the sign-in lock exists. I could
-not confirm anything about the Vercel firewall settings, Supabase network
-settings, staff computers, or the office network.
+Every sentence in it has to be true for every computer on the list before this
+is submitted.
 
-**Before you submit:**
-- [ ] Vercel: confirm what the Firewall tab shows for the FMG project (DDoS protection is on by default; a web application firewall and custom rules are separate settings). Write down what is on.
-- [ ] Supabase: confirm "Enforce SSL" is on, and whether network restrictions limit direct database connections.
-- [ ] Every staff computer: anti-malware on with real-time protection, host firewall on, disk encrypted, automatic updates on. Record who checked and when.
-- [ ] IDS/IPS: decide what you can truthfully name. If nothing detects or blocks intrusion on staff computers and the office network today, this is the gap to close before answering Yes (an endpoint protection product that includes it is the usual route for a company this size).
-- [ ] Fishbowl: Amazon orders are keyed into Fishbowl, so it holds Amazon Information too, and the portal currently talks to it over an unencrypted connection. Confirm where the Fishbowl server runs and what protects it, or leave Amazon data out of the systems this answer covers.
-- [ ] Keep the evidence (screenshots of each setting, dated) with the security documents.
+**Also to settle, though not part of this question:** the portal reaches
+Fishbowl (Fishbowl's hosted service) over an unencrypted connection, and Amazon
+orders are keyed into Fishbowl. Amazon's policy separately requires encryption
+in transit. Ask Fishbowl whether the hosted server offers HTTPS for its API;
+if it does, the fix is one setting in FMG.
 
 ---
 
