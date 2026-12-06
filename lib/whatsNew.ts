@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-access-review",
+    date: "2026-12-06",
+    title: "Access review for owners",
+    body:
+      "Every 90 days an owner checks who can still sign in. Settings, then Team, shows when the next review is due; Review access lists everyone with when they last signed in, and you choose Keep or Remove for each and sign it off.",
+    href: "/settings?section=team",
+  },
+  {
     id: "2026-12-06-faire-customer-payments",
     date: "2026-12-06",
     title: "Faire Payouts lists each customer payment",

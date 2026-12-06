@@ -22,6 +22,7 @@ import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import { isStaffProfile } from "@/lib/staff";
 import { securityCall } from "@/components/auth/SecurityForms";
+import AccessReview from "@/components/company/team/AccessReview";
 
 /* ─── Types ─── */
 
@@ -245,6 +246,9 @@ export default function TeamSection() {
           </button>
         )}
       </div>
+
+      {/* Quarterly access review (owners) */}
+      {currentAccess === "owner" && <AccessReview myId={currentUserId} onChanged={loadMembers} />}
 
       {/* Roles overview */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2">

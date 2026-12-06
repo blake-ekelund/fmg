@@ -3,6 +3,7 @@ import { KIND_LABEL, canDecideResolutions, listPendingResolutions } from "@/lib/
 import { isOverstock, isUnderstock, COVERAGE_MONTHS, OVERSTOCK_MIN_MONTHS } from "@/lib/inventoryHealth";
 import { getDemandProfiles } from "@/lib/seasonalDemandServer";
 import type { DemandProfile } from "@/lib/seasonalDemand";
+import { ACCESS_REVIEW_REMIND_DAYS, accessReviewStatus } from "@/lib/accessReview";
 
 /**
  * The top-bar notification bell.
@@ -342,6 +343,27 @@ async function resolutionItems(userId: string): Promise<NotificationItem[]> {
   }));
 }
 
+/** The quarterly access review, to owners, from two weeks before it is due
+ *  until one is signed off (lib/accessReview.ts). Shown whatever their toggles. */
+async function accessReviewItems(userId: string): Promise<NotificationItem[]> {
+  if (!(await canDecideResolutions(userId))) return [];
+  const s = await accessReviewStatus();
+  if (!s.ready) return [];
+  if (s.daysLeft !== null && s.daysLeft > ACCESS_REVIEW_REMIND_DAYS) return [];
+  const left = s.daysLeft;
+  return [
+    {
+      id: "access-review",
+      type: "task",
+      title: left === null || left <= 0 ? "Access review is due" : `Access review due in ${left} day${left === 1 ? "" : "s"}`,
+      subtitle: "Check that everyone on the team still needs access, then sign it off",
+      href: "/settings?section=team",
+      ts: null,
+      unread: false,
+    },
+  ];
+}
+
 async function inventoryItems(): Promise<NotificationItem[]> {
   // Mirror useDashboardInventory, but snapshot-only (no live Point B read).
   const products = await supabaseServer
@@ -450,6 +472,7 @@ export async function getNotifications(userId: string): Promise<NotificationsPay
     prefs.reviews ? safe("reviews", () => reviewItems(since)) : Promise.resolve([]),
     safe("support", () => supportItems()),
     safe("resolutions", () => resolutionItems(userId)),
+    safe("access review", () => accessReviewItems(userId)),
   ]);
 
   const items = groups.flat().sort((a, b) => {

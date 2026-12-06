@@ -530,12 +530,20 @@ Ten wrong passwords in a row lock that account's sign-in for 30 minutes. While i
 - **To get in sooner:** click **Forgot?** on the sign-in page and set a new password from the email. That lifts the lock straight away.
 - A correct sign-in sets the count back to zero.
 
+## Access review (owners)
+Every 90 days an owner checks that everyone who can sign in still needs to. Settings → **Team** shows a strip at the top with when the last review was signed off and when the next is due; it turns amber when one is due, and the bell reminds owners from two weeks before.
+1. Click **Review access**. The list shows everyone who can sign in to FMG or the Rep Portal, their role, when they last signed in (amber if it was 90 days ago or more, or never) and whether two-step sign-in is on.
+2. Choose **Keep** or **Remove** for each person. **Keep everyone not yet decided** fills in the rest.
+3. Add a note if you want one on the record, then click **Sign off review**.
+- **Remove** takes that person's access away as soon as you sign off. Nothing they made is deleted. You can't remove yourself or another owner here.
+- Each sign-off is saved with the list as it was that day. **Past reviews** downloads all of them as a spreadsheet file, which is the record to show an auditor.
+
 ## Two-step sign-in
 With it on, signing in takes your password and then a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy all work).
 - **Turn it on:** Settings → **Password & sign-in** → **Set up two-step sign-in**. Scan the square code with the app, type the 6-digit code it shows, click **Turn on two-step sign-in**.
 - From then on, after your password FMG shows **Enter your code**. Type the code the app shows for FMG.
 - **New or lost phone:** ask an owner to reset two-step sign-in on your account, then set it up again.
-- **Owners, to reset someone's:** Company → **Team**, hover over the person's row and click the crossed-out shield, then **Reset**. You must have signed in with your own two-step code first. The person then signs in with just their password and sets it up again in Settings.
+- **Owners, to reset someone's:** Settings → **Team**, hover over the person's row and click the crossed-out shield, then **Reset**. You must have signed in with your own two-step code first. The person then signs in with just their password and sets it up again in Settings.
 - When FMG requires it for the whole team, anyone who hasn't set it up is taken through it the next time they sign in, and it can no longer be turned off. Anyone whose password predates the rules, or has run out, is asked to choose a new one at the same time.
 
 **Company** (owner and admin only)
