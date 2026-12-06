@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import clsx from "clsx";
 
 export type GlassOption = {
@@ -22,6 +22,8 @@ export type GlassOption = {
  * that names what is picked and opens a list of tick boxes. Nothing picked
  * means no filter, unless `fallback` names what an empty pick falls back to
  * (a list that must always show something). The parent owns the picks.
+ * The list opens with the cursor in a search box: type to narrow it, Enter
+ * picks the only match, Escape closes.
  */
 export default function GlassMultiSelect({
   icon,
@@ -43,12 +45,14 @@ export default function GlassMultiSelect({
   fallback?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node))
+        setOpen(false);
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -72,8 +76,16 @@ export default function GlassMultiSelect({
   };
   // Changed from how it starts: lights the button and offers Clear.
   const changed = fallback
-    ? selected.length !== fallback.length || selected.some((v) => !fallback.includes(v))
+    ? selected.length !== fallback.length ||
+      selected.some((v) => !fallback.includes(v))
     : selected.length > 0;
+
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? options.filter((o) =>
+        `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(q),
+      )
+    : options;
 
   const summary =
     selected.length === 0
@@ -94,52 +106,92 @@ export default function GlassMultiSelect({
       >
         {icon}
         <span>{summary}</span>
-        <ChevronDown size={14} className={clsx("opacity-60", open && "rotate-180")} />
+        <ChevronDown
+          size={14}
+          className={clsx("opacity-60", open && "rotate-180")}
+        />
       </button>
 
       {open && (
         <div
-          role="listbox"
-          aria-multiselectable="true"
-          aria-label={label}
-          className={clsx("glass-menu absolute top-full z-40 mt-2 min-w-[13rem] p-1.5", align === "right" ? "right-0" : "left-0")}
+          className={clsx(
+            "glass-menu absolute top-full z-40 mt-2 min-w-[13rem] p-1.5",
+            align === "right" ? "right-0" : "left-0",
+          )}
         >
-          {options.map((o) => {
-            const on = picked.has(o.value);
-            return (
-              <button
-                key={o.value}
-                type="button"
-                role="option"
-                aria-selected={on}
-                onClick={() => toggle(o.value)}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-secondary transition hover:bg-brand-50/80 hover:text-ink"
-              >
-                <span
-                  className={clsx(
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition",
-                    on ? "border-brand-700 bg-brand-700 text-white" : "border-brand-900/20 bg-white/70",
-                  )}
+          <div className="relative mb-1">
+            <Search
+              size={12}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Type to search…"
+              aria-label={`Find in ${label}`}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && shown.length === 1)
+                  toggle(shown[0].value);
+              }}
+              className="w-full rounded-lg border border-white bg-white/80 py-1.5 pl-7 pr-2 text-xs shadow-sm ring-1 ring-brand-900/8 placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+            />
+          </div>
+          <div
+            role="listbox"
+            aria-multiselectable="true"
+            aria-label={label}
+            className="max-h-72 overflow-y-auto"
+          >
+            {shown.map((o) => {
+              const on = picked.has(o.value);
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  onClick={() => toggle(o.value)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-secondary transition hover:bg-brand-50/80 hover:text-ink"
                 >
-                  {on && <Check size={11} strokeWidth={3} />}
-                </span>
-                {o.dot && <span className={clsx("h-2 w-2 shrink-0 rounded-full", o.dot)} />}
-                <span className="truncate">{o.label}</span>
-                {o.hint && <span className="text-xs text-ink-subtle">{o.hint}</span>}
-                {o.count !== undefined && (
                   <span
                     className={clsx(
-                      "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                      o.countClass ?? "bg-brand-900/6 text-ink-muted",
+                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition",
+                      on
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-brand-900/20 bg-white/70",
                     )}
                   >
-                    {o.count}
+                    {on && <Check size={11} strokeWidth={3} />}
                   </span>
-                )}
-              </button>
-            );
-          })}
-          {options.length === 0 && <p className="px-2.5 py-2 text-sm text-ink-subtle">Nothing to pick yet.</p>}
+                  {o.dot && (
+                    <span
+                      className={clsx("h-2 w-2 shrink-0 rounded-full", o.dot)}
+                    />
+                  )}
+                  <span className="truncate">{o.label}</span>
+                  {o.hint && (
+                    <span className="text-xs text-ink-subtle">{o.hint}</span>
+                  )}
+                  {o.count !== undefined && (
+                    <span
+                      className={clsx(
+                        "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                        o.countClass ?? "bg-brand-900/6 text-ink-muted",
+                      )}
+                    >
+                      {o.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {shown.length === 0 && (
+              <p className="px-2.5 py-2 text-sm text-ink-subtle">
+                {options.length ? "No matches" : "Nothing to pick yet."}
+              </p>
+            )}
+          </div>
           {changed && (
             <button
               type="button"
