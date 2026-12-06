@@ -1129,7 +1129,7 @@ export default function ProductDetailPage({
                 Re-read whenever this product's photos change. */}
             {!isNewProduct && (
               <div className="glass-card p-5">
-                <MarketplacePhotos key={mediaAssets.map((a) => a.id).join(",")} sku={form.part} onMedia />
+                <MarketplacePhotos photosKey={mediaAssets.map((a) => a.id).join(",")} onSaved={loadMedia} sku={form.part} onMedia />
               </div>
             )}
             </>

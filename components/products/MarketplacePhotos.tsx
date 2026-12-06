@@ -116,7 +116,19 @@ function Shell({ name, site, children }: { name: string; site: SitePhotos; child
 
 const Label = ({ children }: { children: React.ReactNode }) => <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500">{children}</div>;
 
-export default function MarketplacePhotos({ sku, onMedia = false }: { sku: string; onMedia?: boolean }) {
+export default function MarketplacePhotos({
+  sku,
+  onMedia = false,
+  photosKey = "",
+  onSaved,
+}: {
+  sku: string;
+  onMedia?: boolean;
+  /** Changes when the product's own photos change, so the sites are read again. */
+  photosKey?: string;
+  /** Called after a change goes through: a kept Faire photo is now one of the product's photos. */
+  onSaved?: () => void | Promise<void>;
+}) {
   const [photos, setPhotos] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ tone: "ok" | "check"; text: string } | null>(null);
@@ -146,7 +158,7 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
     return () => {
       live = false;
     };
-  }, [sku, reads]);
+  }, [sku, reads, photosKey]);
 
   async function send(key: string, body: Record<string, unknown>, okText: string) {
     setBusy(key);
@@ -158,6 +170,8 @@ export default function MarketplacePhotos({ sku, onMedia = false }: { sku: strin
       setDone(o.status === "ok" ? { tone: "ok", text: okText } : { tone: "check", text: o.detail ?? "Check the listing." });
       setSkip([]);
       setKeep([]);
+      // Photos kept from Faire were just saved to this product, so show them above straight away.
+      await Promise.resolve(onSaved?.()).catch(() => undefined);
       setReads((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't go through.");
