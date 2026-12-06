@@ -37,7 +37,6 @@ import {
   Link2,
   CalendarCheck,
   ListTree,
-  CalendarClock,
   Sparkles,
   History,
   PackagePlus,
@@ -89,14 +88,10 @@ export const navSections: readonly NavSection[] = [
         icon: KanbanSquare,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
-      {
-        // Deadlines that can't be missed (shows, catalogs, products, campaigns).
-        // Every staff role sees and finishes them; owner / admin edits.
-        label: "Key Dates",
-        href: "/key-dates",
-        icon: CalendarClock,
-        roles: [...FULL_ACCESS, "sales", "marketing"],
-      },
+      // Key Dates (/key-dates) is NOT in the sidebar: Blake took it out on
+      // 2026-12-05. It is a repository of the yearly deadlines that feeds the
+      // Task List and informs Sage, not a page people work from. It still
+      // opens by link (dashboard card, a task's link). See EXTRA_ALLOWED below.
       // Reports (/reports, custom dashboards built with Sage) is NOT in the
       // sidebar: Blake hid it on 2026-12-05 as premature. The page still works
       // for anyone holding a link. See EXTRA_ALLOWED below.
@@ -542,6 +537,9 @@ export function getDefaultRoute(role: UserRole | null): string {
  */
 const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/settings" }, // every signed-in user
+  // Key Dates: the yearly deadlines behind the Task List and Sage. Off the
+  // sidebar for now; every staff role sees them, owner / admin edits.
+  { href: "/key-dates", roles: [...FULL_ACCESS, "sales", "marketing"] },
   // Reports: hidden from the sidebar for now (premature), kept working by link.
   // Every view re-runs the queries under the viewer's role.
   { href: "/reports", roles: [...FULL_ACCESS, "sales", "marketing"] },
