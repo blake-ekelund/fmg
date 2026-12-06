@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  Search,
+  X,
 } from "lucide-react";
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -14,7 +16,8 @@ import AutomationEditor from "./AutomationEditor";
 import SendingLimits from "./SendingLimits";
 import { flowKind, flowPriority } from "@/lib/automations/overlap";
 import PageMeta from "@/components/PageMeta";
-import { listPageCls, selectCls, primaryBtnCls, SearchBox } from "@/components/listPage";
+import { listPageCls } from "@/components/listPage";
+import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import { ListSkeleton } from "@/components/Skeletons";
 
 type Automation = {
@@ -34,6 +37,25 @@ type Automation = {
   updated_at: string;
 };
 
+type StatusKey = "live" | "paused";
+type AudienceKey = "wholesale" | "d2c" | "both";
+type TriggerKey = Automation["trigger_type"];
+const STATUS_KEYS: StatusKey[] = ["live", "paused"];
+const AUDIENCE_KEYS: AudienceKey[] = ["wholesale", "d2c", "both"];
+const AUDIENCE_LABEL: Record<AudienceKey, string> = { wholesale: "Wholesale", d2c: "D2C", both: "All customers" };
+const TRIGGER_KEYS: TriggerKey[] = ["status_change", "order_event", "date", "manual"];
+const TRIGGER_LABEL: Record<TriggerKey, string> = {
+  status_change: "Customer goes quiet",
+  order_event: "After an order",
+  date: "On a date",
+  manual: "Added by hand",
+};
+/** Who an automation emails; D2C when nothing is set, as the card's summary reads it. */
+function audienceOf(a: Automation): AudienceKey {
+  const aud = (a.trigger_config as Record<string, unknown> | undefined)?.audience;
+  return aud === "wholesale" || aud === "both" ? aud : "d2c";
+}
+
 async function authHeader(): Promise<Record<string, string>> {
   const sb = supabaseBrowser();
   const { data } = await sb.auth.getSession();
@@ -48,7 +70,10 @@ export default function AutomationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "live" | "paused">("all");
+  // Each filter holds every choice ticked; none ticked means all.
+  const [status, setStatus] = useState<StatusKey[]>([]);
+  const [audience, setAudience] = useState<AudienceKey[]>([]);
+  const [trigger, setTrigger] = useState<TriggerKey[]>([]);
 
   const reload = useCallback(async () => {
     try {
@@ -113,12 +138,22 @@ export default function AutomationsPage() {
   const liveCount = automations.filter((a) => a.enabled).length;
 
   const filtered = automations.filter((a) => {
-    if (status === "live" && !a.enabled) return false;
-    if (status === "paused" && a.enabled) return false;
+    if (status.length && !status.includes(a.enabled ? "live" : "paused")) return false;
+    if (audience.length && !audience.includes(audienceOf(a))) return false;
+    if (trigger.length && !trigger.includes(a.trigger_type)) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return `${a.name} ${plainDescription(a)}`.toLowerCase().includes(q);
   });
+
+  const count = (fn: (a: Automation) => boolean) => automations.filter(fn).length;
+  const filtersOn = query.trim() !== "" || status.length + audience.length + trigger.length > 0;
+  function clearFilters() {
+    setQuery("");
+    setStatus([]);
+    setAudience([]);
+    setTrigger([]);
+  }
 
   return (
     <div className={listPageCls}>
@@ -127,23 +162,61 @@ export default function AutomationsPage() {
         description="Triggered email sequences; runs twice daily, 7:45am and 3:45pm Eastern."
       />
 
-      {/* Single-row toolbar — same header as the Catalog pages */}
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search automations…" />
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as typeof status)}
-          className={selectCls}
+      {/* Single-row toolbar, every control the same glass and height */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[200px] max-w-[320px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search automations…"
+            aria-label="Search automations"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
+          />
+        </div>
+        <MultiSelectFilter
+          selected={status}
+          onChange={(v) => setStatus(STATUS_KEYS.filter((k) => v.includes(k)))}
+          options={[
+            { value: "live", label: `Live (${liveCount})` },
+            { value: "paused", label: `Paused (${automations.length - liveCount})` },
+          ]}
+          placeholder="All statuses"
+          searchPlaceholder="Type a status…"
+          noun="statuses"
           title="Filter by status"
-        >
-          <option value="all">All ({automations.length})</option>
-          <option value="live">Live ({liveCount})</option>
-          <option value="paused">Paused ({automations.length - liveCount})</option>
-        </select>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        />
+        <MultiSelectFilter
+          selected={audience}
+          onChange={(v) => setAudience(AUDIENCE_KEYS.filter((k) => v.includes(k)))}
+          options={AUDIENCE_KEYS.map((k) => ({ value: k, label: `${AUDIENCE_LABEL[k]} (${count((a) => audienceOf(a) === k)})` }))}
+          placeholder="Everyone"
+          searchPlaceholder="Type an audience…"
+          noun="audiences"
+          title="Filter by who it emails"
+        />
+        <MultiSelectFilter
+          selected={trigger}
+          onChange={(v) => setTrigger(TRIGGER_KEYS.filter((k) => v.includes(k)))}
+          options={TRIGGER_KEYS.map((k) => ({ value: k, label: `${TRIGGER_LABEL[k]} (${count((a) => a.trigger_type === k)})` }))}
+          placeholder="Any start"
+          searchPlaceholder="Type how it starts…"
+          noun="starts"
+          title="Filter by what starts it"
+        />
+        {filtersOn && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            <X size={12} /> Clear filters
+          </button>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2.5">
           <SendingLimits />
-          <button onClick={createNew} className={primaryBtnCls}>
-            <Plus size={14} />
+          <button type="button" onClick={createNew} className="glass-btn glass-btn-primary">
+            <Plus size={15} className="icon-turn" />
             New automation
           </button>
         </div>
@@ -168,7 +241,7 @@ export default function AutomationsPage() {
       {loading ? (
         <ListSkeleton card rows={5} label="Loading automations…" />
       ) : automations.length === 0 ? (
-        <div className="rounded-xl border border-line bg-surface px-4 py-14 text-center shadow-card">
+        <div className="glass-card px-4 py-14 text-center">
           <Zap size={24} className="mx-auto text-ink-subtle mb-2" />
           <div className="text-xs font-medium text-ink-secondary">No automations yet</div>
           <p className="text-[11px] text-ink-muted mt-1">
@@ -183,16 +256,13 @@ export default function AutomationsPage() {
             return (
               <div
                 key={a.id}
-                className={clsx(
-                  "rounded-xl border bg-surface shadow-card overflow-hidden transition-colors",
-                  open ? "border-brand-300" : "border-line",
-                )}
+                className={clsx("glass-card overflow-hidden", open && "ring-2 ring-brand-400/50")}
               >
                 {/* Card head — always visible summary */}
                 <button
                   onClick={() => setActiveId(open ? null : a.id)}
                   aria-expanded={open}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-surface-muted"
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-white/70"
                 >
                   <span
                     className={clsx(
@@ -251,7 +321,7 @@ export default function AutomationsPage() {
                 </button>
 
                 {open && (
-                  <div className="border-t border-line">
+                  <div className="border-t border-brand-900/10 bg-white/60">
                     <AutomationEditor
                       key={a.id}
                       automationId={a.id}
@@ -272,15 +342,18 @@ export default function AutomationsPage() {
           })}
 
           {filtered.length === 0 && (
-            <div className="rounded-xl border border-line bg-surface px-4 py-10 text-center text-[11px] text-ink-muted shadow-card">
-              No automations match these filters.
+            <div className="glass-card px-4 py-10 text-center text-[11px] text-ink-muted">
+              No automations match these filters.{" "}
+              <button type="button" onClick={clearFilters} className="font-medium text-brand-700 hover:underline">
+                Clear filters
+              </button>
             </div>
           )}
         </div>
       )}
 
       {!loading && automations.length > 0 && (
-        <div className="text-xs text-gray-400">
+        <div className="text-xs text-ink-muted">
           Showing {filtered.length} of {automations.length} automations
         </div>
       )}

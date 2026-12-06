@@ -10,7 +10,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Gauge, Loader2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import { toolbarBtnCls } from "@/components/listPage";
 
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -91,14 +90,14 @@ export default function SendingLimits() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title="How often any one customer can be emailed, across every flow"
-        className={toolbarBtnCls}
+        className="glass-btn"
       >
-        <Gauge size={13} />
+        <Gauge size={15} />
         {label}
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-80 rounded-2xl border border-line bg-surface p-4 shadow-overlay">
+        <div className="glass-menu absolute right-0 z-30 mt-2 w-80 p-4">
           <div className="text-sm font-semibold text-ink">Sending limits</div>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
             However many flows a customer is in, they get no more than this. Bulk blasts count too. An email over the
@@ -111,7 +110,7 @@ export default function SendingLimits() {
                 value={perWeek}
                 onChange={(e) => { setPerWeek(e.target.value); setError(null); }}
                 inputMode="numeric"
-                className="mt-1 w-full rounded-lg border border-line px-2.5 py-1.5 text-xs tabular-nums focus:border-brand-400 focus:outline-none"
+                className="glass-input mt-1 w-full px-3 tabular-nums"
               />
             </label>
             <label className="block">
@@ -120,22 +119,22 @@ export default function SendingLimits() {
                 value={gap}
                 onChange={(e) => { setGap(e.target.value); setError(null); }}
                 inputMode="numeric"
-                className="mt-1 w-full rounded-lg border border-line px-2.5 py-1.5 text-xs tabular-nums focus:border-brand-400 focus:outline-none"
+                className="glass-input mt-1 w-full px-3 tabular-nums"
               />
             </label>
           </div>
           <p className="mt-2 text-[10px] text-ink-subtle">0 turns a rule off. Test sends are never limited.</p>
           {error && <p className="mt-2 text-[11px] text-critical">{error}</p>}
           <div className="mt-3 flex justify-end gap-2">
-            <button onClick={() => setOpen(false)} className="rounded-lg border border-line px-3 py-1.5 text-[11px] font-medium text-ink-secondary hover:bg-surface-muted">
+            <button onClick={() => setOpen(false)} className="glass-btn">
               Cancel
             </button>
             <button
               onClick={() => void save()}
               disabled={saving}
-              className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+              className="glass-btn glass-btn-primary"
             >
-              {saving && <Loader2 size={11} className="animate-spin" />}
+              {saving && <Loader2 size={14} className="animate-spin" />}
               Save
             </button>
           </div>
