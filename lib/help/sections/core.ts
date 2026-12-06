@@ -526,7 +526,7 @@ A password has to have at least 12 characters, with an upper-case letter, a lowe
 - After changing it you can't change it again for a day. If you forget it in that time, use **Forgot?** on the sign-in page; that always works.
 
 ## Too many wrong passwords
-Ten wrong passwords in a row lock that account's sign-in for 30 minutes. While it is locked even the right password is refused, and the sign-in page says how many minutes are left. From the eighth wrong try the page warns how many are left.
+Ten wrong passwords in a row lock that account's sign-in for 30 minutes. While it is locked even the right password is refused, and the sign-in page says how many minutes are left. From the seventh wrong try the page warns how many are left.
 - **To get in sooner:** click **Forgot?** on the sign-in page and set a new password from the email. That lifts the lock straight away.
 - A correct sign-in sets the count back to zero.
 
