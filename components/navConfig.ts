@@ -37,7 +37,6 @@ import {
   Link2,
   CalendarCheck,
   ListTree,
-  BarChart3,
   CalendarClock,
   Sparkles,
   History,
@@ -98,15 +97,9 @@ export const navSections: readonly NavSection[] = [
         icon: CalendarClock,
         roles: [...FULL_ACCESS, "sales", "marketing"],
       },
-      {
-        // Custom dashboards (KPIs, charts, pivots, tables) built with Sage and
-        // optionally emailed on a schedule. Every view re-runs the queries
-        // under the viewer's role, so the page is safe for every staff role.
-        label: "Reports",
-        href: "/reports",
-        icon: BarChart3,
-        roles: [...FULL_ACCESS, "sales", "marketing"],
-      },
+      // Reports (/reports, custom dashboards built with Sage) is NOT in the
+      // sidebar: Blake hid it on 2026-12-05 as premature. The page still works
+      // for anyone holding a link. See EXTRA_ALLOWED below.
     ],
   },
   {
@@ -549,6 +542,9 @@ export function getDefaultRoute(role: UserRole | null): string {
  */
 const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/settings" }, // every signed-in user
+  // Reports: hidden from the sidebar for now (premature), kept working by link.
+  // Every view re-runs the queries under the viewer's role.
+  { href: "/reports", roles: [...FULL_ACCESS, "sales", "marketing"] },
   // Customer Service: the storefront chat inbox (support_conversations).
   // Reached from the top-bar headphones icon, not the sidebar.
   { href: "/customer-service", roles: [...FULL_ACCESS, "sales", "marketing", "operations"] },
