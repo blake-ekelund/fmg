@@ -288,6 +288,26 @@ export default function Sidebar({
             );
           }
 
+          /* ─── A section with one page is just that page: a link, no arrow ─── */
+          if (section.items.length === 1) {
+            const item = section.items[0];
+            const Icon = section.icon ?? item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={section.label}
+                href={item.href}
+                title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={clsx(ROW, collapsed && "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}
+              >
+                <Icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </Link>
+            );
+          }
+
           /* ─── Collapsed sidebar: section icon links to its first page, and
                  hovering reveals the full section as a flyout ─── */
           if (collapsed) {

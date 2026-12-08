@@ -261,6 +261,11 @@ export default function MobileNav() {
                     );
                   }
 
+                  // A section with one page is just that page: a link, no arrow.
+                  if (section.items.length === 1) {
+                    return renderItem({ ...section.items[0], icon: section.icon ?? section.items[0].icon });
+                  }
+
                   const expanded = openSections.has(section.label);
                   const hasActive = section.items.some((i) =>
                     isNavItemActive(pathname, i.href)

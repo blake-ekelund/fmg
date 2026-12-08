@@ -1,12 +1,57 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { ChevronRight } from "lucide-react";
 import { pctChange } from "../constants";
 import { labelOf, money, moneyShort, monthLabel, type BreakdownRow, type Dataset, type DimKey } from "./engine";
 
+/**
+ * A figure that counts to its new value when it changes, so a recalculation
+ * is seen and not just suddenly different. `fromZero` also counts up when
+ * it first appears (a drawer step). Stands still for reduced motion.
+ */
+export function Num({ value, format, fromZero = false }: { value: number; format: (n: number) => string; fromZero?: boolean }) {
+  const [shown, setShown] = useState(fromZero ? 0 : value);
+  const at = useRef(fromZero ? 0 : value);
+  useEffect(() => {
+    const start = at.current;
+    if (start === value) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const land = () => {
+      at.current = value;
+      setShown(value);
+    };
+    // The clock starts at the first frame: a frame's timestamp can be earlier
+    // than "now", which would run the count backwards.
+    let t0: number | null = null;
+    let frame = requestAnimationFrame(function tick(t) {
+      if (t0 === null) t0 = t;
+      const p = still ? 1 : Math.min(1, Math.max(0, (t - t0) / 520));
+      if (p === 1) return land();
+      const v = start + (value - start) * (1 - Math.pow(1 - p, 3));
+      at.current = v;
+      setShown(v);
+      frame = requestAnimationFrame(tick);
+    });
+    // A tab in the background gets no frames; the figure must still end up right.
+    const backstop = window.setTimeout(() => {
+      cancelAnimationFrame(frame);
+      land();
+    }, 900);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(backstop);
+    };
+  }, [value]);
+  return <>{format(shown)}</>;
+}
+
+export const wholeNumber = (n: number) => Math.round(n).toLocaleString();
+export const percent1 = (n: number) => `${n.toFixed(1)}%`;
+
 /** Year-over-year change. "New" when there was nothing a year ago, nothing when both are nothing. */
-export function Delta({ now, before, className }: { now: number; before: number; className?: string }) {
+export function Delta({ now, before, className, format = money }: { now: number; before: number; className?: string; format?: (n: number) => string }) {
   const change = pctChange(now, before);
   if (change === null) {
     if (now <= 0) return null;
@@ -15,7 +60,7 @@ export function Delta({ now, before, className }: { now: number; before: number;
   if (now <= 0 && before > 0) return <span className={clsx("font-medium text-red-600", className)}>Gone</span>;
   const up = change >= 0;
   return (
-    <span className={clsx("font-medium tabular-nums", up ? "text-emerald-700" : "text-red-600", className)} title={`${money(before)} in the same months last year`}>
+    <span className={clsx("font-medium tabular-nums", up ? "text-emerald-700" : "text-red-600", className)} title={`${format(before)} in the same months last year`}>
       {up ? "▲" : "▼"} {Math.abs(change * 100).toFixed(Math.abs(change) >= 1 ? 0 : 1)}%
     </span>
   );
@@ -59,9 +104,9 @@ export function TrendBars({
                 {s.rev ? moneyShort(s.rev) : ""}
               </span>
               <span className="flex min-h-0 flex-1 items-end justify-center gap-[3px] pt-1">
-                {showLastYear && <span className="w-[38%] max-w-5 rounded-t bg-brand-200" style={{ height: `${(s.prior / max) * 100}%` }} />}
+                {showLastYear && <span className="w-[38%] max-w-5 rounded-t bg-brand-200 transition-[height] duration-500 ease-out" style={{ height: `${(s.prior / max) * 100}%` }} />}
                 <span
-                  className="w-[38%] max-w-5 rounded-t bg-brand-600 transition group-hover:bg-brand-700"
+                  className="w-[38%] max-w-5 rounded-t bg-brand-600 transition-[height,background-color] duration-500 ease-out group-hover:bg-brand-700"
                   style={{ height: `${Math.max(s.rev > 0 ? 1 : 0, (s.rev / max) * 100)}%` }}
                 />
               </span>
@@ -123,7 +168,7 @@ export function BreakdownList({
                 </span>
                 <span className="mt-1 block h-1 overflow-hidden rounded-full bg-brand-100/70">
                   <span
-                    className={clsx("block h-full rounded-full", mode === "change" ? (change >= 0 ? "bg-emerald-500" : "bg-red-400") : "bg-brand-500")}
+                    className={clsx("block h-full rounded-full transition-[width] duration-500 ease-out", mode === "change" ? (change >= 0 ? "bg-emerald-500" : "bg-red-400") : "bg-brand-500")}
                     style={{ width: `${Math.max(1.5, width * 100)}%` }}
                   />
                 </span>

@@ -23,7 +23,7 @@ import {
   type Fact,
   type SortKey,
 } from "./cube/engine";
-import { BreakdownList, Delta, TrendBars } from "./cube/parts";
+import { BreakdownList, Delta, Num, TrendBars, percent1, wholeNumber } from "./cube/parts";
 import SalesDrawer, { Points, type DrillView } from "./cube/SalesDrawer";
 import { useSalesCube } from "./cube/useSalesCube";
 
@@ -148,6 +148,8 @@ export default function SalesPage() {
   }, [data, yearFacts]);
 
   const open = (view: DrillView) => setTrail([view]);
+  // Changes whenever the filters change what the lists show, so they settle in again.
+  const shownKey = [channel, brand, range, year, month, search.trim().toLowerCase(), comparing].join("|");
   const periodLabel = rangeMonths.length
     ? rangeMonths.length === 1
       ? monthLabel(rangeMonths[0], true)
@@ -255,28 +257,30 @@ export default function SalesPage() {
         </span>
       </div>
 
+      <div className={clsx("sales-progress -my-1 transition-opacity duration-200", loading || (data && !comparing) ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+
       {error && <div className="glass-card px-4 py-3 text-sm text-red-700">{error}</div>}
 
       {first ? (
         <Loading />
       ) : !data ? null : (
-        <>
+        <div className={clsx("space-y-4 transition-opacity duration-300", loading && "opacity-50")}>
           {/* ── Headline figures ── */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-            <Kpi label="Revenue" value={money(t.rev)} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : "No sales in these months last year"} onClick={() => open({ filters: [] })} />
-            <Kpi label="Orders" value={t.orders.toLocaleString()} delta={<Delta now={t.orders} before={t.priorOrders} />} sub={`${t.priorOrders.toLocaleString()} last year`} onClick={() => open({ filters: [], dim: "source" })} />
-            <Kpi label="Average order" value={money(aov)} delta={<Delta now={aov} before={priorAov} />} sub={`${money(priorAov)} last year`} onClick={() => open({ filters: [], dim: "type" })} />
+            <Kpi label="Revenue" value={<Num value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : "No sales in these months last year"} onClick={() => open({ filters: [] })} />
+            <Kpi label="Orders" value={<Num value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={`${t.priorOrders.toLocaleString()} last year`} onClick={() => open({ filters: [], dim: "source" })} />
+            <Kpi label="Average order" value={<Num value={aov} format={money} />} delta={<Delta now={aov} before={priorAov} />} sub={`${money(priorAov)} last year`} onClick={() => open({ filters: [], dim: "type" })} />
             <Kpi
               label="Customers"
-              value={t.customers.toLocaleString()}
-              delta={<Delta now={t.customers} before={t.priorCustomers} />}
+              value={<Num value={t.customers} format={wholeNumber} />}
+              delta={<Delta now={t.customers} before={t.priorCustomers} format={wholeNumber} />}
               sub={`${t.newCustomers.toLocaleString()} new, ${t.lostCustomers.toLocaleString()} not back`}
               onClick={() => open({ filters: [], dim: "customer" })}
             />
-            <Kpi label="Units" value={Math.round(t.units).toLocaleString()} delta={<Delta now={t.units} before={t.priorUnits} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : ""} onClick={() => open({ filters: [], dim: "sku" })} />
+            <Kpi label="Units" value={<Num value={t.units} format={wholeNumber} />} delta={<Delta now={t.units} before={t.priorUnits} format={wholeNumber} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : ""} onClick={() => open({ filters: [], dim: "sku" })} />
             <Kpi
               label="Margin"
-              value={margin === null ? "n/a" : `${(margin * 100).toFixed(1)}%`}
+              value={margin === null ? "n/a" : <Num value={margin * 100} format={percent1} />}
               delta={margin !== null && priorMargin !== null ? <Points now={margin} before={priorMargin} /> : null}
               sub={`${money(t.rev - t.cost)} after product cost`}
               onClick={() => open({ filters: [], dim: "line" })}
@@ -318,7 +322,7 @@ export default function SalesPage() {
                   ) : movers.up.length + movers.down.length === 0 ? (
                     <p className="px-5 py-6 text-xs text-ink-muted">Nothing to compare: no sales in these months last year.</p>
                   ) : (
-                    <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                    <div key={`${shownKey}|${moverDim}`} className="sales-settle grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                       {moversList("Growing", "growing", movers.up)}
                       {moversList("Shrinking", "shrinking", movers.down)}
                     </div>
@@ -327,7 +331,7 @@ export default function SalesPage() {
               </div>
 
               {/* ── The same revenue, cut every way the orders allow ── */}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div key={shownKey} className="sales-settle grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {cards.map(({ dim, rows, count }) => (
                   <section key={dim} className="glass-card flex flex-col pb-1 pt-5">
                     <div className="px-5">
@@ -363,7 +367,7 @@ export default function SalesPage() {
               </section>
             </>
           )}
-        </>
+        </div>
       )}
 
       {data && <SalesDrawer data={data} facts={facts} scopeLabel={scopeLabel} trail={trail} setTrail={setTrail} />}
@@ -382,7 +386,7 @@ function CardHead({ title, note }: { title: string; note?: string }) {
   );
 }
 
-function Kpi({ label, value, delta, sub, onClick }: { label: string; value: string; delta?: React.ReactNode; sub?: string; onClick: () => void }) {
+function Kpi({ label, value, delta, sub, onClick }: { label: string; value: React.ReactNode; delta?: React.ReactNode; sub?: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="glass-card group px-4 py-3 text-left">
       <span className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-ink-muted">

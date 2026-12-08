@@ -24,7 +24,7 @@ import {
   type Filter,
   type SortKey,
 } from "./engine";
-import { BreakdownList, Delta, TrendBars } from "./parts";
+import { BreakdownList, Delta, Num, TrendBars, percent1, wholeNumber } from "./parts";
 import { useSalesOrder } from "./useSalesCube";
 
 /** One step of a drill-down: the filters so far and what the step is looking at. */
@@ -81,12 +81,12 @@ export default function SalesDrawer({
 
   return (
     <div className="fixed inset-0 z-[70]">
-      <button type="button" aria-label="Close" onClick={close} className="absolute inset-0 cursor-default bg-brand-900/25 backdrop-blur-[2px]" />
+      <button type="button" aria-label="Close" onClick={close} className="sales-fade absolute inset-0 cursor-default bg-brand-900/25 backdrop-blur-[2px]" />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Sales detail"
-        className="absolute inset-y-0 right-0 flex w-full max-w-[46rem] flex-col bg-white/95 shadow-2xl backdrop-blur-xl"
+        className="sales-drawer absolute inset-y-0 right-0 flex w-full max-w-[46rem] flex-col bg-white/95 shadow-2xl backdrop-blur-xl"
       >
         <header className="flex items-center gap-2 border-b border-brand-100 px-4 py-3">
           {trail.length > 1 && (
@@ -180,7 +180,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="sales-step min-h-0 flex-1 overflow-y-auto">
       <div className="px-5 pt-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -198,24 +198,24 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
         </div>
 
         <dl className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-brand-100 bg-brand-100">
-          <Stat label="Revenue" value={money(t.rev)} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : undefined} />
-          <Stat label="Orders" value={t.orders.toLocaleString()} delta={<Delta now={t.orders} before={t.priorOrders} />} sub={t.priorOrders ? `${t.priorOrders.toLocaleString()} last year` : undefined} />
+          <Stat label="Revenue" value={<Num fromZero value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : undefined} />
+          <Stat label="Orders" value={<Num fromZero value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={t.priorOrders ? `${t.priorOrders.toLocaleString()} last year` : undefined} />
           <Stat
             label="Average order"
-            value={t.orders ? money(t.rev / t.orders) : "$0"}
+            value={<Num fromZero value={t.orders ? t.rev / t.orders : 0} format={money} />}
             delta={<Delta now={t.orders ? t.rev / t.orders : 0} before={t.priorOrders ? t.prior / t.priorOrders : 0} />}
             sub={t.priorOrders ? `${money(t.prior / t.priorOrders)} last year` : undefined}
           />
-          <Stat label="Units" value={Math.round(t.units).toLocaleString()} delta={<Delta now={t.units} before={t.priorUnits} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : undefined} />
+          <Stat label="Units" value={<Num fromZero value={t.units} format={wholeNumber} />} delta={<Delta now={t.units} before={t.priorUnits} format={wholeNumber} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : undefined} />
           <Stat
             label="Customers"
-            value={t.customers.toLocaleString()}
-            delta={<Delta now={t.customers} before={t.priorCustomers} />}
+            value={<Num fromZero value={t.customers} format={wholeNumber} />}
+            delta={<Delta now={t.customers} before={t.priorCustomers} format={wholeNumber} />}
             sub={t.priorCustomers ? `${t.newCustomers} new, ${t.lostCustomers} not back` : undefined}
           />
           <Stat
             label="Margin"
-            value={margin === null ? "n/a" : `${(margin * 100).toFixed(1)}%`}
+            value={margin === null ? "n/a" : <Num fromZero value={margin * 100} format={percent1} />}
             delta={margin !== null && priorMargin !== null ? <Points now={margin} before={priorMargin} /> : null}
             sub={`${money(t.rev - t.cost)} after product cost`}
           />
@@ -278,7 +278,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
               ]}
             />
           </div>
-          <div className="mt-2 border-y border-brand-100">
+          <div key={`${active}|${sort}`} className="sales-settle mt-2 border-y border-brand-100">
             {rows.length ? (
               <BreakdownList
                 data={data}
@@ -337,7 +337,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
   );
 }
 
-function Stat({ label, value, delta, sub }: { label: string; value: string; delta?: React.ReactNode; sub?: string }) {
+function Stat({ label, value, delta, sub }: { label: string; value: React.ReactNode; delta?: React.ReactNode; sub?: string }) {
   return (
     <div className="bg-white px-3.5 py-2.5">
       <dt className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">{label}</dt>
@@ -388,7 +388,7 @@ function OrderView({ data, facts, orderId, onPick }: { data: Dataset; facts: Fac
   if (!head) return <p className="p-6 text-sm text-ink-muted">That order isn&apos;t in the months on screen.</p>;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-4">
+    <div className="sales-step min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-4">
       <div className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">Order</div>
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h2 className="text-xl font-semibold tracking-tight text-ink">{head.orderNum}</h2>

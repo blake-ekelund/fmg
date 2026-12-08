@@ -1367,3 +1367,79 @@ svg.icon-download .dl-check {
     transform: none;
   }
 }
+
+/* ─── Sales Analysis: showing that figures have just been recalculated ───
+   Lists settle in, a drawer step slides in, and a thin bar runs across the
+   top while a new period is being fetched. Numbers count to their new value
+   in components/sales/cube/parts.tsx. */
+.sales-settle {
+  animation: sales-settle 340ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes sales-settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.sales-step {
+  animation: sales-step 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes sales-step {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+.sales-fade {
+  animation: sales-fade 200ms ease-out;
+}
+@keyframes sales-fade {
+  from {
+    opacity: 0;
+  }
+}
+.sales-drawer {
+  animation: sales-drawer 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes sales-drawer {
+  from {
+    transform: translateX(100%);
+  }
+}
+.sales-progress {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--color-brand-500) 14%, transparent);
+}
+.sales-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  border-radius: 2px;
+  background: var(--color-brand-500);
+  animation: sales-progress 1.1s ease-in-out infinite;
+}
+@keyframes sales-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sales-settle,
+  .sales-step,
+  .sales-fade,
+  .sales-drawer {
+    animation: none;
+  }
+  .sales-progress::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
