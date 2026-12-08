@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Check,
   ChevronDown,
   ChevronUp,
   List,
@@ -16,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
+import TickBox from "@/components/ui/TickBox";
 import PageMeta from "@/components/PageMeta";
 import {
   Pager,
@@ -606,23 +606,14 @@ export default function DiscountsPage() {
                               {busyId === d.id ? (
                                 <Loader2 size={15} className="mr-1 animate-spin text-ink-subtle" />
                               ) : (
-                                <button
-                                  type="button"
-                                  role="checkbox"
-                                  aria-checked={d.active}
-                                  aria-label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
-                                  onClick={stop(() => toggleActive(d))}
-                                  disabled={!canEdit}
-                                  title={!canEdit ? (d.active ? "On" : "Paused") : d.active ? "On — click to pause" : "Paused — click to turn on"}
-                                  className={clsx(
-                                    "mr-1 flex h-5 w-5 items-center justify-center rounded-md border transition",
-                                    d.active
-                                      ? "border-brand-700 bg-brand-700 text-white"
-                                      : "border-brand-900/20 bg-white/70 text-transparent hover:border-brand-900/40",
-                                  )}
-                                >
-                                  <Check size={13} strokeWidth={3} />
-                                </button>
+                                <span className="mr-1 inline-flex" title={!canEdit ? (d.active ? "On" : "Paused") : d.active ? "On — click to pause" : "Paused — click to turn on"}>
+                                  <TickBox
+                                    state={d.active ? "all" : "none"}
+                                    label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
+                                    onToggle={() => void toggleActive(d)}
+                                    disabled={!canEdit}
+                                  />
+                                </span>
                               )}
                               {d.unique_codes ? (
                                 <RowIcon label={`Manage codes for ${d.code}`} title="Codes" onClick={stop(() => setCodesFor(d))}>
@@ -719,22 +710,14 @@ export default function DiscountsPage() {
                         {busyId === d.id ? (
                           <Loader2 size={15} className="mt-1 shrink-0 animate-spin text-ink-subtle" />
                         ) : (
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={d.active}
-                            aria-label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
-                            onClick={() => toggleActive(d)}
-                            disabled={!canEdit}
-                            className={clsx(
-                              "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition",
-                              d.active
-                                ? "border-brand-700 bg-brand-700 text-white"
-                                : "border-brand-900/20 bg-white/70 text-transparent",
-                            )}
-                          >
-                            <Check size={14} strokeWidth={3} />
-                          </button>
+                          <span className="mt-0.5 inline-flex shrink-0">
+                            <TickBox
+                              state={d.active ? "all" : "none"}
+                              label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
+                              onToggle={() => void toggleActive(d)}
+                              disabled={!canEdit}
+                            />
+                          </span>
                         )}
                       </div>
                     </li>

@@ -194,7 +194,7 @@ export default function CustomersTable({
           checked={selectedIds.has(id)}
           onChange={() => onToggleSelect(id)}
           aria-label={selectedIds.has(id) ? `Unselect ${name}` : `Select ${name}`}
-          className="w-3.5 h-3.5 rounded border-slate-300 text-gray-900 focus:ring-gray-500 cursor-pointer"
+          className="align-middle"
         />
       </td>
     );
@@ -207,7 +207,7 @@ export default function CustomersTable({
         checked={allSelected}
         onChange={onToggleAll}
         aria-label={allSelected ? "Unselect all customers on this page" : "Select all customers on this page"}
-        className="w-3.5 h-3.5 rounded border-slate-300 text-gray-900 focus:ring-gray-500 cursor-pointer"
+        className="align-middle"
       />
     </th>
   ) : null;

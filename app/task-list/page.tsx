@@ -12,8 +12,6 @@ import {
   ChevronUp,
   ChevronDown,
   X,
-  Check,
-  Minus,
   List,
   CalendarDays,
   BellRing,
@@ -24,6 +22,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
+import TickBox from "@/components/ui/TickBox";
 
 import { supabase } from "@/lib/supabaseClient";
 import { AddTaskModal, type Task, type TaskStatus } from "@/components/tasks/AddTaskModal";
@@ -1061,40 +1060,7 @@ const isDoneStatus = (t: Task) => (t.status ?? "todo") === "done";
 
 /* ─── Selection checkbox ─── */
 
-function Checkbox({
-  state,
-  onToggle,
-  label,
-  disabled,
-}: {
-  state: "none" | "some" | "all";
-  onToggle: (shift: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={state === "all" ? true : state === "some" ? "mixed" : false}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(e.shiftKey);
-      }}
-      className={clsx(
-        "flex h-4 w-4 items-center justify-center rounded border transition disabled:opacity-30",
-        state === "none"
-          ? "border-gray-300 bg-white hover:border-gray-500"
-          : "border-gray-900 bg-gray-900 text-white"
-      )}
-    >
-      {state === "all" ? <Check size={11} strokeWidth={3} /> : state === "some" ? <Minus size={11} strokeWidth={3} /> : null}
-    </button>
-  );
-}
+const Checkbox = TickBox;
 
 /* ─── Bulk action bar ─── */
 
