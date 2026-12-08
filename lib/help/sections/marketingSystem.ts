@@ -878,6 +878,44 @@ A log of what people ask Sage: who asked, which page they were on, what Sage did
 A "Follow-up" note under a question means it was not the first question in that chat. You can also ask Sage about this log, for example "what did the team ask Sage this week?".`,
   },
 
+  /* ─────────────────────────── Self Improvement ─────────────────────────── */
+  {
+    path: "/self-improvement",
+    title: "Self Improvement",
+    section: "System",
+    summary:
+      "A daily review of the portal that lists what could be better, for an owner or admin to approve, dismiss or turn into a task.",
+    body: `## What it's for
+Every morning the portal reviews itself and writes down a few ideas for making it better. You decide what happens to each one. Nothing is changed until you approve it. Owner and admin only.
+
+## Where the ideas come from
+- **Daily review:** it reads how the portal was used over the last two weeks: questions where Sage could not help or was marked not helpful, bug reports that are still open, and the pages people ask Sage about most.
+- **Code review:** Claude Code reads the code and the pages themselves and files what it finds here.
+
+## What's on the page
+- A search box, a switch for **Open / To review / Approved / Done / Dismissed / All**, and **Review now**.
+- A line saying when it last reviewed and what it read.
+- The list: the idea, the page it is about, what kind of change it is, roughly how much work, its status and when it was found.
+
+## How to…
+### Decide on an idea
+1. Click an idea to open it. You see what was seen, the change proposed, and the brief written for Claude Code.
+2. Click **Approve** to queue it to be built, or **Dismiss** if you don't want it. A dismissed idea is not suggested again.
+
+### Get an approved idea built
+An approved idea is picked up by Claude Code, which builds it and reports back here with a link to the change; the idea then shows **Done**. To build one right away, open it, click **Copy** next to the brief and paste it into Claude Code.
+
+### Track it as a task instead
+Open the idea and click **Add to Task List**. It becomes a Medium task owned by you; the button then opens that task.
+
+### Run a review now
+Click **Review now**. It takes up to a minute and tells you how many new ideas it added.
+
+## Good to know
+- The daily review only sees how the portal is used, not the screens themselves. A quiet week means few or no new ideas.
+- The same idea is never listed twice.`,
+  },
+
   /* ─────────────────────────── Technical Roadmap ─────────────────────────── */
   {
     path: "/technical-roadmap",

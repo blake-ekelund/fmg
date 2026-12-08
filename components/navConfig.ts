@@ -37,6 +37,7 @@ import {
   ListTree,
   Sparkles,
   History,
+  Lightbulb,
   PackagePlus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -437,6 +438,15 @@ export const navSections: readonly NavSection[] = [
         label: "Activity Log",
         href: "/activity",
         icon: History,
+        roles: ["owner", "admin"],
+      },
+      {
+        // A daily review of the portal: ideas for making it better, each to
+        // approve, dismiss or turn into a task (table improvement_ideas, filled
+        // by /api/cron/self-improvement and by Claude Code's code review).
+        label: "Self Improvement",
+        href: "/self-improvement",
+        icon: Lightbulb,
         roles: ["owner", "admin"],
       },
     ],

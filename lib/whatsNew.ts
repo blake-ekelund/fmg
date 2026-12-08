@@ -23,6 +23,24 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-self-improvement",
+    date: "2026-12-08",
+    title: "Self Improvement: the portal reviews itself every morning",
+    body:
+      "A new page under System lists ideas for making the portal better, drawn from where Sage fell short, open bug reports and the pages people ask about most. Open an idea to approve it, dismiss it or add it to the Task List. Nothing changes until you approve it.",
+    href: "/self-improvement",
+    linkLabel: "Open Self Improvement",
+  },
+  {
+    id: "2026-12-08-task-list-pills",
+    date: "2026-12-08",
+    title: "Task List: change status, priority and due date right in the list",
+    body:
+      "Status, priority and due date are now small coloured pills. Click one to change it without opening the task: status and priority open a short menu, the due date opens the calendar. Late tasks show in red and tasks due today in amber.",
+    href: "/task-list",
+    linkLabel: "Open Task List",
+  },
+  {
     id: "2026-12-08-customers-faster",
     date: "2026-12-08",
     title: "Customers filters faster, and switches lists without reloading",
