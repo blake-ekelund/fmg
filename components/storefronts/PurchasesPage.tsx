@@ -6,10 +6,13 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
+  CircleDot,
+  ListFilter,
   Loader2,
   Receipt,
   RefreshCw,
   Search,
+  Users,
   X,
 } from "lucide-react";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
@@ -47,13 +50,14 @@ type ViewKey = "orders" | "abandoned" | "archived";
 const VIEWS: ViewKey[] = ["orders", "abandoned", "archived"];
 const SOURCE_KEYS = Object.keys(ORDER_SOURCE_LABELS) as OrderSourceKey[];
 
-/** The manual Sync buttons — each calls /api/cron/<key>-order-sync. */
+/** What the Sync all button pulls from: each is /api/cron/<key>-order-sync. */
 type SyncKey = "markettime" | "faire" | "prebook";
 const SYNC_LABELS: Record<SyncKey, string> = {
   markettime: "MarketTime",
   faire: "Faire",
   prebook: "Prebooks",
 };
+const SYNC_KEYS = Object.keys(SYNC_LABELS) as SyncKey[];
 
 const money0 = (n: number) =>
   n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -279,8 +283,8 @@ export default function PurchasesPage() {
   }, [reload]);
 
   /**
-   * Manual "Sync <marketplace>" — pull open orders on demand instead of waiting
-   * for the cron. Both sync routes accept a signed-in user as well as the cron
+   * Manual "Sync all": pull open orders from every source on demand instead of
+   * waiting for the cron. The sync routes accept a signed-in user as well as the cron
    * Bearer, and both answer with the same envelope ({ checked, imported[],
    * failed[], note? }), so one handler covers them.
    *
@@ -289,52 +293,51 @@ export default function PurchasesPage() {
    * harmless — the unique index on (source, external_ref) makes a re-run a
    * no-op for anything already here.
    */
-  const [syncing, setSyncing] = useState<null | SyncKey>(null);
+  const [syncing, setSyncing] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
 
-  const runSync = useCallback(
-    async (which: SyncKey) => {
-      const label = SYNC_LABELS[which];
-      setSyncing(which);
-      setSyncNote(null);
-      try {
-        const res = await fetch(`/api/cron/${which}-order-sync`, {
-          headers: await authHeader(),
-          cache: "no-store",
-        });
-        const json = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(json?.error ?? `Failed (${res.status})`);
+  /** One source's sync: what to say about it, and whether the list changed. */
+  const syncOne = useCallback(async (which: SyncKey): Promise<{ note: string; changed: boolean }> => {
+    const label = SYNC_LABELS[which];
+    try {
+      const res = await fetch(`/api/cron/${which}-order-sync`, {
+        headers: await authHeader(),
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.error ?? `Failed (${res.status})`);
 
-        const imported = Array.isArray(json?.imported) ? json.imported.length : 0;
-        const failed = Array.isArray(json?.failed) ? json.failed.length : 0;
-        const checked = typeof json?.checked === "number" ? json.checked : null;
-        const restored = typeof json?.restored === "number" ? json.restored : 0;
-        // A route that is switched off answers with a note and no orders — say
-        // that, rather than reporting a cheerful "nothing new".
-        if (json?.note && imported === 0) {
-          setSyncNote(`${label}: ${json.note}`);
-        } else {
-          const parts = [
-            imported === 0
-              ? "nothing new"
-              : `${imported} new order${imported === 1 ? "" : "s"}`,
-          ];
-          // Restored = still open on the marketplace, so pulled back out of the
-          // archive. Worth saying: the row reappears without being re-imported.
-          if (restored > 0) parts.push(`${restored} restored from archive`);
-          if (checked !== null) parts.push(which === "prebook" ? `${checked} open` : `${checked} open on ${label}`);
-          if (failed > 0) parts.push(`${failed} failed to import — check the logs`);
-          setSyncNote(`${label}: ${parts.join(" · ")}`);
-        }
-        if (imported > 0 || restored > 0) await reload();
-      } catch (e) {
-        setSyncNote(`${label}: ${e instanceof Error ? e.message : String(e)}`);
-      } finally {
-        setSyncing(null);
-      }
-    },
-    [reload],
-  );
+      const imported = Array.isArray(json?.imported) ? json.imported.length : 0;
+      const failed = Array.isArray(json?.failed) ? json.failed.length : 0;
+      const checked = typeof json?.checked === "number" ? json.checked : null;
+      const restored = typeof json?.restored === "number" ? json.restored : 0;
+      // A route that is switched off answers with a note and no orders — say
+      // that, rather than reporting a cheerful "nothing new".
+      if (json?.note && imported === 0) return { note: `${label}: ${json.note}`, changed: false };
+      const parts = [imported === 0 ? "nothing new" : `${imported} new order${imported === 1 ? "" : "s"}`];
+      // Restored = still open on the marketplace, so pulled back out of the
+      // archive. Worth saying: the row reappears without being re-imported.
+      if (restored > 0) parts.push(`${restored} restored from archive`);
+      if (checked !== null) parts.push(which === "prebook" ? `${checked} open` : `${checked} open on ${label}`);
+      if (failed > 0) parts.push(`${failed} failed to import, check the logs`);
+      return { note: `${label}: ${parts.join(", ")}`, changed: imported > 0 || restored > 0 };
+    } catch (e) {
+      return { note: `${label}: ${e instanceof Error ? e.message : String(e)}`, changed: false };
+    }
+  }, []);
+
+  /** Sync all: every source at once. One that fails says so and the others still finish. */
+  const syncAll = useCallback(async () => {
+    setSyncing(true);
+    setSyncNote(null);
+    try {
+      const results = await Promise.all(SYNC_KEYS.map((k) => syncOne(k)));
+      setSyncNote(results.map((r) => r.note).join(" · "));
+      if (results.some((r) => r.changed)) await reload();
+    } finally {
+      setSyncing(false);
+    }
+  }, [syncOne, reload]);
 
   // Everything matching search + source + channel (but NOT the state tab), so
   // the tab counts reflect the other active filters. Marketplace orders arrive
@@ -461,6 +464,7 @@ export default function PurchasesPage() {
                 setPage(0);
               }}
               options={STATE_TABS.map((t) => ({ value: t.key, label: `${t.label} (${counts[t.key] ?? 0})` }))}
+              icon={<CircleDot size={15} className="icon-dot shrink-0" />}
               placeholder="All statuses"
               searchPlaceholder="Type a status…"
               noun="statuses"
@@ -472,6 +476,7 @@ export default function PurchasesPage() {
                 setPage(0);
               }}
               options={(["markettime", "faire", "prebook", "sassy", "ni"] as const).map((k) => ({ value: k, label: ORDER_SOURCE_LABELS[k] }))}
+              icon={<ListFilter size={15} className="icon-lines shrink-0" />}
               placeholder="All sources"
               searchPlaceholder="Type a source…"
               noun="sources"
@@ -483,6 +488,7 @@ export default function PurchasesPage() {
                 setPage(0);
               }}
               options={CHANNEL_OPTIONS}
+              icon={<Users size={15} className="icon-people shrink-0" />}
               placeholder="All channels"
               searchPlaceholder="Type a channel…"
               noun="channels"
@@ -493,24 +499,16 @@ export default function PurchasesPage() {
               </button>
             ) : null}
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              {(
-                [
-                  { key: "markettime", label: "Sync MarketTime" },
-                  { key: "faire", label: "Sync Faire" },
-                  { key: "prebook", label: "Sync prebooks" },
-                ] as const
-              ).map((b) => (
-                <button
-                  key={b.key}
-                  type="button"
-                  onClick={() => void runSync(b.key)}
-                  disabled={syncing !== null}
-                  className="glass-btn shrink-0"
-                >
-                  <RefreshCw size={14} className={syncing === b.key ? "animate-spin" : "icon-spin"} />
-                  {b.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => void syncAll()}
+                disabled={syncing}
+                title="Pull in new MarketTime, Faire and prebook orders now"
+                className="glass-btn shrink-0"
+              >
+                <RefreshCw size={14} className={syncing ? "animate-spin" : "icon-spin"} />
+                {syncing ? "Syncing…" : "Sync all"}
+              </button>
             </div>
           </div>
 

@@ -20,6 +20,7 @@ export default function MultiSelectFilter({
   noun = "selected",
   allLabel,
   title,
+  icon,
 }: {
   selected: string[];
   onChange: (values: string[]) => void;
@@ -30,6 +31,8 @@ export default function MultiSelectFilter({
   /** Adds a first row that ticks every choice at once, e.g. "Missing anything". */
   allLabel?: string;
   title?: string;
+  /** Shown before the label. Give it an icon-* class (app/globals.css) and it moves on hover. */
+  icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -84,6 +87,7 @@ export default function MultiSelectFilter({
         className="glass-btn w-full"
         title={title}
       >
+        {icon}
         <span className="truncate">{label}</span>
         <ChevronDown size={14} className={clsx("ml-auto opacity-60", open && "rotate-180")} />
       </button>

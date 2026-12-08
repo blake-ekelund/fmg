@@ -196,8 +196,9 @@ type Img = FileEntry & {
   productPart?: string;
   /** Product photos also show in these folders (their collection + category). */
   alsoIn?: string[];
-  /** Unsplash: small preview, credit, and the download ping a use must send. */
+  /** A small copy for the grid (Unsplash's own, or thumbOf for stored photos). */
   thumb?: string;
+  /** Unsplash: credit, and the download ping a use must send. */
   credit?: { name: string; profileUrl: string; unsplashUrl: string };
   downloadLocation?: string;
 };
@@ -228,18 +229,19 @@ async function walk(
   out: FileEntry[],
   heldFolders: Set<string>,
 ): Promise<void> {
-  if (depth > MAX_DEPTH || out.length >= MAX_IMAGES) return;
+  if (depth > MAX_DEPTH) return;
   const { data, error } = await supabaseServer.storage
     .from(BUCKET)
     .list(prefix, { limit: 1000, sortBy: { column: "created_at", order: "desc" } });
   if (error || !data) return;
-
+  // Subfolders are read side by side: one after another, a library with many
+  // folders took ten seconds to list. The newest MAX_IMAGES are kept afterwards.
+  const below: Promise<void>[] = [];
   for (const item of data) {
-    if (out.length >= MAX_IMAGES) break;
     const path = prefix ? `${prefix}/${item.name}` : item.name;
     // Folders come back with a null id — recurse into them.
     if ((item as { id: string | null }).id === null) {
-      await walk(path, depth + 1, out, heldFolders);
+      below.push(walk(path, depth + 1, out, heldFolders));
       continue;
     }
     if (prefix && item.name === PLACEHOLDER) {
@@ -260,6 +262,17 @@ async function walk(
       updatedAt: (item.updated_at ?? item.created_at ?? null) as string | null,
     });
   }
+  await Promise.all(below);
+}
+
+/**
+ * A small copy of a stored photo for the grid (Supabase resizes it on request
+ * and caches it): about 10 KB where the original is often 300 KB or more.
+ * Only for formats it can resize; anything else shows the original.
+ */
+function thumbOf(publicUrl: string): string | undefined {
+  if (!/\.(png|jpe?g|webp)$/i.test(publicUrl) || !publicUrl.includes("/storage/v1/object/public/")) return undefined;
+  return `${publicUrl.replace("/storage/v1/object/public/", "/storage/v1/render/image/public/")}?width=480&resize=contain&quality=70`;
 }
 
 /** Metadata rows; tolerates the `folder` / `uploaded_by` columns not being migrated yet. */
@@ -282,14 +295,12 @@ async function loadMeta(): Promise<MetaRow[]> {
 async function librarySnapshot(): Promise<{ images: Img[]; folders: Set<string>; meta: MetaRow[] }> {
   const files: FileEntry[] = [];
   const folders = new Set<string>();
-  await walk("", 0, files, folders);
-  files.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
-
-  const meta = await loadMeta();
-  const byPath = new Map(meta.map((m) => [m.path, m]));
   // Replaced files wait 30 days before deletion (sent emails still point at
   // them); they are not part of the library any more.
-  const retired = await retiredLibraryPaths();
+  const [, meta, retired] = await Promise.all([walk("", 0, files, folders), loadMeta(), retiredLibraryPaths()]);
+  files.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+  const byPath = new Map(meta.map((m) => [m.path, m]));
+
 
   const images: Img[] = files.filter((f) => !retired.has(f.path)).slice(0, MAX_IMAGES).map((f) => {
     const m = byPath.get(f.path);
@@ -297,6 +308,7 @@ async function librarySnapshot(): Promise<{ images: Img[]; folders: Set<string>;
     folders.add(folder);
     return {
       ...f,
+      thumb: thumbOf(f.url),
       title: m?.title ?? null,
       altText: m?.alt_text ?? null,
       description: m?.description ?? null,
@@ -468,6 +480,7 @@ async function productSnapshot(): Promise<{ images: Img[]; folders: Folder[] }> 
       const img: Img = {
         path: key,
         url: pub.publicUrl,
+        thumb: thumbOf(pub.publicUrl),
         size: 0,
         updatedAt: r.uploaded_at,
         title: meta?.title || `${productName} — ${r.asset_type}`,
@@ -497,6 +510,7 @@ async function productSnapshot(): Promise<{ images: Img[]; folders: Folder[] }> 
       const img: Img = {
         path: m.path,
         url: pub.publicUrl,
+        thumb: thumbOf(pub.publicUrl),
         size: 0,
         updatedAt: m.updated_at ?? null,
         title: m.title || null,

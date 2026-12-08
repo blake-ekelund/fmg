@@ -14,7 +14,7 @@ export const maxDuration = 120;
  * like Faire and MarketTime orders. Idempotent.
  *
  * Auth: Vercel cron Bearer CRON_SECRET, or a signed-in staff user (the Orders
- * page's "Sync prebooks" button). ?dry=1 reports without writing.
+ * page's "Sync all" button). ?dry=1 reports without writing.
  */
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;

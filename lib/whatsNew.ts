@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-sync-all-faster-images",
+    date: "2026-12-07",
+    title: "One Sync all button on Orders, and a faster Image Library",
+    body:
+      "Orders has one Sync all button in place of three: it checks MarketTime, Faire and prebooks together and tells you what each one found. The Image Library opens in about a second where it used to take ten, shows small copies of each picture so the grid fills in quickly, and comes back at once when you return to it.",
+    href: "/storefronts/purchases",
+    linkLabel: "Open Orders",
+  },
+  {
     id: "2026-12-07-sales-drill-down",
     date: "2026-12-07",
     title: "Sales Analysis now drills down to a single order line",

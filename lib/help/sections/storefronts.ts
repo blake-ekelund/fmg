@@ -24,7 +24,7 @@ Laid out like Products: one toolbar row, then a table.
 - A view switch first: **Orders** (real, completed business), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
 - A search box ("Search order #, buyer, email").
 - Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Holiday prebook, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
-- **Sync MarketTime**, **Sync Faire** and **Sync prebooks** buttons (right end of the toolbar) — pull in new orders right now instead of waiting for the automatic sync (every 30 minutes).
+- A **Sync all** button (right end of the toolbar) pulls in new MarketTime, Faire and prebook orders right now, all at once, instead of waiting for the automatic sync (every 30 minutes).
 - The table: Order, Placed, Ship by, Shipped, Channel, Buyer, Items, Total, Status. Click any column heading to sort; click again to flip the direction.
 - For Faire, MarketTime and prebook orders the Buyer cell also shows which Fishbowl customer the order will book under (green "→ name"), or an amber **No customer match** flag.
 - Under the table: how many are showing and the dollar total of those orders; 25 per page with **Previous** / **Next**.
@@ -42,8 +42,8 @@ Laid out like Products: one toolbar row, then a table.
 3. Click an order row to open it and use **Create Fishbowl estimate** or **Mark manually** (see the order detail page guide).
 
 ### Pull in new Faire or MarketTime orders right now
-1. Click **Sync Faire** or **Sync MarketTime**.
-2. Wait for the spinning icon to stop. A line appears under the toolbar, e.g. "Faire: 2 new orders · 14 open on Faire", or "nothing new".
+1. Click **Sync all**. It checks MarketTime, Faire and prebooks together.
+2. Wait for the spinning icon to stop. A line appears under the toolbar with a result for each, e.g. "MarketTime: nothing new, 6 open on MarketTime · Faire: 2 new orders, 14 open on Faire · Prebooks: nothing new, 3 open". If one of them could not be reached, its part of the line says why and the other two still finish.
 3. If it says some "failed to import", tell whoever looks after the integration — those orders did not come in.
 
 Clicking Sync twice is harmless; orders already on the page are not duplicated.
@@ -56,7 +56,7 @@ Clicking Sync twice is harmless; orders already on the page are not duplicated.
 Prebook requests come from the Sassy and NI storefronts — mostly wholesale buyers — reserving holiday product before the season. No payment is taken; the buyer is invoiced on NET 30 terms.
 1. Set the source filter to **Holiday prebook**. Each prebook is an order numbered like **3F9A12C0-PREBOOK** — that number is also its Customer PO in Fishbowl.
 2. Click a row to see its invoice. Quantities are in single units, the way Fishbowl counts them: a case of 6 mini hand crèmes shows as 6 at $5.00 (the case count is next to the item name).
-3. New prebooks come in by themselves about every 30 minutes (or click **Sync prebooks**) and are sent to Fishbowl as an estimate within 15 minutes, under the buyer's matched Fishbowl customer.
+3. New prebooks come in by themselves about every 30 minutes (or click **Sync all**) and are sent to Fishbowl as an estimate within 15 minutes, under the buyer's matched Fishbowl customer.
 4. If the row says **No customer match**, the buyer isn't in Fishbowl yet: open the order and **Assign customer** (or create the customer in Fishbowl first), then **Create Fishbowl estimate**.
 
 Prebooks someone already keyed into Fishbowl by hand are safe: before sending one, the app checks Fishbowl for an SO for the same customer with the same holiday items, and if it finds one it stops and tells you the SO number. Use **Mark manually** on that order instead.
@@ -86,7 +86,7 @@ Orders you archive stay archived, even if Faire or MarketTime still has them ope
 Once cancelled, FMG won't enter it in Fishbowl, email the customer about shipping, or charge a saved card for it. It shows as **Cancelled** and can be found with the status filter. **Undo cancel** puts it back.
 
 ## Good to know
-- **Syncing only imports.** Sync Faire / Sync MarketTime add orders to this page; they never push anything into Fishbowl by themselves.
+- **Syncing only imports.** Sync all adds orders to this page; it never pushes anything into Fishbowl by itself.
 - **Automatic syncs:** Faire and MarketTime are also checked automatically about every 30 minutes.
 - **Automatic Fishbowl entry:** new storefront orders are pushed into Fishbowl as estimates automatically (right after checkout, plus a backstop check every 15 minutes). Marketplace orders with a matched customer are pushed the same way. Unpaid D2C checkouts are never pushed. If the 3PL (Point B) is short on stock, the order is held as **Needs Fishbowl** and retried automatically once stock arrives.
 - **Automatic tracking:** about every 30 minutes the app checks Fishbowl for shipped cartons and fills in tracking. For storefront orders this also emails the customer a "your order shipped" message (once only).

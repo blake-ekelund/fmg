@@ -20,7 +20,7 @@ import {
   FolderInput,
 } from "lucide-react";
 import { uploadToFolder } from "@/lib/images/client";
-import { listImages, createFolder, deleteFolder, deleteImages, refileImages, trackUnsplashUse } from "./api";
+import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
 import MoveToFolderDrawer, { type MoveTarget } from "./MoveToFolderDrawer";
 import { useUser } from "@/components/UserContext";
@@ -133,13 +133,30 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const { profile } = useUser();
   const canChange = (i: LibraryImage) =>
     i.source === "library" && (canEdit || (!!profile?.id && i.uploadedBy === profile.id));
-  const [images, setImages] = useState<LibraryImage[]>([]);
+  const picking = !!pick;
+  // The pickers have their own Unsplash tab (it credits the photographer
+  // and records the use), so picking leaves the Unsplash folders out.
+  const forView = useCallback(
+    (res: { images: LibraryImage[]; folders: LibraryFolder[] }) => ({
+      images: picking ? res.images.filter((i) => i.source !== "unsplash") : res.images,
+      folders: picking ? res.folders.filter((f) => !f.id.startsWith(UNSPLASH_FOLDER)) : res.folders,
+    }),
+    [picking],
+  );
+  // What was listed last time in this tab shows at once; load() then refreshes it.
+  const [images, setImages] = useState<LibraryImage[]>(() => {
+    const last = lastImageListing();
+    return last ? forView(last).images : [];
+  });
   // Pick mode with a size filter: each image's real size, read as its thumbnail loads.
   const [dims, setDims] = useState<Record<string, [number, number]>>({});
   const [showSmall, setShowSmall] = useState(false);
   const sizeFilter = pick?.sizeFilter;
-  const [folderList, setFolderList] = useState<LibraryFolder[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [folderList, setFolderList] = useState<LibraryFolder[]>(() => {
+    const last = lastImageListing();
+    return last ? forView(last).folders : [];
+  });
+  const [loading, setLoading] = useState(() => !lastImageListing());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -171,21 +188,18 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const fileRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const picking = !!pick;
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await listImages();
-      // The pickers have their own Unsplash tab (it credits the photographer
-      // and records the use), so picking leaves the Unsplash folders out.
-      setImages(picking ? res.images.filter((i) => i.source !== "unsplash") : res.images);
-      setFolderList(picking ? res.folders.filter((f) => !f.id.startsWith(UNSPLASH_FOLDER)) : res.folders);
+      const res = forView(await listImages());
+      setImages(res.images);
+      setFolderList(res.folders);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't load images.");
     } finally {
       setLoading(false);
     }
-  }, [picking]);
+  }, [forView]);
 
   useEffect(() => {
     void load();
@@ -277,7 +291,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           path: pathName(f.id),
           depth: depthOf(f.id) - 1,
           count: folderStats.get(f.id)?.count ?? 0,
-          thumb: folderStats.get(f.id)?.thumbs[0]?.url ?? null,
+          thumb: folderStats.get(f.id)?.thumbs[0]?.thumb ?? folderStats.get(f.id)?.thumbs[0]?.url ?? null,
         }))
         .sort((a, b) => a.path.localeCompare(b.path)),
     [folderList, nameOf, pathName, folderStats],
@@ -623,6 +637,10 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
               alt=""
               draggable={false}
               loading="lazy"
+              decoding="async"
+              onError={(e) => {
+                if (e.currentTarget.src !== cover.url) e.currentTarget.src = cover.url;
+              }}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -1046,10 +1064,14 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={img.thumb ?? img.url}
+                      src={sizeFilter && img.source !== "unsplash" ? img.url : (img.thumb ?? img.url)}
                       alt={img.altText ?? fileName(img.path)}
                       draggable={false}
                       loading="lazy"
+                      decoding="async"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== img.url) e.currentTarget.src = img.url;
+                      }}
                       className="h-full w-full object-contain p-2"
                       onLoad={
                         sizeFilter

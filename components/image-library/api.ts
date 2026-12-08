@@ -16,14 +16,22 @@ export async function trackUnsplashUse(downloadLocation: string): Promise<void> 
   }).catch(() => undefined);
 }
 
-export async function listImages(): Promise<{ images: LibraryImage[]; folders: LibraryFolder[] }> {
+type Listing = { images: LibraryImage[]; folders: LibraryFolder[] };
+
+/** The last listing fetched in this tab, so coming back to the library (or
+ *  opening a picker) shows at once while a fresh copy loads behind it. */
+let lastListing: Listing | null = null;
+export const lastImageListing = (): Listing | null => lastListing;
+
+export async function listImages(): Promise<Listing> {
   const res = await fetch("/api/email/images", { headers: await authHeader() });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error ?? "Couldn't load images.");
-  return {
+  lastListing = {
     images: (json.images ?? []) as LibraryImage[],
     folders: (json.folders ?? []) as LibraryFolder[],
   };
+  return lastListing;
 }
 
 /** Create a folder (inside `parent` when given). Returns the id it was saved as. */
