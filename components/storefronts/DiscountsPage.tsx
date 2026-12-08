@@ -3,19 +3,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
+  CircleDot,
+  Copy,
   List,
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   TicketPercent,
   Trash2,
   X,
 } from "lucide-react";
 import clsx from "clsx";
-import TickBox from "@/components/ui/TickBox";
 import PageMeta from "@/components/PageMeta";
 import {
   Pager,
@@ -49,9 +52,10 @@ import {
   type Status,
 } from "./discounts/shared";
 
-type SortKey = "code" | "value" | "status" | "window" | "uses" | "spent" | "discount";
+type SortKey = "code" | "store" | "value" | "status" | "window" | "uses" | "spent" | "discount";
 type SortDir = "asc" | "desc";
 const NUMERIC_KEYS = new Set<SortKey>(["value", "uses", "spent", "discount"]);
+const STORE_RANK: Record<Discount["brand"], number> = { Sassy: 0, NI: 1, both: 2 };
 const STATUS_RANK: Record<Status, number> = { active: 0, scheduled: 1, expired: 2, paused: 3 };
 
 const PAGE_SIZE = 25;
@@ -75,6 +79,7 @@ export default function DiscountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [needsMigration, setNeedsMigration] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // What's open. Ids rather than rows, so each always shows the latest copy.
   const [wizard, setWizard] = useState<{ editingId: string | null } | null>(null);
@@ -217,6 +222,9 @@ export default function DiscountsPage() {
           case "code":
             c = a.code.localeCompare(b.code);
             break;
+          case "store":
+            c = STORE_RANK[a.brand] - STORE_RANK[b.brand];
+            break;
           case "value":
             c = a.value - b.value;
             break;
@@ -289,6 +297,17 @@ export default function DiscountsPage() {
       }
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** Copy the code as shoppers type it, and tick the button for a moment. */
+  async function copyCode(d: Discount) {
+    try {
+      await navigator.clipboard.writeText(d.code);
+      setCopiedId(d.id);
+      window.setTimeout(() => setCopiedId((id) => (id === d.id ? null : id)), 1500);
+    } catch {
+      setError("Couldn't copy the code. Select it and copy it by hand.");
     }
   }
 
@@ -384,8 +403,11 @@ export default function DiscountsPage() {
       {/* One toolbar row, like Products. Status counts follow the store
           toggle in the top bar; usage totals live in the table footer. */}
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-[200px] max-w-[420px] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+        <div className="group relative min-w-[200px] max-w-[420px] flex-1">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle transition-[transform,color] duration-300 group-focus-within:scale-110 group-focus-within:-rotate-12 group-focus-within:text-brand-600 motion-reduce:transition-none"
+          />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -408,6 +430,7 @@ export default function DiscountsPage() {
           selected={statusFilter}
           onChange={(v) => setStatusFilter(STATUS_ORDER.filter((k) => v.includes(k)))}
           options={STATUS_ORDER.map((k) => ({ value: k, label: `${STATUS_LABEL[k]} (${statusCounts[k]})` }))}
+          icon={<CircleDot size={15} className="icon-dot shrink-0" />}
           placeholder="All statuses"
           searchPlaceholder="Type a status…"
           noun="statuses"
@@ -419,14 +442,15 @@ export default function DiscountsPage() {
             { value: "shared", label: `Shared code (${kindCounts.shared})` },
             { value: "single", label: `Single-use codes (${kindCounts.single})` },
           ]}
+          icon={<TicketPercent size={15} className="icon-sway shrink-0" />}
           placeholder="All code types"
           searchPlaceholder="Type a code type…"
           noun="types"
           title="A shared code everyone types, or a batch of one-time codes"
         />
         {isFiltering ? (
-          <button type="button" onClick={clearFilters} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
-            <X size={12} /> Clear filters
+          <button type="button" onClick={clearFilters} className="sales-fade group inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
+            <RotateCcw size={12} className="transition-transform duration-500 group-hover:-rotate-180 motion-reduce:transition-none" /> Reset filters
           </button>
         ) : null}
         <div className="ml-auto shrink-0">
@@ -444,7 +468,7 @@ export default function DiscountsPage() {
         <div className="glass-card overflow-x-auto">
           <table className="w-full text-xs">
             <TableHead
-              cols={["Code", "Discount", "Status", "Dates", "Uses", "Spent", "Discount given", ""].map((label) => ({ label }))}
+              cols={["Code", "Store", "Discount", "Status", "Uses", "Sales", "Discount given", ""].map((label) => ({ label }))}
             />
             <SkeletonRows cols={8} />
           </table>
@@ -492,16 +516,21 @@ export default function DiscountsPage() {
                   <thead className="glass-table-head">
                     <tr>
                       <SortHeader label="Code" sortKey="code" />
+                      <SortHeader label="Store" sortKey="store" />
                       <SortHeader label="Discount" sortKey="value" />
                       <SortHeader label="Status" sortKey="status" />
-                      <SortHeader label="Dates" sortKey="window" />
                       <SortHeader label="Uses" sortKey="uses" numeric />
-                      <SortHeader label="Spent" sortKey="spent" numeric />
+                      <SortHeader label="Sales" sortKey="spent" numeric />
                       <SortHeader label="Discount given" sortKey="discount" numeric />
-                      <th className="px-4 py-2.5" />
+                      <th scope="col" className="px-4 py-2.5 text-left text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                        On / off
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="glass-rows">
+                  <tbody
+                    key={[storeFilter, query, statusFilter.join(), kindFilter.join(), sortKey, sortDir, clampedPage].join("|")}
+                    className="glass-rows rows-settle"
+                  >
                     {paged.map((d) => {
                       const status = statusOf(d);
                       const m = metricFor(d);
@@ -516,7 +545,7 @@ export default function DiscountsPage() {
                           key={d.id}
                           onClick={() => setDetailId(d.id)}
                           className={clsx(
-                            "cursor-pointer transition-colors hover:bg-white/60",
+                            "group cursor-pointer transition-colors hover:bg-white/60",
                             detailId === d.id && "bg-brand-50/60",
                           )}
                         >
@@ -534,22 +563,32 @@ export default function DiscountsPage() {
                               >
                                 {d.code}
                               </button>
-                              {d.unique_codes ? (
-                                <span className="rounded-full border border-brand-900/8 bg-white/60 px-2 py-0.5 text-[10px] font-medium text-ink-muted">
-                                  Single-use
-                                </span>
-                              ) : null}
+                              <button
+                                type="button"
+                                onClick={stop(() => void copyCode(d))}
+                                aria-label={`Copy ${d.code}`}
+                                title={copiedId === d.id ? "Copied" : "Copy the code"}
+                                className={clsx(
+                                  "rounded-md p-1 transition",
+                                  copiedId === d.id
+                                    ? "text-positive"
+                                    : "text-ink-subtle opacity-0 hover:bg-brand-50/80 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100",
+                                )}
+                              >
+                                {copiedId === d.id ? <Check size={13} /> : <Copy size={13} />}
+                              </button>
                             </div>
-                            {/* Brand lives here rather than in its own column —
-                                it's an attribute of the code. */}
                             <div className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-subtle">
-                              <span>{BRAND_LABEL[d.brand]}</span>
+                              <span className="whitespace-nowrap">{d.unique_codes ? "Single-use codes" : "One code for everyone"}</span>
                               {d.note ? (
                                 <span className="max-w-[180px] truncate" title={d.note}>
                                   · {d.note}
                                 </span>
                               ) : null}
                             </div>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 align-top font-medium text-ink-secondary">
+                            {BRAND_LABEL[d.brand]}
                           </td>
                           <td className="px-4 py-3 align-top">
                             <div className="whitespace-nowrap font-medium text-ink">
@@ -571,9 +610,7 @@ export default function DiscountsPage() {
                             <span className={clsx("rounded-full border px-2 py-0.5 text-[11px] font-medium", STATUS_CHIP[status])}>
                               {STATUS_LABEL[status]}
                             </span>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3 align-top text-xs text-ink-muted">
-                            {dateWindowLabel(d)}
+                            <div className="mt-1 whitespace-nowrap text-[11px] text-ink-subtle">{dateWindowLabel(d)}</div>
                           </td>
                           <td className="px-4 py-3 text-right align-top tabular-nums text-ink-secondary">
                             {d.unique_codes ? (
@@ -602,34 +639,40 @@ export default function DiscountsPage() {
                             {!d.unique_codes && m.uses > 0 ? fmtMoney(m.discount) : <span className="text-ink-subtle">—</span>}
                           </td>
                           <td className="px-4 py-3 align-top">
-                            <div className="flex items-center justify-end gap-1">
-                              {busyId === d.id ? (
-                                <Loader2 size={15} className="mr-1 animate-spin text-ink-subtle" />
-                              ) : (
-                                <span className="mr-1 inline-flex" title={!canEdit ? (d.active ? "On" : "Paused") : d.active ? "On — click to pause" : "Paused — click to turn on"}>
-                                  <TickBox
-                                    state={d.active ? "all" : "none"}
-                                    label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
-                                    onToggle={() => void toggleActive(d)}
-                                    disabled={!canEdit}
-                                  />
-                                </span>
-                              )}
-                              {d.unique_codes ? (
-                                <RowIcon label={`Manage codes for ${d.code}`} title="Codes" onClick={stop(() => setCodesFor(d))}>
-                                  <List size={14} />
-                                </RowIcon>
-                              ) : null}
-                              {canEdit ? (
-                                <>
-                                  <RowIcon label={`Edit ${d.code}`} title="Edit" onClick={stop(() => setWizard({ editingId: d.id }))}>
-                                    <Pencil size={14} />
-                                  </RowIcon>
-                                  <RowIcon label={`Delete ${d.code}`} title="Delete" danger onClick={stop(() => askDelete(d))}>
-                                    <Trash2 size={14} />
-                                  </RowIcon>
-                                </>
-                              ) : null}
+                            <div className="flex items-center gap-1.5">
+                              <OnOffSwitch
+                                on={d.active}
+                                busy={busyId === d.id}
+                                disabled={!canEdit}
+                                label={d.active ? `Pause ${d.code}` : `Turn on ${d.code}`}
+                                title={
+                                  !canEdit
+                                    ? d.active ? "On" : "Off"
+                                    : status === "expired"
+                                      ? "On, but past its end date. Edit the dates to bring it back."
+                                      : d.active
+                                        ? "On. Click to pause it."
+                                        : "Off. Click to turn it on."
+                                }
+                                onToggle={() => void toggleActive(d)}
+                              />
+                              <div className="ml-auto flex items-center gap-1">
+                                {d.unique_codes ? (
+                                  <RowButton label={`Manage codes for ${d.code}`} onClick={stop(() => setCodesFor(d))}>
+                                    <List size={12} /> Codes
+                                  </RowButton>
+                                ) : null}
+                                {canEdit ? (
+                                  <>
+                                    <RowButton label={`Edit ${d.code}`} onClick={stop(() => setWizard({ editingId: d.id }))}>
+                                      <Pencil size={12} /> Edit
+                                    </RowButton>
+                                    <RowIcon label={`Delete ${d.code}`} title="Delete" danger onClick={stop(() => askDelete(d))}>
+                                      <Trash2 size={14} />
+                                    </RowIcon>
+                                  </>
+                                ) : null}
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -707,18 +750,15 @@ export default function DiscountsPage() {
                         </button>
 
                         {/* Active toggle stays top-right, thumb-reachable */}
-                        {busyId === d.id ? (
-                          <Loader2 size={15} className="mt-1 shrink-0 animate-spin text-ink-subtle" />
-                        ) : (
-                          <span className="mt-0.5 inline-flex shrink-0">
-                            <TickBox
-                              state={d.active ? "all" : "none"}
-                              label={d.active ? `Pause ${d.code}` : `Activate ${d.code}`}
-                              onToggle={() => void toggleActive(d)}
-                              disabled={!canEdit}
-                            />
-                          </span>
-                        )}
+                        <span className="mt-0.5 inline-flex shrink-0">
+                          <OnOffSwitch
+                            on={d.active}
+                            busy={busyId === d.id}
+                            disabled={!canEdit}
+                            label={d.active ? `Pause ${d.code}` : `Turn on ${d.code}`}
+                            onToggle={() => void toggleActive(d)}
+                          />
+                        </span>
                       </div>
                     </li>
                   );
@@ -786,6 +826,82 @@ export default function DiscountsPage() {
         />
       ) : null}
     </div>
+  );
+}
+
+/** On or off, said in a word: the switch that pauses a code. */
+function OnOffSwitch({
+  on,
+  busy,
+  disabled,
+  label,
+  title,
+  onToggle,
+}: {
+  on: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+  label: string;
+  title?: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      title={title}
+      disabled={disabled || busy}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={clsx(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-1 text-[11px] font-medium transition",
+        on ? "text-brand-700" : "text-ink-muted",
+        disabled ? "cursor-default opacity-60" : "hover:text-ink",
+      )}
+    >
+      <span
+        className={clsx(
+          "relative inline-flex h-[18px] w-8 items-center rounded-full transition-colors duration-200",
+          on ? "bg-brand-700" : "bg-brand-900/15",
+        )}
+      >
+        <span
+          className={clsx(
+            "inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform duration-200",
+            on ? "translate-x-4" : "translate-x-0.5",
+          )}
+        />
+      </span>
+      <span className="inline-flex w-5 justify-start">
+        {busy ? <Loader2 size={12} className="animate-spin" /> : on ? "On" : "Off"}
+      </span>
+    </button>
+  );
+}
+
+/** A row button that says what it does. */
+function RowButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: (e: React.MouseEvent) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="inline-flex items-center gap-1 rounded-lg border border-brand-900/10 bg-white/60 px-2 py-1 text-[11px] font-medium text-ink-secondary transition hover:border-brand-900/20 hover:bg-white hover:text-ink"
+    >
+      {children}
+    </button>
   );
 }
 

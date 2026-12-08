@@ -333,7 +333,7 @@ const DATASETS: Record<string, Dataset> = {
   },
   discounts: {
     title: "Discount codes",
-    description: "Storefront discounts (the Discounts page). kind percent|fixed|free_item|free_shipping (value = the percent or dollars); brand Sassy|NI|both; unique_codes = batch of one-time codes.",
+    description: "Storefront discounts (the Discounts page). kind percent|fixed|free_item|free_shipping (value = the percent or dollars); brand = which STORE honors it: Sassy|NI|both; unique_codes = batch of one-time codes. scope_kind 'include' = limited to certain products (the page shows which). A code has NO customer-type setting: retail and wholesale shoppers on that store can both use it. Usage (uses, sales, discount given) is on the page, not in this dataset.",
     source: "storefront_discounts",
     page: "/storefronts/discounts",
     columns: {

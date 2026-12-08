@@ -245,10 +245,11 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 ## What's on the page
 Laid out like Products: one toolbar row, then a table.
 - A **Search codes** box, a status filter with counts (**All statuses**, **Active**, **Scheduled**, **Expired**, **Paused**) and a **New code** button at the right end of the toolbar.
-- The codes table: **Code**, **Discount**, **Status**, **Dates**, **Uses**, **Spent**, **Discount given** — click a heading to sort. Codes limited to certain products show what they apply to; batches show a **Single-use** tag and "redeemed / generated".
+- The codes table: **Code**, **Store**, **Discount**, **Status** (with its dates underneath), **Uses**, **Sales**, **Discount given** — click a heading to sort. Under each code it says whether it is one code for everyone or single-use codes; hover a row for a copy button beside the code. Codes limited to certain products show what they apply to; batches show "redeemed / generated".
 - Click a row to open the code's detail panel.
-- Row buttons: a checkbox that pauses/activates the code, **Codes** (for single-use batches), **Edit** (pencil), and a trash icon to delete.
-- The table footer totals **Uses**, **Spent** and **Discount given** for the codes shown. Under the table: how many are showing; 25 codes per page.
+- Row buttons: an **On / Off** switch that pauses the code or turns it back on, **Codes** (for single-use batches), **Edit**, and a trash icon to delete.
+- A code belongs to a store, not a customer type: retail and wholesale shoppers on that store can both use it.
+- The table footer totals **Uses**, **Sales** and **Discount given** for the codes shown. Under the table: how many are showing; 25 codes per page.
 - The brand switch in the top bar filters the page: picking Sassy or NI shows that store's codes plus codes for both stores, and the usage numbers switch to that store.
 
 ### Status

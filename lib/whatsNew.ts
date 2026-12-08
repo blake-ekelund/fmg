@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-discounts-table",
+    date: "2026-12-08",
+    title: "Discounts: a clearer table, with an On / Off switch on every code",
+    body:
+      "Each code now shows its store in its own column and its dates under its status. Pausing a code is a labelled On / Off switch, Codes and Edit are buttons that say what they do, and hovering a row gives you a button to copy the code.",
+    href: "/storefronts/discounts",
+    linkLabel: "Open Discounts",
+  },
+  {
     id: "2026-12-08-lists-settle-everywhere",
     date: "2026-12-08",
     title: "Every list now settles in when you filter, sort or change page",
