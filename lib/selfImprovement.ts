@@ -97,7 +97,7 @@ export async function fileIdeas(ideas: NewIdea[], source: IdeaSource): Promise<{
 
 /* ─── What the daily review reads ─── */
 
-type SageMiss = { page: string; question: string; ended: string; asked_by_role: string | null };
+type SageMiss = { page: string; asked: string; question: string; ended: string; asked_by_role: string | null };
 type Signals = {
   sageMisses: SageMiss[];
   bugReports: { title: string; details: string; notes: string; reported: string }[];
@@ -110,13 +110,19 @@ const DAYS = 14;
 async function gather(): Promise<Signals> {
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
 
-  const [sage, bugs, listed] = await Promise.all([
+  // resolved_at (migration 20261204080000) marks a miss an owner already dealt
+  // with; without the column the log still reads, it just can't skip those.
+  const sageLog = (columns: string) =>
     supabaseServer
       .from("sage_usage_events")
-      .select("pathname, page_title, question, outcome, rating, tool_error_count, role, turn")
+      .select(columns)
       .gte("created_at", since)
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(1000);
+  const SAGE_COLUMNS = "created_at, pathname, page_title, question, outcome, rating, tool_error_count, role, turn";
+
+  const [sageFirst, bugs, listed] = await Promise.all([
+    sageLog(SAGE_COLUMNS + ", resolved_at"),
     supabaseServer
       .from("tasks")
       .select("name, description, notes, created_at, status")
@@ -136,14 +142,18 @@ async function gather(): Promise<Signals> {
     tool_error_count: number;
     role: string | null;
     turn: number;
+    created_at: string;
+    resolved_at?: string | null;
   };
-  const rows = (sage.data ?? []) as SageRow[];
+  const sage = sageFirst.error ? await sageLog(SAGE_COLUMNS) : sageFirst;
+  const rows = ((sage.data ?? []) as unknown as SageRow[]).filter((r) => !r.resolved_at);
 
   const sageMisses: SageMiss[] = rows
     .filter((r) => r.outcome !== "answered" || r.rating === -1 || r.tool_error_count > 0)
     .slice(0, 60)
     .map((r) => ({
       page: r.pathname ?? "",
+      asked: r.created_at.slice(0, 10),
       question: r.question.slice(0, 400),
       ended:
         r.rating === -1
@@ -201,6 +211,7 @@ Each day you are given what the last two weeks of use show: questions where Sage
 - Do not repeat anything in the "already on the list" section, including ideas that were dismissed.
 - Several questions about the same thing on one page usually mean the page should show or explain that thing itself.
 - A question Sage could not answer usually means Sage is missing a lookup or a guide page, or the page lacks a feature.
+- Each Sage question has the date it was asked. Sage is improved often, so a miss from more than a few days ago may already be fixed: only raise it if the same thing was also missed recently, and say in "why" when it was last seen.
 - Write for a non-technical owner: plain words, short sentences, no jargon, no internal identifiers in title, why or suggestion.
 - "brief" is for the engineer (Claude Code): say which page (its path), what to change, what done looks like, and what evidence prompted it. It may be technical. Do not include anyone's name or email.
 - "area" is the page path the idea is about (for example /customers), or "sage" for the assistant, or "" for the whole portal.

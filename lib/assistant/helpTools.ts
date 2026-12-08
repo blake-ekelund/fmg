@@ -2499,7 +2499,150 @@ const siteInventory: HelpTool = {
   },
 };
 
+/* One sales order, whole. query_data can list orders and list lines, but its
+   order rows carry no id to join the lines on and only a dozen columns, so
+   "show me everything on SO 12345" had no answer. This reads the order, its
+   lines and its shipments in one go (the same three tables the invoice uses). */
+const getSalesOrder: HelpTool = {
+  page: "/sales",
+  status: "Opening the order…",
+  def: {
+    name: "get_sales_order",
+    description:
+      "Every detail of ONE Fishbowl sales order: who it is billed and shipped to (full addresses), contact, PO, status, the created / issued / completed dates, sales rep, payment terms, carrier and ship service, custom fields, the order total, every line (part number, description, type, quantity ordered and fulfilled, price, cost) and every shipment with its tracking number. Use whenever someone asks to see, open, show or check a specific sales order, or asks what was on an order, where it shipped, or its tracking. Look it up by the SO number, or by the customer's PO number if that is what they gave you. If several orders match (a PO used twice, or a partial number), the result lists them so you can ask which one. To FIND orders (by customer, date, status…) use query_data on sales_orders first, then call this with the number.",
+    input_schema: {
+      type: "object",
+      properties: {
+        order_number: { type: "string", description: "The Fishbowl SO number, exactly as written (e.g. 48213)." },
+        customer_po: { type: "string", description: "The customer's PO number, if that is what you were given instead." },
+      },
+    },
+  },
+  async run(input) {
+    const num = str(input.order_number, 60).replace(/^(so|order)\s*#?\s*/i, "").replace(/^#/, "");
+    const po = str(input.customer_po, 80);
+    if (!num && !po) return { result: { error: "Give an order number or a customer PO number." } };
+
+    const ORDER =
+      "id, num, status, customerid, billtoname, billtoaddress, billtocity, billtostate, billtozip, billtocountry, customercontact, email, phone, customerpo, shiptoname, shiptoaddress, shiptocity, shiptostate, shiptozip, shiptocountry, datecreated, dateissued, datecompleted, totalprice, channel, salesman, payment_terms, fob_point, carrier, ship_service, customfields";
+    const find = (col: "num" | "customerpo", value: string, exact: boolean) => {
+      // The full table, not sales_orders_current: that view leaves out the
+      // created / issued dates and the invoice fields.
+      const q = supabaseServer.from("sales_orders_raw").select(ORDER).order("id", { ascending: false }).limit(12);
+      return exact ? q.eq(col, value) : q.ilike(col, "%" + value.replace(/[%_\\]/g, "") + "%");
+    };
+    // Exact first; a near match only when nothing has that exact number.
+    const col = num ? "num" : "customerpo";
+    const value = num || po;
+    let { data, error } = await find(col, value, true);
+    if (!error && !data?.length) ({ data, error } = await find(col, value, false));
+    if (error) throw new Error("The order could not be read (" + error.message + ").");
+    // While a sync is landing the table briefly holds two copies of an order.
+    const seen = new Set<unknown>();
+    const orders = ((data ?? []) as unknown as Record<string, unknown>[]).filter((o) => !seen.has(o.id) && seen.add(o.id)).slice(0, 6);
+    if (!orders.length) {
+      return { result: { found: false, tell_the_user: "No sales order has that " + (num ? "number" : "PO number") + ". Orders arrive from Fishbowl a few times a day, so one entered in the last few hours may not be here yet." } };
+    }
+    if (orders.length > 1) {
+      return {
+        result: {
+          found: "several",
+          ask_which: orders.map((o) => ({
+            order_number: o.num,
+            customer: o.billtoname,
+            customer_po: o.customerpo,
+            status: o.status,
+            created: o.datecreated,
+            total: o.totalprice,
+          })),
+        },
+      };
+    }
+
+    const o = orders[0];
+    const soid = o.id as number;
+    const [items, ships] = await Promise.all([
+      supabaseServer
+        .from("so_items_current")
+        .select("solineitem, productnum, description, typename, qtyordered, qtyfulfilled, totalprice, totalcost")
+        .eq("soid", soid)
+        .order("solineitem", { ascending: true })
+        .limit(500),
+      supabaseServer
+        .from("so_shipments_raw")
+        .select("shipmentnum, dateshipped, carrier, tracking_num, carton_num")
+        .eq("soid", soid)
+        .order("carton_num", { ascending: true })
+        .limit(200),
+    ]);
+    if (items.error) throw new Error("The order's lines could not be read (" + items.error.message + ").");
+
+    type Line = { solineitem: number | null; productnum: string | null; description: string | null; typename: string | null; qtyordered: number | null; qtyfulfilled: number | null; totalprice: number | null; totalcost: number | null };
+    const lines = (items.data ?? []) as Line[];
+    const sum = (k: "totalprice" | "totalcost" | "qtyordered" | "qtyfulfilled", only?: (l: Line) => boolean) =>
+      Math.round(lines.filter(only ?? (() => true)).reduce((t, l) => t + (Number(l[k]) || 0), 0) * 100) / 100;
+    const isSale = (l: Line) => (l.typename ?? "").toLowerCase() === "sale";
+    const address = (a: unknown, c: unknown, st: unknown, z: unknown, country: unknown) =>
+      [a, [c, st].filter(Boolean).join(", "), z, country].filter(Boolean).join(" · ") || null;
+
+    type Ship = { shipmentnum: string | null; dateshipped: string | null; carrier: string | null; tracking_num: string | null; carton_num: number | null };
+    const shipments = ((ships.data ?? []) as Ship[]).filter((sh) => (sh.tracking_num ?? "").trim());
+
+    return {
+      result: {
+        found: true,
+        order_number: o.num,
+        status: o.status,
+        channel: o.channel,
+        customer: { id: o.customerid, name: o.billtoname, contact: o.customercontact, email: o.email, phone: o.phone },
+        customer_po: o.customerpo,
+        bill_to: { name: o.billtoname, address: address(o.billtoaddress, o.billtocity, o.billtostate, o.billtozip, o.billtocountry) },
+        ship_to: { name: o.shiptoname, address: address(o.shiptoaddress, o.shiptocity, o.shiptostate, o.shiptozip, o.shiptocountry) },
+        dates: { created: o.datecreated, issued: o.dateissued, completed: o.datecompleted },
+        sales_rep: o.salesman,
+        payment_terms: o.payment_terms,
+        fob_point: o.fob_point,
+        carrier: o.carrier,
+        ship_service: o.ship_service,
+        custom_fields: o.customfields,
+        order_total: o.totalprice,
+        lines: lines.map((l) => ({
+          line: l.solineitem,
+          part: l.productnum,
+          description: l.description,
+          type: l.typename,
+          ordered: l.qtyordered,
+          fulfilled: l.qtyfulfilled,
+          price: l.totalprice,
+          cost: l.totalcost,
+        })),
+        line_totals: {
+          lines: lines.length,
+          units_ordered: sum("qtyordered", isSale),
+          units_fulfilled: sum("qtyfulfilled", isSale),
+          price: sum("totalprice"),
+          cost: sum("totalcost"),
+        },
+        shipments: shipments.map((sh) => ({
+          shipment: sh.shipmentnum,
+          shipped: sh.dateshipped,
+          carrier: sh.carrier,
+          tracking: sh.tracking_num,
+          carton: sh.carton_num,
+        })),
+        ...(ships.error ? { shipments_note: "Shipments could not be read just now." } : {}),
+        how_to_show_it:
+          "Lead with the order number, customer, status and total. Then bill-to and ship-to, the dates, and a table of the lines. Give tracking numbers if there are any. Leave out fields that are empty.",
+      },
+      ...(o.customerid
+        ? { action: { label: "Open " + String(o.billtoname ?? "the customer"), href: "/customers/" + encodeURIComponent(String(o.customerid)) } }
+        : {}),
+    };
+  },
+};
+
 const STATIC_TOOLS: HelpTool[] = [
+  getSalesOrder,
   siteInventory,
   getProductCopy,
   updateProductCopy,
