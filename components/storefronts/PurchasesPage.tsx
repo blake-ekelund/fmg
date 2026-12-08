@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowUpDown,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import PageMeta from "@/components/PageMeta";
+import TickBox from "@/components/ui/TickBox";
 import CancelOrdersDialog from "./CancelOrdersDialog";
 import {
   ErrorBar,
@@ -186,6 +187,8 @@ export default function PurchasesPage() {
   const [page, setPage] = useState(0);
   /** Rows ticked for Archive / Restore / Cancel. */
   const [picked, setPicked] = useState<string[]>([]);
+  /** The row ticked last, so Shift and a click picks everything in between. */
+  const lastPick = useRef<string | null>(null);
   const [acting, setActing] = useState(false);
   const [actNote, setActNote] = useState<string | null>(null);
   const [actError, setActError] = useState<string | null>(null);
@@ -397,6 +400,24 @@ export default function PurchasesPage() {
     safePage * PAGE_SIZE,
     safePage * PAGE_SIZE + PAGE_SIZE
   );
+  const pagePicked = pageItems.filter((o) => picked.includes(o.id)).length;
+  const pageState = pagePicked === 0 ? "none" : pagePicked === pageItems.length ? "all" : "some";
+  /** The header box: pick the whole page, or clear it when it is all picked. */
+  const togglePage = () =>
+    setPicked((p) =>
+      pageState === "all"
+        ? p.filter((id) => !pageItems.some((o) => o.id === id))
+        : [...new Set([...p, ...pageItems.map((o) => o.id)])],
+    );
+  /** One row; with Shift, every row between it and the one ticked before. */
+  const toggleRow = (id: string, shift: boolean) => {
+    const on = !picked.includes(id);
+    const from = shift && lastPick.current ? pageItems.findIndex((o) => o.id === lastPick.current) : -1;
+    const to = pageItems.findIndex((o) => o.id === id);
+    const ids = from >= 0 && to >= 0 ? pageItems.slice(Math.min(from, to), Math.max(from, to) + 1).map((o) => o.id) : [id];
+    setPicked((p) => (on ? [...new Set([...p, ...ids])] : p.filter((x) => !ids.includes(x))));
+    lastPick.current = id;
+  };
   // Sum of the orders the filters leave — the one roll-up worth a glance.
   const sortedTotal = sorted.reduce((s, o) => s + Number(o.total ?? 0), 0);
 
@@ -568,19 +589,12 @@ export default function PurchasesPage() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="glass-table-head text-left text-[10px] uppercase tracking-wider text-ink-muted">
-                  <th className="w-9 px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      aria-label="Select every order on this page"
+                  <th className={`w-10 px-3 py-2.5 ${loading || pageItems.length === 0 ? "" : "tick-cell"}`} onClick={loading || pageItems.length === 0 ? undefined : togglePage}>
+                    <TickBox
+                      label={pageState === "all" ? "Clear every order on this page" : "Select every order on this page"}
                       disabled={loading || pageItems.length === 0}
-                      checked={pageItems.length > 0 && pageItems.every((o) => picked.includes(o.id))}
-                      onChange={(e) =>
-                        setPicked((p) =>
-                          e.target.checked
-                            ? [...new Set([...p, ...pageItems.map((o) => o.id)])]
-                            : p.filter((id) => !pageItems.some((o) => o.id === id)),
-                        )
-                      }
+                      state={pageState}
+                      onToggle={togglePage}
                     />
                   </th>
                   {COLUMNS.map((col) => {
@@ -650,14 +664,17 @@ export default function PurchasesPage() {
                         onClick={() => router.push(`/storefronts/purchases/${o.id}`)}
                         className={`cursor-pointer transition-colors hover:bg-white/70 ${picked.includes(o.id) ? "bg-brand-50/70" : ""}`}
                       >
-                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${orderRef(o)}`}
-                            checked={picked.includes(o.id)}
-                            onChange={(e) =>
-                              setPicked((p) => (e.target.checked ? [...p, o.id] : p.filter((id) => id !== o.id)))
-                            }
+                        <td
+                          className="tick-cell px-3 py-2.5"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleRow(o.id, e.shiftKey);
+                          }}
+                        >
+                          <TickBox
+                            label={`Select ${orderRef(o)}`}
+                            state={picked.includes(o.id) ? "all" : "none"}
+                            onToggle={(shift) => toggleRow(o.id, shift)}
                           />
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 font-mono text-ink">{orderRef(o)}</td>
