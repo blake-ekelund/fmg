@@ -80,8 +80,8 @@ export function todayLines(i: TodayInput): TodayLine[] {
   const total = s.wholesale + s.d2c;
   const totalChange = yoy(total, s.wholesalePrior + s.d2cPrior);
   const channels = [
-    { label: "Wholesale", value: s.wholesale, change: yoy(s.wholesale, s.wholesalePrior), href: "/sales/wholesale" },
-    { label: "D2C", value: s.d2c, change: yoy(s.d2c, s.d2cPrior), href: "/sales/d2c" },
+    { label: "Wholesale", value: s.wholesale, change: yoy(s.wholesale, s.wholesalePrior), href: "/sales?channel=wholesale" },
+    { label: "D2C", value: s.d2c, change: yoy(s.d2c, s.d2cPrior), href: "/sales?channel=d2c" },
   ];
   const worst = channels
     .filter((c) => c.change != null && c.change <= BEHIND_CHANNEL)

@@ -38,20 +38,25 @@ const MOVER_DIMS: DimKey[] = ["line", "customer", "state", "agency"];
 const CARD_ROWS = 7;
 
 /**
- * Sales Analysis: one component, three routes (all, wholesale, D2C).
+ * Sales Analysis: one page for the whole business, with a switch for
+ * wholesale or D2C alone (kept in the address bar as ?channel=).
  *
  * The page is the view from the top: the headline figures, the year's run,
  * what changed, and the same revenue cut by every angle the orders carry.
  * Every figure, bar and row opens the drawer, which keeps narrowing down to
  * one order and its lines.
  */
-export default function SalesPage({ channel = "all" }: { channel?: SalesChannel }) {
+export default function SalesPage() {
   const params = useSearchParams();
   const { brand } = useBrand();
   const now = new Date();
 
   const [year, setYear] = useState(Number(params.get("year")) || now.getFullYear());
   const [month, setMonth] = useState(Number(params.get("month")) || now.getMonth() + 1);
+  const [channel, setChannel] = useState<SalesChannel>(() => {
+    const c = params.get("channel");
+    return c === "wholesale" || c === "d2c" ? c : "all";
+  });
   const [range, setRange] = useState<Range>("12");
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [mode, setMode] = useState<MatrixMode>("products");
@@ -60,8 +65,12 @@ export default function SalesPage({ channel = "all" }: { channel?: SalesChannel 
 
   const { data, loading, error, comparing } = useSalesCube(year, month);
 
-  function setUrl(next: { q?: string; year?: number; month?: number }) {
+  function setUrl(next: { q?: string; year?: number; month?: number; channel?: SalesChannel }) {
     const p = new URLSearchParams(window.location.search);
+    if (next.channel !== undefined) {
+      if (next.channel === "all") p.delete("channel");
+      else p.set("channel", next.channel);
+    }
     if (next.q !== undefined) {
       if (next.q) p.set("q", next.q);
       else p.delete("q");
@@ -175,7 +184,7 @@ export default function SalesPage({ channel = "all" }: { channel?: SalesChannel 
   return (
     <div className="space-y-4 px-4 py-4 md:px-8 md:py-5">
       <PageMeta
-        title={`Sales Analysis${channel === "all" ? "" : `: ${CHANNEL_LABEL[channel]}`}`}
+        title="Sales Analysis"
         description={
           channel === "all"
             ? "Every completed order, wholesale and D2C together. Click any figure to see what is behind it."
@@ -200,6 +209,15 @@ export default function SalesPage({ channel = "all" }: { channel?: SalesChannel 
             className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
           />
         </div>
+        <Segmented
+          label="Channel"
+          value={channel}
+          onChange={(c) => {
+            setChannel(c);
+            setUrl({ channel: c });
+          }}
+          options={(Object.keys(CHANNEL_LABEL) as SalesChannel[]).map((k) => ({ key: k, label: CHANNEL_LABEL[k] }))}
+        />
         <Segmented label="Period" value={range} onChange={setRange} options={(Object.keys(RANGE_LABEL) as Range[]).map((k) => ({ key: k, label: RANGE_LABEL[k] }))} />
         <span className="text-xs text-ink-muted">ending</span>
         <select

@@ -46,14 +46,14 @@ describe("the Today view", () => {
     const lines = todayLines({ ...calm, sales: { ...calm.sales, d2c: 340000 } });
     expect(lines[0]).toMatchObject({ state: "watch", count: 0 });
     expect(lines[0].split?.[1]).toEqual({ label: "D2C", value: "$340.0K", change: -15 });
-    expect(lines[0].link).toEqual({ href: "/sales/d2c", label: "Why is D2C down?" });
+    expect(lines[0].link).toEqual({ href: "/sales?channel=d2c", label: "Why is D2C down?" });
     expect(todaySummary(lines)).toMatch(/^Sales are behind/);
   });
 
   it("the year down a little overall points at the channel furthest behind", () => {
     const lines = todayLines({ ...calm, sales: { ...calm.sales, wholesale: 600000 } });
     expect(lines[0].text).toBe("$1.02M this year through Dec 2, down 12% on last year");
-    expect(lines[0].link).toEqual({ href: "/sales/wholesale", label: "Why is wholesale down?" });
+    expect(lines[0].link).toEqual({ href: "/sales?channel=wholesale", label: "Why is wholesale down?" });
   });
 
   it("no accounting line for people who don't see accounting", () => {

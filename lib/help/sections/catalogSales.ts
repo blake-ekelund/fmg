@@ -486,15 +486,15 @@ Each scent always keeps its own photos, even when moments are shared.
   /* ──────────────────────────── Sales Analysis ───────────────────────────── */
   {
     path: "/sales",
-    title: "Sales Analysis (All)",
+    title: "Sales Analysis",
     section: "Sales",
     summary:
       "Sales for the whole business from the top down: headline figures, the year's run, what changed, and revenue cut by product, customer, state, rep and more. Click anything to drill down to a single order line.",
     body: `## What it's for
-A read-only view of sales that starts with the whole business and lets you click down to one line of one order. "All" includes every completed order, wholesale and D2C together. Visible to owner, admin, full-access users and sales. (See also Sales Analysis (Wholesale) and (D2C), which are the same page limited to one channel.)
+A read-only view of sales that starts with the whole business and lets you click down to one line of one order. It opens on every completed order, wholesale and D2C together; the **All / Wholesale / D2C** switch narrows the whole page to one channel. Visible to owner, admin, full-access users and sales.
 
 ## What's on the page
-- Toolbar: search ("Search product, SKU, fragrance, customer…"), a period switch (**Month**, **3 months**, **12 months**, **Year to date**) and the end **month** and **year**.
+- Toolbar: search ("Search product, SKU, fragrance, customer…"), a channel switch (**All**, **Wholesale**, **D2C**), a period switch (**Month**, **3 months**, **12 months**, **Year to date**) and the end **month** and **year**.
 - Six headline figures, each with its change against the same months last year: **Revenue**, **Orders**, **Average order**, **Customers** (with how many are new and how many did not come back), **Units** and **Margin** (revenue less product cost).
 - **Revenue by month**: twelve pairs of bars, this period beside the same month last year.
 - **What changed against last year**: the biggest risers and fallers by product line, customer, state or rep agency.
@@ -515,92 +515,13 @@ A read-only view of sales that starts with the whole business and lets you click
 ### Look at a different period
 1. Pick the end **month** and **year**, then **Month**, **3 months**, **12 months** or **Year to date**. Every figure compares with the same months a year earlier.
 
-### Filter by brand
-Use the **All / NI / Sassy** switch in the top bar.
-
-## Good to know
-- Sales come from completed Fishbowl orders, synced automatically several times a day. Revenue is the order line totals; shipping and subtotal lines are left out, so an order's product sales can be less than its Fishbowl total.
-- Margin uses the product cost Fishbowl recorded on each line. It leaves out freight, fees and discounts taken off the order as a whole.
-- For a month still in progress, last year is counted only up to the same day, so the comparison is fair.
-- Rep, agency, order source and account type are whatever was typed on the Fishbowl order, so a misspelling shows up as its own row.
-- Your search, month and year are kept in the address bar, so you can bookmark or share a view.`,
-  },
-  {
-    path: "/sales/wholesale",
-    title: "Sales Analysis (Wholesale)",
-    section: "Sales",
-    summary:
-      "The Sales Analysis page limited to orders from wholesale accounts, with the same click-through from totals down to a single order line.",
-    body: `## What it's for
-Exactly the same layout and controls as **Sales Analysis (All)**, but counting only orders from wholesale accounts (stores, distributors, marketplaces). Visible to owner, admin, full-access users and sales.
-
-## What's on the page
-- Toolbar: search ("Search product, SKU, fragrance, customer…"), a period switch (**Month**, **3 months**, **12 months**, **Year to date**) and the end **month** and **year**.
-- Six headline figures, each with its change against the same months last year: **Revenue**, **Orders**, **Average order**, **Customers** (with how many are new and how many did not come back), **Units** and **Margin** (revenue less product cost).
-- **Revenue by month**: twelve pairs of bars, this period beside the same month last year.
-- **What changed against last year**: the biggest risers and fallers by product line, customer, state or rep agency.
-- A card for each way of cutting the same revenue: product line, customer, state, account type, rep agency, rep, order source, fragrance and brand. Each card lists the top seven with share and change, and **See all** opens the full list.
-- **Month by month**: one row per product (top 15, the rest folded into "Other") or per fragrance, with a column per month. Click a row to expand it.
-
-## How to…
-### See what is behind a number
-1. Click any headline figure, month bar or row. A drawer opens on the right with that slice: its six figures, its month-by-month run, and a list to break it down further.
-2. Under **Break down by**, pick an angle (product, fragrance, customer, state, account type, rep agency, rep, order source, month) and click a row to go one level deeper. Each click adds a filter chip at the top; click the x on a chip to drop it, or **Back** to undo the last step.
-3. Use **Largest**, **Growing** or **Shrinking** to rank the list by size or by change against last year. Shrinking includes anything that sold last year and has not sold since.
-4. The **Orders** list at the bottom shows every order in the slice. Click one to see its lines: product, units, price each, amount and margin, plus ship-to, PO and contact.
-5. Inside an order, click a line to see all sales of that product, or a chip (customer, state, rep…) to see all sales for it.
-
-### Get the lines into a spreadsheet
-1. Open the drawer on the slice you want and click **Download lines**. You get one row per order line, with every column the page can cut by.
-
-### Look at a different period
-1. Pick the end **month** and **year**, then **Month**, **3 months**, **12 months** or **Year to date**. Every figure compares with the same months a year earlier.
-
-### Filter by brand
-Use the **All / NI / Sassy** switch in the top bar.
+### Look at wholesale or D2C alone
+1. Click **Wholesale** or **D2C** in the toolbar. Every figure, card and the drawer narrow to that channel. On D2C the rep, agency, order source and account type cards drop away, because they do not apply to storefront orders, and each shopper counts as a customer by the name on the order.
 
 ### See how a rep or agency is doing
 1. Click the agency in **By rep agency** (or the rep in **By rep**).
 2. In the drawer, break it down by **Customer** and choose **Shrinking** to see which of their accounts are buying less than last year.
 
-## Good to know
-- Sales come from completed Fishbowl orders, synced automatically several times a day. Revenue is the order line totals; shipping and subtotal lines are left out, so an order's product sales can be less than its Fishbowl total.
-- Margin uses the product cost Fishbowl recorded on each line. It leaves out freight, fees and discounts taken off the order as a whole.
-- For a month still in progress, last year is counted only up to the same day, so the comparison is fair.
-- Rep, agency, order source and account type are whatever was typed on the Fishbowl order, so a misspelling shows up as its own row.
-- Your search, month and year are kept in the address bar, so you can bookmark or share a view.`,
-  },
-  {
-    path: "/sales/d2c",
-    title: "Sales Analysis (D2C)",
-    section: "Sales",
-    summary:
-      "The Sales Analysis page limited to direct-to-consumer storefront orders, with the same click-through from totals down to a single order line.",
-    body: `## What it's for
-Same layout and controls as **Sales Analysis (All)**, but counting only orders from the D2C storefronts (the brand websites). Visible to owner, admin, full-access users and sales.
-
-## What's on the page
-- Toolbar: search ("Search product, SKU, fragrance, customer…"), a period switch (**Month**, **3 months**, **12 months**, **Year to date**) and the end **month** and **year**.
-- Six headline figures, each with its change against the same months last year: **Revenue**, **Orders**, **Average order**, **Customers** (with how many are new and how many did not come back), **Units** and **Margin** (revenue less product cost).
-- **Revenue by month**: twelve pairs of bars, this period beside the same month last year.
-- **What changed against last year**: the biggest risers and fallers by product line, customer, state or rep agency.
-- A card for each way of cutting the same revenue: product line, customer, state, fragrance and brand. Rep, agency, order source and account type do not apply to storefront orders, so those cards are left off. Each card lists the top seven with share and change, and **See all** opens the full list.
-- **Month by month**: one row per product (top 15, the rest folded into "Other") or per fragrance, with a column per month. Click a row to expand it.
-
-## How to…
-### See what is behind a number
-1. Click any headline figure, month bar or row. A drawer opens on the right with that slice: its six figures, its month-by-month run, and a list to break it down further.
-2. Under **Break down by**, pick an angle (product, fragrance, customer, state, account type, rep agency, rep, order source, month) and click a row to go one level deeper. Each click adds a filter chip at the top; click the x on a chip to drop it, or **Back** to undo the last step.
-3. Use **Largest**, **Growing** or **Shrinking** to rank the list by size or by change against last year. Shrinking includes anything that sold last year and has not sold since.
-4. The **Orders** list at the bottom shows every order in the slice. Click one to see its lines: product, units, price each, amount and margin, plus ship-to, PO and contact.
-5. Inside an order, click a line to see all sales of that product, or a chip (customer, state, rep…) to see all sales for it.
-
-### Get the lines into a spreadsheet
-1. Open the drawer on the slice you want and click **Download lines**. You get one row per order line, with every column the page can cut by.
-
-### Look at a different period
-1. Pick the end **month** and **year**, then **Month**, **3 months**, **12 months** or **Year to date**. Every figure compares with the same months a year earlier.
-
 ### Filter by brand
 Use the **All / NI / Sassy** switch in the top bar.
 
@@ -609,8 +530,8 @@ Use the **All / NI / Sassy** switch in the top bar.
 - Margin uses the product cost Fishbowl recorded on each line. It leaves out freight, fees and discounts taken off the order as a whole.
 - For a month still in progress, last year is counted only up to the same day, so the comparison is fair.
 - Rep, agency, order source and account type are whatever was typed on the Fishbowl order, so a misspelling shows up as its own row.
-- Your search, month and year are kept in the address bar, so you can bookmark or share a view.
-- Each shopper counts as a customer by the name on the order.`,
+- Your search, channel, month and year are kept in the address bar, so you can bookmark or share a view.
+- The separate Wholesale and D2C pages are gone; old links to them open this page with the switch already set.`,
   },
 
   /* ──────────────────────────── Rep Directory ────────────────────────────── */

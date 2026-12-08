@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
-  TrendingUp,
-  Building2,
+  TrendingUp,
   Boxes,
   ShoppingCart,
   Users,
@@ -153,21 +152,9 @@ export const navSections: readonly NavSection[] = [
     icon: TrendingUp,
     items: [
       {
-        label: "Sales Analysis (All)",
+        label: "Sales Analysis",
         href: "/sales",
         icon: TrendingUp,
-        roles: [...FULL_ACCESS, "sales"],
-      },
-      {
-        label: "Sales Analysis (Wholesale)",
-        href: "/sales/wholesale",
-        icon: Building2,
-        roles: [...FULL_ACCESS, "sales"],
-      },
-      {
-        label: "Sales Analysis (D2C)",
-        href: "/sales/d2c",
-        icon: ShoppingBag,
         roles: [...FULL_ACCESS, "sales"],
       },
     ],

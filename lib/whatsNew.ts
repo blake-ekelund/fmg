@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-07",
     title: "Sales Analysis now drills down to a single order line",
     body:
-      "Sales Analysis fills the whole screen and opens with the full picture: revenue, orders, average order, customers, units and margin against last year, what grew and what shrank, and the same sales cut by product, customer, state, account type, rep and order source. Click any figure, bar or row to open a drawer and keep narrowing, all the way to one order and its lines. Download lines saves whatever you are looking at as a spreadsheet.",
+      "Sales Analysis fills the whole screen and opens with the full picture: revenue, orders, average order, customers, units and margin against last year, what grew and what shrank, and the same sales cut by product, customer, state, account type, rep and order source. Click any figure, bar or row to open a drawer and keep narrowing, all the way to one order and its lines. Download lines saves whatever you are looking at as a spreadsheet. Wholesale and D2C are now a switch on the one page.",
     href: "/sales",
     linkLabel: "Open Sales Analysis",
   },
