@@ -13,6 +13,11 @@ import {
   ChevronUp,
   ChevronDown,
   ChevronsUpDown,
+  CircleDot,
+  TrendingUp,
+  Image as ImageIcon,
+  ArrowLeftRight,
+  RotateCcw,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -625,10 +630,10 @@ export default function ProductListPage() {
       {/* Single-row toolbar — filters + new product on one line */}
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Search */}
-        <div className="relative min-w-[240px] max-w-[460px] flex-1">
+        <div className="group relative min-w-[240px] max-w-[460px] flex-1">
           <Search
             size={14}
-            className="absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle pointer-events-none"
+            className="absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle pointer-events-none transition-[transform,color] duration-300 group-focus-within:scale-110 group-focus-within:-rotate-12 group-focus-within:text-brand-600 motion-reduce:transition-none"
           />
           <input
             value={query}
@@ -650,6 +655,7 @@ export default function ProductListPage() {
           searchPlaceholder="Type a status…"
           noun="statuses"
           title="Filter by product status"
+          icon={<CircleDot size={15} className="icon-dot shrink-0" />}
         />
 
         {/* Trend */}
@@ -661,6 +667,7 @@ export default function ProductListPage() {
           searchPlaceholder="Type a trend…"
           noun="trends"
           title="Filter by trend"
+          icon={<TrendingUp size={15} className="icon-trend shrink-0" />}
         />
 
         {/* Needs media: products missing ANY of the ticked kinds */}
@@ -673,6 +680,7 @@ export default function ProductListPage() {
           noun="missing"
           allLabel={`Missing anything (${counts.media.any})`}
           title="Show products missing specific media"
+          icon={<ImageIcon size={15} className="icon-image shrink-0" />}
         />
 
         {/* MarketTime / Faire listings that differ from FMG */}
@@ -688,6 +696,7 @@ export default function ProductListPage() {
           noun="sites differ"
           allLabel="Differs on any site"
           title="Show products whose MarketTime or Faire listing differs from FMG"
+          icon={<ArrowLeftRight size={15} className="icon-swap shrink-0" />}
         />
 
         {statusSel.join() !== "current" || trendSel.size || mediaSel.size || syncSel.length || query ? (
@@ -700,8 +709,9 @@ export default function ProductListPage() {
               setMediaSel(new Set());
               setSyncSel([]);
             }}
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
+            className="group inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink"
           >
+            <RotateCcw size={12} className="transition-transform duration-500 group-hover:-rotate-180 motion-reduce:transition-none" />
             Reset filters
           </button>
         ) : null}
