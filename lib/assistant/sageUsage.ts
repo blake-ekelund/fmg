@@ -34,6 +34,9 @@ const PRICES: Record<string, { input: number; output: number; cacheWrite: number
   "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
 };
 
+/** A model's prices per million tokens, or null when it has none here. */
+export const priceFor = (model: string) => PRICES[model] ?? null;
+
 /**
  * What a question cost, in dollars, at the price on the day it was asked.
  * Null when the model has no price here. It covers Sage's own thinking and

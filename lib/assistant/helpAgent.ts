@@ -254,3 +254,28 @@ export async function* streamHelpAnswer(
 
   yield { t: "text", v: "That took too many steps — try breaking it into smaller requests." };
 }
+
+/** The model Sage answers with (the usage log prices its estimates at this model's rates). */
+export const SAGE_MODEL = MODEL;
+
+const promptTokenCache = new Map<string, number>();
+/**
+ * Roughly how many tokens Sage's instructions and tool list come to for a
+ * role: what is sent, and cached, on every round trip. Used only to estimate
+ * the cost of questions asked before real costs were kept.
+ */
+export function sagePromptTokens(role: string | null): number {
+  const key = role ?? "";
+  const known = promptTokenCache.get(key);
+  if (known !== undefined) return known;
+  let tokens = 20_000;
+  try {
+    const tools = toolsForRole((role ?? "user") as UserRole);
+    const chars = systemPrompt((role ?? "user") as UserRole, tools.map((t) => t.def.name)).length + JSON.stringify(tools.map((t) => t.def)).length;
+    tokens = Math.round(chars / 4);
+  } catch {
+    // An old row with a role that no longer exists: a typical size will do.
+  }
+  promptTokenCache.set(key, tokens);
+  return tokens;
+}
