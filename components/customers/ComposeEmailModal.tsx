@@ -12,6 +12,10 @@ import {
   Trash2,
   LayoutTemplate,
   Eye,
+  PenLine,
+  Check,
+  Plus,
+  Send,
 } from "lucide-react";
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -87,6 +91,7 @@ export default function ComposeEmailModal({
 }: Props) {
   const [subject, setSubject] = useState("");
   const [cc, setCc] = useState("");
+  const [ccOpen, setCcOpen] = useState(false);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +119,7 @@ export default function ComposeEmailModal({
   async function openPreview(templateId: string) {
     setPreviewLoading(true);
     setPreviewError(null);
+    setPreviewHtml(null);
     try {
       const res = await fetch(`/api/email/block-templates/${templateId}/preview`, {
         headers: await authHeader(),
@@ -217,6 +223,7 @@ export default function ComposeEmailModal({
     if (!open) {
       setSubject("");
       setCc("");
+      setCcOpen(false);
       setBody("");
       setError(null);
       setSending(false);
@@ -364,342 +371,283 @@ export default function ComposeEmailModal({
         !!blockTemplateId && (!testMode || TEST_EMAIL_RE.test(testEmail.trim()))
       : outlook.state === "connected" && subject.trim().length > 0 && body.trim().length > 0);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={close} />
+  const FIELD =
+    "w-full rounded-xl border border-brand-900/10 bg-white px-3 py-2 text-sm text-ink shadow-[0_1px_2px_rgb(16_41_58/0.04)] placeholder:text-ink-subtle transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20";
+  const LABEL = "mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted";
+  const shownNames = ids.slice(0, 3).map((id) => customerNames[id] ?? id);
+  const audience = customerType === "d2c" ? "D2C" : "wholesale";
 
-      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col">
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
+      <button type="button" aria-label="Close" onClick={close} className="sales-fade absolute inset-0 cursor-default bg-brand-900/30 backdrop-blur-[3px]" />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Send email"
+        className="sales-settle relative flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[1.375rem] bg-white shadow-[0_40px_90px_-30px_rgb(16_41_58/0.55)] ring-1 ring-brand-900/5 md:rounded-[1.375rem]"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
-          <div>
-            <div className="text-sm font-semibold text-gray-900">Send Email</div>
-            <div className="text-xs text-gray-500">
-              {ids.length} recipient{ids.length === 1 ? "" : "s"}
+        <div className="flex shrink-0 items-center gap-3 border-b border-brand-900/8 bg-gradient-to-b from-brand-50/80 to-white px-5 py-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_8px_16px_-10px_var(--color-brand-800)]">
+            <Mail size={18} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-semibold text-ink">
+              Email {ids.length.toLocaleString()} {audience} customer{ids.length === 1 ? "" : "s"}
+            </h2>
+            <p className="truncate text-xs text-ink-muted">
               {mode === "block" ? (
-                <> · sent from your <span className="font-medium text-gray-700">brand domain</span> via Resend</>
+                <>Sent from your brand&apos;s own address. Each customer gets their own copy.</>
+              ) : outlook.state === "connected" ? (
+                <>
+                  Sent from <span className="font-medium text-ink">{outlook.email}</span>. Each customer gets their own copy.
+                </>
               ) : (
-                outlook.state === "connected" && (
-                  <> · from <span className="font-medium text-gray-700">{outlook.email}</span></>
-                )
+                <>Each customer gets their own copy.</>
               )}
-            </div>
+            </p>
           </div>
-          <button onClick={close} className="text-gray-400 hover:text-gray-600 transition">
+          <button type="button" onClick={close} aria-label="Close" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-subtle transition hover:bg-brand-50 hover:text-ink">
             <X size={18} />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="px-6 py-5 space-y-4 overflow-y-auto flex-1">
-          {outlook.state === "loading" && mode === "text" && (
-            <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-500 inline-flex items-center gap-2">
-              <Loader2 size={14} className="animate-spin" />
-              Checking Outlook connection…
-            </div>
-          )}
-
-          {outlook.state === "disconnected" && mode === "text" && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 inline-flex items-start gap-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <span>
-                Your Outlook isn&apos;t connected.{" "}
-                <a href="/settings?section=email-connection" className="underline font-medium">
-                  Connect it
-                </a>{" "}
-                to send emails from the portal.
-              </span>
-            </div>
-          )}
-
-            <>
-              {/* Compose mode */}
-              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
-                <button
-                  onClick={() => setMode("text")}
-                  className={clsx(
-                    "rounded-md px-3 py-1.5 font-medium transition",
-                    mode === "text" ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900",
-                  )}
-                >
-                  Write a message
-                </button>
-                <button
-                  onClick={() => setMode("block")}
-                  className={clsx(
-                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition",
-                    mode === "block" ? "bg-gray-900 text-white" : "text-gray-600 hover:text-gray-900",
-                  )}
-                >
-                  <LayoutTemplate size={12} />
-                  Designed template
-                </button>
-              </div>
-
-              {/* Templates (plain-text mode only) */}
-              <div className={clsx("flex items-center gap-2 relative", mode !== "text" && "hidden")}>
-                <button
-                  onClick={() => setTemplatesOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
-                >
-                  <FileText size={12} />
-                  Templates
-                  {templates.length > 0 && (
-                    <span className="text-gray-400">({templates.length})</span>
-                  )}
-                  <ChevronDown size={12} />
-                </button>
-                <span className="text-[10px] text-gray-400">
-                  Load a saved subject + body, or save the current draft below.
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] md:overflow-hidden">
+          {/* ── Write ── */}
+          <div className="space-y-4 px-5 py-5 md:overflow-y-auto">
+            {/* Who gets it */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">To</span>
+              {shownNames.map((n, i) => (
+                <span key={i} className="max-w-[14rem] truncate rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-900/5">
+                  {n}
                 </span>
+              ))}
+              {ids.length > shownNames.length && (
+                <span className="rounded-full bg-brand-900/5 px-2.5 py-1 text-xs font-medium tabular-nums text-ink-muted">
+                  +{(ids.length - shownNames.length).toLocaleString()} more
+                </span>
+              )}
+            </div>
 
-                {templatesOpen && (
-                  <div className="absolute top-full mt-1 left-0 z-20 w-80 rounded-xl border border-gray-200 bg-white shadow-lg max-h-72 overflow-y-auto">
-                    {templates.length === 0 ? (
-                      <div className="px-3 py-4 text-xs text-gray-400 text-center">
-                        No templates yet. Type a subject + body and use{" "}
-                        <span className="font-medium text-gray-600">Save as template</span>{" "}
-                        below.
-                      </div>
-                    ) : (
-                      <ul className="divide-y divide-gray-100">
-                        {templates.map((t) => (
-                          <li key={t.id} className="group flex items-start hover:bg-gray-50">
-                            <button
-                              onClick={() => applyTemplate(t)}
-                              className="flex-1 text-left px-3 py-2 min-w-0"
-                            >
-                              <div className="text-xs font-medium text-gray-800 truncate">
-                                {t.name}
-                              </div>
-                              <div className="text-[11px] text-gray-500 truncate">
-                                {t.subject || "(no subject)"}
-                              </div>
-                            </button>
-                            <button
-                              onClick={() => deleteTemplate(t)}
-                              className="opacity-0 group-hover:opacity-100 px-2 py-2 text-gray-400 hover:text-red-500 transition"
-                              title="Delete template"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
+            {/* What kind of email */}
+            <div className="glass-seg">
+              <button type="button" className="glass-btn" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
+                <PenLine size={14} />
+                Write a message
+              </button>
+              <button type="button" className="glass-btn" aria-pressed={mode === "block"} onClick={() => setMode("block")}>
+                <LayoutTemplate size={14} />
+                Designed template
+              </button>
+            </div>
+
+            {outlook.state === "loading" && mode === "text" && (
+              <div className="flex items-center gap-2 rounded-xl bg-brand-50/70 px-3 py-2 text-xs text-ink-muted">
+                <Loader2 size={14} className="animate-spin" />
+                Checking your Outlook connection…
               </div>
+            )}
 
-              {/* Cc */}
-              <div>
-                <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
-                  Cc <span className="lowercase tracking-normal text-gray-400">(optional)</span>
-                </label>
-                <input
-                  value={cc}
-                  onChange={(e) => setCc(e.target.value)}
-                  placeholder="manager@example.com, teammate@example.com"
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
-                />
-                <div className="text-[10px] text-gray-400 mt-1">
-                  Separate multiple addresses with commas. CC&apos;d on every
-                  recipient&apos;s copy.
-                </div>
+            {outlook.state === "disconnected" && mode === "text" && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <span>
+                  Your Outlook isn&apos;t connected, so a written message can&apos;t be sent yet.{" "}
+                  <a href="/settings?section=email-connection" className="font-semibold underline">
+                    Connect Outlook
+                  </a>
+                  , or switch to a designed template.
+                </span>
               </div>
+            )}
 
-              {/* Subject */}
-              <div>
-                <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1.5 block">
+            {/* Subject, with the saved messages beside it */}
+            <div>
+              <div className="mb-1.5 flex items-end justify-between gap-2">
+                <label htmlFor="compose-subject" className={clsx(LABEL, "mb-0")}>
                   Subject
                 </label>
-                <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="A quick question, {{firstName}}"
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
-                />
-              </div>
-
-              {/* Designed template picker */}
-              {mode === "block" && (
-                <div>
-                  <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-wider text-gray-400">
-                    Template
-                  </label>
-
-                  {blockTemplatesLoading ? (
-                    <ListSkeleton
-                      rows={3}
-                      avatar={false}
-                      className="rounded-lg border border-gray-200"
-                      label="Loading templates…"
-                    />
-                  ) : blockTemplates.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-gray-200 px-4 py-6 text-center">
-                      <div className="text-xs font-medium text-gray-600">
-                        No designed templates yet
-                      </div>
-                      <p className="mt-1 text-[11px] text-gray-400">
-                        Build one in Email → Templates, or generate one with AI.
-                      </p>
+                <div className="flex items-center gap-3">
+                  {!ccOpen && (
+                    <button type="button" onClick={() => setCcOpen(true)} className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700">
+                      <Plus size={12} />
+                      Add Cc
+                    </button>
+                  )}
+                  {mode === "text" && (
+                    <div className="relative">
+                      <button type="button" onClick={() => setTemplatesOpen((v) => !v)} aria-expanded={templatesOpen} className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700">
+                        <FileText size={12} />
+                        Saved messages{templates.length > 0 ? ` (${templates.length})` : ""}
+                        <ChevronDown size={12} className={clsx("transition-transform", templatesOpen && "rotate-180")} />
+                      </button>
+                      {templatesOpen && (
+                        <div className="glass-menu absolute right-0 top-full z-20 mt-2 max-h-72 w-80 overflow-y-auto py-1" style={{ transformOrigin: "top right" }}>
+                          {templates.length === 0 ? (
+                            <div className="px-4 py-5 text-center text-xs text-ink-muted">
+                              Nothing saved yet. Write a subject and message, then choose <span className="font-semibold text-ink">Save for next time</span>.
+                            </div>
+                          ) : (
+                            <ul>
+                              {templates.map((t) => (
+                                <li key={t.id} className="group flex items-start hover:bg-brand-50/80">
+                                  <button type="button" onClick={() => applyTemplate(t)} className="min-w-0 flex-1 px-4 py-2 text-left">
+                                    <div className="truncate text-[13px] font-medium text-ink">{t.name}</div>
+                                    <div className="truncate text-[11px] text-ink-muted">{t.subject || "(no subject)"}</div>
+                                  </button>
+                                  <button type="button" onClick={() => deleteTemplate(t)} className="px-3 py-2.5 text-ink-subtle opacity-0 transition hover:text-red-600 focus:opacity-100 group-hover:opacity-100" title="Delete this saved message" aria-label={`Delete ${t.name}`}>
+                                    <Trash2 size={13} />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    <ul className="max-h-56 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
-                      {blockTemplates.map((t) => {
-                        const active = blockTemplateId === t.id;
-                        return (
-                          <li key={t.id}>
-                            <button
-                              onClick={() => {
-                                setBlockTemplateId(t.id);
-                                // Adopt the template's subject unless the user
-                                // already typed one of their own.
-                                if (!subject.trim() && t.subject) setSubject(t.subject);
-                              }}
+                  )}
+                </div>
+              </div>
+              <input
+                id="compose-subject"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder={mode === "block" ? "Leave blank to use the template's subject" : "A quick question, {{firstName}}"}
+                className={FIELD}
+              />
+            </div>
+
+            {ccOpen && (
+              <div>
+                <label htmlFor="compose-cc" className={LABEL}>
+                  Cc
+                </label>
+                <input id="compose-cc" autoFocus value={cc} onChange={(e) => setCc(e.target.value)} placeholder="manager@example.com, teammate@example.com" className={FIELD} />
+                <p className="mt-1 text-[11px] text-ink-subtle">Separate addresses with commas. They are copied on every customer&apos;s email.</p>
+              </div>
+            )}
+
+            {/* Designed template picker */}
+            {mode === "block" && (
+              <div>
+                <span className={LABEL}>Template</span>
+
+                {blockTemplatesLoading ? (
+                  <ListSkeleton rows={3} avatar={false} className="rounded-xl border border-brand-900/10" label="Loading templates…" />
+                ) : blockTemplates.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-brand-900/15 px-4 py-7 text-center">
+                    <div className="text-sm font-medium text-ink">No designed templates yet</div>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Build one in{" "}
+                      <a href="/templates" className="font-semibold text-brand-600 underline">
+                        Email Templates
+                      </a>
+                      , then come back to send it.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="glass-rows max-h-64 overflow-y-auto rounded-xl border border-brand-900/10">
+                    {blockTemplates.map((t) => {
+                      const active = blockTemplateId === t.id;
+                      return (
+                        <li key={t.id}>
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setBlockTemplateId(t.id);
+                              // Adopt the template's subject unless the user
+                              // already typed one of their own.
+                              if (!subject.trim() && t.subject) setSubject(t.subject);
+                              void openPreview(t.id);
+                            }}
+                            className={clsx("flex w-full items-center gap-3 px-3 py-2.5 text-left transition", active ? "bg-brand-50" : "hover:bg-brand-50/60")}
+                          >
+                            <span
                               className={clsx(
-                                "flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-gray-50",
-                                active && "bg-gray-50",
+                                "grid h-[1.125rem] w-[1.125rem] shrink-0 place-items-center rounded-full border transition",
+                                active ? "border-brand-600 bg-gradient-to-b from-brand-500 to-brand-600 text-white" : "border-brand-900/20 bg-white text-transparent",
                               )}
                             >
-                              <span
-                                className={clsx(
-                                  "h-3.5 w-3.5 shrink-0 rounded-full border",
-                                  active ? "border-[5px] border-gray-900" : "border-gray-300",
-                                )}
-                              />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-xs font-medium text-gray-800">
-                                  {t.name}
-                                </span>
-                                <span className="block truncate text-[11px] text-gray-500">
-                                  {t.subject || "(no subject)"}
-                                </span>
-                              </span>
-                              <span className="shrink-0 text-[10px] tabular-nums text-gray-400">
-                                {t.source === "html"
-                                  ? "HTML"
-                                  : `${t.block_count} block${t.block_count === 1 ? "" : "s"}`}
-                                {t.status && t.status !== "active" ? ` · ${t.status}` : ""}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                              <Check size={11} strokeWidth={3} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] font-medium text-ink">{t.name}</span>
+                              <span className="block truncate text-[11px] text-ink-muted">{t.subject || "(no subject)"}</span>
+                            </span>
+                            {t.status && t.status !== "active" ? (
+                              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium capitalize text-amber-800">{t.status}</span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
 
-                  {selectedBlockTemplate && (
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      <p className="text-[10px] leading-relaxed text-gray-400">
-                        Rendered to email HTML when you send. Merge fields in the
-                        template are filled per recipient.
-                      </p>
-                      <button
-                        onClick={() => openPreview(selectedBlockTemplate.id)}
-                        disabled={previewLoading}
-                        className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50"
-                      >
-                        {previewLoading ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Eye size={12} />
-                        )}
-                        Preview
-                      </button>
-                    </div>
-                  )}
-
-                  {previewError && (
-                    <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                      {previewError}
-                    </div>
-                  )}
-
-                  {/* Test run */}
-                  <div
-                    className={clsx(
-                      "mt-3 rounded-lg border px-3 py-2.5",
-                      testMode ? "border-amber-300 bg-amber-50" : "border-gray-200 bg-gray-50",
-                    )}
-                  >
-                    <label className="flex cursor-pointer items-start gap-2">
-                      <input
-                        type="checkbox"
-                        checked={testMode}
-                        onChange={(e) => setTestMode(e.target.checked)}
-                        className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 accent-gray-900"
-                      />
-                      <span className="min-w-0">
-                        <span className={clsx("block text-xs font-medium", testMode ? "text-amber-800" : "text-gray-700")}>
-                          Test run — send every copy to me instead
-                        </span>
-                        <span className={clsx("block text-[11px] leading-relaxed", testMode ? "text-amber-700" : "text-gray-400")}>
-                          Each selected customer&apos;s email is rendered with their real
-                          data, but all copies deliver to your address. Customers get
-                          nothing.
-                        </span>
+                {/* Test run */}
+                <div className={clsx("mt-3 rounded-xl border px-3 py-3 transition-colors", testMode ? "border-amber-300 bg-amber-50" : "border-brand-900/10 bg-brand-50/50")}>
+                  <label className="flex cursor-pointer items-start gap-2.5">
+                    <input type="checkbox" checked={testMode} onChange={(e) => setTestMode(e.target.checked)} className="mt-0.5" />
+                    <span className="min-w-0">
+                      <span className={clsx("block text-[13px] font-medium", testMode ? "text-amber-900" : "text-ink")}>Test run: send every copy to me</span>
+                      <span className={clsx("block text-xs leading-relaxed", testMode ? "text-amber-800" : "text-ink-muted")}>
+                        Each email is filled in with that customer&apos;s real details, but all of them arrive at your address. Customers get nothing.
                       </span>
-                    </label>
-                    {testMode && (
-                      <input
-                        value={testEmail}
-                        onChange={(e) => setTestEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="mt-2 w-full rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-300"
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Body */}
-              <div className={clsx(mode !== "text" && "hidden")}>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
-                    Message
+                    </span>
                   </label>
-                  <span className="text-[10px] text-gray-400">
-                    Plain text · type “/” for merge fields
-                  </span>
+                  {testMode && (
+                    <input value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="you@example.com" aria-label="Where to send the test copies" className={clsx(FIELD, "mt-2.5 border-amber-200 focus:border-amber-400 focus:ring-amber-300/40")} />
+                  )}
                 </div>
-                <MergeFieldTextarea
-                  value={body}
-                  onValueChange={setBody}
-                  channel={customerType}
-                  rows={10}
-                  placeholder={
-                    "Hi {{firstName}},\n\nWanted to check in on how things are going with {{customerName}}.\n\nBest,\nYour Name"
-                  }
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300 resize-y font-mono"
-                />
-                <div className="flex items-start justify-between mt-1 gap-3">
-                  <div className="text-[10px] text-gray-400 leading-relaxed">
-                    {mergeGroupsFor(customerType).map(({ group, fields }, i) => (
-                      <span key={group}>
-                        {i > 0 && <br />}
-                        <span className="font-medium">{group}:</span>{" "}
-                        {fields.map((f) => (
-                          <span key={f.key}>
-                            <code className="px-1 py-0.5 bg-gray-100 rounded">{`{{${f.key}}}`}</code>{" "}
-                          </span>
-                        ))}
-                      </span>
+              </div>
+            )}
+
+            {/* Message */}
+            <div className={clsx(mode !== "text" && "hidden")}>
+              <div className="mb-1.5 flex items-end justify-between">
+                <span className={clsx(LABEL, "mb-0")}>Message</span>
+                <span className="text-[11px] text-ink-subtle">Type “/” to drop in a customer detail</span>
+              </div>
+              <MergeFieldTextarea
+                value={body}
+                onValueChange={setBody}
+                channel={customerType}
+                rows={9}
+                placeholder={"Hi {{firstName}},\n\nWanted to check in on how things are going with {{customerName}}.\n\nBest,\nYour Name"}
+                className={clsx(FIELD, "resize-y leading-relaxed")}
+              />
+
+              {/* Customer details that fill in per person: click one to add it. */}
+              <div className="mt-2 space-y-1.5">
+                {mergeGroupsFor(customerType).map(({ group, fields }) => (
+                  <div key={group} className="flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-[11px] font-medium text-ink-muted">{group}</span>
+                    {fields.map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setBody((b) => `${b}{{${f.key}}}`)}
+                        title={`Add {{${f.key}}} to the end of the message`}
+                        className="rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] text-brand-700 ring-1 ring-brand-900/5 transition hover:bg-brand-100"
+                      >
+                        {f.key}
+                      </button>
                     ))}
                   </div>
-                  {!saveOpen ? (
-                    <button
-                      onClick={() => setSaveOpen(true)}
-                      disabled={!subject.trim() && !body.trim()}
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500 hover:text-gray-900 transition disabled:opacity-40"
-                    >
-                      <Save size={11} />
-                      Save as template
-                    </button>
-                  ) : null}
-                </div>
+                ))}
+              </div>
 
-                {saveOpen && (
-                  <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2 flex items-center gap-2">
+              <div className="mt-3">
+                {!saveOpen ? (
+                  <button type="button" onClick={() => setSaveOpen(true)} disabled={!subject.trim() && !body.trim()} className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 transition hover:text-brand-700 disabled:opacity-40">
+                    <Save size={12} />
+                    Save for next time
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-xl bg-brand-50/70 p-2">
                     <input
                       autoFocus
                       value={saveName}
@@ -711,121 +659,124 @@ export default function ComposeEmailModal({
                           setSaveName("");
                         }
                       }}
-                      placeholder="Template name (e.g. Quarterly check-in)"
-                      className="flex-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                      placeholder="Name it, e.g. Quarterly check-in"
+                      aria-label="Name for this saved message"
+                      className={clsx(FIELD, "flex-1 py-1.5")}
                     />
-                    <button
-                      onClick={saveAsTemplate}
-                      disabled={!saveName.trim() || savingTemplate}
-                      className="inline-flex items-center gap-1 rounded-md bg-gray-900 text-white px-2 py-1 text-[11px] font-medium hover:bg-gray-800 transition disabled:opacity-40"
-                    >
-                      {savingTemplate ? <Loader2 size={11} className="animate-spin" /> : <Save size={11} />}
+                    <button type="button" onClick={saveAsTemplate} disabled={!saveName.trim() || savingTemplate} className="glass-btn glass-btn-primary shrink-0">
+                      {savingTemplate ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
                       Save
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         setSaveOpen(false);
                         setSaveName("");
                       }}
-                      className="text-[11px] text-gray-500 hover:text-gray-700 px-1"
+                      className="px-1 text-xs font-medium text-ink-muted hover:text-ink"
                     >
                       Cancel
                     </button>
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* First-recipient preview */}
-              {previewName && (
-                <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                  <div className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mb-1">
-                    Preview · {previewName}
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                {error}
+              </div>
+            )}
+          </div>
+
+          {/* ── What the customer sees ── */}
+          <div className="flex min-h-[18rem] flex-col border-t border-brand-900/8 bg-brand-50/50 md:min-h-0 md:border-l md:border-t-0">
+            <div className="flex shrink-0 items-center gap-1.5 px-5 pt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              <Eye size={13} />
+              Preview
+              {previewLoading && <Loader2 size={12} className="animate-spin" />}
+            </div>
+
+            {mode === "text" ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-3">
+                <div key={previewName} className="sales-settle overflow-hidden rounded-2xl bg-white shadow-[0_14px_34px_-22px_rgb(16_41_58/0.45)] ring-1 ring-brand-900/5">
+                  <div className="space-y-1 border-b border-brand-900/8 px-4 py-3 text-xs">
+                    <div className="flex gap-2">
+                      <span className="w-12 shrink-0 text-ink-subtle">From</span>
+                      <span className="truncate text-ink">{outlook.state === "connected" ? outlook.email : "Your Outlook"}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <span className="w-12 shrink-0 text-ink-subtle">To</span>
+                      <span className="truncate text-ink">{previewName || "Customer"}</span>
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-700 whitespace-pre-wrap">
-                    <strong>Subject:</strong> {previewFill(subject, previewName) || "(empty)"}
-                    {"\n"}
-                    {previewFill(body, previewName) || "(empty)"}
+                  <div className="px-4 py-4">
+                    <div className={clsx("text-sm font-semibold", subject.trim() ? "text-ink" : "text-ink-subtle")}>{previewFill(subject, previewName) || "Your subject"}</div>
+                    <div className={clsx("mt-3 whitespace-pre-wrap text-[13px] leading-relaxed", body.trim() ? "text-ink-secondary" : "text-ink-subtle")}>
+                      {previewFill(body, previewName) || "Your message shows here as you write it."}
+                    </div>
                   </div>
                 </div>
-              )}
-
-              {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {error}
-                </div>
-              )}
-            </>
+                <p className="mt-3 text-[11px] leading-relaxed text-ink-subtle">
+                  Shown as {previewName || "your first customer"} would see it. Name details are filled in here; the rest fill in when it sends.
+                </p>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col p-5 pt-3">
+                {previewError ? (
+                  <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+                    {previewError}
+                  </div>
+                ) : previewHtml !== null ? (
+                  <>
+                    <iframe
+                      key={blockTemplateId}
+                      title="Template preview"
+                      srcDoc={previewHtml}
+                      sandbox=""
+                      className="sales-settle min-h-[22rem] w-full flex-1 rounded-2xl bg-white shadow-[0_14px_34px_-22px_rgb(16_41_58/0.45)] ring-1 ring-brand-900/5"
+                    />
+                    <p className="mt-3 text-[11px] leading-relaxed text-ink-subtle">Shown with sample details. Each customer gets their own.</p>
+                  </>
+                ) : (
+                  <div className="grid flex-1 place-items-center rounded-2xl border border-dashed border-brand-900/15 px-6 text-center text-xs text-ink-muted">
+                    {previewLoading ? "Loading the preview…" : "Pick a template to see it here."}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2 px-6 py-4 border-t border-gray-100 shrink-0">
-          <span className="text-[11px] text-gray-400">
-            Each customer gets their own email. Sending runs in the background — you can keep working.
-          </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-brand-900/8 bg-white px-5 py-3.5">
+          <span className="text-xs text-ink-muted">Sending runs in the background, so you can keep working.</span>
           <div className="flex gap-2">
-            <button
-              onClick={close}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-700 transition"
-            >
+            <button type="button" onClick={close} className="glass-btn">
               Cancel
             </button>
-              <button
-                onClick={send}
-                disabled={!canSend}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40"
-              >
-                {sending ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" />
-                    Sending…
-                  </>
-                ) : mode === "block" && testMode ? (
-                  <>
-                    <Mail size={14} />
-                    Send {ids.length} test cop{ids.length === 1 ? "y" : "ies"} to me
-                  </>
-                ) : (
-                  <>
-                    <Mail size={14} />
-                    Send {ids.length} email{ids.length === 1 ? "" : "s"}
-                  </>
-                )}
-              </button>
+            <button type="button" onClick={send} disabled={!canSend} className="glass-btn glass-btn-primary disabled:opacity-40">
+              {sending ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  Sending…
+                </>
+              ) : mode === "block" && testMode ? (
+                <>
+                  <Send size={14} />
+                  Send {ids.length.toLocaleString()} test cop{ids.length === 1 ? "y" : "ies"} to me
+                </>
+              ) : (
+                <>
+                  <Send size={14} />
+                  Send {ids.length.toLocaleString()} email{ids.length === 1 ? "" : "s"}
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>
-
-      {/* Designed-template preview overlay */}
-      {previewHtml !== null && (
-        <div className="absolute inset-0 z-10 flex flex-col bg-gray-900/60 backdrop-blur-sm">
-          <div className="flex shrink-0 items-center justify-between bg-white px-4 py-3 border-b border-gray-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <Eye size={14} className="text-gray-400 shrink-0" />
-              <span className="text-sm font-semibold text-gray-800 truncate">
-                {selectedBlockTemplate?.name ?? "Template preview"}
-              </span>
-              <span className="hidden sm:inline text-[11px] text-gray-400">
-                Sample merge values — each recipient gets their own.
-              </span>
-            </div>
-            <button
-              onClick={() => setPreviewHtml(null)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition"
-              aria-label="Close preview"
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <div className="flex-1 min-h-0 bg-gray-100 p-4">
-            <iframe
-              title="Template preview"
-              srcDoc={previewHtml}
-              sandbox=""
-              className="h-full w-full rounded-lg border border-gray-200 bg-white"
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

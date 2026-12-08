@@ -97,27 +97,28 @@ export default function AssignWorkflowModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        className="sales-fade absolute inset-0 bg-brand-900/30 backdrop-blur-[3px]"
         onClick={onClose}
       />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
+      <div className="sales-settle relative bg-white rounded-[1.375rem] shadow-[0_40px_90px_-30px_rgb(16_41_58/0.55)] ring-1 ring-brand-900/5 w-full max-w-lg mx-4 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-brand-900/8 bg-gradient-to-b from-brand-50/80 to-white">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">
-              Assign to Workflow
+            <h2 className="text-lg font-semibold text-ink">
+              Assign to a workflow
             </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               {count} {customerType} customer{count !== 1 ? "s" : ""} selected
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-gray-100 transition"
+            aria-label="Close"
+            className="p-2 rounded-xl hover:bg-brand-50 transition"
           >
-            <X size={18} className="text-gray-400" />
+            <X size={18} className="text-ink-subtle" />
           </button>
         </div>
 
@@ -127,7 +128,7 @@ export default function AssignWorkflowModal({
             <>
               {/* Workflow options */}
               <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-gray-500">
+                <div className="text-xs font-medium uppercase tracking-wider text-ink-muted">
                   Select a workflow
                 </div>
                 {WORKFLOWS.map((wf) => {
@@ -139,8 +140,8 @@ export default function AssignWorkflowModal({
                       className={clsx(
                         "w-full flex items-center gap-4 px-4 py-3.5 rounded-xl border-2 text-left transition-all",
                         isSelected
-                          ? "border-gray-900 bg-gray-50 shadow-sm"
-                          : "border-gray-200 hover:border-gray-300 hover:bg-gray-50/50"
+                          ? "border-brand-600 bg-brand-50 shadow-sm"
+                          : "border-brand-900/10 hover:border-brand-500/50 hover:bg-brand-50/50"
                       )}
                     >
                       <div
@@ -161,15 +162,15 @@ export default function AssignWorkflowModal({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-gray-800">
+                        <div className="text-sm font-semibold text-ink">
                           {wf.name}
                         </div>
-                        <div className="text-xs text-gray-500 mt-0.5">
+                        <div className="text-xs text-ink-muted mt-0.5">
                           {wf.description}
                         </div>
                       </div>
                       {isSelected && (
-                        <div className="w-6 h-6 rounded-full bg-gray-900 flex items-center justify-center shrink-0">
+                        <div className="w-6 h-6 rounded-full bg-gradient-to-b from-brand-500 to-brand-600 flex items-center justify-center shrink-0">
                           <Check size={14} className="text-white" />
                         </div>
                       )}
@@ -179,8 +180,8 @@ export default function AssignWorkflowModal({
               </div>
 
               {/* Customer preview */}
-              <div className="rounded-xl border border-gray-200 bg-gray-50/50 px-4 py-3">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-gray-500 mb-2">
+              <div className="rounded-xl border border-brand-900/10 bg-brand-50/50 px-4 py-3">
+                <div className="text-[11px] font-medium uppercase tracking-wider text-ink-muted mb-2">
                   Enrolling {count} customer{count !== 1 ? "s" : ""}
                 </div>
                 <div className="max-h-32 overflow-y-auto space-y-1">
@@ -189,16 +190,16 @@ export default function AssignWorkflowModal({
                     .map((id) => (
                       <div
                         key={id}
-                        className="text-xs text-gray-600 flex items-center gap-2"
+                        className="text-xs text-ink-muted flex items-center gap-2"
                       >
-                        <div className="w-1.5 h-1.5 rounded-full bg-gray-300" />
+                        <div className="w-1.5 h-1.5 rounded-full bg-brand-500/50" />
                         <span className="truncate">
                           {customerNames[id] || id}
                         </span>
                       </div>
                     ))}
                   {count > 10 && (
-                    <div className="text-xs text-gray-400 pl-3.5">
+                    <div className="text-xs text-ink-subtle pl-3.5">
                       + {count - 10} more…
                     </div>
                   )}
@@ -211,18 +212,18 @@ export default function AssignWorkflowModal({
               <div className="w-14 h-14 rounded-2xl bg-emerald-100 flex items-center justify-center mx-auto mb-3">
                 <Check size={28} className="text-emerald-600" />
               </div>
-              <div className="text-lg font-semibold text-gray-900">
+              <div className="text-lg font-semibold text-ink">
                 {result.success} customer{result.success !== 1 ? "s" : ""}{" "}
                 enrolled
               </div>
               {result.skipped > 0 && (
-                <div className="text-sm text-gray-500 mt-1">
+                <div className="text-sm text-ink-muted mt-1">
                   {result.skipped} already enrolled (skipped)
                 </div>
               )}
-              <div className="text-xs text-gray-400 mt-2">
+              <div className="text-xs text-ink-subtle mt-2">
                 Assigned to{" "}
-                <span className="font-medium text-gray-600">
+                <span className="font-medium text-ink-muted">
                   {WORKFLOWS.find((w) => w.id === selectedWorkflow)?.name}
                 </span>
               </div>
@@ -231,24 +232,19 @@ export default function AssignWorkflowModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50/50">
+        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-brand-900/8 bg-white">
           {!result ? (
             <>
               <button
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-100 transition"
+                className="glass-btn"
               >
                 Cancel
               </button>
               <button
                 onClick={handleAssign}
                 disabled={!selectedWorkflow || saving}
-                className={clsx(
-                  "inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-medium transition shadow-sm",
-                  selectedWorkflow && !saving
-                    ? "bg-gray-900 text-white hover:bg-gray-800"
-                    : "bg-gray-200 text-gray-400 cursor-not-allowed"
-                )}
+                className="glass-btn glass-btn-primary disabled:opacity-40"
               >
                 {saving ? (
                   <>
@@ -258,7 +254,7 @@ export default function AssignWorkflowModal({
                 ) : (
                   <>
                     <Zap size={14} />
-                    Enroll {count} Customer{count !== 1 ? "s" : ""}
+                    Enroll {count.toLocaleString()} customer{count !== 1 ? "s" : ""}
                   </>
                 )}
               </button>
@@ -266,7 +262,7 @@ export default function AssignWorkflowModal({
           ) : (
             <button
               onClick={handleDone}
-              className="px-5 py-2 rounded-xl text-sm font-medium bg-gray-900 text-white hover:bg-gray-800 transition shadow-sm"
+              className="glass-btn glass-btn-primary"
             >
               Done
             </button>

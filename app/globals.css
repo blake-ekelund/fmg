@@ -1641,3 +1641,68 @@ input[type="checkbox"]:disabled {
     transition: none;
   }
 }
+
+/* ─── A list that has just been filtered ───
+   Give the list a key that changes with its filters and this class: the rows
+   come in one after another, so it is plain the list is a new one. Only the
+   first dozen are staggered; the rest arrive together. */
+.rows-settle > * {
+  animation: rows-settle 300ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: 330ms;
+}
+.rows-settle > :nth-child(1) { animation-delay: 0ms; }
+.rows-settle > :nth-child(2) { animation-delay: 30ms; }
+.rows-settle > :nth-child(3) { animation-delay: 60ms; }
+.rows-settle > :nth-child(4) { animation-delay: 90ms; }
+.rows-settle > :nth-child(5) { animation-delay: 120ms; }
+.rows-settle > :nth-child(6) { animation-delay: 150ms; }
+.rows-settle > :nth-child(7) { animation-delay: 180ms; }
+.rows-settle > :nth-child(8) { animation-delay: 210ms; }
+.rows-settle > :nth-child(9) { animation-delay: 240ms; }
+.rows-settle > :nth-child(10) { animation-delay: 270ms; }
+.rows-settle > :nth-child(11) { animation-delay: 300ms; }
+@keyframes rows-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rows-settle > * {
+    animation: none;
+  }
+}
+
+/* ─── Skeleton bone with a slow sheen (.sk) ───
+   A placeholder bar in the brand's pale tint with a light passing across it.
+   Give later bones a --sk-i (0, 1, 2…) and the light reaches them in turn. */
+.sk {
+  display: block;
+  border-radius: 0.375rem;
+  background:
+    linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.85) 50%, transparent 70%) 200% 0 / 200% 100% no-repeat,
+    color-mix(in srgb, var(--color-brand-500) 11%, #fff);
+  animation: sk-sheen 1.6s ease-in-out infinite;
+  animation-delay: calc(var(--sk-i, 0) * 70ms);
+}
+@keyframes sk-sheen {
+  to {
+    background-position: -100% 0, 0 0;
+  }
+}
+/* Chart bars that breathe while the real ones are on their way. */
+.sk-bar {
+  transform-origin: bottom;
+  animation: sk-sheen 1.6s ease-in-out infinite, sk-rise 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--sk-i, 0) * 70ms);
+}
+@keyframes sk-rise {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.86); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk,
+  .sk-bar {
+    animation: none;
+  }
+}

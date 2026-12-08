@@ -257,7 +257,7 @@ export default function SalesPage() {
         </span>
       </div>
 
-      <div className={clsx("sales-progress -my-1 transition-opacity duration-200", loading || (data && !comparing) ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+      <div className={clsx("sales-progress -my-1 transition-opacity duration-200", data && (loading || !comparing) ? "opacity-100" : "opacity-0")} aria-hidden="true" />
 
       {error && <div className="glass-card px-4 py-3 text-sm text-red-700">{error}</div>}
 
@@ -402,23 +402,68 @@ function Kpi({ label, value, delta, sub, onClick }: { label: string; value: Reac
   );
 }
 
+const SK_KPIS = ["Revenue", "Orders", "Average order", "Customers", "Units", "Margin"];
+const SK_BARS = [46, 58, 52, 70, 64, 82, 74, 90, 68, 78, 60, 40];
+const SK_ROWS = ["72%", "58%", "66%", "48%", "61%", "42%"];
+const sk = (i: number) => ({ "--sk-i": i }) as React.CSSProperties;
+
+/** The page's own shape while the first figures load: same cards, same places. */
 function Loading() {
+  const list = (rows: number, at: number) => (
+    <div className="space-y-3.5">
+      {SK_ROWS.slice(0, rows).map((w, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <span className="sk h-3" style={{ ...sk(at + i), width: w }} />
+            <span className="sk h-1" style={{ ...sk(at + i), width: `${100 - i * 13}%` }} />
+          </div>
+          <span className="sk h-3 w-14 shrink-0" style={sk(at + i)} />
+        </div>
+      ))}
+    </div>
+  );
   return (
-    <div className="animate-pulse space-y-3" aria-label="Loading sales">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="glass-card h-[5.25rem]" />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        <div className="glass-card h-80 xl:col-span-2" />
-        <div className="glass-card h-80" />
-      </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="glass-card h-72" />
-        ))}
+    <div role="status" className="space-y-4">
+      <span className="sr-only">Loading sales…</span>
+      <div aria-hidden className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+          {SK_KPIS.map((label, i) => (
+            <div key={label} className="glass-card px-4 py-3">
+              <span className="block text-[11px] font-medium uppercase tracking-wider text-ink-subtle">{label}</span>
+              <span className="sk mt-2 h-7 w-28" style={sk(i)} />
+              <span className="sk mt-2 h-2.5 w-20" style={sk(i)} />
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+          <section className="glass-card p-5 xl:col-span-2">
+            <span className="block text-sm font-semibold text-ink-subtle">Revenue by month</span>
+            <div className="mt-4 flex h-56 items-end gap-2 border-b border-brand-100 px-1">
+              {SK_BARS.map((h, i) => (
+                <span key={i} className="flex h-full min-w-0 flex-1 items-end justify-center gap-[3px]">
+                  <span className="sk sk-bar w-[38%] max-w-5 rounded-b-none opacity-60" style={{ ...sk(i), height: `${h * 0.8}%` }} />
+                  <span className="sk sk-bar w-[38%] max-w-5 rounded-b-none" style={{ ...sk(i + 1), height: `${h}%` }} />
+                </span>
+              ))}
+            </div>
+          </section>
+          <section className="glass-card p-5">
+            <span className="mb-5 block text-sm font-semibold text-ink-subtle">What changed against last year</span>
+            {list(6, 4)}
+          </section>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, c) => (
+            <section key={c} className="glass-card p-5">
+              <span className="sk mb-5 h-3.5 w-28" style={sk(8 + c)} />
+              {list(5, 8 + c)}
+            </section>
+          ))}
+        </div>
       </div>
     </div>
   );
 }
+

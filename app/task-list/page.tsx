@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import TickBox from "@/components/ui/TickBox";
+import { Num, wholeNumber } from "@/components/sales/cube/parts";
 
 import { supabase } from "@/lib/supabaseClient";
 import { AddTaskModal, type Task, type TaskStatus } from "@/components/tasks/AddTaskModal";
@@ -682,7 +683,7 @@ function ListView({
     );
   } else {
     body = (
-      <div className="glass-rows">
+      <div key={`${resetKey}|${page}`} className="glass-rows rows-settle">
         {pageTasks.map((task) => (
           <TaskRow
             key={task.id}
@@ -767,7 +768,7 @@ function Pager({
     <div className="flex flex-wrap items-center justify-between gap-3 glass-table-foot px-5 py-2.5">
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <span className="tabular-nums">
-          {from}–{to} of {total}
+          {from}–{to} of <Num value={total} format={wholeNumber} />
         </span>
         <label className="inline-flex items-center gap-1.5">
           Rows

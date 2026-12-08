@@ -23,6 +23,7 @@ import type { CustomerViewMode } from "./constants";
 import type { Customer, D2CCustomer } from "./types";
 import AssignWorkflowModal from "./AssignWorkflowModal";
 import ComposeEmailModal from "./ComposeEmailModal";
+import { Num, wholeNumber } from "@/components/sales/cube/parts";
 import { useSuppressionFlags } from "./hooks/useSuppressionFlags";
 import { useEmailQuality, QUALITY_FILTERS } from "./hooks/useEmailQuality";
 import { useCampaignSkips } from "./hooks/useCampaignSkips";
@@ -724,62 +725,60 @@ export default function CustomersPage({
           controls in a centred row overflowed a 375px screen); from md up it
           returns to the floating centred pill. */}
       {selectedIds.size > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-gray-200 bg-white/95 px-4 pt-3 shadow-lg backdrop-blur-sm [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-6 md:left-1/2 md:w-auto md:-translate-x-1/2 md:rounded-2xl md:border md:px-5 md:py-3">
+        <div className="sales-settle fixed inset-x-0 bottom-0 z-40 border-t border-brand-900/8 bg-white/90 px-4 pt-3 shadow-[0_-18px_40px_-28px_rgb(16_41_58/0.45)] backdrop-blur-xl [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] md:inset-x-auto md:bottom-6 md:left-1/2 md:w-auto md:-translate-x-1/2 md:rounded-2xl md:border md:border-white md:px-3 md:py-2.5 md:shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgb(16_41_58/0.06),0_28px_56px_-22px_rgb(16_41_58/0.5)]">
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-gray-700 tabular-nums">
-                {selectedIds.size} selected
+            <div className="flex items-center justify-between gap-3 md:pl-2">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+                <span className="grid h-6 min-w-6 place-items-center rounded-full bg-gradient-to-b from-brand-500 to-brand-600 px-1.5 text-xs tabular-nums text-white">
+                  <Num value={selectedIds.size} format={wholeNumber} />
+                </span>
+                selected
               </span>
 
               {selectedIds.size < totalCount && (
                 <button
+                  type="button"
                   onClick={handleSelectAllMatching}
                   disabled={selectAllLoading}
-                  className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50"
-                  title={`Replace selection with all ${totalCount.toLocaleString()} customers matching the current filter.`}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-brand-600 transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                  title={`Select all ${totalCount.toLocaleString()} customers that match the current filters, not just this page.`}
                 >
-                  {selectAllLoading
-                    ? "Loading…"
-                    : `Select all ${totalCount.toLocaleString()}`}
+                  {selectAllLoading ? "Selecting…" : `Select all ${totalCount.toLocaleString()}`}
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={() => setSelectedIds(new Set())}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 md:hidden"
-                title="Clear selection"
+                className="grid h-9 w-9 place-items-center rounded-xl text-ink-subtle transition hover:bg-brand-50 hover:text-ink md:hidden"
                 aria-label="Clear selection"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="hidden h-5 w-px bg-gray-200 md:block" />
+            <div className="hidden h-6 w-px bg-brand-900/10 md:block" />
 
             <div className="flex gap-2">
-              <button
-                onClick={() => setEmailModalOpen(true)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition hover:bg-gray-800 md:min-h-0 md:flex-none md:py-2"
-              >
-                <Mail size={13} />
-                Send Email
+              <button type="button" onClick={() => setEmailModalOpen(true)} className="glass-btn glass-btn-primary min-h-[44px] flex-1 md:min-h-0 md:flex-none">
+                <Mail size={14} />
+                Send email
               </button>
 
-              <button
-                onClick={() => setWorkflowModalOpen(true)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 transition hover:bg-gray-50 md:min-h-0 md:flex-none md:py-2"
-              >
-                <Workflow size={13} />
-                Assign Workflow
+              <button type="button" onClick={() => setWorkflowModalOpen(true)} className="glass-btn min-h-[44px] flex-1 md:min-h-0 md:flex-none">
+                <Workflow size={14} className="icon-turn" />
+                Assign workflow
               </button>
             </div>
 
             <button
+              type="button"
               onClick={() => setSelectedIds(new Set())}
-              className="hidden items-center gap-1 rounded-lg px-2 py-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 md:inline-flex"
+              className="hidden h-9 w-9 place-items-center rounded-xl text-ink-subtle transition hover:bg-brand-50 hover:text-ink md:grid"
               title="Clear selection"
+              aria-label="Clear selection"
             >
-              <X size={14} />
+              <X size={15} />
             </button>
           </div>
         </div>
