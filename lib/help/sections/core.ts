@@ -280,12 +280,14 @@ The Task List is the shared to-do list for the whole internal team. Every task h
   /* ──────────────────────── Wholesale customers ──────────────────────── */
   {
     path: "/customers",
-    title: "Wholesale",
+    title: "Customers",
     section: "Customers",
     summary:
       "Search, filter and export the wholesale customer list, and email or enroll selected customers in bulk.",
     body: `
 ## What it's for
+Customers is one page for both kinds of customer. The **Wholesale / D2C** switch at the start of the toolbar chooses which list you see; it opens on Wholesale. Switching starts the list afresh (filters and ticked rows clear), because the two lists have different columns and filters. The choice is kept in the address bar, so a bookmark or shared link opens the same list. The rest of this entry covers Wholesale; see **Customers: D2C** for the shopper list.
+
 This is the list of every wholesale (retail store) customer from Fishbowl, with their status, rep agency, last order and yearly sales. Use it to find an account, build a filtered list (for example "at-risk customers in Texas"), export it to a spreadsheet, or email a group. It's available to owner, admin, user and sales roles, and is the home page for sales staff.
 
 The list follows the **brand toggle** in the top bar: choosing **NI** or **Sassy** shows only customers who have bought that brand.
@@ -406,12 +408,14 @@ Click any row on the Wholesale customer list to open this page. It pulls togethe
   /* ─────────────────────────── D2C customers ─────────────────────────── */
   {
     path: "/customers/d2c",
-    title: "D2C",
+    title: "Customers: D2C",
     section: "Customers",
     summary:
       "Search, filter and export direct-to-consumer (online shopper) customers, and email selected shoppers in bulk.",
     body: `
 ## What it's for
+Open **Customers** and click **D2C** in the switch at the start of the toolbar (address: /customers?channel=d2c). The old separate D2C page is gone; links to it land here.
+
 This is the list of individual shoppers who bought directly from the brand websites. Use it to look someone up, build a list (for example "repeat buyers who spent $100+"), export it, or email a group. It's available to owner, admin, user and sales roles.
 
 ## What's on the page

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-customers-one-page",
+    date: "2026-12-07",
+    title: "One Customers page, and a new look for emailing customers",
+    body:
+      "Wholesale and D2C customers are now one page with a switch at the start of the toolbar. Tick customers and the bar at the bottom offers Send email and Assign workflow; the email window is new, with what you write on the left and the email as your first customer will see it on the right.",
+    href: "/customers",
+    linkLabel: "Open Customers",
+  },
+  {
     id: "2026-12-07-sync-all-faster-images",
     date: "2026-12-07",
     title: "One Sync all button on Orders, and a faster Image Library",

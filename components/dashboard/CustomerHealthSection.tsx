@@ -135,7 +135,7 @@ export default function CustomerHealthSection({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ChannelCard title="Wholesale" href="/customers" data={wholesale} />
-      <ChannelCard title="D2C" href="/customers/d2c" data={d2c} />
+      <ChannelCard title="D2C" href="/customers?channel=d2c" data={d2c} />
     </div>
   );
 }

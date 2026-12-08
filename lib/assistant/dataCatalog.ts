@@ -128,7 +128,7 @@ const DATASETS: Record<string, Dataset> = {
     title: "D2C customers",
     description: "One row per direct-to-consumer shopper (the D2C customers page): lifetime + per-year sales.",
     source: "d2c_customer_summary",
-    page: "/customers/d2c",
+    page: "/customers?channel=d2c",
     columns: {
       name: "",
       email: "",

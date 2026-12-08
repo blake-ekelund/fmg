@@ -161,7 +161,7 @@ export default function CustomerDetailPage({
               <ol className="flex min-w-0 items-center gap-1.5 text-xs text-gray-400">
                 <li>
                   <Link
-                    href={isD2C ? "/customers/d2c" : "/customers"}
+                    href={isD2C ? "/customers?channel=d2c" : "/customers"}
                     className="inline-flex items-center gap-1 transition hover:text-gray-900"
                   >
                     <ArrowLeft size={12} />

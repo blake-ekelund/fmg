@@ -16,6 +16,7 @@ type SpendOption = { label: string; value: string };
 export type CustomersStats = CustomerStats;
 
 export default function CustomersFilters({
+  lead,
   viewMode = "wholesale",
   search,
   setSearch,
@@ -50,6 +51,8 @@ export default function CustomersFilters({
   setExportColumns,
 }: {
   viewMode?: CustomerViewMode;
+  /** Shown before the search box (the Wholesale / D2C switch). */
+  lead?: React.ReactNode;
   search: string;
   setSearch: (v: string) => void;
   /** Selected status buckets. Empty means "All". */
@@ -131,6 +134,7 @@ export default function CustomersFilters({
           controls on the right. On phones the two halves stack instead of
           wrapping into a ragged four-line row at 375px. */}
       <div className="space-y-2 md:flex md:flex-wrap md:items-center md:gap-2 md:space-y-0">
+        {lead}
         {/* Search */}
         <div className="relative w-full md:flex-1 md:min-w-[200px] md:max-w-sm">
           <Search

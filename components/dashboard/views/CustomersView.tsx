@@ -157,7 +157,7 @@ export default function CustomersView({
           accent="bg-pink-100"
           kpis={d2cKpis}
           customers={d2cCustomers}
-          href="/customers/d2c"
+          href="/customers?channel=d2c"
           loading={d2cLoading}
         />
       </div>

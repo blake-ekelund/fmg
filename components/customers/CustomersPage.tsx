@@ -75,8 +75,11 @@ const WHOLESALE_SPEND_OPTIONS = [
 
 export default function CustomersPage({
   viewMode = "wholesale",
+  onModeChange,
 }: {
   viewMode?: CustomerViewMode;
+  /** Given by the page: shows the Wholesale / D2C switch at the start of the toolbar. */
+  onModeChange?: (mode: CustomerViewMode) => void;
 }) {
   // The wholesale list is brand-scoped (see useCustomers). Export and
   // select-all-matching have to honour the same scope or they reach outside
@@ -600,7 +603,7 @@ export default function CustomersPage({
   return (
     <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
       <PageMeta
-        title={isD2C ? "D2C Customers" : "Wholesale Customers"}
+        title={isD2C ? "Customers: D2C" : "Customers: Wholesale"}
         description={
           isD2C
             ? "Direct-to-consumer shoppers with order history, spend, and status."
@@ -610,6 +613,17 @@ export default function CustomersPage({
 
       {/* Single-row toolbar: search · status multi-select · more filters · export */}
       <CustomersFilters
+        lead={
+          onModeChange ? (
+            <div className="glass-seg shrink-0" role="group" aria-label="Which customers">
+              {(["wholesale", "d2c"] as const).map((m) => (
+                <button key={m} type="button" className="glass-btn" aria-pressed={viewMode === m} onClick={() => viewMode !== m && onModeChange(m)}>
+                  {m === "d2c" ? "D2C" : "Wholesale"}
+                </button>
+              ))}
+            </div>
+          ) : null
+        }
         viewMode={viewMode}
         search={search}
         setSearch={setSearch}

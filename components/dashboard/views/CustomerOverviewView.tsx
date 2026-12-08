@@ -68,7 +68,7 @@ export default function CustomerOverviewView({
   const otherRevenue = rest.reduce((s, c) => s + (c.sales_2026 ?? 0), 0);
   const totalRevenue = paying.reduce((s, c) => s + (c.sales_2026 ?? 0), 0);
 
-  const href = mode === "wholesale" ? "/customers" : "/customers/d2c";
+  const href = mode === "wholesale" ? "/customers" : "/customers?channel=d2c";
 
   return (
     <div className="space-y-4">

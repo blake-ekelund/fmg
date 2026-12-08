@@ -1,10 +1,9 @@
 import {
   LayoutDashboard,
-  TrendingUp,
+  TrendingUp,
   Boxes,
   ShoppingCart,
   Users,
-  ShoppingBag,
   Megaphone,
   KanbanSquare,
   PackageSearch,
@@ -100,16 +99,11 @@ export const navSections: readonly NavSection[] = [
     label: "Customers",
     icon: Users,
     items: [
+      // One page: Wholesale or D2C is a switch on it (?channel=d2c).
       {
-        label: "Wholesale",
+        label: "Customers",
         href: "/customers",
         icon: Users,
-        roles: [...FULL_ACCESS, "sales"],
-      },
-      {
-        label: "D2C",
-        href: "/customers/d2c",
-        icon: ShoppingBag,
         roles: [...FULL_ACCESS, "sales"],
       },
     ],
@@ -469,19 +463,10 @@ const ALL_NAV_HREFS: string[] = navSections.flatMap((s) =>
 /**
  * Whether a nav item points at the page currently being viewed.
  *
- * Most items match on prefix so drill-downs keep their parent lit, but the
- * overlapping customer routes need explicit handling: /customers would
- * otherwise swallow /customers/d2c and light up both rows at once.
+ * Most items match on prefix so drill-downs keep their parent lit.
  */
 export function isNavItemActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard";
-  if (href === "/customers")
-    return (
-      pathname === "/customers" ||
-      (pathname.startsWith("/customers/") && !pathname.startsWith("/customers/d2c"))
-    );
-  if (href === "/customers/d2c")
-    return pathname === "/customers/d2c" || pathname.startsWith("/customers/d2c/");
   const base = href.split("?")[0];
   if (pathname === base) return true;
   if (!pathname.startsWith(base + "/")) return false;

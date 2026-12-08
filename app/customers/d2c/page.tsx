@@ -1,5 +1,6 @@
-import CustomersPage from "@/components/customers/CustomersPage";
+import { redirect } from "next/navigation";
 
+/** The D2C list is now a switch on the Customers page; old links and bookmarks land there. */
 export default function D2CCustomersRoute() {
-  return <CustomersPage viewMode="d2c" />;
+  redirect("/customers?channel=d2c");
 }

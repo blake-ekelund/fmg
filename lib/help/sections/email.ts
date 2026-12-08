@@ -272,7 +272,7 @@ Type their name or email in the search box. If they appear, the **Status** tells
     summary:
       "Select customers on the Wholesale or D2C list and click Send Email to send a personal plain-text email or a designed-template blast.",
     body: `## What it's for
-Emailing a chosen set of customers — either a quick personal note from your own Outlook, or a designed template (a blast) sent from the brand's domain. Available on **Customers → Wholesale** (/customers) and **Customers → D2C** (/customers/d2c).
+Emailing a chosen set of customers — either a quick personal note from your own Outlook, or a designed template (a blast) sent from the brand's domain. Available on **Customers** (/customers) for both lists: use the **Wholesale / D2C** switch to choose which customers you are emailing.
 
 ## How to open it
 1. On a customer list, tick the customers you want (use the filters, then **Select all N** to take everyone matching the filter).
