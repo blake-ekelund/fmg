@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-sage-usage-cost",
+    date: "2026-12-08",
+    title: "Sage Usage: what each question and each chat cost",
+    body:
+      "Sage Usage now has a Cost column for every question, a total for the period at the top, and a total for the whole chat when you open one. Costs are kept from today on; earlier questions show a dash.",
+    href: "/sage-usage",
+    linkLabel: "Open Sage Usage",
+  },
+  {
     id: "2026-12-08-discounts-table",
     date: "2026-12-08",
     title: "Discounts: a clearer table, with an On / Off switch on every code",

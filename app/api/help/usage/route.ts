@@ -34,6 +34,9 @@ const NO_RESOLVED = /resolved_at|resolved_by/i;
 /** Added by migration 20261204130000; until it is pushed the log loads without workbooks. */
 const FILES = ", files";
 const NO_FILES = /\bfiles\b/i;
+/** Added by migration 20261208010000; until it is pushed the log loads without costs. */
+const COST = ", cost_usd, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens";
+const NO_COST = /cost_usd|_tokens\b/i;
 const SAFE_FILENAME = /^[\w\- ]+\.(xlsx|csv)$/;
 
 type SavedFile = { label?: unknown; filename?: unknown; spec?: unknown };
@@ -71,6 +74,7 @@ export async function GET(request: Request) {
   const rows: Record<string, unknown>[] = [];
   let canResolve = true;
   let hasFiles = true;
+  let hasCost = true;
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
     // A stable order (time, then id) so paging can't skip or repeat rows.
     const page = (cols: string) =>
@@ -81,11 +85,12 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + PAGE - 1);
-    const cols = () => COLUMNS + (canResolve ? RESOLVED : "") + (hasFiles ? FILES : "");
+    const cols = () => COLUMNS + (canResolve ? RESOLVED : "") + (hasFiles ? FILES : "") + (hasCost ? COST : "");
     let { data, error } = await page(cols());
     // A column whose migration isn't applied yet is dropped and the page read again.
-    for (let tries = 0; error && tries < 2; tries++) {
-      if (hasFiles && NO_FILES.test(error.message)) hasFiles = false;
+    for (let tries = 0; error && tries < 3; tries++) {
+      if (hasCost && NO_COST.test(error.message)) hasCost = false;
+      else if (hasFiles && NO_FILES.test(error.message)) hasFiles = false;
       else if (canResolve && NO_RESOLVED.test(error.message)) canResolve = false;
       else break;
       ({ data, error } = await page(cols()));
@@ -101,7 +106,7 @@ export async function GET(request: Request) {
     if (!data || data.length < PAGE) break;
   }
 
-  return NextResponse.json({ ready: true, days, rows, canResolve, hasFiles, truncated: rows.length >= MAX_ROWS });
+  return NextResponse.json({ ready: true, days, rows, canResolve, hasFiles, hasCost, truncated: rows.length >= MAX_ROWS });
 }
 
 export async function PATCH(request: Request) {
@@ -153,7 +158,9 @@ async function chat(rowId: string) {
     else q = q.eq("id", r.id);
     return q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(200);
   };
-  let { data, error: e2 } = await turns(COLUMNS + ", answer" + FILES);
+  let { data, error: e2 } = await turns(COLUMNS + ", answer" + FILES + COST);
+  // Cost or workbook columns not pushed yet: the chat still opens without them.
+  if (e2 && NO_COST.test(e2.message)) ({ data, error: e2 } = await turns(COLUMNS + ", answer" + FILES));
   if (e2 && NO_FILES.test(e2.message)) ({ data, error: e2 } = await turns(COLUMNS + ", answer"));
   if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
   return NextResponse.json({ ready: true, turns: ((data ?? []) as unknown as Record<string, unknown>[]).map(fileNames) });

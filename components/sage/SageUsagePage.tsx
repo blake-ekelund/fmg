@@ -41,6 +41,8 @@ export type Row = {
   resolved_at?: string | null;
   /** The workbooks Sage made in this answer (kept from the day that was switched on). */
   files?: { label: string; filename: string }[];
+  /** What the question cost in AI usage, in dollars (kept from December 8, 2026; null before). */
+  cost_usd?: number | string | null;
 };
 
 /** One question of a chat, with what Sage said back. */
@@ -192,6 +194,29 @@ export function when(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+/** A question's cost as a number, or null when it wasn't kept. */
+export const costOf = (r: Pick<Row, "cost_usd">): number | null =>
+  r.cost_usd === null || r.cost_usd === undefined || !Number.isFinite(Number(r.cost_usd)) ? null : Number(r.cost_usd);
+
+/** Dollars, with the cents a single question needs: $1.24, $0.03, and under a cent as "<$0.01". */
+export function money(n: number): string {
+  if (n > 0 && n < 0.01) return "<$0.01";
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** The cost of a set of questions, and how many of them have one. */
+function totalCost(rows: Pick<Row, "cost_usd">[]): { total: number; counted: number } {
+  let total = 0;
+  let counted = 0;
+  for (const r of rows) {
+    const c = costOf(r);
+    if (c === null) continue;
+    total += c;
+    counted++;
+  }
+  return { total, counted };
+}
+
 const OUTCOME_WORDS = { answered: "Answered", could_not_help: "Couldn't help", error: "Broke" } as const;
 
 function OutcomePill({ outcome }: { outcome: Row["outcome"] }) {
@@ -246,6 +271,7 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
   // Before answers were kept (or with the chat key missing) there is only the row itself.
   const list: Turn[] = turns?.length ? turns : [{ ...row, answer: null }];
   const alone = !!turns && list.length === 1 && row.turn > 1;
+  const chatCost = totalCost(list);
 
   return (
     <div className="flex h-full flex-col bg-white">
@@ -254,6 +280,21 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
           <h2 className="text-base font-semibold text-gray-900">{row.user_name || "Unknown"}&apos;s chat with Sage</h2>
           <p className="mt-0.5 truncate text-sm text-gray-500">
             {when(list[0].created_at)} · {row.page_title || row.pathname || "Unknown page"}
+            {turns !== null && chatCost.counted > 0 && (
+              <>
+                {" · "}
+                <span
+                  className="font-medium text-gray-700"
+                  title={
+                    chatCost.counted < list.length
+                      ? `Cost of ${chatCost.counted} of this chat's ${list.length} questions. The others were asked before costs were kept.`
+                      : "What this whole chat cost in AI usage"
+                  }
+                >
+                  {money(chatCost.total)} for this chat
+                </span>
+              </>
+            )}
           </p>
         </div>
         {onResolve && fellShort(row) && (
@@ -320,6 +361,7 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
                 )}
                 <span>
                   {when(t.created_at)} · {Math.round(Number(t.duration_seconds))} sec
+                  {costOf(t) !== null && <> · {money(costOf(t) as number)}</>}
                 </span>
                 {t.rating === 1 && <ThumbsUp size={13} className="text-emerald-600" aria-label="Helpful" />}
                 {t.rating === -1 && <ThumbsDown size={13} className="text-red-600" aria-label="Not helpful" />}
@@ -352,6 +394,7 @@ export default function SageUsagePage() {
   const [chatOpen, setChatOpen] = useState(false);
   const [canResolve, setCanResolve] = useState(false);
   const [hasFiles, setHasFiles] = useState(true);
+  const [hasCost, setHasCost] = useState(true);
 
   /** Shown at once; put back if the save fails. */
   async function resolve(r: Row, resolved: boolean) {
@@ -381,12 +424,13 @@ export default function SageUsagePage() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; hasFiles?: boolean; error?: string } | null;
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; hasFiles?: boolean; hasCost?: boolean; error?: string } | null;
         if (!live) return;
         if (!res.ok || !json) throw new Error(json?.error ?? "The usage log couldn't load. Refresh the page to try again.");
         setReady(json.ready !== false);
         setCanResolve(json.canResolve === true);
         setHasFiles(json.hasFiles !== false);
+        setHasCost(json.hasCost !== false);
         setRows(json.rows ?? []);
       } catch (e) {
         if (!live) return;
@@ -433,15 +477,16 @@ export default function SageUsagePage() {
     const books = all.reduce((n, r) => n + (r.files?.length ?? 0), 0);
     const byPerson = new Map<string, number>();
     for (const r of all) byPerson.set(r.user_name || "Unknown", (byPerson.get(r.user_name || "Unknown") ?? 0) + 1);
+    const spent = totalCost(all);
     const top = [...byPerson.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `${n} ${c}`);
     return {
-      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.${books ? ` Sage made ${books} ${books === 1 ? "workbook" : "workbooks"}.` : ""}`,
+      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.${books ? ` Sage made ${books} ${books === 1 ? "workbook" : "workbooks"}.` : ""}${spent.counted ? ` Cost: ${money(spent.total)}${spent.counted < all.length ? ` for the ${spent.counted.toLocaleString()} asked since costs were kept` : ""}, about ${money(spent.total / spent.counted)} a question.` : ""}`,
       who: top.join(" · "),
     };
   }, [all]);
 
   function download() {
-    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "Workbooks", "How it ended", "Seconds", "Rating", "Resolved"];
+    const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "Workbooks", "How it ended", "Seconds", "Cost", "Rating", "Resolved"];
     const lines = filtered.map((r) =>
       [
         new Date(r.created_at).toLocaleString("en-US"),
@@ -454,6 +499,7 @@ export default function SageUsagePage() {
         (r.files ?? []).map((f) => f.filename).join("; "),
         r.outcome === "answered" ? "Answered" : r.outcome === "could_not_help" ? "Couldn't help" : "Broke",
         r.duration_seconds,
+        costOf(r) === null ? "" : (costOf(r) as number).toFixed(4),
         r.rating === 1 ? "Helpful" : r.rating === -1 ? "Not helpful" : "",
         r.resolved_at ? new Date(r.resolved_at).toLocaleString("en-US") : "",
       ]
@@ -537,6 +583,12 @@ export default function SageUsagePage() {
           that will show here.
         </div>
       )}
+      {ready && !hasCost && !error && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Costs aren&apos;t being kept yet. Blake needs to run the database update; questions asked after that will
+          show what they cost.
+        </div>
+      )}
       {!ready && !error && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           The usage log isn&apos;t set up in the database yet, so nothing is being recorded. Ask Blake to apply the Sage
@@ -554,6 +606,7 @@ export default function SageUsagePage() {
               <th className="px-3 py-2.5 font-semibold">Question</th>
               <th className="px-3 py-2.5 font-semibold">What Sage did</th>
               <th className="px-3 py-2.5 font-semibold">How it ended</th>
+              <th className="px-3 py-2.5 text-right font-semibold">Cost</th>
               <th className="px-3 py-2.5 text-center font-semibold">Rating</th>
             </tr>
           </thead>
@@ -561,7 +614,7 @@ export default function SageUsagePage() {
             {loading &&
               [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                 <tr key={i} className="border-b border-gray-50">
-                  {[60, 50, 70, 240, 150, 80, 30].map((w, j) => (
+                  {[60, 50, 70, 240, 150, 80, 40, 30].map((w, j) => (
                     <td key={j} className="px-3 py-3">
                       <div className="h-3 animate-pulse rounded bg-gray-100" style={{ width: w }} />
                     </td>
@@ -626,6 +679,9 @@ export default function SageUsagePage() {
                       </button>
                     )}
                   </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-700">
+                    {costOf(r) === null ? <span className="text-gray-300">—</span> : money(costOf(r) as number)}
+                  </td>
                   <td className="px-3 py-2.5 text-center">
                     {r.rating === 1 ? (
                       <ThumbsUp size={15} className="inline text-emerald-600" aria-label="Helpful" />
@@ -676,6 +732,8 @@ export default function SageUsagePage() {
         Click a question to read the whole chat. Mark resolved takes a question off Needs a look and off the dashboard card. Answers are kept from December 4, 2026; earlier questions have none.
         A workbook Sage made shows under what Sage did; click it to download. It is built again when you click, so a sheet
         that looks data up shows today&apos;s numbers. Workbooks made before this was switched on can&apos;t be shown.
+        Cost is what Sage&apos;s own thinking and writing was billed for that question, kept from December 8, 2026; open a
+        chat to see its total. A blog post or email Sage has drafted for you is billed separately and isn&apos;t in it.
       </p>
 
       <SlideOver open={chatOpen} onClose={() => setChatOpen(false)}>

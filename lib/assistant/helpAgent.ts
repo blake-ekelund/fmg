@@ -220,6 +220,15 @@ export async function* streamHelpAnswer(
       }
     }
     const response = await stream.finalMessage();
+    // What this round used, so the usage log can put a cost on the question.
+    if (ctx.usage?.tokens) {
+      const u = response.usage;
+      ctx.usage.model = MODEL;
+      ctx.usage.tokens.input += u.input_tokens ?? 0;
+      ctx.usage.tokens.output += u.output_tokens ?? 0;
+      ctx.usage.tokens.cacheWrite += u.cache_creation_input_tokens ?? 0;
+      ctx.usage.tokens.cacheRead += u.cache_read_input_tokens ?? 0;
+    }
     if (response.stop_reason !== "tool_use") return;
 
     // Keep text from successive rounds apart in the one chat bubble.

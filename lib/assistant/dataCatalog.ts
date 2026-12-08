@@ -575,6 +575,7 @@ const DATASETS: Record<string, Dataset> = {
       answer_chars: "length of the answer",
       duration_seconds: "how long the answer took",
       rating: "1 = thumbs up, -1 = thumbs down, null = not rated",
+      cost_usd: "what the question cost in AI usage, in dollars (null before December 8, 2026); sum it for a chat, a person or a period",
     },
     defaultOrder: { column: "created_at", ascending: false },
   },

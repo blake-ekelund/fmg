@@ -14,10 +14,38 @@ import { supabaseServer } from "@/lib/supabaseServer";
 
 export type SageOutcome = "answered" | "could_not_help" | "error";
 
-/** Filled in by the agent loop as it runs tools. */
-export type UsageTally = { tools: string[]; toolErrors: number; actions: number };
+/** What one question used at the AI provider, added up over every round of the answer. */
+export type TokenTally = { input: number; output: number; cacheWrite: number; cacheRead: number };
 
-export const newTally = (): UsageTally => ({ tools: [], toolErrors: 0, actions: 0 });
+/** Filled in by the agent loop as it runs tools. */
+export type UsageTally = { tools: string[]; toolErrors: number; actions: number; model?: string; tokens?: TokenTally };
+
+export const newTally = (): UsageTally => ({
+  tools: [],
+  toolErrors: 0,
+  actions: 0,
+  tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
+});
+
+/* Dollars per million tokens, by model. Cache writes are the 5-minute kind
+   (1.25x input), which is what Sage's system prompt uses. When Sage moves to
+   another model, add its prices here or its questions are saved with no cost. */
+const PRICES: Record<string, { input: number; output: number; cacheWrite: number; cacheRead: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+};
+
+/**
+ * What a question cost, in dollars, at the price on the day it was asked.
+ * Null when the model has no price here. It covers Sage's own thinking and
+ * writing; a draft Sage has another generator write (a blog post, an email)
+ * is billed by that generator and isn't in this number.
+ */
+export function costOf(model: string | undefined, t: TokenTally | undefined): number | null {
+  const p = model ? PRICES[model] : undefined;
+  if (!p || !t) return null;
+  const dollars = (t.input * p.input + t.output * p.output + t.cacheWrite * p.cacheWrite + t.cacheRead * p.cacheRead) / 1_000_000;
+  return Math.round(dollars * 1_000_000) / 1_000_000;
+}
 
 /* Phrases Sage uses when it has no tool or no guide entry for the ask. A
    heuristic: it's here to surface gaps to look at, not to be exact. */
@@ -84,10 +112,24 @@ export async function logSageUsage(row: {
       supabaseServer.from("sage_usage_events").insert(values).select("id").single();
     const withChat = { ...base, chat_id: row.chatId, answer: row.answer.slice(0, MAX_ANSWER) };
     const files = keepFiles(row.files);
-    let { data, error } = await insert(files ? { ...withChat, files } : withChat);
-    // The files column (20261204130000) and the answer / chat columns aren't
-    // there until their migrations are applied: keep logging the question the
-    // older way rather than losing the row.
+    const withFiles = files ? { ...withChat, files } : withChat;
+    const t = row.tally.tokens;
+    const spent =
+      t && row.tally.model
+        ? {
+            model: row.tally.model,
+            input_tokens: t.input,
+            output_tokens: t.output,
+            cache_write_tokens: t.cacheWrite,
+            cache_read_tokens: t.cacheRead,
+            cost_usd: costOf(row.tally.model, t),
+          }
+        : null;
+    let { data, error } = await insert(spent ? { ...withFiles, ...spent } : withFiles);
+    // The cost columns (20261208010000), the files column (20261204130000) and
+    // the answer / chat columns aren't there until their migrations are
+    // applied: keep logging the question the older way rather than losing the row.
+    if (error && spent) ({ data, error } = await insert(withFiles));
     if (error && files) ({ data, error } = await insert(withChat));
     if (error) ({ data, error } = await insert(base));
     if (error || !data) return null;
