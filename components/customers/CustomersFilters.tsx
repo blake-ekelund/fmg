@@ -193,7 +193,7 @@ export default function CustomersFilters({
       {/* Advanced filter row (disclosure). Each control goes full-width on a
           phone so the dropdowns are tappable instead of 90px slivers. */}
       {showAdvanced && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:flex-wrap md:items-center md:gap-2.5 [&>*]:w-full md:[&>*]:w-auto">
+        <div className="sales-settle grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:flex-wrap md:items-center md:gap-2.5 [&>*]:w-full md:[&>*]:w-auto">
           {viewMode === "wholesale" && channelOptions.length > 0 && (
             <MultiSelectFilter
               selected={channel}

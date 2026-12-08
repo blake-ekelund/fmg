@@ -257,7 +257,7 @@ export default function CustomersTable({
           {loading ? (
             <TableSkeleton cols={colCount} rows={8} />
           ) : (
-          <tbody>
+          <tbody className="rows-settle">
 
             {!loading && error && (
               <tr>
@@ -366,7 +366,7 @@ export default function CustomersTable({
         {loading ? (
           <TableSkeleton cols={colCount} rows={8} />
         ) : (
-        <tbody>
+        <tbody className="rows-settle">
 
           {!loading && error && (
             <tr>
