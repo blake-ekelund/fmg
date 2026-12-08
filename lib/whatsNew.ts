@@ -23,6 +23,13 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-lists-settle-everywhere",
+    date: "2026-12-08",
+    title: "Every list now settles in when you filter, sort or change page",
+    body:
+      "On Products and every other page with a table, the rows come in one after another when a filter, a search, a sort or a page change gives you a different list, so it is plain the list has changed. Editing or adding a single row leaves the list still.",
+  },
+  {
     id: "2026-12-08-self-improvement",
     date: "2026-12-08",
     title: "Self Improvement: the portal reviews itself every morning",

@@ -6,6 +6,7 @@ import { Analytics } from "@vercel/analytics/next"
 
 import LayoutShell from "@/components/LayoutShell";
 import AuthGate from "@/components/AuthGate";
+import RowsSettle from "@/components/RowsSettle";
 import { BrandProvider } from "@/components/BrandContext";
 import { UserProvider } from "@/components/UserContext";
 
@@ -57,6 +58,7 @@ export default function RootLayout({
           "antialiased bg-surface-muted text-ink"
         )}
       >
+        <RowsSettle />
         <AuthGate>
           <UserProvider>
             <BrandProvider>

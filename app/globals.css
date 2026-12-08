@@ -1643,24 +1643,27 @@ input[type="checkbox"]:disabled {
 }
 
 /* ─── A list that has just been filtered ───
-   Give the list a key that changes with its filters and this class: the rows
-   come in one after another, so it is plain the list is a new one. Only the
-   first dozen are staggered; the rest arrive together. */
-.rows-settle > * {
+   The rows come in one after another, so it is plain the list is a new one.
+   Only the first dozen are staggered; the rest arrive together.
+   Every table and .glass-rows list gets this by itself: components/RowsSettle
+   marks a list with data-settle when its rows are swapped (see there for the
+   rule, and data-no-settle to opt out). .rows-settle is the by-hand version:
+   put it on a list along with a key that changes with its filters. */
+:is(.rows-settle, [data-settle]) > * {
   animation: rows-settle 300ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: 330ms;
 }
-.rows-settle > :nth-child(1) { animation-delay: 0ms; }
-.rows-settle > :nth-child(2) { animation-delay: 30ms; }
-.rows-settle > :nth-child(3) { animation-delay: 60ms; }
-.rows-settle > :nth-child(4) { animation-delay: 90ms; }
-.rows-settle > :nth-child(5) { animation-delay: 120ms; }
-.rows-settle > :nth-child(6) { animation-delay: 150ms; }
-.rows-settle > :nth-child(7) { animation-delay: 180ms; }
-.rows-settle > :nth-child(8) { animation-delay: 210ms; }
-.rows-settle > :nth-child(9) { animation-delay: 240ms; }
-.rows-settle > :nth-child(10) { animation-delay: 270ms; }
-.rows-settle > :nth-child(11) { animation-delay: 300ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(1) { animation-delay: 0ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(2) { animation-delay: 30ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(3) { animation-delay: 60ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(4) { animation-delay: 90ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(5) { animation-delay: 120ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(6) { animation-delay: 150ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(7) { animation-delay: 180ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(8) { animation-delay: 210ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(9) { animation-delay: 240ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(10) { animation-delay: 270ms; }
+:is(.rows-settle, [data-settle]) > :nth-child(11) { animation-delay: 300ms; }
 @keyframes rows-settle {
   from {
     opacity: 0;
@@ -1668,7 +1671,7 @@ input[type="checkbox"]:disabled {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rows-settle > * {
+  :is(.rows-settle, [data-settle]) > * {
     animation: none;
   }
 }
