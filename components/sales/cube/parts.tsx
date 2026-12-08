@@ -1,0 +1,155 @@
+"use client";
+
+import clsx from "clsx";
+import { ChevronRight } from "lucide-react";
+import { pctChange } from "../constants";
+import { labelOf, money, moneyShort, monthLabel, type BreakdownRow, type Dataset, type DimKey } from "./engine";
+
+/** Year-over-year change. "New" when there was nothing a year ago, nothing when both are nothing. */
+export function Delta({ now, before, className }: { now: number; before: number; className?: string }) {
+  const change = pctChange(now, before);
+  if (change === null) {
+    if (now <= 0) return null;
+    return <span className={clsx("font-medium text-brand-600", className)}>New</span>;
+  }
+  if (now <= 0 && before > 0) return <span className={clsx("font-medium text-red-600", className)}>Gone</span>;
+  const up = change >= 0;
+  return (
+    <span className={clsx("font-medium tabular-nums", up ? "text-emerald-700" : "text-red-600", className)} title={`${money(before)} in the same months last year`}>
+      {up ? "▲" : "▼"} {Math.abs(change * 100).toFixed(Math.abs(change) >= 1 ? 0 : 1)}%
+    </span>
+  );
+}
+
+/**
+ * Twelve months as paired bars: last year pale, this year solid. Each month is
+ * a button when `onPick` is given.
+ */
+export function TrendBars({
+  series,
+  onPick,
+  picked,
+  size = "lg",
+}: {
+  series: { month: string; rev: number; prior: number }[];
+  onPick?: (month: string) => void;
+  picked?: string | null;
+  size?: "lg" | "sm";
+}) {
+  const max = Math.max(1, ...series.map((s) => Math.max(s.rev, s.prior)));
+  const showLastYear = series.some((s) => s.prior > 0);
+  return (
+    <div>
+      <div className={clsx("flex items-stretch gap-1", size === "lg" ? "h-56" : "h-28")}>
+        {series.map((s) => {
+          const Tag = onPick ? "button" : "div";
+          return (
+            <Tag
+              key={s.month}
+              type={onPick ? "button" : undefined}
+              onClick={onPick ? () => onPick(s.month) : undefined}
+              title={`${monthLabel(s.month, true)}: ${money(s.rev)}${showLastYear ? ` (last year ${money(s.prior)})` : ""}`}
+              className={clsx(
+                "group flex min-w-0 flex-1 flex-col rounded-lg px-0.5 pt-1 text-center transition",
+                onPick && "cursor-pointer hover:bg-brand-50",
+                picked === s.month && "bg-brand-50 ring-1 ring-brand-200",
+              )}
+            >
+              <span className={clsx("block truncate font-semibold tabular-nums text-ink", size === "lg" ? "text-[11px]" : "text-[9px]")}>
+                {s.rev ? moneyShort(s.rev) : ""}
+              </span>
+              <span className="flex min-h-0 flex-1 items-end justify-center gap-[3px] pt-1">
+                {showLastYear && <span className="w-[38%] max-w-5 rounded-t bg-brand-200" style={{ height: `${(s.prior / max) * 100}%` }} />}
+                <span
+                  className="w-[38%] max-w-5 rounded-t bg-brand-600 transition group-hover:bg-brand-700"
+                  style={{ height: `${Math.max(s.rev > 0 ? 1 : 0, (s.rev / max) * 100)}%` }}
+                />
+              </span>
+              <span className={clsx("block border-t border-brand-100 pt-1 text-ink-muted", size === "lg" ? "text-[11px]" : "text-[9px]")}>
+                {monthLabel(s.month)}
+              </span>
+            </Tag>
+          );
+        })}
+      </div>
+      {showLastYear && (
+        <div className="mt-2 flex items-center gap-4 text-[11px] text-ink-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-brand-600" /> This period
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm bg-brand-200" /> Same months last year
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A ranked list of one dimension's values: name, share bar, amount, change.
+ * Every row is a button that drills into that value.
+ */
+export function BreakdownList({
+  data,
+  dim,
+  rows,
+  total,
+  onPick,
+  mode = "amount",
+}: {
+  data: Dataset;
+  dim: DimKey;
+  rows: BreakdownRow[];
+  /** Revenue the share bars are measured against. */
+  total: number;
+  onPick: (value: string) => void;
+  /** "change" shows the dollar change in place of the amount. */
+  mode?: "amount" | "change";
+}) {
+  const scale = mode === "change" ? Math.max(1, ...rows.map((r) => Math.abs(r.rev - r.prior))) : Math.max(1, ...rows.map((r) => r.rev));
+  return (
+    <ul className="glass-rows">
+      {rows.map((r) => {
+        const change = r.rev - r.prior;
+        const width = mode === "change" ? Math.abs(change) / scale : r.rev / scale;
+        return (
+          <li key={r.key}>
+            <button type="button" onClick={() => onPick(r.key)} className="group flex w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-brand-50/70">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="truncate text-[13px] font-medium text-ink">{labelOf(data, dim, r.key)}</span>
+                  {dim === "sku" && <span className="shrink-0 text-[11px] tabular-nums text-ink-subtle">{r.key}</span>}
+                </span>
+                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-brand-100/70">
+                  <span
+                    className={clsx("block h-full rounded-full", mode === "change" ? (change >= 0 ? "bg-emerald-500" : "bg-red-400") : "bg-brand-500")}
+                    style={{ width: `${Math.max(1.5, width * 100)}%` }}
+                  />
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-[13px] font-semibold tabular-nums text-ink">
+                  {mode === "change" ? `${change >= 0 ? "+" : "-"}${money(Math.abs(change))}` : money(r.rev)}
+                </span>
+                <span className="block text-[11px] tabular-nums text-ink-muted">
+                  {mode === "change" ? (
+                    <>
+                      {money(r.prior)} → {money(r.rev)}
+                    </>
+                  ) : (
+                    <>
+                      {total > 0 ? `${((r.rev / total) * 100).toFixed(r.rev / total < 0.1 ? 1 : 0)}%` : ""}
+                      <Delta now={r.rev} before={r.prior} className="ml-2" />
+                    </>
+                  )}
+                </span>
+              </span>
+              <ChevronRight size={14} className="shrink-0 text-ink-subtle opacity-0 transition group-hover:opacity-100" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-07-sales-drill-down",
+    date: "2026-12-07",
+    title: "Sales Analysis now drills down to a single order line",
+    body:
+      "Sales Analysis fills the whole screen and opens with the full picture: revenue, orders, average order, customers, units and margin against last year, what grew and what shrank, and the same sales cut by product, customer, state, account type, rep and order source. Click any figure, bar or row to open a drawer and keep narrowing, all the way to one order and its lines. Download lines saves whatever you are looking at as a spreadsheet.",
+    href: "/sales",
+    linkLabel: "Open Sales Analysis",
+  },
+  {
     id: "2026-12-06-faire-gtin",
     date: "2026-12-06",
     title: "Barcodes now go to Faire too",

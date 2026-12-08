@@ -1,456 +1,402 @@
 "use client";
 
-import { ChartSkeleton } from "@/components/Skeletons";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useState, useMemo } from "react";
-import { Search, DollarSign, TrendingUp, Package, Layers } from "lucide-react";
 import clsx from "clsx";
+import { ArrowUpRight, Search } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
-import { useSalesTTM, type SalesMatrixRow } from "./useSalesTTM";
+import { useBrand } from "@/components/BrandContext";
+import { Segmented } from "@/components/listPage";
 import { Trailing12MonthMatrix } from "./TTMMatrix";
-import { TTMRankedBars } from "./TTMRankedBars";
-import { TTMMonthlyTrend } from "./TTMMonthlyTrend";
-import ChartCard from "./ChartCard";
-import ChannelMix from "./ChannelMix";
+import { CHANNEL_LABEL, type MatrixMode, type SalesChannel } from "./constants";
 import {
-  ALLOWED_FRAGRANCES,
-  CHANNEL_LABEL,
-  OTHER_LABEL,
-  TOP_PRODUCT_LIMIT,
-  productRowKey,
-  getTrailingMonths,
-  rowTTM,
-  fmtMoney,
-  pctChange,
-  type MatrixMode,
-  type SalesChannel,
-} from "./constants";
+  DIM_LABEL,
+  DIM_PLURAL,
+  breakdown,
+  distinct,
+  money,
+  monthLabel,
+  monthly,
+  sortRows,
+  totals,
+  type DimKey,
+  type Fact,
+  type SortKey,
+} from "./cube/engine";
+import { BreakdownList, Delta, TrendBars } from "./cube/parts";
+import SalesDrawer, { Points, type DrillView } from "./cube/SalesDrawer";
+import { useSalesCube } from "./cube/useSalesCube";
 
 export type { MatrixMode };
 
-/* ---------- PAGE ---------- */
+type Range = "12" | "ytd" | "3" | "1";
+const RANGE_LABEL: Record<Range, string> = { "12": "12 months", ytd: "Year to date", "3": "3 months", "1": "Month" };
 
-export default function SalesPage({
-  channel = "all",
-}: {
-  /** Which slice of the business this page reads. One component, three routes. */
-  channel?: SalesChannel;
-}) {
+/** The cuts shown as cards on the page, in order. One-value cuts are left out. */
+const CARDS: DimKey[] = ["line", "customer", "state", "type", "agency", "rep", "source", "fragrance", "segment", "brand"];
+const MOVER_DIMS: DimKey[] = ["line", "customer", "state", "agency"];
+const CARD_ROWS = 7;
+
+/**
+ * Sales Analysis: one component, three routes (all, wholesale, D2C).
+ *
+ * The page is the view from the top: the headline figures, the year's run,
+ * what changed, and the same revenue cut by every angle the orders carry.
+ * Every figure, bar and row opens the drawer, which keeps narrowing down to
+ * one order and its lines.
+ */
+export default function SalesPage({ channel = "all" }: { channel?: SalesChannel }) {
   const params = useSearchParams();
+  const { brand } = useBrand();
   const now = new Date();
 
-  const urlQuery = params.get("q") ?? "";
-  const year = Number(params.get("year")) || now.getFullYear();
-  const month = Number(params.get("month")) || now.getMonth() + 1;
-
-  // Search is purely client-side — the server query doesn't take it,
-  // so changing the input never triggers a refetch.
-  const { rows, priorRows, loading, channelUnavailable } = useSalesTTM(
-    year,
-    month,
-    channel,
-  );
-  const months = getTrailingMonths(year, month);
-
+  const [year, setYear] = useState(Number(params.get("year")) || now.getFullYear());
+  const [month, setMonth] = useState(Number(params.get("month")) || now.getMonth() + 1);
+  const [range, setRange] = useState<Range>("12");
+  const [search, setSearch] = useState(params.get("q") ?? "");
   const [mode, setMode] = useState<MatrixMode>("products");
-  const [localSearch, setLocalSearch] = useState(urlQuery);
+  const [moverDim, setMoverDim] = useState<DimKey>("line");
+  const [trail, setTrail] = useState<DrillView[]>([]);
 
-  /* ---------- URL update for filters ---------- */
+  const { data, loading, error, comparing } = useSalesCube(year, month);
 
-  function updateUrl(next: { q?: string; year?: number; month?: number }) {
-    const p = new URLSearchParams(params.toString());
+  function setUrl(next: { q?: string; year?: number; month?: number }) {
+    const p = new URLSearchParams(window.location.search);
     if (next.q !== undefined) {
       if (next.q) p.set("q", next.q);
       else p.delete("q");
     }
     if (next.year !== undefined) p.set("year", String(next.year));
     if (next.month !== undefined) p.set("month", String(next.month));
-    window.history.replaceState(null, "", `${window.location.pathname}?${p.toString()}`);
+    const qs = p.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
   }
 
-  /* ---------- CLIENT-SIDE SEARCH FILTER ---------- */
+  /* ── The page's own filters: channel, brand, months, search ─────────── */
 
-  // The same predicate runs over both windows, so a search term narrows the
-  // baseline the KPI deltas are measured against too. Filtering only the
-  // current year would compare a subset against the whole business.
-  const matchesSearch = useMemo(() => {
-    const q = localSearch.trim().toLowerCase();
-    return (r: SalesMatrixRow) => {
+  // Everything the route, the brand switch and the search box allow, all twelve months.
+  const yearFacts = useMemo(() => {
+    if (!data) return [] as Fact[];
+    const q = search.trim().toLowerCase();
+    const segment = channel === "all" ? null : CHANNEL_LABEL[channel];
+    return data.facts.filter((f) => {
+      if (segment && f.segment !== segment) return false;
+      if (brand !== "all" && f.brand !== brand) return false;
       if (!q) return true;
       return (
-        (r.productnum || "").toLowerCase().includes(q) ||
-        (r.display_name || "").toLowerCase().includes(q) ||
-        (r.fragrance || "").toLowerCase().includes(q)
+        f.sku.toLowerCase().includes(q) ||
+        f.line.toLowerCase().includes(q) ||
+        f.fragrance.toLowerCase().includes(q) ||
+        (data.skuName.get(f.sku) ?? "").toLowerCase().includes(q) ||
+        (data.customerName.get(f.customer) ?? "").toLowerCase().includes(q)
       );
-    };
-  }, [localSearch]);
+    });
+  }, [data, channel, brand, search]);
 
-  const filteredRows = useMemo(
-    () => rows.filter(matchesSearch),
-    [rows, matchesSearch],
+  const rangeMonths = useMemo(() => {
+    const all = data?.months ?? [];
+    if (range === "1") return all.slice(-1);
+    if (range === "3") return all.slice(-3);
+    if (range === "ytd") return all.filter((m) => m.startsWith(String(year)));
+    return all;
+  }, [data, range, year]);
+
+  const facts = useMemo(() => {
+    if (range === "12") return yearFacts;
+    const keep = new Set(rangeMonths);
+    return yearFacts.filter((f) => keep.has(f.month));
+  }, [yearFacts, range, rangeMonths]);
+
+  const t = useMemo(() => totals(facts), [facts]);
+  const series = useMemo(() => monthly(yearFacts, data?.months ?? []), [yearFacts, data]);
+  const cards = useMemo(
+    () =>
+      CARDS.filter((d) => distinct(facts, d) > 1).map((d) => {
+        const rows = sortRows(breakdown(facts, d), "largest").filter((r) => r.rev > 0 || r.prior > 0);
+        return { dim: d, rows, count: rows.filter((r) => r.rev > 0).length };
+      }),
+    [facts],
   );
-  const filteredPriorRows = useMemo(
-    () => priorRows.filter(matchesSearch),
-    [priorRows, matchesSearch],
-  );
+  const movers = useMemo(() => {
+    const rows = breakdown(facts, moverDim);
+    return { up: sortRows(rows, "growing").slice(0, 5), down: sortRows(rows, "shrinking").slice(0, 5) };
+  }, [facts, moverDim]);
 
-  /* ---------- BUILD CHART SERIES ---------- */
+  // The month matrix keeps its own shape: one row per product and month.
+  const matrixRows = useMemo(() => {
+    if (!data) return [];
+    const acc = new Map<string, { month: string; productnum: string; display_name: string | null; fragrance: string | null; brand: string | null; revenue: number }>();
+    for (const f of yearFacts) {
+      if (f.prior) continue;
+      const key = `${f.month}|${f.sku}`;
+      let r = acc.get(key);
+      if (!r) {
+        acc.set(key, (r = { month: f.month, productnum: f.sku, display_name: data.skuName.get(f.sku) ?? f.sku, fragrance: f.fragrance === "No fragrance" ? null : f.fragrance, brand: f.brand, revenue: 0 }));
+      }
+      r.revenue += f.rev;
+    }
+    return [...acc.values()];
+  }, [data, yearFacts]);
 
-  const chartSeries = useMemo(() => {
-    const seriesKey = (r: SalesMatrixRow) => {
-      if (mode === "products") return productRowKey(r);
-      const f = r.fragrance ?? "—";
-      return ALLOWED_FRAGRANCES.has(f) ? f : OTHER_LABEL;
-    };
+  const open = (view: DrillView) => setTrail([view]);
+  const periodLabel = rangeMonths.length
+    ? rangeMonths.length === 1
+      ? monthLabel(rangeMonths[0], true)
+      : `${monthLabel(rangeMonths[0])} ${rangeMonths[0].slice(0, 4)} to ${monthLabel(rangeMonths[rangeMonths.length - 1])} ${rangeMonths[rangeMonths.length - 1].slice(0, 4)}`
+    : "";
+  const scopeLabel = [channel === "all" ? "All sales" : CHANNEL_LABEL[channel], brand !== "all" ? labelOfBrand(brand) : "", periodLabel, search.trim() ? `"${search.trim()}"` : ""]
+    .filter(Boolean)
+    .join(" · ");
 
-    const seriesMap: Record<
-      string,
-      { label: string; byMonth: Record<string, number> }
-    > = {};
+  const margin = t.rev > 0 ? (t.rev - t.cost) / t.rev : null;
+  const priorMargin = t.prior > 0 ? (t.prior - t.priorCost) / t.prior : null;
+  const aov = t.orders ? t.rev / t.orders : 0;
+  const priorAov = t.priorOrders ? t.prior / t.priorOrders : 0;
+  const first = loading && !data;
 
-    filteredRows.forEach((r) => {
-      const key = seriesKey(r);
-      if (!seriesMap[key]) seriesMap[key] = { label: key, byMonth: {} };
-      seriesMap[key].byMonth[r.month] =
-        (seriesMap[key].byMonth[r.month] ?? 0) + r.revenue;
-    });
-
-    const series = Object.values(seriesMap);
-    const byTTMDesc = (
-      a: { byMonth: Record<string, number> },
-      b: { byMonth: Record<string, number> },
-    ) => rowTTM(months, b.byMonth) - rowTTM(months, a.byMonth);
-
-    // Both modes rank by revenue; only "products" truncates. "Other" is always
-    // last so it reads as the remainder rather than as another product.
-    return mode === "products"
-      ? series.sort(byTTMDesc).slice(0, TOP_PRODUCT_LIMIT)
-      : [
-          ...series.filter((s) => s.label !== OTHER_LABEL).sort(byTTMDesc),
-          ...series.filter((s) => s.label === OTHER_LABEL),
-        ];
-  }, [filteredRows, months, mode]);
-
-  /* Month totals for the trend chart — every filtered row, not just the top 15,
-     so the bars agree with the matrix's "Total Sales" line underneath. */
-  const currentByMonth = useMemo(() => {
-    const acc: Record<string, number> = {};
-    filteredRows.forEach((r) => {
-      acc[r.month] = (acc[r.month] ?? 0) + r.revenue;
-    });
-    return acc;
-  }, [filteredRows]);
-
-  const priorByMonth = useMemo(() => {
-    const acc: Record<string, number> = {};
-    filteredPriorRows.forEach((r) => {
-      acc[r.month] = (acc[r.month] ?? 0) + r.revenue;
-    });
-    return acc;
-  }, [filteredPriorRows]);
-
-  /* ---------- KPI summary, with year-over-year deltas ---------- */
-
-  const kpis = useMemo(() => {
-    const summarize = (rs: SalesMatrixRow[]) => ({
-      total: rs.reduce((s, r) => s + r.revenue, 0),
-      products: new Set(rs.map((r) => r.display_name ?? r.productnum)).size,
-      fragrances: new Set(rs.map((r) => r.fragrance).filter(Boolean)).size,
-      // Months that actually carry revenue. The trailing window runs to the
-      // selected month, so dividing by a flat 12 understates the run rate
-      // whenever the window has empty or partial months.
-      activeMonths: new Set(rs.map((r) => r.month)).size,
-    });
-
-    const cur = summarize(filteredRows);
-    const prev = summarize(filteredPriorRows);
-    const hasPrior = filteredPriorRows.length > 0;
-
-    const curAvg = cur.total / (cur.activeMonths || 1);
-    const prevAvg = prev.total / (prev.activeMonths || 1);
-
-    return {
-      ttmTotal: cur.total,
-      ttmDelta: hasPrior ? pctChange(cur.total, prev.total) : null,
-      avgMonthly: curAvg,
-      avgDelta: hasPrior ? pctChange(curAvg, prevAvg) : null,
-      uniqueProducts: cur.products,
-      productsDelta: hasPrior ? cur.products - prev.products : null,
-      uniqueFragrances: cur.fragrances,
-      fragrancesDelta: hasPrior ? cur.fragrances - prev.fragrances : null,
-    };
-  }, [filteredRows, filteredPriorRows]);
-
-  // Only show the full-screen loading overlay on the very first load.
-  // Subsequent month/year changes keep the old data visible and show a small inline indicator.
-  const isInitialLoad = loading && rows.length === 0;
-
-  /* ---------- RENDER ---------- */
+  const moversList = (title: string, sort: SortKey, rows: ReturnType<typeof sortRows>) => {
+    return (
+      <div className="flex min-w-0 flex-col">
+        <div className="flex items-center justify-between px-5 pt-1">
+          <h3 className={clsx("text-[11px] font-semibold uppercase tracking-wider", sort === "growing" ? "text-emerald-700" : "text-red-600")}>{title}</h3>
+          <button type="button" onClick={() => open({ filters: [], dim: moverDim, sort })} className="text-[11px] font-medium text-brand-600 hover:text-brand-700">
+            See all
+          </button>
+        </div>
+        {rows.length ? (
+          <BreakdownList data={data!} dim={moverDim} rows={rows} total={t.rev} mode="change" onPick={(value) => open({ filters: [{ dim: moverDim, value }] })} />
+        ) : (
+          <p className="px-5 py-3 text-xs text-ink-muted">None.</p>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <div className="px-4 md:px-8 py-6 md:py-8 max-w-[1400px] mx-auto relative">
-      {/* Inline refetch indicator (doesn't block or wipe old data) */}
-      {loading && !isInitialLoad && (
-        <div className="fixed top-16 right-4 z-20 flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 shadow-sm">
-          <div className="w-3 h-3 border-2 border-gray-300 border-t-gray-900 rounded-full animate-spin" />
-          <span className="text-[11px] font-medium text-gray-500">
-            Updating…
-          </span>
-        </div>
-      )}
-
+    <div className="space-y-4 px-4 py-4 md:px-8 md:py-5">
       <PageMeta
-        title={`Sales Analysis${channel === "all" ? "" : ` — ${CHANNEL_LABEL[channel]}`}`}
+        title={`Sales Analysis${channel === "all" ? "" : `: ${CHANNEL_LABEL[channel]}`}`}
         description={
           channel === "all"
-            ? "Every order, wholesale and D2C together."
+            ? "Every completed order, wholesale and D2C together. Click any figure to see what is behind it."
             : channel === "wholesale"
-              ? "Orders from wholesale accounts only."
-              : "Orders from the D2C storefronts only."
+              ? "Completed orders from wholesale accounts. Click any figure to see what is behind it."
+              : "Completed orders from the D2C storefronts. Click any figure to see what is behind it."
         }
       />
 
-      {/* ── KPI Summary Row ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <KpiCard
-          label="TTM Revenue"
-          value={`$${fmtMoney(kpis.ttmTotal)}`}
-          delta={kpis.ttmDelta}
-          icon={<DollarSign size={13} />}
-        />
-        <KpiCard
-          label="Avg Monthly"
-          value={`$${fmtMoney(kpis.avgMonthly)}`}
-          delta={kpis.avgDelta}
-          icon={<TrendingUp size={13} />}
-        />
-        <KpiCard
-          label="Products"
-          value={kpis.uniqueProducts.toLocaleString()}
-          countDelta={kpis.productsDelta}
-          icon={<Package size={13} />}
-        />
-        <KpiCard
-          label="Fragrances"
-          value={kpis.uniqueFragrances.toLocaleString()}
-          countDelta={kpis.fragrancesDelta}
-          icon={<Layers size={13} />}
-        />
-      </div>
-
-      {/* ── Filters + Mode Toggle ── */}
-      <div className="rounded-xl border border-gray-200 bg-white p-3 mb-6">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Search */}
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="text"
-              value={localSearch}
-              onChange={(e) => {
-                setLocalSearch(e.target.value);
-                updateUrl({ q: e.target.value });
-              }}
-              placeholder="Search SKU, product, fragrance…"
-              className="w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-300"
-            />
-          </div>
-
-          {/* Month */}
-          <select
-            value={month}
-            onChange={(e) => updateUrl({ month: Number(e.target.value) })}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-300"
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {new Date(2000, i, 1).toLocaleString("en-US", {
-                  month: "long",
-                })}
-              </option>
-            ))}
-          </select>
-
-          {/* Year */}
-          <select
-            value={year}
-            onChange={(e) => updateUrl({ year: Number(e.target.value) })}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gray-900/10 focus:border-gray-300"
-          >
-            {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map(
-              (y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              )
-            )}
-          </select>
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* Mode Toggle */}
-          <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
-            <button
-              onClick={() => setMode("products")}
-              className={clsx(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition",
-                mode === "products"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-900"
-              )}
-            >
-              Top 15 Products
-            </button>
-            <button
-              onClick={() => setMode("fragrances")}
-              className={clsx(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition",
-                mode === "fragrances"
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-900"
-              )}
-            >
-              Fragrance Mix
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Content ── */}
-      {channelUnavailable ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
-          <Layers size={32} className="mx-auto mb-3 text-gray-300" />
-          <p className="mb-1 text-sm font-medium text-gray-500">
-            Channel breakdown isn&apos;t available yet
-          </p>
-          <p className="mx-auto max-w-md text-xs text-gray-400">
-            This page reads <code>sales_by_product_month_channel</code>. Run the
-            pending migration (<code>supabase db push</code>) to create it — the
-            combined Sales Analysis page works either way.
-          </p>
-        </div>
-      ) : isInitialLoad ? (
-        <ChartSkeleton height="h-64" className="rounded-xl border border-gray-200 bg-white p-4" />
-      ) : chartSeries.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white py-16 text-center">
-          <Package size={32} className="mx-auto text-gray-300 mb-3" />
-          <p className="text-sm font-medium text-gray-500 mb-1">
-            No data matches the current filters
-          </p>
-          <p className="text-xs text-gray-400">
-            Try adjusting the search, date range, or brand filter.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {/* Charts. `items-stretch` plus the h-full inside ChartCard keeps the
-              two cards the same height regardless of their content. */}
-          <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-            <ChartCard
-              title={
-                mode === "products"
-                  ? "Top 15 Products — TTM Revenue"
-                  : "Fragrance Mix — TTM Revenue"
-              }
-              caption="Share of TTM revenue"
-            >
-              <TTMRankedBars
-                items={chartSeries.map((s) => ({
-                  name: s.label,
-                  value: rowTTM(months, s.byMonth),
-                }))}
-              />
-            </ChartCard>
-
-            <ChartCard
-              title="Monthly Revenue"
-              caption="vs. same month last year"
-              bodyClassName="min-h-72"
-            >
-              <TTMMonthlyTrend
-                months={months}
-                currentByMonth={currentByMonth}
-                priorByMonth={priorByMonth}
-              />
-            </ChartCard>
-          </div>
-
-          {/* Channel split — same window, cut by who bought rather than what.
-              On a single-channel page it would just restate the header. */}
-          {channel === "all" && <ChannelMix year={year} month={month} />}
-
-          {/* Matrix */}
-          <Trailing12MonthMatrix
-            rows={filteredRows}
-            mode={mode}
-            endYear={year}
-            endMonth={month}
+      {/* ── Toolbar ── */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-[220px] max-w-[400px] flex-1">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
+          <input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setUrl({ q: e.target.value });
+            }}
+            placeholder="Search product, SKU, fragrance, customer…"
+            aria-label="Search sales"
+            className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
           />
         </div>
+        <Segmented label="Period" value={range} onChange={setRange} options={(Object.keys(RANGE_LABEL) as Range[]).map((k) => ({ key: k, label: RANGE_LABEL[k] }))} />
+        <span className="text-xs text-ink-muted">ending</span>
+        <select
+          value={month}
+          aria-label="End month"
+          onChange={(e) => {
+            setMonth(Number(e.target.value));
+            setUrl({ month: Number(e.target.value) });
+          }}
+          className="glass-input px-3"
+        >
+          {Array.from({ length: 12 }, (_, i) => (
+            <option key={i + 1} value={i + 1}>
+              {new Date(2000, i, 1).toLocaleString("en-US", { month: "long" })}
+            </option>
+          ))}
+        </select>
+        <select
+          value={year}
+          aria-label="End year"
+          onChange={(e) => {
+            setYear(Number(e.target.value));
+            setUrl({ year: Number(e.target.value) });
+          }}
+          className="glass-input px-3"
+        >
+          {Array.from({ length: 6 }, (_, i) => now.getFullYear() - i).map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+        <span className="ml-auto text-xs text-ink-muted">
+          {loading && data ? "Updating…" : data && !comparing ? "Loading last year for comparison…" : periodLabel}
+        </span>
+      </div>
+
+      {error && <div className="glass-card px-4 py-3 text-sm text-red-700">{error}</div>}
+
+      {first ? (
+        <Loading />
+      ) : !data ? null : (
+        <>
+          {/* ── Headline figures ── */}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+            <Kpi label="Revenue" value={money(t.rev)} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : "No sales in these months last year"} onClick={() => open({ filters: [] })} />
+            <Kpi label="Orders" value={t.orders.toLocaleString()} delta={<Delta now={t.orders} before={t.priorOrders} />} sub={`${t.priorOrders.toLocaleString()} last year`} onClick={() => open({ filters: [], dim: "source" })} />
+            <Kpi label="Average order" value={money(aov)} delta={<Delta now={aov} before={priorAov} />} sub={`${money(priorAov)} last year`} onClick={() => open({ filters: [], dim: "type" })} />
+            <Kpi
+              label="Customers"
+              value={t.customers.toLocaleString()}
+              delta={<Delta now={t.customers} before={t.priorCustomers} />}
+              sub={`${t.newCustomers.toLocaleString()} new, ${t.lostCustomers.toLocaleString()} not back`}
+              onClick={() => open({ filters: [], dim: "customer" })}
+            />
+            <Kpi label="Units" value={Math.round(t.units).toLocaleString()} delta={<Delta now={t.units} before={t.priorUnits} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : ""} onClick={() => open({ filters: [], dim: "sku" })} />
+            <Kpi
+              label="Margin"
+              value={margin === null ? "n/a" : `${(margin * 100).toFixed(1)}%`}
+              delta={margin !== null && priorMargin !== null ? <Points now={margin} before={priorMargin} /> : null}
+              sub={`${money(t.rev - t.cost)} after product cost`}
+              onClick={() => open({ filters: [], dim: "line" })}
+            />
+          </div>
+
+          {facts.length === 0 ? (
+            <div className="glass-card px-6 py-14 text-center">
+              <p className="text-sm font-medium text-ink">No sales match these filters.</p>
+              <p className="mt-1 text-xs text-ink-muted">Clear the search, pick a longer period, or switch the brand at the top of the page.</p>
+            </div>
+          ) : (
+            <>
+              {/* ── The year's run, and what changed ── */}
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+                <section className="glass-card p-5 xl:col-span-2">
+                  <CardHead title="Revenue by month" note="Click a month to open it" />
+                  <TrendBars series={series} picked={range === "1" ? rangeMonths[0] : null} onPick={(m) => open({ filters: [{ dim: "month", value: m }] })} />
+                </section>
+
+                <section className="glass-card flex flex-col pb-2 pt-5">
+                  <div className="px-5">
+                    <CardHead title="What changed against last year" />
+                    <div className="-mt-1 mb-2 flex flex-wrap gap-1.5">
+                      {MOVER_DIMS.filter((d) => distinct(facts, d) > 1).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setMoverDim(d)}
+                          className={clsx("rounded-full px-2.5 py-1 text-[11px] font-medium transition", d === moverDim ? "bg-brand-600 text-white" : "bg-brand-50 text-ink-secondary hover:bg-brand-100")}
+                        >
+                          {DIM_LABEL[d]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {!comparing ? (
+                    <p className="px-5 py-6 text-xs text-ink-muted">Loading last year…</p>
+                  ) : movers.up.length + movers.down.length === 0 ? (
+                    <p className="px-5 py-6 text-xs text-ink-muted">Nothing to compare: no sales in these months last year.</p>
+                  ) : (
+                    <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+                      {moversList("Growing", "growing", movers.up)}
+                      {moversList("Shrinking", "shrinking", movers.down)}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* ── The same revenue, cut every way the orders allow ── */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {cards.map(({ dim, rows, count }) => (
+                  <section key={dim} className="glass-card flex flex-col pb-1 pt-5">
+                    <div className="px-5">
+                      <CardHead title={`By ${DIM_LABEL[dim].toLowerCase()}`} note={`${count.toLocaleString()} ${DIM_PLURAL[dim]}`} />
+                    </div>
+                    <BreakdownList data={data} dim={dim} rows={rows.slice(0, CARD_ROWS)} total={t.rev} onPick={(value) => open({ filters: [{ dim, value }] })} />
+                    <button
+                      type="button"
+                      onClick={() => open({ filters: [], dim })}
+                      className="mt-auto inline-flex items-center gap-1 px-5 py-2.5 text-left text-xs font-medium text-brand-600 hover:text-brand-700"
+                    >
+                      {rows.length > CARD_ROWS ? `See all ${rows.length.toLocaleString()}` : "Open"} <ArrowUpRight size={12} />
+                    </button>
+                  </section>
+                ))}
+              </div>
+
+              {/* ── Month by month ── */}
+              <section className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold tracking-tight text-ink">Month by month, twelve months ending {monthLabel(data.months[data.months.length - 1], true)}</h2>
+                  <Segmented
+                    label="Rows"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { key: "products", label: "Top 15 products" },
+                      { key: "fragrances", label: "Fragrances" },
+                    ]}
+                  />
+                </div>
+                <Trailing12MonthMatrix rows={matrixRows} mode={mode} endYear={year} endMonth={month} />
+              </section>
+            </>
+          )}
+        </>
       )}
+
+      {data && <SalesDrawer data={data} facts={facts} scopeLabel={scopeLabel} trail={trail} setTrail={setTrail} />}
     </div>
   );
 }
 
-/* ─── KPI Card ─── */
+const labelOfBrand = (b: string) => (b === "NI" ? "Natural Inspirations" : b === "Sassy" ? "Sassy + Co" : b);
 
-function KpiCard({
-  label,
-  value,
-  delta,
-  countDelta,
-  icon,
-}: {
-  label: string;
-  value: string;
-  /** Fractional change vs the prior 12-month window (0.12 = +12%). */
-  delta?: number | null;
-  /** Absolute change, for counts where a percentage reads oddly. */
-  countDelta?: number | null;
-  icon: React.ReactNode;
-}) {
-  const shown =
-    delta != null
-      ? `${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta * 100).toFixed(1)}%`
-      : countDelta != null && countDelta !== 0
-        ? `${countDelta > 0 ? "▲" : "▼"} ${Math.abs(countDelta)}`
-        : null;
-
-  const positive = (delta ?? countDelta ?? 0) >= 0;
-
+function CardHead({ title, note }: { title: string; note?: string }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <div className="flex items-center justify-center w-6 h-6 rounded-lg bg-gray-100 text-gray-500">
-          {icon}
-        </div>
-        <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">
-          {label}
-        </span>
+    <div className="mb-3 flex items-baseline justify-between gap-3">
+      <h2 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
+      {note && <span className="shrink-0 text-[11px] text-ink-muted">{note}</span>}
+    </div>
+  );
+}
+
+function Kpi({ label, value, delta, sub, onClick }: { label: string; value: string; delta?: React.ReactNode; sub?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="glass-card group px-4 py-3 text-left">
+      <span className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+        {label}
+        <ArrowUpRight size={13} className="text-ink-subtle opacity-0 transition group-hover:opacity-100" />
+      </span>
+      <span className="mt-1 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">{value}</span>
+        <span className="text-xs">{delta}</span>
+      </span>
+      {sub && <span className="mt-0.5 block truncate text-[11px] text-ink-muted">{sub}</span>}
+    </button>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="animate-pulse space-y-3" aria-label="Loading sales">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="glass-card h-[5.25rem]" />
+        ))}
       </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-lg font-semibold text-gray-900">{value}</span>
-        {shown && (
-          /* The arrow glyph carries the direction, so colour reinforces the
-             sign rather than being the only way to read it. */
-          <span
-            title="vs. the prior 12-month window"
-            className={clsx(
-              "text-[11px] font-medium tabular-nums",
-              positive ? "text-green-700" : "text-red-600"
-            )}
-          >
-            {shown}
-          </span>
-        )}
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
+        <div className="glass-card h-80 xl:col-span-2" />
+        <div className="glass-card h-80" />
       </div>
-      {shown && (
-        <div className="mt-0.5 text-[10px] text-gray-400">vs prior TTM</div>
-      )}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="glass-card h-72" />
+        ))}
+      </div>
     </div>
   );
 }
