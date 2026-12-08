@@ -161,7 +161,6 @@ export function useD2CCustomers({
         .order("person_key", { ascending: false })
         .range(from, to);
 
-      const { data, count, error } = await tableQuery;
 
       // Stats: one head-only count per bucket. Same filters EXCEPT status, so
       // the counts show the distribution across active/at-risk/churned for the
@@ -186,12 +185,17 @@ export function useD2CCustomers({
         return q;
       }
 
-      const [allRes, activeRes, atRiskRes, churnedRes] = await Promise.all([
-        countFor(""),
-        countFor("active"),
-        countFor("at_risk"),
-        countFor("churned"),
+      // The rows and the counts go out together (one after the other, each
+      // filter change waited twice as long). The rows are shown as soon as
+      // they arrive; the counts fill in behind them. With no status picked,
+      // "all" is the table's own count, so that query is skipped.
+      const countsRequest = Promise.all([
+        statuses.length > 0 ? countFor("").then((r) => r.count) : null,
+        countFor("active").then((r) => r.count),
+        countFor("at_risk").then((r) => r.count),
+        countFor("churned").then((r) => r.count),
       ]);
+      const { data, count, error } = await tableQuery;
 
       if (!cancelled) {
         if (error) {
@@ -206,14 +210,18 @@ export function useD2CCustomers({
           setError(null);
           setCustomers((data as D2CCustomer[]) ?? []);
           setTotalCount(count ?? 0);
-          setStats({
-            all: allRes.count ?? 0,
-            active: activeRes.count ?? 0,
-            atRisk: atRiskRes.count ?? 0,
-            churned: churnedRes.count ?? 0,
-          });
         }
         setLoading(false);
+      }
+
+      const [all, active, atRisk, churned] = await countsRequest;
+      if (!cancelled && !error) {
+        setStats({
+          all: all ?? count ?? 0,
+          active: active ?? 0,
+          atRisk: atRisk ?? 0,
+          churned: churned ?? 0,
+        });
       }
     }
 

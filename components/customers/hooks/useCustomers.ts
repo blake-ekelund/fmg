@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { useBrand } from "@/components/BrandContext";
 import type { Customer } from "../types";
@@ -151,6 +151,16 @@ export function applyFilters<T extends FilterableQuery<T>>(
   return query;
 }
 
+/* The open-order list is the same whatever the filters are, so it is read
+   once and kept for a minute instead of before every filter change. */
+let openIdsCache: { at: number; ids: Promise<Set<string>> } | null = null;
+function openOrderIdsCached(): Promise<Set<string>> {
+  if (!openIdsCache || Date.now() - openIdsCache.at > 60_000) {
+    openIdsCache = { at: Date.now(), ids: fetchOpenOrderCustomerIds(supabase) };
+  }
+  return openIdsCache.ids;
+}
+
 /* -------------------------------------------------- */
 /* Hook */
 /* -------------------------------------------------- */
@@ -193,11 +203,17 @@ export function useCustomers({
     churned: 0,
   });
   const [error, setError] = useState<string | null>(null);
+  /* The filters the status counts on screen were worked out for. Turning the
+     page or re-sorting leaves them as they are, so they are not asked again. */
+  const countedFor = useRef<string | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
 
     let cancelled = false;
+    // A new filter choice drops the requests still out for the old one, so
+    // they stop competing with it.
+    const abort = new AbortController();
 
     async function load() {
       setLoading(true);
@@ -210,7 +226,8 @@ export function useCustomers({
          and threaded through every query below so rows, pills and counts can't
          disagree. Capped because these ids ride in the request URL; past the
          cap we fall back to date-only status rather than send a broken query. */
-      const openIdSet = await fetchOpenOrderCustomerIds(supabase);
+      const openIdSet = await openOrderIdsCached();
+      if (cancelled) return;
       const openOrderIds =
         openIdSet.size > 0 && openIdSet.size <= OPEN_ID_URL_CAP
           ? [...openIdSet]
@@ -259,10 +276,9 @@ export function useCustomers({
         .order("customerid", {
           ascending: false,
         })
-        .range(from, to);
+        .range(from, to)
+        .abortSignal(abort.signal);
 
-      const { data, count, error } =
-        await tableQuery;
 
       /* ---------------------------
          STATS (exact, uncapped)
@@ -301,15 +317,15 @@ export function useCustomers({
         if (restrictIds) {
           q = q.in("customerid", restrictIds);
         }
-        return q;
+        return q.abortSignal(abort.signal);
       }
 
-      const [allRes, activeRes, atRiskRes, churnedRes] = await Promise.all([
-        countFor(""),
-        countFor("active"),
-        countFor("at_risk"),
-        countFor("churned"),
-      ]);
+      /* The rows are asked for on their own and shown as soon as they arrive;
+         the counts follow, one at a time. customer_summary is rebuilt for every
+         query: alone, one takes well under a second, but five at once (the rows
+         plus four counts, as it used to be) slowed each other to about three
+         seconds and could hit the database's time limit. */
+      const { data, count, error } = await tableQuery;
 
       if (!cancelled) {
         if (error) {
@@ -320,6 +336,7 @@ export function useCustomers({
           setCustomers([]);
           setTotalCount(0);
           setStats({ all: 0, active: 0, atRisk: 0, churned: 0 });
+          countedFor.current = null;
         } else {
           setError(null);
           /* Stamp the flag onto each row so the badge matches the bucket the
@@ -332,22 +349,40 @@ export function useCustomers({
             })),
           );
           setTotalCount(count ?? 0);
-          setStats({
-            all: allRes.count ?? 0,
-            active: activeRes.count ?? 0,
-            atRisk: atRiskRes.count ?? 0,
-            churned: churnedRes.count ?? 0,
-          });
         }
 
         setLoading(false);
       }
+
+      if (cancelled || error) return;
+      const filtersKey = JSON.stringify([
+        search, statuses, channel, agency, states, repeatOnly, spendBucket,
+        lastOrder, openOnly, brand, restrictIds, openOrderIds,
+      ]);
+      if (countedFor.current === filtersKey) return;
+      // With no status picked, "all" is the table's own count: one query fewer.
+      const all = statuses.length > 0 ? (await countFor("")).count : count;
+      if (cancelled) return;
+      const active = (await countFor("active")).count;
+      if (cancelled) return;
+      const atRisk = (await countFor("at_risk")).count;
+      if (cancelled) return;
+      const churned = (await countFor("churned")).count;
+      if (cancelled) return;
+      setStats({
+        all: all ?? 0,
+        active: active ?? 0,
+        atRisk: atRisk ?? 0,
+        churned: churned ?? 0,
+      });
+      countedFor.current = filtersKey;
     }
 
     load();
 
     return () => {
       cancelled = true;
+      abort.abort();
     };
   }, [
     page,
@@ -373,71 +408,51 @@ export function useCustomers({
   ---------------------------- */
 
   useEffect(() => {
-    async function loadChannels() {
-      const { data } =
-        await supabase
+    let cancelled = false;
+    // One pass fills all three filter lists (it was three reads of the same
+    // rows). Read a page at a time, in a fixed order: the API hands back at
+    // most 1,000 rows a request, and there are more customers than that, so a
+    // single read left choices out of the lists.
+    (async () => {
+      // The lists sit behind the Filters button, so they wait a moment and let
+      // the first page of customers through first.
+      await new Promise((r) => setTimeout(r, 1500));
+      if (cancelled) return;
+      type Row = { channel: string | null; agency_code: string | null; bill_to_state: string | null };
+      const PAGE = 1000;
+      const rows: Row[] = [];
+      for (let from = 0; from < 20 * PAGE; from += PAGE) {
+        const { data } = await supabase
           .from("customer_summary")
-          .select("channel")
-          .not("channel", "is", null);
-
-      if (!data) return;
-
-      const unique = Array.from(
-        new Set(data.map((d) => d.channel))
-      ).sort();
-
-      setChannelOptions(
-        unique.map((c) => ({
-          label: c,
-          value: c,
-        }))
-      );
-    }
-
-    async function loadAgencies() {
-      const { data } = await supabase
-        .from("customer_summary")
-        .select("agency_code")
-        .not("agency_code", "is", null)
-        .neq("agency_code", "");
-
-      if (!data) return;
-
-      const codes = new Set<string>();
-      for (const row of data) {
-        if (row.agency_code) codes.add(row.agency_code);
+          .select("channel, agency_code, bill_to_state")
+          .order("customerid", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (cancelled) return;
+        if (!data) break;
+        rows.push(...(data as Row[]));
+        if (data.length < PAGE) break;
       }
+      if (rows.length === 0) return;
+      const distinct = (key: "channel" | "agency_code" | "bill_to_state") =>
+        Array.from(new Set(rows.map((r) => r[key]).filter((v): v is string => !!v)));
+      const options = (values: string[]) => values.map((v) => ({ label: v, value: v }));
+
+      setChannelOptions(options(distinct("channel").sort()));
       setAgencyOptions(
-        Array.from(codes)
-          .sort((a, b) => {
-            const na = parseInt(a, 10);
-            const nb = parseInt(b, 10);
-            if (!isNaN(na) && !isNaN(nb)) return na - nb;
-            return a.localeCompare(b);
-          })
-          .map((n) => ({ label: n, value: n }))
+        options(
+          distinct("agency_code").sort((x, y) => {
+            const nx = parseInt(x, 10);
+            const ny = parseInt(y, 10);
+            if (!isNaN(nx) && !isNaN(ny)) return nx - ny;
+            return x.localeCompare(y);
+          }),
+        ),
       );
-    }
-
-    async function loadStates() {
-      const { data } = await supabase
-        .from("customer_summary")
-        .select("bill_to_state")
-        .not("bill_to_state", "is", null)
-        .neq("bill_to_state", "");
-
-      if (!data) return;
-
-      const unique = Array.from(
-        new Set(data.map((d) => d.bill_to_state as string).filter(Boolean)),
-      ).sort((a, b) => a.localeCompare(b));
-
-      setStateOptions(unique.map((s) => ({ label: s, value: s })));
-    }
-
-    loadChannels();
-    loadAgencies();
-    loadStates();
+      setStateOptions(options(distinct("bill_to_state").sort((x, y) => x.localeCompare(y))));
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return {

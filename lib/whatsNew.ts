@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-customers-faster",
+    date: "2026-12-08",
+    title: "Customers filters faster, and switches lists without reloading",
+    body:
+      "Filtering and searching wholesale customers now shows the list in about a second where it took three or more, and search waits until you stop typing. Switching between Wholesale and D2C no longer reloads the page: each list stays as you left it, with its filters and page.",
+    href: "/customers",
+    linkLabel: "Open Customers",
+  },
+  {
     id: "2026-12-07-customers-one-page",
     date: "2026-12-07",
     title: "One Customers page, and a new look for emailing customers",

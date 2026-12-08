@@ -76,10 +76,13 @@ const WHOLESALE_SPEND_OPTIONS = [
 export default function CustomersPage({
   viewMode = "wholesale",
   onModeChange,
+  active = true,
 }: {
   viewMode?: CustomerViewMode;
   /** Given by the page: shows the Wholesale / D2C switch at the start of the toolbar. */
   onModeChange?: (mode: CustomerViewMode) => void;
+  /** False for the list kept loaded behind the one on screen (it must not set the page title). */
+  active?: boolean;
 }) {
   // The wholesale list is brand-scoped (see useCustomers). Export and
   // select-all-matching have to honour the same scope or they reach outside
@@ -89,6 +92,12 @@ export default function CustomersPage({
   const [page, setPage] = useState(0);
 
   const [search, setSearch] = useState("");
+  // The list waits for a pause in typing; a query per letter made search crawl.
+  const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setSearchQuery(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
   /* Status is a multi-select: empty array = "All". The buckets are date
      ranges over last_order_date, so selecting several is a plain union. */
   const [statuses, setStatuses] = useState<string[]>([]);
@@ -249,7 +258,7 @@ export default function CustomersPage({
   } = useCustomers({
     page,
     pageSize: PAGE_SIZE,
-    search,
+    search: searchQuery,
     statuses,
     channel,
     agency,
@@ -275,7 +284,7 @@ export default function CustomersPage({
   } = useD2CCustomers({
     page,
     pageSize: PAGE_SIZE,
-    search,
+    search: searchQuery,
     statuses,
     states,
     repeatOnly,
@@ -602,14 +611,14 @@ export default function CustomersPage({
 
   return (
     <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
-      <PageMeta
+      {active && <PageMeta
         title={isD2C ? "Customers: D2C" : "Customers: Wholesale"}
         description={
           isD2C
             ? "Direct-to-consumer shoppers with order history, spend, and status."
             : "Wholesale accounts with order history, spend, and status."
         }
-      />
+      />}
 
       {/* Single-row toolbar: search · status multi-select · more filters · export */}
       <CustomersFilters

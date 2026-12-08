@@ -99,7 +99,7 @@ export default function CustomersFilters({
   // users don't forget they have hidden filters applied.
   const advancedActive =
     (channel.length ? 1 : 0) +
-    (agency ? 1 : 0) +
+    (agency && agency.length ? 1 : 0) +
     (states.length > 0 ? 1 : 0) +
     (spendBucket.length ? 1 : 0) +
     (repeatOnly ? 1 : 0) +
