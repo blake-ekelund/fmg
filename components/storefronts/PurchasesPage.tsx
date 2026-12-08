@@ -515,7 +515,7 @@ export default function PurchasesPage() {
               noun="channels"
             />
             {filtersOn ? (
-              <button type="button" onClick={clearFilters} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
+              <button type="button" onClick={clearFilters} className="sales-fade inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
                 <X size={12} /> Clear filters
               </button>
             ) : null}
@@ -534,12 +534,12 @@ export default function PurchasesPage() {
           </div>
 
           {syncNote || actNote ? (
-            <p className="text-xs text-ink-muted">{[syncNote, actNote].filter(Boolean).join(" · ")}</p>
+            <p className="sales-fade text-xs text-ink-muted">{[syncNote, actNote].filter(Boolean).join(" · ")}</p>
           ) : null}
           {actError && !cancelling ? <ErrorBar message={actError} onDismiss={() => setActError(null)} /> : null}
 
           {picked.length ? (
-            <div className="glass-card sticky top-2 z-20 flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+            <div className="glass-card sales-settle sticky top-2 z-20 flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
               <span className="font-medium text-ink">{picked.length} selected</span>
               {view === "archived" ? (
                 <button type="button" disabled={acting} onClick={() => void act("unarchive")} className="glass-btn" style={smallBtn}>
@@ -653,7 +653,12 @@ export default function PurchasesPage() {
                   </button>
                 </TableMessage>
               ) : (
-                <tbody className="glass-rows">
+                // The key changes with the filters, sort and page, so a new
+                // list arrives row by row instead of swapping in place.
+                <tbody
+                  key={[view, query, stateFilter.join(","), channelFilter.join(","), sourceFilter.join(","), sortKey, sortDir, safePage].join("|")}
+                  className="glass-rows rows-settle"
+                >
                   {pageItems.map((o) => {
                     const units = (o.items ?? []).reduce((s, l) => s + (l?.quantity ?? 0), 0);
                     const wholesale = o.channel === "wholesale";
