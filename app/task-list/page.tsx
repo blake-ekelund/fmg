@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Plus,
   Search,
-  Clock,
-  AlertCircle,
   Trash2,
   ChevronUp,
   ChevronDown,
@@ -29,7 +27,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { AddTaskModal, type Task, type TaskStatus } from "@/components/tasks/AddTaskModal";
 import { DeleteTaskModal } from "@/components/tasks/DeleteTaskModal";
 import { TaskCalendar } from "@/components/tasks/TaskCalendar";
-import { daysUntil, formatTaskDate, saveTaskOrder, taskPreview } from "@/lib/taskText";
+import { daysUntil, saveTaskOrder, taskPreview } from "@/lib/taskText";
+import { DuePill, PriorityPill, StatusPill, STATUS_CHOICES } from "@/components/tasks/TaskPills";
 import { useTeamOwners, getOwnerColor } from "@/lib/team-owners";
 import PageMeta from "@/components/PageMeta";
 import GlassMultiSelect from "@/components/ui/GlassMultiSelect";
@@ -282,6 +281,16 @@ export default function TaskListPage() {
     }
   }
 
+  /** Priority or due date changed from the row itself. */
+  async function changeField(task: Task, patch: Partial<Pick<Task, "priority" | "due_date">>) {
+    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, ...patch } : t)));
+    const { error } = await supabase.from("tasks").update(patch).eq("id", task.id);
+    if (error) {
+      alert(`Couldn't save the change to "${task.name}" (${error.message}). Try again.`);
+      loadTasks();
+    }
+  }
+
   async function confirmDelete() {
     if (!deleteTask) return;
     const { error } = await supabase.from("tasks").delete().eq("id", deleteTask.id);
@@ -406,6 +415,7 @@ export default function TaskListPage() {
             onOpenTask={(t) => router.push(`/task-list/${t.id}`)}
             listUrl={listUrl}
             onStatusChange={changeStatus}
+            onFieldChange={changeField}
             onDelete={(t) => setDeleteTask(t)}
             onTogglePush={(t) => setPushed([t.id], !t.pushed_at)}
             onAdd={openNewTask}
@@ -494,6 +504,7 @@ function ListView({
   onOpenTask,
   listUrl,
   onStatusChange,
+  onFieldChange,
   onDelete,
   onTogglePush,
   onAdd,
@@ -507,6 +518,7 @@ function ListView({
   /** This list's address, filters included: where a task's page goes back to. */
   listUrl: string;
   onStatusChange: (t: Task, s: TaskStatus) => void;
+  onFieldChange: (t: Task, patch: Partial<Pick<Task, "priority" | "due_date">>) => void;
   onDelete: (t: Task) => void;
   onTogglePush: (t: Task) => void;
   onAdd: (status: TaskStatus) => void;
@@ -649,7 +661,7 @@ function ListView({
   }
 
   const tableHeader = (
-    <div className="hidden md:grid grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-3 px-5 py-2.5 glass-table-head items-center">
+    <div className="hidden md:grid grid-cols-[20px_1fr_124px_108px_104px_110px_52px] gap-3 px-5 py-2.5 glass-table-head items-center">
       <Checkbox
         state={allState}
         onToggle={toggleAll}
@@ -692,6 +704,7 @@ function ListView({
             onToggleSelect={(shift) => toggleOne(task, shift)}
             onOpen={() => onOpenTask(task)}
             onStatusChange={(s) => onStatusChange(task, s)}
+            onFieldChange={(patch) => onFieldChange(task, patch)}
             onDelete={() => onDelete(task)}
             onTogglePush={() => onTogglePush(task)}
           />
@@ -867,11 +880,7 @@ function SortHeader({
 
 /* ─── Task Row ─── */
 
-const STATUS_DROPDOWN: { value: TaskStatus; label: string; dot: string }[] = [
-  { value: "todo", label: "To Do", dot: "bg-gray-400" },
-  { value: "in_progress", label: "In Progress", dot: "bg-blue-500" },
-  { value: "done", label: "Done", dot: "bg-green-500" },
-];
+const STATUS_DROPDOWN = STATUS_CHOICES;
 
 function TaskRow({
   task,
@@ -879,6 +888,7 @@ function TaskRow({
   onToggleSelect,
   onOpen,
   onStatusChange,
+  onFieldChange,
   onDelete,
   onTogglePush,
 }: {
@@ -887,6 +897,7 @@ function TaskRow({
   onToggleSelect: (shift: boolean) => void;
   onOpen: () => void;
   onStatusChange: (s: TaskStatus) => void;
+  onFieldChange: (patch: Partial<Pick<Task, "priority" | "due_date">>) => void;
   onDelete: () => void;
   onTogglePush: () => void;
 }) {
@@ -899,11 +910,11 @@ function TaskRow({
     <div
       onClick={onOpen}
       className={clsx(
-        "flex flex-wrap md:grid md:grid-cols-[20px_1fr_120px_72px_92px_110px_52px] gap-x-3 gap-y-2 px-5 py-3 group cursor-pointer transition items-center",
+        "flex flex-wrap md:grid md:grid-cols-[20px_1fr_124px_108px_104px_110px_52px] gap-x-3 gap-y-2 px-5 py-3 group cursor-pointer transition items-center",
         selected
-          ? "bg-blue-50/70 hover:bg-blue-50"
+          ? "bg-brand-50/80 hover:bg-brand-50"
           : isOverdue
-            ? "bg-red-50/40 hover:bg-red-50/60"
+            ? "bg-rose-50/40 hover:bg-rose-50/60"
             : "hover:bg-white/60"
       )}
     >
@@ -942,60 +953,18 @@ function TaskRow({
         {preview && <div className="text-xs leading-5 text-gray-500 line-clamp-2 mt-0.5">{preview}</div>}
       </div>
 
-      {/* Status dropdown */}
-      <div onClick={(e) => e.stopPropagation()} className="ml-7 md:ml-0">
-        <select
-          value={task.status ?? "todo"}
-          onChange={(e) => onStatusChange(e.target.value as TaskStatus)}
-          aria-label={`Status of ${task.name}`}
-          className={clsx(
-            "w-full rounded-md border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-gray-300 transition",
-            task.status === "done"
-              ? "border-green-200 bg-green-50 text-green-700"
-              : task.status === "in_progress"
-              ? "border-blue-200 bg-blue-50 text-blue-700"
-              : "border-gray-200 bg-gray-50 text-gray-700"
-          )}
-        >
-          {STATUS_DROPDOWN.map((s) => (
-            <option key={s.value} value={s.value}>{s.label}</option>
-          ))}
-        </select>
+      {/* Status, priority and due date: each changes in place (the row itself
+          opens the task, so the clicks stop here). */}
+      <div onClick={(e) => e.stopPropagation()} className="ml-7 min-w-0 md:ml-0">
+        <StatusPill value={task.status} onChange={onStatusChange} taskName={task.name} />
       </div>
 
-      {/* Priority */}
-      <div className="min-w-0">
-        {task.priority ? (
-          <span
-            className={clsx("text-[10px] font-medium rounded px-1.5 py-0.5", {
-              "bg-red-100 text-red-700": task.priority === "High",
-              "bg-amber-100 text-amber-700": task.priority === "Medium",
-              "bg-gray-100 text-gray-500": task.priority === "Low",
-            })}
-          >
-            {task.priority}
-          </span>
-        ) : (
-          <span className="text-xs text-gray-300">—</span>
-        )}
+      <div onClick={(e) => e.stopPropagation()} className="min-w-0">
+        <PriorityPill value={task.priority} onChange={(priority) => onFieldChange({ priority })} taskName={task.name} />
       </div>
 
-      {/* Due date */}
       <div className="min-w-0">
-        {task.due_date ? (
-          <span
-            className={clsx("inline-flex items-center gap-1 text-[11px] tabular-nums whitespace-nowrap", {
-              "text-red-600 font-medium": isOverdue,
-              "text-gray-500": !isOverdue,
-            })}
-          >
-            {isOverdue && <AlertCircle size={10} />}
-            <Clock size={10} />
-            {formatTaskDate(task.due_date)}
-          </span>
-        ) : (
-          <span className="text-xs text-gray-300">—</span>
-        )}
+        <DuePill value={task.due_date} done={isDone} onChange={(due_date) => onFieldChange({ due_date })} taskName={task.name} />
       </div>
 
       {/* Owner avatar */}
@@ -1093,7 +1062,7 @@ function BulkBar({
   const selectClass =
     "rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-xs text-white focus:outline-none focus:ring-2 focus:ring-white/30 [&>option]:text-gray-900";
   return (
-    <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl bg-gray-900 px-3 py-2 text-white shadow-lg">
+    <div className="sales-settle sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-b from-brand-800 to-brand-900 px-3 py-2 text-white shadow-[0_18px_40px_-22px_rgb(16_41_58/0.7)] ring-1 ring-white/10">
       <span className="px-1 text-sm font-medium tabular-nums">
         {count} selected
       </span>
