@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { Check, ChevronDown, EyeOff, Images, Loader2, Plus, Share2, Upload, X } from "lucide-react";
+import { Check, ChevronDown, EyeOff, Images, Loader2, Lock, Plus, Share2, Upload, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { DeleteConfirmModal } from "@/components/marketing/media-kit/components/modalSections/DeleteConfirmModal";
 import ProductPhotoModal, { type PhotoDetails } from "./ProductPhotoModal";
@@ -288,6 +288,7 @@ export default function ProductPhotos({
         altText: patch.altText?.trim() || null,
         description: patch.description?.trim() || null,
         tags: patch.tags ?? d[photo.id]?.tags ?? [],
+        shareWithReps: patch.shareWithReps ?? d[photo.id]?.shareWithReps ?? true,
       },
     }));
     if (patch.assetType) {
@@ -581,6 +582,15 @@ export default function ProductPhotos({
                       >
                         <Share2 size={10} />
                         {shared[p.id]!.fragrance}
+                      </span>
+                    )}
+                    {d.shareWithReps === false && (
+                      <span
+                        className="pointer-events-none absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+                        title="Kept off the rep portal"
+                      >
+                        <Lock size={10} />
+                        Team only
                       </span>
                     )}
                     {d.tags.length > 0 && (

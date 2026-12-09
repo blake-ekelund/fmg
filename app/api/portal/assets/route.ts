@@ -24,7 +24,9 @@ type Asset = {
 /**
  * GET /api/portal/assets — brand assets reps may download. Global (not agency
  * scoped): active marketing photos + product media-kit imagery + brand images
- * from the email-assets library marked safe for 3rd-party use. Photo/product
+ * from the email-assets library marked safe for 3rd-party use. Product photos
+ * a staff member switched off for reps (share_with_reps = false) are left out.
+ * Photo/product
  * URLs are short-lived signed links; brand images live in a public bucket so
  * they use plain public URLs. Gated to provisioned reps.
  */
@@ -71,23 +73,36 @@ export async function GET(request: Request) {
   // Every product photo, paged (PostgREST caps responses at 1000 rows; a unique
   // tiebreaker keeps .range() from dropping rows). media_kit_assets has
   // `uploaded_at` and no `file_name`.
-  type MediaRow = { id: string; part: string; asset_type: string; storage_path: string };
+  type MediaRow = { id: string; part: string; asset_type: string; storage_path: string; share_with_reps?: boolean | null };
   const mediaRows: MediaRow[] = [];
+  // share_with_reps (migration 20261209000000) is the staff on/off switch.
+  // Until that migration is applied the column is missing: read without it.
+  let withSwitch = true;
   for (let from = 0; from < MAX_PRODUCT; from += PAGE) {
-    const { data, error } = await supabaseServer
-      .from("media_kit_assets")
-      .select("id, part, asset_type, storage_path")
-      .order("uploaded_at", { ascending: false })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
+    const page = (cols: string) =>
+      supabaseServer
+        .from("media_kit_assets")
+        .select(cols)
+        .order("uploaded_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+    let { data, error } = await page(withSwitch ? "id, part, asset_type, storage_path, share_with_reps" : "id, part, asset_type, storage_path");
+    if (error && withSwitch && /share_with_reps|schema cache/i.test(error.message)) {
+      withSwitch = false;
+      ({ data, error } = await page("id, part, asset_type, storage_path"));
+    }
     if (error) {
       console.error("[portal/assets] product imagery query failed:", error.message);
       break;
     }
-    mediaRows.push(...((data ?? []) as MediaRow[]));
+    mediaRows.push(...((data ?? []) as unknown as MediaRow[]));
     if (!data || data.length < PAGE) break;
   }
-  const productRows = mediaRows.filter((m) => /\.(png|jpe?g|gif|webp)$/i.test(m.storage_path));
+  // A picture switched off on any product is off everywhere it is used.
+  const hiddenFiles = new Set(mediaRows.filter((m) => m.share_with_reps === false).map((m) => m.storage_path));
+  const productRows = mediaRows.filter(
+    (m) => /\.(png|jpe?g|gif|webp)$/i.test(m.storage_path) && !hiddenFiles.has(m.storage_path),
+  );
 
   if (productRows.length > 0) {
     // Name photos by product ("Body Butter · Sea Salt"), not part number.

@@ -12,11 +12,15 @@ const PHOTO_TAGS = ["front", "benefits", "lifestyle", "ingredients", "fragrance"
  * Product photo details.
  *
  *  GET   ?part=… — per photo id: free-form `tags` plus title / alt text /
- *                  description, and `sharedFrom` ({ id, fragrance }) for
+ *                  description, `shareWithReps` (false = kept off the rep
+ *                  portal's Brand Assets), and `sharedFrom` ({ id, fragrance }) for
  *                  fragrance photos shared across every product with the scent.
  *  PATCH         — reorder `{ part, order: [ids] }` (sets sort_order), or
  *                  update one photo `{ id, assetType?, tags?, title?, altText?,
- *                  description? }`; only provided fields change.
+ *                  description?, shareWithReps? }`; only provided fields
+ *                  change. shareWithReps is set on every product that uses
+ *                  the same picture (media_kit_assets.share_with_reps,
+ *                  migration 20261209000000).
  *
  *  POST          — { sync: part }: re-link this product's shared fragrance
  *                  photos (call after its fragrance changes).
@@ -46,15 +50,25 @@ export async function GET(request: Request) {
 
   const { data: assets, error } = await supabaseServer
     .from("media_kit_assets")
-    .select("id, storage_path, tags, shared_from")
+    .select("id, storage_path, tags, shared_from, share_with_reps")
     .eq("part", part)
+    .then(async (res) =>
+      // Before the share_with_reps migration: every photo reads as shared.
+      res.error ? supabaseServer.from("media_kit_assets").select("id, storage_path, tags, shared_from").eq("part", part) : res,
+    )
     .then(async (res) =>
       // Before the image-registry migration there's no shared_from column.
       res.error ? supabaseServer.from("media_kit_assets").select("id, storage_path, tags").eq("part", part) : res,
     );
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const rows = (assets ?? []) as { id: string; storage_path: string; tags: string[] | null; shared_from?: string | null }[];
+  const rows = (assets ?? []) as {
+    id: string;
+    storage_path: string;
+    tags: string[] | null;
+    shared_from?: string | null;
+    share_with_reps?: boolean | null;
+  }[];
   const sharedIds = Array.from(new Set(rows.map((r) => r.shared_from).filter((x): x is string => !!x)));
   const { data: fiRows } = sharedIds.length
     ? await supabaseServer.from("fragrance_images").select("id, fragrance").in("id", sharedIds)
@@ -75,6 +89,7 @@ export async function GET(request: Request) {
       title: string | null;
       altText: string | null;
       description: string | null;
+      shareWithReps: boolean;
       sharedFrom: { id: string; fragrance: string } | null;
     }
   > = {};
@@ -85,6 +100,7 @@ export async function GET(request: Request) {
       title: m?.title ?? null,
       altText: m?.alt_text ?? null,
       description: m?.description ?? null,
+      shareWithReps: r.share_with_reps !== false,
       sharedFrom: r.shared_from ? { id: r.shared_from, fragrance: fragranceOf.get(r.shared_from) ?? "fragrance" } : null,
     };
   }
@@ -133,6 +149,7 @@ export async function PATCH(request: Request) {
     title?: string;
     altText?: string;
     description?: string;
+    shareWithReps?: unknown;
   } | null;
 
   // Reorder: `{ part, order: [photo ids, first → last] }` sets sort_order 0…n.
@@ -197,6 +214,28 @@ export async function PATCH(request: Request) {
       .update({ ...assetPatch, updated_at: now })
       .eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  // Reps on/off: per picture, so every product using this file follows.
+  if (body?.shareWithReps !== undefined) {
+    if (typeof body.shareWithReps !== "boolean") {
+      return NextResponse.json({ error: "Invalid shareWithReps" }, { status: 400 });
+    }
+    const { error } = await supabaseServer
+      .from("media_kit_assets")
+      .update({ share_with_reps: body.shareWithReps, updated_at: now })
+      .eq("storage_path", (asset as { storage_path: string }).storage_path);
+    if (error) {
+      const missing = /share_with_reps|schema cache/i.test(error.message);
+      return NextResponse.json(
+        {
+          error: missing
+            ? "The reps on/off switch isn't set up in the database yet, so this wasn't saved. Ask Blake to apply migration 20261209000000."
+            : error.message,
+        },
+        { status: missing ? 503 : 500 },
+      );
+    }
   }
 
   // Only overwrite the details that were provided; empty strings clear a field.

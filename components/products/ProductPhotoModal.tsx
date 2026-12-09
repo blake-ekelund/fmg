@@ -9,6 +9,8 @@ export type PhotoDetails = {
   altText: string | null;
   description: string | null;
   tags: string[];
+  /** False = kept off the rep portal's Brand Assets. Missing reads as shared. */
+  shareWithReps?: boolean;
 };
 
 const fieldClass =
@@ -54,6 +56,7 @@ export default function ProductPhotoModal({
   const [tags, setTags] = useState<string[]>(details.tags);
   const [tagDraft, setTagDraft] = useState("");
   const [photoType, setPhotoType] = useState(type);
+  const [shareWithReps, setShareWithReps] = useState(details.shareWithReps !== false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -91,6 +94,7 @@ export default function ProductPhotoModal({
     altText !== (details.altText ?? "") ||
     description !== (details.description ?? "") ||
     photoType !== type ||
+    shareWithReps !== (details.shareWithReps !== false) ||
     tags.join("|") !== details.tags.join("|") ||
     tagDraft.trim() !== "";
 
@@ -107,6 +111,8 @@ export default function ProductPhotoModal({
         altText,
         description,
         tags: finalTags,
+        // Sent only when it changed, so an ordinary save never touches it.
+        ...(shareWithReps !== (details.shareWithReps !== false) ? { shareWithReps } : {}),
       });
       onClose();
     } catch (e) {
@@ -218,6 +224,34 @@ export default function ProductPhotoModal({
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div>
+              <div className={labelClass}>Who can use it</div>
+              <div className="inline-flex w-full rounded-xl bg-gray-100 p-1">
+                {[
+                  { on: false, label: "Our team only" },
+                  { on: true, label: "Our team + reps" },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    aria-pressed={shareWithReps === o.on}
+                    onClick={() => setShareWithReps(o.on)}
+                    className={`flex-1 rounded-lg px-3 py-2 text-[15px] font-medium transition ${
+                      shareWithReps === o.on ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-gray-500">
+                {shareWithReps
+                  ? "Reps can see and download this photo in the rep portal."
+                  : "Kept off the rep portal. It still shows on the product's store page and marketplace listings."}
+                {sharedWith ? " Applies to every product that uses this picture." : ""}
+              </p>
             </div>
 
             <div>
