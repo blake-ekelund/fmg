@@ -6,6 +6,29 @@ import { dispatchEmail, willUseResend } from "@/lib/email/dispatch";
 import { resolveSender } from "@/lib/email/sender";
 import { portalInviteEmail } from "@/lib/portal/inviteEmail";
 import { isStaffProfile } from "@/lib/staff";
+import { getAccessTokenForUser } from "@/lib/email/tokens";
+import { resolveSystemSenderUserId } from "@/lib/email/systemSender";
+
+/**
+ * An Outlook mailbox to send the invitation from: the person clicking Invite,
+ * else the company's automated-email mailbox. A note from a real FMG mailbox
+ * reaches the inbox; the same email from the marketing sending domain was
+ * filed as spam by Gmail (Dec 2026). Null when no mailbox works.
+ */
+async function outlookTokenFor(userId: string): Promise<string | null> {
+  try {
+    return (await getAccessTokenForUser(userId)).accessToken;
+  } catch {
+    // Not connected, or needs reconnecting: try the company mailbox.
+  }
+  try {
+    const systemId = await resolveSystemSenderUserId();
+    if (systemId && systemId !== userId) return (await getAccessTokenForUser(systemId)).accessToken;
+  } catch {
+    // Falls through to Resend.
+  }
+  return null;
+}
 
 export const runtime = "nodejs";
 
@@ -18,8 +41,9 @@ export const runtime = "nodejs";
  * /portal.
  *
  * The invitation is OUR email (lib/portal/inviteEmail.ts, Natural Inspirations
- * styling) sent through Resend: Supabase only mints the single-use link. If
- * Resend isn't configured we fall back to Supabase's own plain invite email.
+ * styling); Supabase only mints the single-use link. It goes out from an
+ * Outlook mailbox when one is connected (the inviter's, else the company's),
+ * otherwise through Resend. With neither, Supabase sends its own plain invite.
  *
  * Inviting again before the rep has opened the link sends a fresh one. A rep
  * who is already in gets no email; FMG staff are refused, because linking
@@ -80,7 +104,8 @@ export async function POST(request: Request) {
   // 1. Create the login and get its single-use link (or, without Resend, let
   //    Supabase send its own invite). An already-registered login is reused.
   const sender = resolveSender({ brand: "ni" });
-  const branded = willUseResend(sender);
+  const outlookToken = await outlookTokenFor(internal.id);
+  const branded = !!outlookToken || willUseResend(sender);
   let userId: string | null = null;
   let tokenHash: string | null = null;
   let alreadyRegistered = false;
@@ -149,7 +174,9 @@ export async function POST(request: Request) {
     try {
       await dispatchEmail({
         input: { subject, bodyHtml: html, bodyText: text, to: [{ address: email, name: String(rep.name ?? "").trim() || undefined }] },
-        sender,
+        // Outlook first: no brand sender means dispatchEmail uses the mailbox token.
+        sender: outlookToken ? null : sender,
+        accessToken: outlookToken,
       });
     } catch (e) {
       console.error("[portal-invite] send failed", email, e);
