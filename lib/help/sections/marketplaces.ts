@@ -57,7 +57,7 @@ The top of each site's column says **Matches**, how many differences, or **Not l
 A product's photos are all in one place: its **Media** tab. The top of the tab is the product's own photos, which Sassy and Natural Inspirations show as they are. Those are also the photos MarketTime and Faire are meant to show. Under them, **On MarketTime and Faire** has one box per site. Click any photo to open it full size.
 - The sites keep their own copies, so they change only when an owner or admin updates them here.
 - A photo already on a site can't be matched to FMG's file automatically (the sites re-save what they are given). FMG only recognises the ones it put there itself.
-- Text and price pushes never touch photos. Which photos a site shows is never live; the one thing that follows on its own is the ORDER of MarketTime's photos (see below).
+- Text and price pushes never touch photos. Which photos a site shows is never live; the one thing that follows on its own is the ORDER of the photos already on MarketTime and Faire (see below).
 
 ## Setting Faire's photos
 The **Faire** box has two rows.
@@ -65,6 +65,8 @@ The **Faire** box has two rows.
 - **Only on Faire** are photos on the listing that FMG didn't put there. They start unticked, which means **Will be removed**. Tick one to **Keep** it; kept photos go after the product's photos. A kept photo is also saved to the product's own photos (as an "Other" photo, at the end), so the Sassy or Natural Inspirations store shows it too and it counts as one of the product's photos from then on. It is Faire's copy of the picture, which may be smaller than the original file; if you have the original, upload that to the product instead. Reload the page to see it in the product's photo grid.
 - **Update Faire's photos** says what it will do (how many added and removed). Click it, then **Update Faire**. It adds the new photos and sets the order first, checks Faire shows them, and only then removes the others. It can take a minute.
 - The first photo becomes Faire's main photo.
+- The order is the product's own photo order. To change it, drag the photos at the top of the Media tab (with **All** selected). Faire follows on its own, the same way MarketTime does: the photos already on the listing are put in the new order straight away, with no button to click. It is listed under **Earlier photo changes** and can be undone. Anyone who can edit products can do this.
+- Following the order never adds or removes a photo. If the listing has a photo under **Only on Faire**, the order is left alone and a note says so; **Update Faire's photos** sets them. A listing that holds several products is left alone too.
 - When the listing already matches, the box says so and there is nothing to click.
 - On a Faire listing that holds several products (a scent or size choice) the photos are shared, so they are shown but can't be changed from one product.
 

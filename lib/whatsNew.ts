@@ -25,9 +25,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     id: "2026-12-08-markettime-photo-order",
     date: "2026-12-08",
-    title: "MarketTime's photos follow the order you set on the product",
+    title: "MarketTime's and Faire's photos follow the order you set on the product",
     body:
-      "Drag a product's photos into a new order on its Media tab and MarketTime's photos are put in the same order on their own, the first one as the main image. It takes up to a minute and can be undone. The Make main link is gone: the first photo leads.",
+      "Drag a product's photos into a new order on its Media tab and the photos on MarketTime and Faire are put in the same order on their own, the first one as the main image. It takes up to a minute and can be undone. The Make main link is gone: the first photo leads.",
     href: "/products",
     linkLabel: "Open Products",
   },

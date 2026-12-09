@@ -4,8 +4,8 @@ import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { buildPushPlan, pushToListing, readPushLog, undoPush } from "@/lib/marketplacePush";
 import { pushImage } from "@/lib/marketplaceImagePush";
-import { setFairePhotos } from "@/lib/marketplaceImageSet";
-import { followMarketTimePhotoOrder, setMarketTimePhotos } from "@/lib/marketplaceImageSetMt";
+import { followFairePhotoOrder, setFairePhotos } from "@/lib/marketplaceImageSet";
+import { followMarketTimePhotoOrder, setMarketTimePhotos, type FollowOutcome } from "@/lib/marketplaceImageSetMt";
 import { PUSH_FIELDS, type PushField, type PushSite } from "@/lib/marketplacePushRules";
 import { liveSummary, syncLive } from "@/lib/marketplaceLive";
 import { readLive, setPaused, turnOff } from "@/lib/marketplaceLiveStore";
@@ -24,7 +24,7 @@ export const maxDuration = 300;
  * POST /api/marketplace/push  { action: "photos", sku, site: "markettime", use: [assetId…] }              main image then extras, in that order (lib/marketplaceImageSetMt.ts)
  * POST /api/marketplace/push  { action: "undo", id }
  * POST /api/marketplace/push  { action: "sync", sku }                   after a save: send this product's LIVE fields (lib/marketplaceLive.ts)
- * POST /api/marketplace/push  { action: "photo-order", sku }            after the product's photos were reordered: MarketTime's photos follow (followMarketTimePhotoOrder)
+ * POST /api/marketplace/push  { action: "photo-order", sku }            after the product's photos were reordered: MarketTime's and Faire's photos follow (followMarketTimePhotoOrder, followFairePhotoOrder)
  * POST /api/marketplace/push  { action: "live-off", sku, site, fields? } stop sending a product's fields on their own
  * POST /api/marketplace/push  { action: "pause", paused }               pause or resume every live update
  *
@@ -97,15 +97,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
     }
   }
-  // After this product's photos were put in a new order: MarketTime's photos follow.
+  // After this product's photos were put in a new order: MarketTime's and Faire's photos follow.
   // Open to catalog editors for the same reason as "sync": it only reorders
   // photos that are already on the listing. Stops with every other live update.
   if (body?.action === "photo-order") {
-    if (!canEditCatalog(user.access)) return NextResponse.json({ status: "none", detail: null });
+    const none: FollowOutcome = { status: "none", detail: null };
+    if (!canEditCatalog(user.access)) return NextResponse.json({ markettime: none, faire: none });
     if (!body.sku) return NextResponse.json({ error: "Send a sku." }, { status: 400 });
     try {
-      if ((await readLive(body.sku)).paused) return NextResponse.json({ status: "none", detail: null });
-      return NextResponse.json(await followMarketTimePhotoOrder(body.sku, who));
+      if ((await readLive(body.sku)).paused) return NextResponse.json({ markettime: none, faire: none });
+      // Each site on its own: one failing doesn't stop the other.
+      const safe = (job: Promise<FollowOutcome>) => job.catch((e): FollowOutcome => ({ status: "held", detail: e instanceof Error ? e.message : String(e) }));
+      const [markettime, faire] = await Promise.all([safe(followMarketTimePhotoOrder(body.sku, who)), safe(followFairePhotoOrder(body.sku, who))]);
+      return NextResponse.json({ markettime, faire });
     } catch (e) {
       return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
     }

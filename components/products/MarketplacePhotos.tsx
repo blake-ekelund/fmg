@@ -23,9 +23,9 @@ import type { PushLogRow, PushOutcome } from "@/lib/marketplacePush";
  * Which photos a site shows changes only when an owner or admin confirms. Every
  * change is logged and can be undone.
  *
- * The ORDER of MarketTime's photos follows the product's: when the photos above
+ * The ORDER of each site's photos follows the product's: when the photos above
  * are dragged into a new order (`followOrder` goes up), the photos already on
- * MarketTime are put in that order straight away, with no button.
+ * MarketTime and on Faire are put in that order straight away, with no button.
  */
 
 type Site = "markettime" | "faire";
@@ -129,7 +129,7 @@ export default function MarketplacePhotos({
 }: {
   sku: string;
   onMedia?: boolean;
-  /** Goes up each time the product's photos are dragged into a new order: MarketTime's photos are then put in that order. */
+  /** Goes up each time the product's photos are dragged into a new order: MarketTime's and Faire's photos are then put in that order. */
   followOrder?: number;
   /** Changes when the product's own photos change, so the sites are read again. */
   photosKey?: string;
@@ -161,13 +161,17 @@ export default function MarketplacePhotos({
       setError(null);
       setDone(null);
       try {
-        const o = await call<{ status: "none" | "ok" | "check" | "held"; detail: string | null }>("POST", "/api/marketplace/push", { action: "photo-order", sku });
+        type Followed = { status: "none" | "ok" | "check" | "held"; detail: string | null };
+        const o = await call<Record<Site, Followed>>("POST", "/api/marketplace/push", { action: "photo-order", sku });
         if (!live) return;
-        if (o.status === "ok") setDone({ tone: "ok", text: "MarketTime now shows its photos in the new order." });
-        else if (o.status !== "none") setDone({ tone: "check", text: o.detail ?? "Check MarketTime's photos." });
-        if (o.status !== "none") setReads((n) => n + 1);
+        const sites = (["markettime", "faire"] as Site[]).filter((s) => o[s].status !== "none");
+        const ok = sites.filter((s) => o[s].status === "ok").map((s) => SITE_NAME[s]);
+        const notes = sites.filter((s) => o[s].status !== "ok").map((s) => o[s].detail ?? `Check ${SITE_NAME[s]}'s photos.`);
+        const text = [ok.length ? `${ok.join(" and ")} now ${ok.length > 1 ? "show their" : "shows its"} photos in the new order.` : "", ...notes].filter(Boolean).join(" ");
+        if (text) setDone({ tone: notes.length ? "check" : "ok", text });
+        if (sites.length) setReads((n) => n + 1);
       } catch (e) {
-        if (live) setError(`MarketTime's photos weren't put in the new order: ${e instanceof Error ? e.message : "try Update MarketTime's photos."}`);
+        if (live) setError(`The sites' photos weren't put in the new order: ${e instanceof Error ? e.message : "use the Update buttons below."}`);
       } finally {
         if (live) setFollowing(false);
       }
@@ -249,7 +253,7 @@ export default function MarketplacePhotos({
         This product&apos;s photos are the ones each site should show. MarketTime and Faire keep their own copies, so they change only when someone updates them
         here. Click a photo to open it full size.
       </p>
-      {following && <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">Putting MarketTime&apos;s photos in the new order… this takes up to a minute.</p>}
+      {following && <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">Putting MarketTime&apos;s and Faire&apos;s photos in the new order… this takes up to a minute.</p>}
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {done && (
         <p className={clsx("mt-2 rounded-lg px-3 py-2 text-sm", done.tone === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900")}>{done.text}</p>
@@ -274,7 +278,10 @@ export default function MarketplacePhotos({
               </>
             ) : (
               <>
-                <Label>This product&apos;s photos · shown first, in this order</Label>
+                <Label>
+                  This product&apos;s photos · shown first, in this order.{" "}
+                  {onMedia ? "Drag the photos at the top of this tab to change the order: Faire follows." : "The order is set on the product's Media tab."}
+                </Label>
                 {fmg.length ? (
                   <ul className="mt-1.5 flex flex-wrap gap-2">
                     {fmg.map((p) => {

@@ -36,6 +36,7 @@ import { deleteFaireProductImage, faireInventoryConfigured, getFaireProductRaw, 
 import { loadFmgPhotos } from "@/lib/marketplacePhotos";
 import { finishLog, startLog, type ListingRef, type PushLogRow, type PushOutcome } from "@/lib/marketplacePush";
 import { IMAGE_MAX_BYTES, download, faireImages, faireUntil, outcome, saveCopy, type FaireImage, type ImageChange } from "@/lib/marketplaceImagePush";
+import type { FollowOutcome } from "@/lib/marketplaceImageSetMt";
 import { PRODUCT_BUCKET, describeAndSave, linkToProduct, productInfo, productNaming, storeImage } from "@/lib/images/registry";
 
 type Rec = Record<string, unknown>;
@@ -314,6 +315,71 @@ export async function setFairePhotos(input: {
   } finally {
     forgetMarketplaceCompare();
   }
+}
+
+/** One at a time per product, so two quick drags can't race each other onto the listing. */
+const following = new Map<string, Promise<FollowOutcome>>();
+
+/**
+ * After a product's photos are put in a new order in FMG: put the SAME photos
+ * on Faire in that order (Blake, 2026-12-08). The first becomes the hero. The
+ * Faire side of followMarketTimePhotoOrder.
+ *
+ * It only ever reorders. A photo on the listing is known to be one of the
+ * product's from the push log (knownFaireMatches). When every photo on the
+ * listing is one of the product's, they are put in FMG's order through
+ * setFairePhotos (same log and undo; nothing is added, removed or uploaded).
+ * When the listing has a photo FMG didn't put there, nothing is touched: it
+ * would have to be kept or removed, and a person decides that with the button.
+ * A listing shared by several products is left alone too.
+ */
+export async function followFairePhotoOrder(sku: string, user: { id: string; name: string }): Promise<FollowOutcome> {
+  const key = sku.trim().toUpperCase();
+  const earlier = following.get(key);
+  const run = (async () => {
+    if (earlier) await earlier.catch(() => undefined);
+    return followOnce(sku.trim(), user);
+  })();
+  following.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (following.get(key) === run) following.delete(key);
+  }
+}
+
+async function followOnce(sku: string, user: { id: string; name: string }): Promise<FollowOutcome> {
+  const none: FollowOutcome = { status: "none", detail: null };
+  if (!faireInventoryConfigured()) return none;
+  const hit = faireHitsBySku(await listFaireProductsRaw()).get(sku.toUpperCase())?.[0];
+  if (!hit) return none;
+  const product = await getFaireProductRaw(String(hit.product.id));
+  const shared = (Array.isArray(product.variants) ? (product.variants as Rec[]) : []).filter((v) => typeof v.sku === "string" && v.sku.trim() && v.lifecycle_state !== "DELETED").length;
+  if (shared > 1) return none;
+  const before = faireImages(product);
+  if (!before.length) return none;
+
+  const [mine, known] = await Promise.all([loadFmgPhotos(sku), knownFaireMatches(sku)]);
+  const taken = new Set<string>();
+  const use: string[] = [];
+  const order: string[] = [];
+  for (const p of mine) {
+    const have = before.find((i) => known.get(i.id) === p.url && !taken.has(i.id));
+    if (!have) continue;
+    taken.add(have.id);
+    use.push(p.id);
+    order.push(have.id);
+  }
+  if (order.length !== before.length) {
+    const other = before.length - order.length;
+    return {
+      status: "held",
+      detail: `Faire shows ${other === 1 ? "a photo that isn't" : `${other} photos that aren't`} one of this product's photos, so its photos weren't put in the new order. Click Update Faire's photos to set them.`,
+    };
+  }
+  if (order.join() === before.map((i) => i.id).join()) return none;
+  const done = await setFairePhotos({ sku, use, keep: [], user });
+  return { status: done.status === "ok" ? "ok" : "check", detail: done.detail ?? null };
 }
 
 /** Put the listing's photos back to how they were before a set. */
