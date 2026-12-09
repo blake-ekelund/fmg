@@ -4,24 +4,44 @@ import { PageSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Menu, Sparkles, X } from "@/components/portal/icons";
+import {
+  Boxes,
+  ImageIcon,
+  LogOut,
+  Mail,
+  Megaphone,
+  Menu,
+  Package,
+  Sparkles,
+  TrendingUp,
+  Users,
+  X,
+  type PortalIcon,
+} from "@/components/portal/icons";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useUser } from "@/components/UserContext";
 import { getDefaultRoute } from "@/components/navConfig";
-import { LogoMark } from "@/components/ui/Logo";
+import Logo, { LogoMark } from "@/components/ui/Logo";
 import AssistantWidget from "@/components/portal/AssistantWidget";
 import FragranceTheme from "@/components/FragranceTheme";
 
-// Dashboard isn't a tab — the FMG logo is the way back to it (see the brand
-// Link below, which points at /portal).
-const TABS = [
-  { href: "/portal/customers", label: "Customers" },
-  { href: "/portal/orders", label: "Orders" },
-  { href: "/portal/inventory", label: "Availability" },
-  { href: "/portal/sales-hub", label: "Sales Hub" },
-  { href: "/portal/assets", label: "Assets" },
-  { href: "/portal/contact", label: "Contact" },
+// The sidebar's rows, in the same shape as the staff app's sidebar
+// (components/Sidebar.tsx): an icon and a label, the current page filled in.
+const TABS: { href: string; label: string; icon: PortalIcon }[] = [
+  { href: "/portal", label: "Dashboard", icon: TrendingUp },
+  { href: "/portal/customers", label: "Customers", icon: Users },
+  { href: "/portal/orders", label: "Orders", icon: Package },
+  { href: "/portal/inventory", label: "Availability", icon: Boxes },
+  { href: "/portal/sales-hub", label: "Sales Hub", icon: Megaphone },
+  { href: "/portal/assets", label: "Assets", icon: ImageIcon },
+  { href: "/portal/contact", label: "Contact", icon: Mail },
 ];
+
+// Same row styles as the staff sidebar.
+const ROW =
+  "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] leading-tight transition-colors";
+const ROW_ACTIVE = "bg-brand-700 font-medium text-white shadow-[0_6px_16px_-8px_rgb(16_41_58/0.6)]";
+const ROW_IDLE = "text-ink-secondary hover:bg-brand-900/[0.06] hover:text-ink";
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useUser();
@@ -110,57 +130,66 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           dashboard (see the .portal-ni rules in app/globals.css). */}
       <div className="app-backdrop" aria-hidden="true" />
       <FragranceTheme />
-      {/* One row on desktop: brand left, nav centred, account right. */}
-      <header className="glass sticky top-0 z-20 border-b border-white/70">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 md:px-8">
-          {/* Left — brand. Fixed basis on desktop so the centre nav is centred
-              against the viewport, not pushed off by the brand's width. */}
-          <Link
-            href={tabHref("/portal")}
-            className="flex shrink-0 items-center gap-3 md:basis-56"
-          >
-            <LogoMark size={36} className="rounded-[10px]" />
-            <div className="leading-tight">
-              <div className="text-sm font-semibold text-ink">Rep Portal</div>
-              <div className="hidden text-xs text-ink-muted sm:block">
-                Fragrance Marketing Group
-              </div>
-            </div>
-          </Link>
-
-          {/* Centre — nav */}
-          <nav className="hidden flex-1 items-center justify-center gap-1 md:flex">
-            {TABS.map((t) => (
+      {/* Desktop: a frosted sidebar down the left, like the staff app's. */}
+      <aside className="glass hidden select-none flex-col border-r border-brand-900/10 md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:w-60">
+        <Link href={tabHref("/portal")} className="flex h-18 shrink-0 items-center pl-4 pr-2.5">
+          <Logo size={30} className="min-w-0" />
+        </Link>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2">
+          <div className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-subtle">
+            Rep Portal
+          </div>
+          {TABS.map((t) => {
+            const active = isActive(t.href);
+            return (
               <Link
                 key={t.href}
                 href={tabHref(t.href)}
-                className={`rounded-full px-3.5 py-2 text-sm font-medium transition ${
-                  isActive(t.href)
-                    ? "bg-white/80 text-brand-700 shadow-sm ring-1 ring-white"
-                    : "text-ink-secondary hover:bg-white/50 hover:text-ink"
-                }`}
+                aria-current={active ? "page" : undefined}
+                className={`${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
               >
-                {t.label}
+                <t.icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
+                <span className="truncate">{t.label}</span>
               </Link>
-            ))}
-          </nav>
-
-          {/* Right — account. Matches the left basis so the nav sits dead centre. */}
-          <div className="ml-auto hidden shrink-0 items-center justify-end md:flex md:basis-56">
-            <ProfileMenu
-              firstName={profile.first_name}
-              disabled={isPreviewer}
-              onSignOut={signOut}
-            />
+            );
+          })}
+        </nav>
+        {/* Who is signed in, and the way out. Sign out is inert in preview: it
+            would log the admin out of the internal app. */}
+        <div className="shrink-0 border-t border-brand-900/[0.08] p-2.5">
+          <div className="flex items-center gap-3 px-3 py-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white">
+              {(profile.first_name || "?").trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-medium text-ink">{profile.first_name || "Signed in"}</div>
+              <div className="truncate text-xs text-ink-muted">{isPreviewer ? "Previewing as a rep" : "Sales rep"}</div>
+            </div>
           </div>
+          <button
+            onClick={isPreviewer ? undefined : signOut}
+            disabled={isPreviewer}
+            title={isPreviewer ? "Disabled while previewing" : undefined}
+            className={`${ROW} ${ROW_IDLE} w-full disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            <LogOut size={18} className="shrink-0" strokeWidth={1.75} />
+            <span>Log out</span>
+          </button>
+        </div>
+      </aside>
 
-          {/* Mobile: one menu button. Five tabs plus a sign-out button don't fit
-              a phone header, so navigation and account both live in here. */}
+      {/* Phones: one bar with the brand and a menu button. */}
+      <header className="glass sticky top-0 z-20 border-b border-white/70 md:hidden">
+        <div className="flex h-16 items-center gap-4 px-4">
+          <Link href={tabHref("/portal")} className="flex shrink-0 items-center gap-3">
+            <LogoMark size={36} className="rounded-[10px]" />
+            <div className="text-sm font-semibold leading-tight text-ink">Rep Portal</div>
+          </Link>
           <button
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
-            className="ml-auto rounded-lg border border-line p-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink md:hidden"
+            className="ml-auto rounded-lg border border-line p-2 text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
           >
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
@@ -175,12 +204,13 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               <Link
                 key={t.href}
                 href={tabHref(t.href)}
-                className={`flex items-center rounded-lg px-3 py-3 text-[15px] font-medium transition ${
+                className={`flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] font-medium transition ${
                   isActive(t.href)
                     ? "bg-surface-muted text-brand-700"
                     : "text-ink-secondary hover:bg-surface-muted hover:text-ink"
                 }`}
               >
+                <t.icon size={18} className="shrink-0" />
                 {t.label}
               </Link>
             ))}
@@ -216,8 +246,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
-        {children}
+      <main className="w-full flex-1 px-4 py-6 md:pl-[calc(15rem+2rem)] md:pr-8 md:py-8">
+        <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
 
       {/* Floating assistant — available on every portal page, scoped server-side
@@ -234,72 +264,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   );
 }
 
-/**
- * Account control: an initial in a circle, revealing name + sign out on hover.
- *
- * Hover alone would strand keyboard and touch users, so focus-within opens it
- * too and a click toggles it — the hover is a shortcut, not the only way in.
- */
-function ProfileMenu({
-  firstName,
-  disabled,
-  onSignOut,
-}: {
-  firstName: string | null | undefined;
-  disabled: boolean;
-  onSignOut: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const initial = (firstName || "?").trim().charAt(0).toUpperCase();
-
-  return (
-    <div
-      className="group relative"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-    >
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label="Account"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white ring-1 ring-brand-900/10 transition hover:bg-brand-600"
-      >
-        {initial}
-      </button>
-
-      {/* Padded wrapper bridges the gap to the button so the menu doesn't
-          vanish as the pointer travels into it. */}
-      <div
-        className={`absolute right-0 top-full pt-2 ${open ? "block" : "hidden"} group-focus-within:block`}
-      >
-        <div className="w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-overlay">
-          <div className="border-b border-line bg-surface-muted px-3 py-2.5">
-            <div className="text-sm font-medium text-ink">
-              {firstName || "Signed in"}
-            </div>
-            <div className="text-xs text-ink-muted">Rep Portal</div>
-          </div>
-          {/* Sign out is a rep control. In preview it would log the admin out
-              of the internal app, so it renders inert. */}
-          <button
-            onClick={disabled ? undefined : onSignOut}
-            disabled={disabled}
-            title={disabled ? "Disabled while previewing" : undefined}
-            className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-          >
-            <LogOut size={15} />
-            Sign out
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function PortalFooter({ tabHref }: { tabHref: (href: string) => string }) {
   return (
-      <footer className="border-t border-white/60">
+      <footer className="border-t border-white/60 md:ml-60">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 py-6 text-center md:flex-row md:justify-between md:gap-3 md:px-8 md:text-left">
           <p className="text-xs text-ink-muted">
             <span className="portal-ni-tagline">Beautifully indulgent. Authentically natural.</span>
