@@ -674,10 +674,12 @@ function useMenu() {
  */
 function StockMenu({
   onHand,
+  onHandFrom,
   inStock,
   onChange,
 }: {
   onHand: number;
+  onHandFrom?: string;
   inStock: boolean;
   onChange: (inStock: boolean) => void;
 }) {
@@ -739,7 +741,7 @@ function StockMenu({
             );
           })}
           <div className="border-t border-brand-900/8 px-3 py-2 text-[11px] text-gray-400 tabular-nums">
-            {onHand.toLocaleString()} on hand in the latest inventory snapshot.
+            {onHand.toLocaleString()} on hand{onHandFrom ? ` (${onHandFrom})` : ""}.
           </div>
         </div>
       )}
@@ -841,8 +843,10 @@ export type DetailsSectionProps = {
   isNewProduct: boolean;
   copy: Record<CopyKey, string>;
   updateCopy: (k: CopyKey, v: string) => void;
-  /** Current on-hand quantity for this part (latest inventory snapshot). */
+  /** Current on-hand quantity for this part: the Inventory page's number (lib/inventoryOnHand). */
   onHand?: number;
+  /** Where that number comes from, in words. */
+  onHandFrom?: string;
 };
 
 export function DetailsSection({
@@ -852,6 +856,7 @@ export function DetailsSection({
   copy,
   updateCopy,
   onHand = 0,
+  onHandFrom,
 }: DetailsSectionProps) {
   const channel: StorefrontChannel = form.storefront_channel ?? "off";
 
@@ -906,6 +911,7 @@ export function DetailsSection({
             <>
               <StockMenu
                 onHand={onHand}
+                onHandFrom={onHandFrom}
                 inStock={form.storefront_in_stock !== false}
                 onChange={(v) => update("storefront_in_stock", v)}
               />

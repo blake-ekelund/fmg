@@ -44,6 +44,7 @@ import BomSection from "./BomSection";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
 import { MarketplaceStatusProvider } from "./MarketplaceFieldStatus";
 import MarketplacePhotos from "./MarketplacePhotos";
+import { fetchPointBRows, normPart, resolveOnHand, type OnHandSource } from "@/lib/inventoryOnHand";
 import ViewOnlyBadge, { ReadOnlyFields, useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import { fetchDemandProfiles } from "@/lib/demandClient";
 import { describeDemand, monthsOfCover, type DemandProfile } from "@/lib/seasonalDemand";
@@ -152,6 +153,9 @@ export default function ProductDetailPage({
   /* Forecast */
   const [forecastOnHand, setForecastOnHand] = useState(0);
   const [forecastOnOrder, setForecastOnOrder] = useState(0);
+  /** Where On hand comes from: Point B (live), or Fishbowl when Point B can't count the part. */
+  const [onHandSource, setOnHandSource] = useState<OnHandSource | "pending">("pending");
+  const onHandFrom = onHandSource === "pointb" ? "Point B, available" : onHandSource === "fishbowl" ? "Fishbowl" : "checking Point B…";
   const [forecastSnapshotId, setForecastSnapshotId] = useState<string | null>(null);
 
   /* ─── Load product ─── */
@@ -293,6 +297,7 @@ export default function ProductDetailPage({
 
   useEffect(() => {
     async function loadForecast() {
+      setOnHandSource("pending");
       // Get latest snapshot upload
       const { data: latestUpload } = await supabase
         .from("inventory_uploads")
@@ -301,22 +306,40 @@ export default function ProductDetailPage({
         .limit(1)
         .single();
 
-      if (!latestUpload) return;
+      const { data: snap } = latestUpload
+        ? await supabase
+            .from("inventory_snapshot_items")
+            .select("id, on_hand, on_order")
+            .eq("upload_id", latestUpload.id)
+            .eq("part", part)
+            .maybeSingle()
+        : { data: null };
 
-      const { data: snap } = await supabase
-        .from("inventory_snapshot_items")
-        .select("id, on_hand, on_order")
-        .eq("upload_id", latestUpload.id)
-        .eq("part", part)
-        .maybeSingle();
-
+      if (cancelled) return;
       if (snap) {
+        // Fishbowl stands in until Point B answers, as on the Inventory page.
         setForecastOnHand(snap.on_hand ?? 0);
         setForecastOnOrder(snap.on_order ?? 0);
         setForecastSnapshotId(snap.id);
       }
+
+      // The same on-hand rule as the Inventory page (lib/inventoryOnHand):
+      // Point B's available count, Fishbowl only when Point B can't count the part.
+      try {
+        const byPart = await fetchPointBRows();
+        if (cancelled) return;
+        const r = resolveOnHand(snap ? (snap.on_hand ?? 0) : null, byPart.get(normPart(part)));
+        setForecastOnHand(r.onHand);
+        setOnHandSource(r.source);
+      } catch {
+        if (!cancelled) setOnHandSource("fishbowl");
+      }
     }
+    let cancelled = false;
     loadForecast();
+    return () => {
+      cancelled = true;
+    };
   }, [part]);
 
   /* Seasonal demand (lib/seasonalDemand) — same profile the Inventory page
@@ -941,6 +964,7 @@ export default function ProductDetailPage({
               update={update}
               isNewProduct={isNewProduct}
               onHand={forecastOnHand}
+              onHandFrom={onHandFrom}
               copy={{
                 short_description: mkShortDesc,
                 long_description: mkLongDesc,
@@ -977,6 +1001,7 @@ export default function ProductDetailPage({
                 <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Hand</div>
                   <div className="mt-0.5 text-xl font-semibold text-gray-900 tabular-nums">{fmtNum(forecastOnHand)}</div>
+                  <div className="text-[11px] text-gray-400">{onHandFrom}</div>
                 </div>
                 <div className="glass-card px-4 py-3">
                   <div className="text-[11px] font-medium text-gray-400 uppercase tracking-wider">On Order</div>
