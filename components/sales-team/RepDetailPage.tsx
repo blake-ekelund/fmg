@@ -23,6 +23,7 @@ import {
 import { authHeader, fromRow, hasMailingAddress, isSeed, loadReps, location } from "./repShared";
 import RepAvatar from "./RepAvatar";
 import RepEmailModal from "./RepEmailModal";
+import DeleteRepDialog from "./DeleteRepDialog";
 import type { SalesRep } from "./reps";
 import PageMeta from "@/components/PageMeta";
 
@@ -37,6 +38,8 @@ export default function RepDetailPage({ repId }: { repId: string }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [invite, setInvite] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [inviteMsg, setInviteMsg] = useState<string | null>(null);
@@ -118,15 +121,14 @@ export default function RepDetailPage({ repId }: { repId: string }) {
 
   async function removeRep() {
     if (!rep?.id) return;
-    if (!confirm(`Delete ${rep.name} from the roster? This can't be undone.`)) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
       const res = await fetch(`/api/sales-reps/${rep.id}`, { method: "DELETE", headers: await authHeader() });
       if (!res.ok) throw new Error();
       router.push("/sales-team");
     } catch {
-      setSaveState("error");
-      setSaveError("The rep couldn't be deleted. Please try again; if it keeps failing, tell Blake.");
+      setDeleteError("The rep couldn't be deleted. Please try again; if it keeps failing, tell Blake.");
       setDeleting(false);
     }
   }
@@ -266,7 +268,10 @@ export default function RepDetailPage({ repId }: { repId: string }) {
           {canEdit && (
             <button
               type="button"
-              onClick={removeRep}
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmDelete(true);
+              }}
               disabled={deleting}
               className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary transition hover:border-critical/40 hover:text-critical disabled:opacity-50"
             >
@@ -411,6 +416,14 @@ export default function RepDetailPage({ repId }: { repId: string }) {
           body="Portal logins, emails sent and sample requests."
         />
       </div>
+
+      <DeleteRepDialog
+        rep={confirmDelete ? rep : null}
+        busy={deleting}
+        error={deleteError}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={removeRep}
+      />
 
       <RepEmailModal
         open={emailOpen}

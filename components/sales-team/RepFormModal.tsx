@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { X, Loader2, Save, Trash2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { SalesRep } from "./reps";
+import DeleteRepDialog from "./DeleteRepDialog";
 
 type Props = {
   open: boolean;
@@ -57,6 +58,7 @@ export default function RepFormModal({ open, onClose, rep, onSaved }: Props) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isEdit = !!rep?.id;
@@ -132,7 +134,6 @@ export default function RepFormModal({ open, onClose, rep, onSaved }: Props) {
 
   async function remove() {
     if (!rep?.id) return;
-    if (!confirm(`Delete ${rep.name} from the roster? This can't be undone.`)) return;
     setDeleting(true);
     setError(null);
     try {
@@ -145,6 +146,7 @@ export default function RepFormModal({ open, onClose, rep, onSaved }: Props) {
         setError(json?.error ?? `Delete failed (${res.status})`);
         return;
       }
+      setConfirmDelete(false);
       onSaved();
       onClose();
     } catch (e) {
@@ -294,7 +296,10 @@ export default function RepFormModal({ open, onClose, rep, onSaved }: Props) {
         <div className="flex items-center justify-between gap-2 px-6 py-4 border-t border-gray-100 shrink-0">
           {isEdit ? (
             <button
-              onClick={remove}
+              onClick={() => {
+                setError(null);
+                setConfirmDelete(true);
+              }}
               disabled={deleting || saving}
               className="inline-flex items-center gap-1.5 text-sm font-medium text-red-500 hover:text-red-700 transition disabled:opacity-40"
             >
@@ -322,6 +327,14 @@ export default function RepFormModal({ open, onClose, rep, onSaved }: Props) {
           </div>
         </div>
       </div>
+
+      <DeleteRepDialog
+        rep={confirmDelete ? rep ?? null : null}
+        busy={deleting}
+        error={confirmDelete ? error : null}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={remove}
+      />
     </div>
   );
 }
