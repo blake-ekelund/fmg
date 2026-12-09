@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-copy-fragrance-notes",
+    date: "2026-12-09",
+    title: "Copy fragrance notes from another product, and clearer email problems",
+    body:
+      "On a product page, Fragrance notes now has Copy from product: search by part number, check the notes, confirm. Sage can do it too if you ask. And when an email to reps can't send, the pop-up now says why (no subject, no message, or Outlook needs reconnecting) and what to do; Sage can check your Outlook connection for you.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-09-rep-portal-invite",
     date: "2026-12-09",
     title: "Rep portal invitations look like Natural Inspirations, and you can see who is in",

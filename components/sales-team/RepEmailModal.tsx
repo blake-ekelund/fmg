@@ -20,6 +20,10 @@ type Props = {
 type OutlookStatus =
   | { state: "loading" }
   | { state: "disconnected" }
+  /** Connected once, but Microsoft has stopped accepting it: sending fails until they reconnect. */
+  | { state: "reconnect" }
+  /** The check itself failed: we don't know, so say so instead of "not connected". */
+  | { state: "unknown" }
   | { state: "connected"; email: string };
 
 async function authHeader(): Promise<Record<string, string>> {
@@ -63,10 +67,12 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
         const res = await fetch("/api/email/outlook/status", { headers: await authHeader() });
         const json = await res.json();
         if (cancelled) return;
-        if (res.ok && json?.connected) setOutlook({ state: "connected", email: json.email });
+        if (!res.ok) setOutlook({ state: "unknown" });
+        else if (json?.connected && json.status === "needs_reconnect") setOutlook({ state: "reconnect" });
+        else if (json?.connected) setOutlook({ state: "connected", email: json.email });
         else setOutlook({ state: "disconnected" });
       } catch {
-        if (!cancelled) setOutlook({ state: "disconnected" });
+        if (!cancelled) setOutlook({ state: "unknown" });
       }
     })();
     return () => {
@@ -124,12 +130,22 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
     }
   }
 
-  const canSend =
-    outlook.state === "connected" &&
-    subject.trim().length > 0 &&
-    body.trim().length > 0 &&
-    sendable.length > 0 &&
-    !sending;
+  /** Why Send is switched off, in words, so nobody is left guessing. */
+  const blockedBy =
+    outlook.state === "loading"
+      ? "Checking your Outlook connection…"
+      : outlook.state === "disconnected"
+        ? "Connect your Outlook first."
+        : outlook.state === "reconnect"
+          ? "Reconnect your Outlook first."
+          : sendable.length === 0
+            ? "None of the selected reps has an email address."
+            : !subject.trim()
+              ? "Add a subject to send."
+              : !body.trim()
+                ? "Write a message to send."
+                : null;
+  const canSend = !blockedBy && !sending;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -161,6 +177,29 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
             <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-500 inline-flex items-center gap-2">
               <Loader2 size={14} className="animate-spin" />
               Checking Outlook connection…
+            </div>
+          )}
+
+          {outlook.state === "reconnect" && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 inline-flex items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                Your Outlook connection has stopped working, so emails can&apos;t be sent.{" "}
+                <a href="/settings?section=email-connection" className="underline font-medium">
+                  Reconnect it in Settings
+                </a>
+                , then come back and try again.
+              </span>
+            </div>
+          )}
+
+          {outlook.state === "unknown" && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 inline-flex items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                Your Outlook connection couldn&apos;t be checked just now. You can still try to send; if it fails,
+                the reason will show here.
+              </span>
             </div>
           )}
 
@@ -255,8 +294,13 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
               )}
 
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                  {error}
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <span className="font-medium">Nothing was sent.</span> {error}{" "}
+                  {/outlook|microsoft/i.test(error) && (
+                    <a href="/settings?section=email-connection" className="underline font-medium">
+                      Open Email connection
+                    </a>
+                  )}
                 </div>
               )}
             </>
@@ -264,10 +308,10 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-2 px-6 py-4 border-t border-gray-100 shrink-0">
-          <span className="text-[11px] text-gray-400">
-            Each rep gets their own email. Sending runs in the background — you can keep working.
+          <span className={"text-[11px] " + (blockedBy && outlook.state !== "loading" ? "text-amber-700" : "text-gray-400")}>
+            {blockedBy ?? "Each rep gets their own email. Sending runs in the background — you can keep working."}
           </span>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             <button
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-700 transition"
@@ -277,7 +321,7 @@ export default function RepEmailModal({ open, onClose, reps }: Props) {
               <button
                 onClick={send}
                 disabled={!canSend}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-5 py-2 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-gray-800 transition disabled:opacity-40"
               >
                 {sending ? (
                   <>

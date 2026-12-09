@@ -49,6 +49,10 @@ type BulkJob = {
 type OutlookStatus =
   | { state: "loading" }
   | { state: "disconnected" }
+  /** Connected once, but Microsoft has stopped accepting it: sending fails until they reconnect. */
+  | { state: "reconnect" }
+  /** The check itself failed: we don't know, so say so instead of "not connected". */
+  | { state: "unknown" }
   | { state: "connected"; email: string };
 
 type Template = {
@@ -175,6 +179,7 @@ export default function ComposeEmailModal({
         } else {
           setOutlook({ state: "disconnected" });
         }
+        if (res.ok && json?.connected && json.status === "needs_reconnect") setOutlook({ state: "reconnect" });
       } catch {
         if (!cancelled) setOutlook({ state: "disconnected" });
       }
@@ -447,6 +452,19 @@ export default function ComposeEmailModal({
               <div className="flex items-center gap-2 rounded-xl bg-brand-50/70 px-3 py-2 text-xs text-ink-muted">
                 <Loader2 size={14} className="animate-spin" />
                 Checking your Outlook connection…
+              </div>
+            )}
+
+            {outlook.state === "reconnect" && mode === "text" && (
+              <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <span>
+                  Your Outlook connection has stopped working, so a written message can&apos;t be sent.{" "}
+                  <a href="/settings?section=email-connection" className="font-semibold underline">
+                    Reconnect it in Settings
+                  </a>
+                  , or switch to a designed template.
+                </span>
               </div>
             )}
 

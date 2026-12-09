@@ -27,6 +27,7 @@ import { JE_COLUMNS, JE_COLUMN_LABELS, type SavedSettlement } from "@/lib/amazon
 import { normalizeWidgets, runReport } from "@/lib/reports/run";
 import { describeSchedule } from "@/lib/reports/schedule";
 import { canEditCatalog } from "@/lib/catalogAccess";
+import { getAccessTokenForUser } from "@/lib/email/tokens";
 import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
 import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
@@ -1989,19 +1990,20 @@ const getProductCopy: HelpTool = {
   def: {
     name: "get_product_copy",
     description:
-      "Read a product's storefront copy — the text shoppers see on its page (short description, long description, benefits, ingredients, how to use). Pass the part number; when the user is on a product page (/products/<part>) and says \"this product\", omit it. Look the part up with query_data (dataset products) when they give a name. Always read the current copy before proposing a change to it.",
+      "Read a product's storefront copy — the text shoppers see on its page (short description, long description, benefits, ingredients, how to use) — and its fragrance notes (top, mid, dry). Pass the part number; when the user is on a product page (/products/<part>) and says \"this product\", omit it. Look the part up with query_data (dataset products) when they give a name. Always read the current copy before proposing a change to it.",
     input_schema: { type: "object", properties: { part: { type: "string", description: "Fishbowl part number, e.g. NI-HC-LAV-4" } } },
   },
   async run(input, ctx) {
     const part = str(input.part, 80) || partFromPath(ctx.pathname);
     if (!part) return { result: { error: "Which product? Ask for its name or part number, then look the part up." } };
-    const out = await callApi<{ part: string; name: string; copy: Record<string, string> }>(
+    const out = await callApi<{ part: string; name: string; found: boolean; copy: Record<string, string>; notes: Record<string, string> }>(
       ctx,
       "GET",
       `/api/products/copy?part=${encodeURIComponent(part)}`,
     );
+    if (!out.found) return { result: { error: `No product with part number ${part}. Look it up with query_data (dataset products).` } };
     return {
-      result: { part: out.part, name: out.name, copy: out.copy, can_change: canEditCatalog(ctx.role) },
+      result: { part: out.part, name: out.name, copy: out.copy, fragrance_notes: out.notes, can_change: canEditCatalog(ctx.role) },
       action: { label: `Open ${out.name}`, href: `/products/${encodeURIComponent(out.part)}` },
     };
   },
@@ -2059,6 +2061,114 @@ const updateProductCopy: HelpTool = {
         tell_the_user: "The stores pick up the new text within about a minute.",
       },
       action: { label: `Open ${found.display_name || part}`, href: `/products/${encodeURIComponent(part)}` },
+    };
+  },
+};
+
+const setFragranceNotes: HelpTool = {
+  page: "/products",
+  status: "Saving the fragrance notes…",
+  changesCatalog: true,
+  def: {
+    name: "set_fragrance_notes",
+    description:
+      "Set a product's fragrance notes (Top, Mid, Dry on the product page's Details tab) — either by copying them from another product (copy_from_part) or from text you pass (notes). It replaces all three notes and is LIVE on the stores within about a minute. So first read both products with get_product_copy, show the user the notes that would be saved, and if the product already has notes show those too and say they will be replaced. Call this ONLY after the user has said yes.",
+    input_schema: {
+      type: "object",
+      properties: {
+        part: { type: "string", description: "Part number of the product to change. Omit when the user is on its product page and says \"this product\"." },
+        copy_from_part: { type: "string", description: "Part number of the product whose notes to copy." },
+        notes: {
+          type: "object",
+          description: "The notes to save, when not copying from another product.",
+          properties: { top: { type: "string" }, mid: { type: "string" }, dry: { type: "string" } },
+        },
+      },
+    },
+  },
+  async run(input, ctx) {
+    const part = str(input.part, 80) || partFromPath(ctx.pathname);
+    if (!part) return { result: { saved: false, error: "Which product? A part number is needed." } };
+    const from = str(input.copy_from_part, 80);
+    let notes = (input.notes && typeof input.notes === "object" ? input.notes : null) as Record<string, unknown> | null;
+    if (from) {
+      if (from === part) return { result: { saved: false, error: "The two part numbers are the same." } };
+      const src = await callApi<{ found: boolean; name: string; notes: Record<string, string> }>(
+        ctx,
+        "GET",
+        `/api/products/copy?part=${encodeURIComponent(from)}`,
+      );
+      if (!src.found) return { result: { saved: false, error: `No product with part number ${from}.` } };
+      if (!Object.keys(src.notes).length) return { result: { saved: false, error: `${src.name} (${from}) has no fragrance notes to copy.` } };
+      notes = src.notes;
+    }
+    if (!notes) return { result: { saved: false, error: "Nothing to save — give the notes, or the part number to copy them from." } };
+    const out = await callApi<{ notes: Record<string, string> }>(ctx, "PATCH", "/api/products/copy", { part, notes });
+    return {
+      result: { saved: true, part, notes_saved: out.notes, tell_the_user: "The stores pick up the notes within about a minute. If the product page is open, reload it to see them." },
+      action: { label: `Open ${part}`, href: `/products/${encodeURIComponent(part)}` },
+    };
+  },
+};
+
+const checkEmailConnection: HelpTool = {
+  page: "*",
+  status: "Checking your Outlook connection…",
+  def: {
+    name: "check_email_connection",
+    description:
+      "Check whether the person's own Outlook connection really works for sending email from the portal, and what happened to their most recent sends. It runs the same Microsoft check a real send does, so it is the truth even when Settings says Connected. Use it whenever someone says they can't send an email, that Outlook is or isn't connected, or that an email didn't go out. It only covers the person asking.",
+    input_schema: { type: "object", properties: {} },
+  },
+  async run(_input, ctx) {
+    const { data: row } = await supabaseServer
+      .from("user_email_accounts")
+      .select("email, status, connected_at")
+      .eq("user_id", ctx.userId)
+      .maybeSingle();
+    const account = row as { email: string; status: string; connected_at: string | null } | null;
+
+    let works = false;
+    let problem: string | null = null;
+    if (!account || account.status === "disconnected") {
+      problem = "No Outlook is connected. Open Settings → Email connection and click Connect Outlook.";
+    } else {
+      try {
+        await getAccessTokenForUser(ctx.userId);
+        works = true;
+      } catch (e) {
+        problem = e instanceof Error ? e.message : String(e);
+      }
+    }
+
+    // Their last few sends (Email reps / Email customers): a send can start fine and still fail per person.
+    const { data: jobs } = await supabaseServer
+      .from("email_send_jobs")
+      .select("created_at, subject_template, status, target_count, sent_count, failed_count, error_summary")
+      .eq("created_by", ctx.userId)
+      .order("created_at", { ascending: false })
+      .limit(3);
+
+    return {
+      result: {
+        outlook_address: account?.email ?? null,
+        connected_since: account?.connected_at ?? null,
+        can_send_now: works,
+        ...(problem ? { problem } : {}),
+        recent_sends: ((jobs ?? []) as Record<string, unknown>[]).map((j) => ({
+          when: j.created_at,
+          subject: j.subject_template,
+          status: j.status,
+          recipients: j.target_count,
+          sent: j.sent_count,
+          failed: j.failed_count,
+          ...(j.error_summary ? { failures: String(j.error_summary).slice(0, 1500) } : {}),
+        })),
+        tell_the_user: works
+          ? "The connection works. If Send was greyed out, the pop-up says why under the message box (no subject, no message, or the chosen reps have no email address)."
+          : "Give them the problem and the fix in plain words.",
+      },
+      action: { label: "Open Email connection", href: "/settings?section=email-connection" },
     };
   },
 };
@@ -2646,6 +2756,8 @@ const STATIC_TOOLS: HelpTool[] = [
   siteInventory,
   getProductCopy,
   updateProductCopy,
+  setFragranceNotes,
+  checkEmailConnection,
   updateDiscountCode,
   updateSalesRep,
   previewImportFile,

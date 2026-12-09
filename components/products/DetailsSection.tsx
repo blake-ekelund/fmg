@@ -9,6 +9,7 @@ import type { Product, StorefrontChannel } from "@/components/inventory/types";
 import { composeDisplayName, normalizeHexColor } from "./copySheet";
 import RichTextField from "./RichTextField";
 import FragranceMultiSelect from "./FragranceMultiSelect";
+import CopyNotesFromProduct from "./CopyNotesFromProduct";
 import { richTextToPlain } from "@/lib/richText";
 
 import { SiteFieldStatus } from "./MarketplaceFieldStatus";
@@ -898,6 +899,14 @@ export function DetailsSection({
     update("metafields", metafields);
   }
 
+  /** Put another product's notes on this one (Copy from product…): replaces all three. */
+  function replaceNotes(next: FragranceNotes) {
+    const metafields = { ...(form.metafields ?? {}) } as Record<string, unknown>;
+    if (Object.keys(next).length > 0) metafields.notes = { ...next };
+    else delete metafields.notes;
+    update("metafields", metafields);
+  }
+
   return (
     <LayoutGroup>
       <div className="space-y-5">
@@ -1081,14 +1090,23 @@ export function DetailsSection({
 
           {/* Fragrance notes → metafields.notes {top, mid, dry} */}
           <div className="mt-5 border-t border-brand-900/8 pt-5">
-            <div className="mb-3">
-              <div className="text-xs font-medium text-gray-500">
-                Fragrance notes
+            <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-gray-500">
+                  Fragrance notes
+                </div>
+                <p className="text-[11px] text-gray-400">
+                  Optional — powers a notes section on product pages once
+                  filled.
+                </p>
               </div>
-              <p className="text-[11px] text-gray-400">
-                Optional — powers a notes section on product pages once
-                filled.
-              </p>
+              {!isNewProduct && (
+                <CopyNotesFromProduct
+                  currentPart={form.part}
+                  currentNotes={notes}
+                  onCopy={replaceNotes}
+                />
+              )}
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <TextField
