@@ -10,6 +10,7 @@ import { useUser } from "@/components/UserContext";
 import { getDefaultRoute } from "@/components/navConfig";
 import { LogoMark } from "@/components/ui/Logo";
 import AssistantWidget from "@/components/portal/AssistantWidget";
+import FragranceTheme from "@/components/FragranceTheme";
 
 // Dashboard isn't a tab — the FMG logo is the way back to it (see the brand
 // Link below, which points at /portal).
@@ -80,7 +81,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   if (loading || !profile || (profile.access !== "rep" && !isPreviewer)) {
     return (
-      <div className="min-h-screen bg-surface-muted">
+      <div className="portal-ni min-h-screen">
+        <div className="app-backdrop" aria-hidden="true" />
         <PageSkeleton padded />
       </div>
     );
@@ -103,9 +105,13 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-muted">
+    <div className="portal-ni flex min-h-screen flex-col">
+      {/* The same fragrance-washed backdrop and frosted glass as the staff
+          dashboard (see the .portal-ni rules in app/globals.css). */}
+      <div className="app-backdrop" aria-hidden="true" />
+      <FragranceTheme />
       {/* One row on desktop: brand left, nav centred, account right. */}
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur-xl">
+      <header className="glass sticky top-0 z-20 border-b border-white/70">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 md:px-8">
           {/* Left — brand. Fixed basis on desktop so the centre nav is centred
               against the viewport, not pushed off by the brand's width. */}
@@ -128,10 +134,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               <Link
                 key={t.href}
                 href={tabHref(t.href)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                className={`rounded-full px-3.5 py-2 text-sm font-medium transition ${
                   isActive(t.href)
-                    ? "bg-surface-muted text-brand-700"
-                    : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                    ? "bg-white/80 text-brand-700 shadow-sm ring-1 ring-white"
+                    : "text-ink-secondary hover:bg-white/50 hover:text-ink"
                 }`}
               >
                 {t.label}
@@ -293,11 +299,12 @@ function ProfileMenu({
 
 function PortalFooter({ tabHref }: { tabHref: (href: string) => string }) {
   return (
-      <footer className="border-t border-line bg-surface">
+      <footer className="border-t border-white/60">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 py-6 text-center md:flex-row md:justify-between md:gap-3 md:px-8 md:text-left">
           <p className="text-xs text-ink-muted">
-            © {new Date().getFullYear()} Fragrance Marketing Group. All rights
-            reserved.
+            <span className="portal-ni-tagline">Beautifully indulgent. Authentically natural.</span>
+            <span className="mx-2 hidden md:inline">·</span>
+            <span className="block md:inline">© {new Date().getFullYear()} Fragrance Marketing Group</span>
           </p>
           <p className="text-xs text-ink-subtle">
             Rep Portal · Questions?{" "}

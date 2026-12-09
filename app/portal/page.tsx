@@ -6,6 +6,13 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, Users, DollarSign, TrendingUp } from "@/components/portal/icons";
 import { portalGet, portalHref, usd, shortDate, type PortalSummary } from "@/components/portal/api";
 import { properCase } from "@/lib/textCase";
+import DashboardHero, { useFragrance } from "@/components/dashboard/DashboardHero";
+import { useUser } from "@/components/UserContext";
+
+function greetingNow(): string {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_FULL = [
@@ -16,6 +23,8 @@ const MONTHS_FULL = [
 export default function PortalDashboard() {
   const [data, setData] = useState<PortalSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { profile } = useUser();
+  const fragrance = useFragrance();
 
   useEffect(() => {
     portalGet<PortalSummary>("/api/portal/summary")
@@ -37,10 +46,17 @@ export default function PortalDashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Your performance</h1>
-        <p className="mt-1 text-sm text-gray-500">2026 year-to-date vs. 2025, for your agency.</p>
-      </div>
+      {/* The same greeting card as the staff dashboard, fragrance picker included. */}
+      <DashboardHero
+        greeting={greetingNow()}
+        name={profile?.access === "rep" ? profile.first_name : null}
+        date={new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+        hue={fragrance.hue}
+        picked={fragrance.picked}
+        onPick={fragrance.pick}
+      >
+        <p className="portal-ni-hero-note">Your performance: 2026 year-to-date vs. 2025, for your agency.</p>
+      </DashboardHero>
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
