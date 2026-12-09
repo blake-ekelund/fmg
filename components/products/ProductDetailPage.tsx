@@ -129,6 +129,8 @@ export default function ProductDetailPage({
   /* Media kit */
   const [mediaText, setMediaText] = useState<MediaKitText | null>(null);
   const [mediaAssets, setMediaAssets] = useState<AssetRecord[]>([]);
+  /** Counts saved drag-reorders of the photos; MarketTime's photos follow each one. */
+  const [photoReorders, setPhotoReorders] = useState(0);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
 
   /* Inline media text editing */
@@ -1123,13 +1125,20 @@ export default function ProductDetailPage({
                 sortOrder: a.sort_order ?? null,
               }))}
               onChanged={loadMedia}
+              onReordered={() => setPhotoReorders((n) => n + 1)}
               readOnly={!canEdit}
             />
             {/* The same photos beside what MarketTime and Faire show, with the push buttons.
                 Re-read whenever this product's photos change. */}
             {!isNewProduct && (
               <div className="glass-card p-5">
-                <MarketplacePhotos photosKey={mediaAssets.map((a) => a.id).join(",")} onSaved={loadMedia} sku={form.part} onMedia />
+                <MarketplacePhotos
+                  photosKey={mediaAssets.map((a) => `${a.id}:${a.sort_order ?? ""}`).join(",")}
+                  followOrder={photoReorders}
+                  onSaved={loadMedia}
+                  sku={form.part}
+                  onMedia
+                />
               </div>
             )}
             </>

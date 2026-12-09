@@ -17,11 +17,15 @@ import type { PushLogRow, PushOutcome } from "@/lib/marketplacePush";
  *               removed (lib/marketplaceImageSet.ts). A kept photo is also
  *               saved to this product's photos, so the stores show it too.
  *   MarketTime  one button sets its main image and extra images (up to 6):
- *               the ticked product photos in order, the picked one first
- *               (lib/marketplaceImageSetMt.ts). Extra images beyond those are
- *               taken off.
- * Nothing changes until an owner or admin confirms. Every change is logged and
- * can be undone.
+ *               the ticked product photos in the product's own order, the
+ *               first one as the main image (lib/marketplaceImageSetMt.ts).
+ *               Extra images beyond those are taken off.
+ * Which photos a site shows changes only when an owner or admin confirms. Every
+ * change is logged and can be undone.
+ *
+ * The ORDER of MarketTime's photos follows the product's: when the photos above
+ * are dragged into a new order (`followOrder` goes up), the photos already on
+ * MarketTime are put in that order straight away, with no button.
  */
 
 type Site = "markettime" | "faire";
@@ -120,10 +124,13 @@ export default function MarketplacePhotos({
   sku,
   onMedia = false,
   photosKey = "",
+  followOrder = 0,
   onSaved,
 }: {
   sku: string;
   onMedia?: boolean;
+  /** Goes up each time the product's photos are dragged into a new order: MarketTime's photos are then put in that order. */
+  followOrder?: number;
   /** Changes when the product's own photos change, so the sites are read again. */
   photosKey?: string;
   /** Called after a change goes through: a kept Faire photo is now one of the product's photos. */
@@ -138,10 +145,37 @@ export default function MarketplacePhotos({
   // every product photo is used, and nothing that is only on Faire is kept.
   const [skip, setSkip] = useState<string[]>([]);
   const [keep, setKeep] = useState<string[]>([]);
-  // MarketTime: product photos left OUT, and the one to use as the main image (the first ticked, unless another is picked).
+  // MarketTime: product photos left OUT. The first ticked one is the main image.
   const [mtSkip, setMtSkip] = useState<string[]>([]);
-  const [mainPick, setMainPick] = useState<string | null>(null);
   const [asking, setAsking] = useState<Site | null>(null);
+  // The product's photos were just reordered and MarketTime is being put in the same order.
+  const [following, setFollowing] = useState(false);
+  const locked = busy !== null || following;
+
+  useEffect(() => {
+    if (!followOrder) return;
+    let live = true;
+    void (async () => {
+      setFollowing(true);
+      setAsking(null);
+      setError(null);
+      setDone(null);
+      try {
+        const o = await call<{ status: "none" | "ok" | "check" | "held"; detail: string | null }>("POST", "/api/marketplace/push", { action: "photo-order", sku });
+        if (!live) return;
+        if (o.status === "ok") setDone({ tone: "ok", text: "MarketTime now shows its photos in the new order." });
+        else if (o.status !== "none") setDone({ tone: "check", text: o.detail ?? "Check MarketTime's photos." });
+        if (o.status !== "none") setReads((n) => n + 1);
+      } catch (e) {
+        if (live) setError(`MarketTime's photos weren't put in the new order: ${e instanceof Error ? e.message : "try Update MarketTime's photos."}`);
+      } finally {
+        if (live) setFollowing(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [followOrder, sku]);
 
   useEffect(() => {
     let live = true;
@@ -204,11 +238,8 @@ export default function MarketplacePhotos({
 
   const canPush = !!photos?.canPush && !!photos.logReady;
   const fmg: FmgPhoto[] = photos?.fmg ?? [];
-  /* What MarketTime would be sent: the main image, then the other ticked photos in order, 7 at most. */
-  const mtTicked = fmg.filter((p) => !mtSkip.includes(p.id));
-  const mainPhoto = mtTicked.find((p) => p.id === mainPick) ?? mtTicked[0] ?? null;
-  const mtOrder = mainPhoto ? [mainPhoto, ...mtTicked.filter((p) => p.id !== mainPhoto.id)] : [];
-  const mtSend = mtOrder.slice(0, MT_MAX);
+  /* What MarketTime would be sent: the ticked photos in the product's order, the first as the main image, 7 at most. */
+  const mtSend = fmg.filter((p) => !mtSkip.includes(p.id)).slice(0, MT_MAX);
   const mtNow = photos?.markettime.photos.length ?? 0;
 
   return (
@@ -218,6 +249,7 @@ export default function MarketplacePhotos({
         This product&apos;s photos are the ones each site should show. MarketTime and Faire keep their own copies, so they change only when someone updates them
         here. Click a photo to open it full size.
       </p>
+      {following && <p className="mt-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">Putting MarketTime&apos;s photos in the new order… this takes up to a minute.</p>}
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {done && (
         <p className={clsx("mt-2 rounded-lg px-3 py-2 text-sm", done.tone === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900")}>{done.text}</p>
@@ -254,7 +286,7 @@ export default function MarketplacePhotos({
                           url={p.url}
                           label={p.type}
                           checked={on}
-                          disabled={!canPush || busy !== null}
+                          disabled={!canPush || locked}
                           onToggle={canPush ? () => setSkip((cur) => toggle(cur, p.id)) : undefined}
                           sub={!on ? "Left out" : slot?.have ? "On Faire" : "Will be added"}
                           tone={on && slot?.have ? "ok" : "muted"}
@@ -278,7 +310,7 @@ export default function MarketplacePhotos({
                             url={p.url}
                             label={p.label}
                             checked={on}
-                            disabled={!canPush || busy !== null}
+                            disabled={!canPush || locked}
                             onToggle={canPush ? () => setKeep((cur) => toggle(cur, p.id)) : undefined}
                             sub={on ? "Keep and save here" : "Will be removed"}
                             tone={on ? "ok" : "warn"}
@@ -322,7 +354,7 @@ export default function MarketplacePhotos({
                     ) : (
                       <button
                         type="button"
-                        disabled={busy !== null}
+                        disabled={locked}
                         onClick={() => setAsking("faire")}
                         className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40"
                       >
@@ -353,7 +385,10 @@ export default function MarketplacePhotos({
             )}
             {fmg.length > 0 ? (
               <>
-                <Label>This product&apos;s photos · tick up to {MT_MAX}; the main image first, then the extras in this order</Label>
+                <Label>
+                  This product&apos;s photos · tick up to {MT_MAX}; the first is the main image.{" "}
+                  {onMedia ? "Drag the photos at the top of this tab to change the order: MarketTime follows." : "The order is set on the product's Media tab."}
+                </Label>
                 <ul className="mt-1.5 flex flex-wrap gap-2">
                   {fmg.map((p) => {
                     const on = !mtSkip.includes(p.id);
@@ -364,11 +399,10 @@ export default function MarketplacePhotos({
                         url={p.url}
                         label={p.type}
                         checked={on}
-                        disabled={!canPush || busy !== null}
+                        disabled={!canPush || locked}
                         onToggle={canPush ? () => setMtSkip((cur) => toggle(cur, p.id)) : undefined}
                         sub={!on ? "Left out" : place === 0 ? "Main image" : place > 0 ? `Extra ${place}` : "Over the limit"}
                         tone={!on ? "muted" : place === 0 ? "ok" : place > 0 ? "muted" : "warn"}
-                        action={canPush && on && place !== 0 ? { label: "Make main", onClick: () => setMainPick(p.id) } : undefined}
                       />
                     );
                   })}
@@ -398,7 +432,7 @@ export default function MarketplacePhotos({
                     ) : (
                       <button
                         type="button"
-                        disabled={busy !== null}
+                        disabled={locked}
                         onClick={() => setAsking("markettime")}
                         className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-40"
                       >
@@ -439,7 +473,7 @@ export default function MarketplacePhotos({
                       (r.status === "ok" || r.status === "check") && (
                         <button
                           type="button"
-                          disabled={busy !== null}
+                          disabled={locked}
                           onClick={() => void send(r.id, { action: "undo", id: r.id }, `Undone: ${SITE_NAME[r.site]} shows what it did before that change.`)}
                           className="ml-auto rounded-md border border-gray-200 px-2 py-0.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                         >

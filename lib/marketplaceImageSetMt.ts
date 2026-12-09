@@ -204,6 +204,73 @@ export async function setMarketTimePhotos(input: {
   }
 }
 
+/**
+ * What following a new photo order did. "none": nothing to do (not listed, no
+ * photos there, or already in order). "held": MarketTime was left alone, and why.
+ */
+export type FollowOutcome = { status: "none" | "ok" | "check" | "held"; detail: string | null };
+
+/** One at a time per product, so two quick drags can't race each other onto the item. */
+const following = new Map<string, Promise<FollowOutcome>>();
+
+/**
+ * After a product's photos are put in a new order in FMG: put the SAME photos
+ * on MarketTime in that order (Blake, 2026-12-08). The first becomes the main
+ * image.
+ *
+ * It only ever reorders. MarketTime stores what it is sent byte for byte, so
+ * each image there is matched to one of the product's photos by fingerprint.
+ * When every image on MarketTime is one of the product's photos, they are sent
+ * again in FMG's order through setMarketTimePhotos (same copies, log and undo).
+ * When MarketTime shows an image that isn't one of the product's photos, nothing
+ * is touched: which photos it shows is still chosen by a person, with the button.
+ */
+export async function followMarketTimePhotoOrder(sku: string, user: { id: string; name: string }): Promise<FollowOutcome> {
+  const key = sku.trim().toUpperCase();
+  const before = following.get(key);
+  const run = (async () => {
+    if (before) await before.catch(() => undefined);
+    return followOnce(sku.trim(), user);
+  })();
+  following.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (following.get(key) === run) following.delete(key);
+  }
+}
+
+async function followOnce(sku: string, user: { id: string; name: string }): Promise<FollowOutcome> {
+  const none: FollowOutcome = { status: "none", detail: null };
+  if (!markettimeInventoryConfigured()) return none;
+  const item = (await listMarketTimeItems()).find((i) => i.itemNumber.trim().toUpperCase() === sku.toUpperCase());
+  if (!item) return none;
+  const start = await held(item);
+  if (!start[0]?.url) return none; // no main image there: nothing to put in order
+  if (start.some((h) => !h.hash)) {
+    return { status: "held", detail: "One of MarketTime's images couldn't be read, so its photos weren't put in the new order. Click Update MarketTime's photos to send them." };
+  }
+
+  const mine = await loadFmgPhotos(sku);
+  const hashes = await Promise.all(mine.map((p) => download(p.url).then((f) => f.hash, () => "")));
+  const onSite = new Set(start.map((h) => h.hash));
+  const use: { id: string; hash: string }[] = [];
+  mine.forEach((p, n) => {
+    const hash = hashes[n];
+    if (hash && onSite.has(hash) && !use.some((u) => u.hash === hash)) use.push({ id: p.id, hash });
+  });
+  if (use.length !== start.length) {
+    const other = start.length - use.length;
+    return {
+      status: "held",
+      detail: `MarketTime shows ${other === 1 ? "a photo that isn't" : `${other} photos that aren't`} one of this product's photos, so its photos weren't put in the new order. Click Update MarketTime's photos to send them.`,
+    };
+  }
+  if (use.map((u) => u.hash).join() === start.map((h) => h.hash).join()) return none;
+  const done = await setMarketTimePhotos({ sku, use: use.map((u) => u.id), user });
+  return { status: done.status === "ok" ? "ok" : "check", detail: done.detail ?? null };
+}
+
 /** Put the item's images back to how they were before a set. */
 export async function undoMarketTimePhotoSet(row: PushLogRow & { listing_ref: ListingRef }, user: { id: string; name: string }): Promise<PushOutcome> {
   if (row.site !== "markettime" || !("recordID" in row.listing_ref)) throw new Error("The log entry doesn't say which listing it was.");

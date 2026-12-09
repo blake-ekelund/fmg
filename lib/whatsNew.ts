@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-08-markettime-photo-order",
+    date: "2026-12-08",
+    title: "MarketTime's photos follow the order you set on the product",
+    body:
+      "Drag a product's photos into a new order on its Media tab and MarketTime's photos are put in the same order on their own, the first one as the main image. It takes up to a minute and can be undone. The Make main link is gone: the first photo leads.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-08-sage-usage-cost",
     date: "2026-12-08",
     title: "Sage Usage: what each question and each chat cost",

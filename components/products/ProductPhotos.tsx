@@ -82,12 +82,15 @@ export default function ProductPhotos({
   productName,
   photos,
   onChanged,
+  onReordered,
   readOnly = false,
 }: {
   part: string;
   productName: string;
   photos: ProductPhoto[];
   onChanged: () => void;
+  /** Called after a new drag order is saved (MarketTime's photos follow it). */
+  onReordered?: () => void;
   /** View-only roles: browse and open photos, no upload / reorder / remove. */
   readOnly?: boolean;
 }) {
@@ -196,6 +199,7 @@ export default function ProductPhotos({
     try {
       await patchPhoto({ part, order: ids });
       onChanged();
+      onReordered?.();
     } catch (e) {
       setLocalOrder(null);
       setError(e instanceof Error ? e.message : "Couldn't save the new order.");

@@ -57,7 +57,7 @@ The top of each site's column says **Matches**, how many differences, or **Not l
 A product's photos are all in one place: its **Media** tab. The top of the tab is the product's own photos, which Sassy and Natural Inspirations show as they are. Those are also the photos MarketTime and Faire are meant to show. Under them, **On MarketTime and Faire** has one box per site. Click any photo to open it full size.
 - The sites keep their own copies, so they change only when an owner or admin updates them here.
 - A photo already on a site can't be matched to FMG's file automatically (the sites re-save what they are given). FMG only recognises the ones it put there itself.
-- Text and price pushes never touch photos, and photos are never live.
+- Text and price pushes never touch photos. Which photos a site shows is never live; the one thing that follows on its own is the ORDER of MarketTime's photos (see below).
 
 ## Setting Faire's photos
 The **Faire** box has two rows.
@@ -70,7 +70,10 @@ The **Faire** box has two rows.
 
 ## Setting MarketTime's photos
 MarketTime holds one main image and up to six extra images, so seven photos at most. The **MarketTime** box shows what is on MarketTime now, then this product's photos, all ticked.
-- The first ticked photo is the **Main image**; the next ones are **Extra 1** to **Extra 6**, in the order shown. Untick a photo to leave it out. Click **Make main** under a photo to move it to the front.
+- The first ticked photo is the **Main image**; the next ones are **Extra 1** to **Extra 6**, in the order shown. Untick a photo to leave it out.
+- The order is the product's own photo order. To change it, drag the photos at the top of the Media tab (with **All** selected). MarketTime follows on its own: the photos already on MarketTime are put in the new order straight away, the first one as the main image, with no button to click. It takes up to a minute, is listed under **Earlier photo changes**, and can be undone. Anyone who can edit products can do this.
+- Following the order never adds or removes a photo. If MarketTime shows a photo that isn't one of this product's photos, the order is left alone and a note says so; click **Update MarketTime's photos** to set them.
+- Pausing live updates on the Marketplaces page also stops the order from following.
 - With more than seven ticked, the ones past the seventh say **Over the limit** and aren't sent.
 - **Update MarketTime's photos** says what it will do. Click it, then **Update MarketTime**. It can take a minute.
 - A photo already in the right place isn't sent again. Anything replaced or removed is saved in FMG first.
