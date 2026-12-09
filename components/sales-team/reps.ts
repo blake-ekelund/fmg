@@ -23,6 +23,8 @@ export type SalesRep = {
   territory: string;
   /** Sample + catalog allocation tier (A, B, Cat, Cat+, NA, "2 catalogs"). */
   samples: string;
+  /** Portal login for this email: opened their invite, invited but not yet in, or FMG staff. Absent = none. */
+  portal?: "member" | "invited" | "staff";
 };
 
 export const SALES_REPS: SalesRep[] = [

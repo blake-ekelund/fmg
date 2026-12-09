@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-rep-portal-invite",
+    date: "2026-12-09",
+    title: "Rep portal invitations look like Natural Inspirations, and you can see who is in",
+    body:
+      "The email a rep gets when you invite them to the portal is now a proper Natural Inspirations welcome. In the Rep Directory, the Portal column shows Member for reps who are already in, Invited for those who haven't opened it yet (click to send it again) and Staff for FMG logins.",
+    href: "/sales-team",
+    linkLabel: "Open Rep Directory",
+  },
+  {
     id: "2026-12-08-markettime-photo-order",
     date: "2026-12-08",
     title: "MarketTime's and Faire's photos follow the order you set on the product",

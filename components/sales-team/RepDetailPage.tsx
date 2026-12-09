@@ -224,7 +224,20 @@ export default function RepDetailPage({ repId }: { repId: string }) {
               <Mail size={12} /> Email
             </button>
           )}
-          {canInvite && (
+          {rep.portal === "member" && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-positive/25 bg-positive-soft px-2.5 py-1.5 text-[11px] font-medium text-positive">
+              <Check size={12} /> Portal member
+            </span>
+          )}
+          {rep.portal === "staff" && (
+            <span
+              className="inline-flex items-center rounded-lg border border-line bg-surface-sunken px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary"
+              title="Signs in as FMG staff, so no rep invitation is needed"
+            >
+              FMG staff
+            </span>
+          )}
+          {canInvite && rep.portal !== "member" && rep.portal !== "staff" && (
             <button
               type="button"
               onClick={sendInvite}
@@ -243,7 +256,11 @@ export default function RepDetailPage({ repId }: { repId: string }) {
               ) : (
                 <UserPlus size={12} />
               )}
-              {invite === "done" ? "Invited" : "Invite to portal"}
+              {invite === "done"
+                ? "Invitation sent"
+                : rep.portal === "invited"
+                  ? "Invited · send again"
+                  : "Invite to portal"}
             </button>
           )}
           {canEdit && (

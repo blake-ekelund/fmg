@@ -546,7 +546,21 @@ export default function SalesTeamPage() {
                       </td>
                       <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
-                          {!isSeed(r) && r.email ? (
+                          {r.portal === "member" ? (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full bg-positive-soft px-2 py-0.5 text-[10px] font-medium text-positive"
+                              title={`${r.name} has a portal login`}
+                            >
+                              <Check size={11} /> Member
+                            </span>
+                          ) : r.portal === "staff" ? (
+                            <span
+                              className="inline-flex items-center rounded-full bg-surface-sunken px-2 py-0.5 text-[10px] font-medium text-ink-secondary"
+                              title={`${r.name} signs in as FMG staff, so no rep invitation is needed`}
+                            >
+                              Staff
+                            </span>
+                          ) : !isSeed(r) && r.email ? (
                             <button
                               type="button"
                               onClick={() => invite(r)}
@@ -555,15 +569,25 @@ export default function SalesTeamPage() {
                                 "inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-medium transition " +
                                 (inviteState[id] === "done"
                                   ? "text-positive"
-                                  : "text-ink-muted hover:bg-white hover:text-ink")
+                                  : r.portal === "invited"
+                                    ? "text-warning hover:bg-white"
+                                    : "text-ink-muted hover:bg-white hover:text-ink")
                               }
-                              title={`Invite ${r.name} to the rep portal`}
+                              title={
+                                r.portal === "invited"
+                                  ? `${r.name} was invited but hasn't opened it yet. Click to send it again.`
+                                  : `Invite ${r.name} to the rep portal`
+                              }
                             >
                               {inviteState[id] === "loading" ? (
                                 <Loader2 size={11} className="animate-spin" />
                               ) : inviteState[id] === "done" ? (
                                 <>
                                   <Check size={11} /> Sent
+                                </>
+                              ) : r.portal === "invited" ? (
+                                <>
+                                  <Mail size={11} /> Invited
                                 </>
                               ) : (
                                 <>

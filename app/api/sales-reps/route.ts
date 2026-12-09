@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
+import { portalStatusByEmail } from "@/lib/portal/repStatus";
 
 export const runtime = "nodejs";
 
@@ -63,7 +64,14 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ reps: data ?? [], notReady: false });
+  // Who already has a portal login (Member / Invited / Staff) for the Portal column.
+  const rows = data ?? [];
+  const status = await portalStatusByEmail(rows.map((r) => r.email ?? ""));
+  const reps = rows.map((r) => ({
+    ...r,
+    portal_status: status.get((r.email ?? "").trim().toLowerCase()) ?? null,
+  }));
+  return NextResponse.json({ reps, notReady: false });
 }
 
 /**

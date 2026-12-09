@@ -25,16 +25,20 @@ export default function ResetPasswordPage() {
   const [verifying, setVerifying] = useState(false);
   /** Session established (token verified, or legacy hash flow) → safe to save. */
   const [ready, setReady] = useState(false);
+  /** Arrived from a rep-portal invitation (type=invite): same form, welcome wording. */
+  const [invited, setInvited] = useState(false);
 
   // Token-hash flow: the recovery email links straight to our own domain with
   // ?token_hash=…&type=recovery (so the clickable link is app.fragrance…, not
   // supabase.co). Exchange it for a session on load so updateUser() works. The
   // legacy hash flow (session already in the URL) still works untouched.
   useEffect(() => {
-    document.title = "Set a new password · FMG Portal";
     const params = new URLSearchParams(window.location.search);
     const tokenHash = params.get("token_hash");
     const type = params.get("type");
+    const isInvite = type === "invite";
+    setInvited(isInvite);
+    document.title = isInvite ? "Create your account · FMG Portal" : "Set a new password · FMG Portal";
     if (!tokenHash || !type) {
       // No token in the URL → legacy hash flow (session set by the client) or a
       // page open with an existing session. Let the form through.
@@ -47,7 +51,9 @@ export default function ResetPasswordPage() {
       .then(({ error }) => {
         if (error) {
           setError(
-            "This reset link is invalid or has expired — request a new one from the forgot-password page."
+            isInvite
+              ? "This invitation has expired or was already used. Ask your FMG contact to send a new one."
+              : "This reset link is invalid or has expired — request a new one from the forgot-password page."
           );
         } else {
           setReady(true);
@@ -116,15 +122,19 @@ export default function ResetPasswordPage() {
                 <div className="mb-6 flex items-center gap-3">
                   <LogoMark size={40} className="rounded-[10px] ring-1 ring-line shadow-raised" />
                   <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-600">
-                    Password Reset
+                    {invited ? "Welcome" : "Password Reset"}
                   </span>
                 </div>
                 {/* Kept narrow so the words stay clear of the drawing on the right */}
                 <h1 className="font-display max-w-[17rem] text-[3.25rem] leading-none text-ink">
-                  Set a new password
+                  {invited ? "Create your account" : "Set a new password"}
                 </h1>
                 <p className="mt-2.5 max-w-[17rem] text-base text-ink-muted">
-                  {success ? "All set." : "Choose one you haven't used here before."}
+                  {success
+                    ? "All set."
+                    : invited
+                      ? "Choose a password to step inside."
+                      : "Choose one you haven't used here before."}
                 </p>
               </div>
             </div>
@@ -132,7 +142,9 @@ export default function ResetPasswordPage() {
             <div className="space-y-5 px-10 pb-10 pt-8">
               {success ? (
                 <div className="space-y-2 rounded-xl border border-line bg-surface-muted p-4 text-center">
-                  <p className="text-sm font-medium text-ink">Your password has been updated.</p>
+                  <p className="text-sm font-medium text-ink">
+                    {invited ? "Your account is ready." : "Your password has been updated."}
+                  </p>
                   <p className="text-xs text-ink-muted">Redirecting you to sign in…</p>
                 </div>
               ) : (
@@ -197,7 +209,7 @@ export default function ResetPasswordPage() {
                     disabled={loading || verifying || !ready}
                     className="mt-1 w-full rounded-lg bg-brand-700 py-3 text-base font-medium text-white hover:bg-brand-800 active:scale-[0.98] transition-all disabled:opacity-50"
                   >
-                    {verifying ? "Verifying link…" : loading ? "Updating…" : "Update password"}
+                    {verifying ? "Verifying link…" : loading ? "Saving…" : invited ? "Create account" : "Update password"}
                   </button>
 
                   <div className="pt-1 text-center">

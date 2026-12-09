@@ -1,18 +1,29 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
-import { publicOriginFromRequest } from "@/lib/email/origin";
+import { appOrigin, publicOriginFromRequest } from "@/lib/email/origin";
+import { dispatchEmail, willUseResend } from "@/lib/email/dispatch";
+import { resolveSender } from "@/lib/email/sender";
+import { portalInviteEmail } from "@/lib/portal/inviteEmail";
+import { isStaffProfile } from "@/lib/staff";
 
 export const runtime = "nodejs";
 
 /**
  * POST /api/portal/invite  { repId }
  *
- * Internal-only. Provisions a portal login for a rep from the sales_reps roster:
- * sends a Supabase invite email and links the resulting auth user to a profile
- * with access='rep' + rep_agency_code (from the roster). The rep sets a password
- * via the invite link and lands on /portal. Idempotent: re-inviting an existing
- * account just refreshes the profile link.
+ * Internal-only. Provisions a portal login for a rep from the sales_reps roster
+ * and links it to a profile with access='rep' + rep_agency_code (from the
+ * roster). The rep chooses a password from the invitation link and lands on
+ * /portal.
+ *
+ * The invitation is OUR email (lib/portal/inviteEmail.ts, Natural Inspirations
+ * styling) sent through Resend: Supabase only mints the single-use link. If
+ * Resend isn't configured we fall back to Supabase's own plain invite email.
+ *
+ * Inviting again before the rep has opened the link sends a fresh one. A rep
+ * who is already in gets no email; FMG staff are refused, because linking
+ * their login as a rep would replace their staff access.
  */
 export async function POST(request: Request) {
   const internal = await requireInternalUser(request);
@@ -48,28 +59,62 @@ export async function POST(request: Request) {
   }
 
   const firstName = String(rep.name ?? "").trim().split(/\s+/)[0] || "there";
-  const redirectTo = `${publicOriginFromRequest(request)}/auth/reset-password`;
 
-  // 1. Create the auth user via invite email (idempotent — reuse if it exists).
+  // A login that already uses this email (staff, an earlier invite, a shopper).
+  const { data: existing } = await supabaseServer
+    .from("profiles")
+    .select("id, access, first_name")
+    .eq("email", email)
+    .maybeSingle();
+
+  if (isStaffProfile(existing)) {
+    return NextResponse.json(
+      {
+        error:
+          "This email already signs in as FMG staff. Nothing was sent, because a rep invitation would replace that staff access. Use a different email for the rep login.",
+      },
+      { status: 409 },
+    );
+  }
+
+  // 1. Create the login and get its single-use link (or, without Resend, let
+  //    Supabase send its own invite). An already-registered login is reused.
+  const sender = resolveSender({ brand: "ni" });
+  const branded = willUseResend(sender);
   let userId: string | null = null;
-  const invite = await supabaseServer.auth.admin.inviteUserByEmail(email, { redirectTo });
+  let tokenHash: string | null = null;
+  let alreadyRegistered = false;
 
-  if (invite.error) {
-    const already = /already|registered|exists/i.test(invite.error.message);
-    if (!already) {
-      return NextResponse.json({ error: invite.error.message }, { status: 500 });
+  let createError: string | null = null;
+  if (branded) {
+    const link = await supabaseServer.auth.admin.generateLink({ type: "invite", email });
+    createError = link.error?.message ?? null;
+    userId = link.data?.user?.id ?? null;
+    tokenHash = link.data?.properties?.hashed_token ?? null;
+  } else {
+    const inv = await supabaseServer.auth.admin.inviteUserByEmail(email, {
+      redirectTo: `${publicOriginFromRequest(request)}/auth/reset-password`,
+    });
+    createError = inv.error?.message ?? null;
+    userId = inv.data?.user?.id ?? null;
+  }
+
+  if (createError) {
+    if (!/already|registered|exists/i.test(createError)) {
+      return NextResponse.json({ error: createError }, { status: 500 });
     }
-    // Account already exists — find it so we can (re)link the profile.
-    const { data: list } = await supabaseServer.auth.admin.listUsers({ perPage: 1000 });
-    userId = list?.users.find((u) => (u.email ?? "").toLowerCase() === email)?.id ?? null;
+    alreadyRegistered = true;
+    userId = existing?.id ?? null;
+    if (!userId) {
+      const { data: list } = await supabaseServer.auth.admin.listUsers({ perPage: 1000 });
+      userId = list?.users.find((u) => (u.email ?? "").toLowerCase() === email)?.id ?? null;
+    }
     if (!userId) {
       return NextResponse.json(
         { error: "An account exists for this email but could not be located." },
         { status: 500 },
       );
     }
-  } else {
-    userId = invite.data.user?.id ?? null;
   }
 
   if (!userId) {
@@ -90,12 +135,40 @@ export async function POST(request: Request) {
 
   if (profErr) return NextResponse.json({ error: profErr.message }, { status: 500 });
 
+  // 3. Send our own invitation. The link goes to our domain, which exchanges
+  //    the token for a session (see app/auth/reset-password).
+  if (branded && !alreadyRegistered) {
+    if (!tokenHash) {
+      return NextResponse.json(
+        { error: "The login was created but no invitation link came back. Click Invite again to send it." },
+        { status: 502 },
+      );
+    }
+    const url = `${appOrigin()}/auth/reset-password?token_hash=${encodeURIComponent(tokenHash)}&type=invite`;
+    const { subject, html } = portalInviteEmail({ firstName, url });
+    try {
+      await dispatchEmail({
+        input: { subject, bodyHtml: html, to: [{ address: email, name: String(rep.name ?? "").trim() || undefined }] },
+        sender,
+      });
+    } catch (e) {
+      console.error("[portal-invite] send failed", email, e);
+      return NextResponse.json(
+        {
+          error: `The login was created but the invitation email didn't send (${e instanceof Error ? e.message : String(e)}). Click Invite again to resend it.`,
+        },
+        { status: 502 },
+      );
+    }
+  }
+
   return NextResponse.json({
     ok: true,
-    invited: !invite.error,
+    invited: !alreadyRegistered,
     email,
-    message: invite.error
-      ? "Account already existed — portal access refreshed."
-      : "Invite email sent.",
+    portalStatus: alreadyRegistered ? "member" : "invited",
+    message: alreadyRegistered
+      ? "They already have a login, so no email was sent. Portal access is on; they sign in with their existing password."
+      : "Invitation sent.",
   });
 }

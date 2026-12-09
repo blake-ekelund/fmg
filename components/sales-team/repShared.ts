@@ -24,6 +24,7 @@ export function fromRow(r: Record<string, unknown>): SalesRep {
     zip: (r.zip as string) ?? "",
     territory: (r.territory as string) ?? "",
     samples: (r.samples as string) ?? "",
+    portal: (r.portal_status as SalesRep["portal"]) ?? undefined,
   };
 }
 
