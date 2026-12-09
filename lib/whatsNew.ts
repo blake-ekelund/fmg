@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-09-photo-reps-switch",
+    date: "2026-12-09",
+    title: "Choose which product photos reps can see",
+    body:
+      "Click a photo on a product page and set Who can use it to Our team only to keep it off the rep portal; it gets a Team only badge. Every photo starts as shared with reps. The store's product page and the Faire and MarketTime listings are not affected.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-09-copy-fragrance-notes",
     date: "2026-12-09",
     title: "Copy fragrance notes from another product, and clearer email problems",
