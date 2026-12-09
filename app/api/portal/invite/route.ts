@@ -145,10 +145,10 @@ export async function POST(request: Request) {
       );
     }
     const url = `${appOrigin()}/auth/reset-password?token_hash=${encodeURIComponent(tokenHash)}&type=invite`;
-    const { subject, html } = portalInviteEmail({ firstName, url });
+    const { subject, html, text } = portalInviteEmail({ firstName, url });
     try {
       await dispatchEmail({
-        input: { subject, bodyHtml: html, to: [{ address: email, name: String(rep.name ?? "").trim() || undefined }] },
+        input: { subject, bodyHtml: html, bodyText: text, to: [{ address: email, name: String(rep.name ?? "").trim() || undefined }] },
         sender,
       });
     } catch (e) {

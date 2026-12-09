@@ -39,7 +39,7 @@ export function portalInviteEmail(opts: {
   firstName: string;
   /** The single-use link that lets the rep choose a password. */
   url: string;
-}): { subject: string; html: string } {
+}): { subject: string; html: string; text: string } {
   const name = escapeHtml(opts.firstName);
   const href = escapeHtml(opts.url);
 
@@ -56,7 +56,6 @@ export function portalInviteEmail(opts: {
 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>Your rep portal invitation</title></head>
 <body style="margin:0;padding:0;background:${IVORY};color:${TEXT}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${IVORY}">Your customers, orders and brand assets, gathered in one calm place. Create your account to step inside.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${IVORY}" style="background:${IVORY}"><tr><td align="center" style="padding:44px 16px 36px">
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
@@ -109,5 +108,24 @@ Questions? Simply reply to this email and we&rsquo;ll be glad to help.
 </td></tr></table>
 </body></html>`;
 
-  return { subject: `${opts.firstName}, your Natural Inspirations rep portal is ready`, html };
+  // Plain-text twin of the above. Mail with only an HTML part, or with hidden
+  // text in it, is more likely to be filed as spam.
+  const text = [
+    `Welcome, ${opts.firstName}. Your Natural Inspirations sales rep portal is ready.`,
+    "",
+    "We've set aside a place for you: everything you need to care for your accounts, gathered in one calm, simple view. Choose a password and step inside.",
+    "",
+    "Create your account:",
+    opts.url,
+    "",
+    "What's waiting inside",
+    ...INSIDE.map((r) => `- ${r.label}: ${r.text}`),
+    "",
+    "For your security, this invitation can be used once and expires soon.",
+    "",
+    "Natural Inspirations is a Fragrance Marketing Group brand.",
+    "Questions? Simply reply to this email and we'll be glad to help.",
+  ].join("\n");
+
+  return { subject: "Your Natural Inspirations rep portal invitation", html, text };
 }

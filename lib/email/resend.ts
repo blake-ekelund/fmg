@@ -17,6 +17,8 @@ export type ResendSendInput = {
   to: string[];
   subject: string;
   html: string;
+  /** Plain-text version sent alongside the HTML. Spam filters trust mail that has one. */
+  text?: string;
   cc?: string[];
   replyTo?: string;
   /** Extra Internet headers, e.g. List-Unsubscribe (Resend honours these — Graph often doesn't). */
@@ -47,6 +49,7 @@ export async function sendResendEmail(input: ResendSendInput): Promise<{ id: str
       subject: input.subject,
       // Images served from our own domain, not raw Supabase storage.
       html: rewriteEmailImageUrls(input.html),
+      text: input.text || undefined,
       reply_to: input.replyTo || undefined,
       headers: input.headers && Object.keys(input.headers).length > 0 ? input.headers : undefined,
       attachments: input.attachments?.length ? input.attachments : undefined,

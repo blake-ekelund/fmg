@@ -43,6 +43,8 @@ export async function dispatchEmail(opts: DispatchOptions): Promise<SendEmailRes
       cc: input.cc?.map((r) => r.address),
       subject: input.subject,
       html,
+      // Both given → send the text as the plain-text alternative.
+      text: input.bodyHtml && input.bodyText ? input.bodyText : undefined,
       headers,
     });
     return {
