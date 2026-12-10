@@ -1813,3 +1813,111 @@ input[type="checkbox"]:disabled {
   letter-spacing: 0;
   color: var(--ni-ink);
 }
+
+/* ─── Rep portal: motion ───
+   Small, quick movements that say "this can be pressed" and "this changed".
+   All of it is switched off for people who ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.portal-ni) {
+    scroll-behavior: smooth;
+  }
+
+  /* Any icon inside something pressable: a springy pop on hover, a squeeze on press. */
+  .portal-ni :is(a, button) svg {
+    transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .portal-ni :is(a, button):hover svg {
+    transform: scale(1.14) rotate(-6deg);
+  }
+  .portal-ni :is(a, button):active svg {
+    transform: scale(0.88);
+    transition-duration: 80ms;
+  }
+  .portal-ni :is(a, button):disabled svg,
+  .portal-ni :is(a, button) svg.animate-spin {
+    transform: none;
+  }
+
+  /* A few icons act out what they do. */
+  .portal-ni :is(a, button):hover svg[data-icon="bell"] {
+    transform-origin: 50% 10%;
+    animation: pi-ring 700ms ease-in-out;
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="download"],
+  .portal-ni :is(a, button):hover svg[data-icon="more"] {
+    animation: pi-drop 620ms ease-in-out;
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="sparkles"] {
+    animation: pi-twinkle 700ms ease-in-out;
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="logout"],
+  .portal-ni :is(a, button):hover svg[data-icon="truck"] {
+    transform: translateX(3px);
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="send"] {
+    transform: translate(2px, -2px) rotate(-8deg);
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="x"] {
+    transform: rotate(90deg);
+  }
+  .portal-ni :is(a, button):hover svg[data-icon="copy"] {
+    transform: translate(-1px, -1px) scale(1.12);
+  }
+
+  /* Filter buttons and pills give a little under the pointer. */
+  .portal-ni main :is(button, select) {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: 160ms;
+  }
+  .portal-ni main button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+
+  /* A filter changed: the rows (or tiles) rise in again, one after another. */
+  .portal-filter-in > * {
+    animation: pi-row-in 340ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .portal-filter-in > :nth-child(2) { animation-delay: 25ms; }
+  .portal-filter-in > :nth-child(3) { animation-delay: 50ms; }
+  .portal-filter-in > :nth-child(4) { animation-delay: 75ms; }
+  .portal-filter-in > :nth-child(5) { animation-delay: 100ms; }
+  .portal-filter-in > :nth-child(6) { animation-delay: 125ms; }
+  .portal-filter-in > :nth-child(7) { animation-delay: 150ms; }
+  .portal-filter-in > :nth-child(8) { animation-delay: 175ms; }
+  .portal-filter-in > :nth-child(9) { animation-delay: 200ms; }
+  .portal-filter-in > :nth-child(n + 10) { animation-delay: 225ms; }
+}
+@keyframes pi-ring {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(16deg); }
+  40% { transform: rotate(-13deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+@keyframes pi-drop {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(3px); }
+  70% { transform: translateY(-1px); }
+}
+@keyframes pi-twinkle {
+  0%, 100% { transform: scale(1) rotate(0); }
+  40% { transform: scale(1.25) rotate(14deg); }
+  70% { transform: scale(0.95) rotate(-6deg); }
+}
+@keyframes pi-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The invoice viewer: each invoice fades in as you step through the list. */
+@media (prefers-reduced-motion: no-preference) {
+  .portal-invoice-in {
+    animation: page-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+/* The logo is a link too, but it shouldn't tilt like an icon. */
+.portal-ni aside > div:first-child a:hover svg {
+  transform: none;
+}

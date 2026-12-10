@@ -8,7 +8,10 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUpDown,
+  Calendar,
   Download,
+  Filter,
+  Tag,
   Loader2,
   Search,
   X,
@@ -342,11 +345,13 @@ export default function PortalCustomers() {
           />
 
           {channels.length > 0 && (
+            <span className="portal-select relative inline-flex">
+            <Tag size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <select
               value={channel}
               onChange={(e) => setChannel(e.target.value)}
               aria-label="Filter by channel"
-              className="rounded-lg border border-gray-200 bg-white py-1.5 pl-2.5 pr-7 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+              className="rounded-lg border border-gray-200 bg-white py-1.5 pl-7 pr-7 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
             >
               <option value="all">All channels</option>
               {channels.map((c) => (
@@ -355,10 +360,12 @@ export default function PortalCustomers() {
                 </option>
               ))}
             </select>
+            </span>
           )}
 
           {/* Full year vs YTD — changes what every sales column reports */}
-          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
+          <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
+            <Calendar size={13} className="ml-1.5 mr-1 text-gray-400" />
             <button
               onClick={() => setMode("full")}
               className={`rounded-md px-2.5 py-1 font-medium transition ${
@@ -393,9 +400,10 @@ export default function PortalCustomers() {
                 setStatusSel(new Set());
                 setChannel("all");
               }}
-              className="text-xs font-medium text-gray-500 underline underline-offset-2 hover:text-gray-800"
+              className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-800"
             >
-              Clear
+              <X size={12} />
+              <span className="underline underline-offset-2">Clear</span>
             </button>
           )}
         </div>
@@ -419,7 +427,9 @@ export default function PortalCustomers() {
           {!rows ? (
             <TableSkeleton cols={8} />
           ) : (
-            <tbody className="divide-y divide-gray-50">
+            // Re-keyed when a filter changes, so the rows rise in again
+            // (.portal-filter-in) and the change is seen.
+            <tbody key={`${[...statusSel].sort().join(",")}|${channel}|${mode}`} className="portal-filter-in divide-y divide-gray-50">
               {rows && filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
@@ -576,6 +586,7 @@ function StatusMultiSelect({
             : "border-gray-200 text-gray-600 hover:border-gray-300"
         }`}
       >
+        <Filter size={13} className={selected.size > 0 ? "text-gray-900" : "text-gray-400"} />
         <span>{label}</span>
         <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">
           {shown}

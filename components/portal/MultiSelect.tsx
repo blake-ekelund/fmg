@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "@/components/portal/icons";
+import { Check, ChevronDown, type PortalIcon } from "@/components/portal/icons";
 
 /**
  * A compact multi-select dropdown for table filters (Collection, Product, …).
@@ -10,11 +10,14 @@ import { Check, ChevronDown } from "@/components/portal/icons";
  */
 export default function MultiSelect({
   label,
+  icon: Icon,
   options,
   selected,
   onChange,
 }: {
   label: string;
+  /** Shown before the label on the button. */
+  icon?: PortalIcon;
   options: { value: string; label: string }[];
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
@@ -58,6 +61,7 @@ export default function MultiSelect({
             : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
         }`}
       >
+        {Icon && <Icon size={13} />}
         {label}
         {count > 0 && (
           <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] leading-none tabular-nums">

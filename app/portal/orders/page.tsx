@@ -1,13 +1,14 @@
 "use client";
 
-import { ListSkeleton, TableSkeleton } from "@/components/Skeletons";
+import { TableSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Loader2,
-  Package,
   Search,
   Truck,
   X,
@@ -19,9 +20,10 @@ import {
   shortDate,
   type OrderStage,
   type PortalOrder,
-  type PortalOrderItem,
 } from "@/components/portal/api";
 import { downloadInvoice } from "@/components/portal/invoiceDownload";
+import { renderInvoiceHtml } from "@/lib/invoiceHtml";
+import type { InvoiceModel } from "@/lib/invoice";
 import Pagination from "@/components/portal/Pagination";
 import { properCase } from "@/lib/textCase";
 
@@ -104,7 +106,8 @@ export default function PortalOrders() {
   const [stageSel, setStageSel] = useState<Set<StageValue>>(() => new Set());
   const [counts, setCounts] = useState<StageCounts | null>(null);
   const [searching, setSearching] = useState(false);
-  const [selected, setSelected] = useState<PortalOrder | null>(null);
+  // The order whose invoice is open, by order number (so it survives a re-fetch).
+  const [openNum, setOpenNum] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(25);
@@ -151,7 +154,7 @@ export default function PortalOrders() {
     if (openedDeepLink.current || !deepLink.order || !orders) return;
     const match = orders.find((o) => o.num === deepLink.order);
     if (match) {
-      setSelected(match);
+      setOpenNum(match.num);
       openedDeepLink.current = true;
     }
   }, [orders, deepLink.order]);
@@ -162,6 +165,11 @@ export default function PortalOrders() {
     if (stageSel.size === 0) return orders;
     return orders.filter((o) => stageSel.has(o.stage as StageValue));
   }, [orders, stageSel]);
+
+  /* What Previous / Next walk in the invoice viewer: every order in the
+     current view that has an order number, across all its pages. */
+  const walkable = useMemo(() => (visible ?? []).filter((o) => !!o.num), [visible]);
+  const openIndex = openNum ? walkable.findIndex((o) => o.num === openNum) : -1;
 
   /* Client-side pagination over the fetched, filtered rows. */
   useEffect(() => {
@@ -285,7 +293,7 @@ export default function PortalOrders() {
           {!visible ? (
             <TableSkeleton cols={7} />
           ) : (
-            <tbody className="divide-y divide-gray-50">
+            <tbody key={[...stageSel].sort().join(",")} className="portal-filter-in divide-y divide-gray-50">
               {visible && visible.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-gray-400">
@@ -300,8 +308,9 @@ export default function PortalOrders() {
               {paged?.map((o) => (
                 <tr
                   key={`${o.id}-${o.num}`}
-                  onClick={() => setSelected(o)}
-                  className="cursor-pointer transition hover:bg-gray-50"
+                  onClick={() => o.num && setOpenNum(o.num)}
+                  title={o.num ? "Open the invoice" : undefined}
+                  className={`transition hover:bg-gray-50 ${o.num ? "cursor-pointer" : ""}`}
                 >
                   <td className="px-4 py-3">
                     <div className="font-medium text-gray-900">{o.num ?? "—"}</div>
@@ -382,8 +391,13 @@ export default function PortalOrders() {
         </div>
       )}
 
-      {selected && (
-        <OrderDrawer order={selected} onClose={() => setSelected(null)} />
+      {openIndex >= 0 && (
+        <InvoiceViewer
+          orders={walkable}
+          index={openIndex}
+          onIndex={(i) => setOpenNum(walkable[i]?.num ?? null)}
+          onClose={() => setOpenNum(null)}
+        />
       )}
     </div>
   );
@@ -460,6 +474,7 @@ function StageMultiSelect({
             : "border-gray-200 text-gray-600 hover:border-gray-300"
         }`}
       >
+        <Truck size={13} className={selected.size > 0 ? "text-gray-900" : "text-gray-400"} />
         <span>{label}</span>
         {shown !== null && (
           <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">
@@ -521,222 +536,163 @@ function StageMultiSelect({
   );
 }
 
-function OrderDrawer({
-  order,
+/**
+ * The invoice for one order, full size, with Previous / Next to walk the list
+ * the rep is looking at (same search and stage filter, across its pages).
+ *
+ * Clicking a row opens this directly: the invoice is the thing a rep comes
+ * for. Status and tracking, which the invoice doesn't carry, sit in a strip
+ * above it. Left / right arrows move between orders; Escape closes.
+ */
+function InvoiceViewer({
+  orders,
+  index,
+  onIndex,
   onClose,
 }: {
-  order: PortalOrder;
+  orders: PortalOrder[];
+  index: number;
+  onIndex: (i: number) => void;
   onClose: () => void;
 }) {
-  const [items, setItems] = useState<PortalOrderItem[] | null>(null);
-  const [detail, setDetail] = useState<PortalOrder>(order);
+  const order = orders[index];
+  const num = order?.num ?? null;
+  // Invoices already fetched this visit, so going back and forth is instant.
+  const cache = useRef(new Map<string, string>());
+  const [state, setState] = useState<{ num: string; html?: string; error?: string } | null>(null);
 
   useEffect(() => {
+    if (!num) return;
+    const hit = cache.current.get(num);
+    if (hit) {
+      setState({ num, html: hit });
+      return;
+    }
     let cancelled = false;
-    if (!order.num) return;
-    portalGet<{ order: PortalOrder; items: PortalOrderItem[] }>(
-      `/api/portal/orders?num=${encodeURIComponent(order.num)}`,
-    )
-      .then((d) => {
-        if (cancelled) return;
-        setDetail(d.order);
-        setItems(d.items);
+    setState({ num });
+    portalGet<{ invoice: InvoiceModel }>(`/api/portal/orders/invoice?num=${encodeURIComponent(num)}`)
+      .then(({ invoice }) => {
+        const html = renderInvoiceHtml(invoice, { autoPrint: false });
+        cache.current.set(num, html);
+        if (!cancelled) setState({ num, html });
       })
-      .catch(() => {
-        if (!cancelled) setItems([]);
+      .catch((e) => {
+        if (!cancelled) setState({ num, error: e instanceof Error ? e.message : "Something went wrong." });
       });
     return () => {
       cancelled = true;
     };
-  }, [order.num]);
+  }, [num]);
+
+  const hasPrev = index > 0;
+  const hasNext = index < orders.length - 1;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft" && hasPrev) onIndex(index - 1);
+      else if (e.key === "ArrowRight" && hasNext) onIndex(index + 1);
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose, onIndex, index, hasPrev, hasNext]);
 
-  const shipTo = [
-    properCase(detail.shiptoname),
-    properCase(detail.shiptoaddress),
-    [properCase(detail.shiptocity), detail.shiptostate, detail.shiptozip]
-      .filter(Boolean)
-      .join(", "),
-  ].filter(Boolean);
+  if (!order) return null;
+  const current = state && state.num === num ? state : null;
+  const NAV =
+    "inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="fixed inset-0 z-30 flex justify-end bg-black/20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/30 p-0 sm:p-6" onClick={onClose}>
       <div
-        className="h-full w-full max-w-md overflow-y-auto bg-white shadow-xl"
+        className="flex h-full w-full max-w-[76rem] flex-col overflow-hidden bg-white shadow-xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-label={`Invoice for order ${order.num}`}
       >
-        <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
-          <div className="min-w-0">
-            <div className="text-base font-semibold text-gray-900">
-              Order {detail.num}
-            </div>
-            <div className="truncate text-xs text-gray-400">
-              {detail.customer_name ? properCase(detail.customer_name) : detail.customerid}
-              {detail.customerpo ? ` · PO ${detail.customerpo}` : ""}
+        {/* Which order, and the way through the list */}
+        <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
+          <div className="min-w-0 flex-1">
+            <div className="text-base font-semibold text-gray-900">Order {order.num}</div>
+            <div className="truncate text-xs text-gray-500">
+              {order.customer_name ? properCase(order.customer_name) : order.customerid}
+              {order.customerpo ? ` · PO ${order.customerpo}` : ""}
             </div>
           </div>
+          <div className="flex items-center gap-1.5">
+            <button onClick={() => onIndex(index - 1)} disabled={!hasPrev} className={NAV} title="Previous order (left arrow)">
+              <ChevronLeft size={14} />
+              Previous
+            </button>
+            <span className="px-1 text-xs tabular-nums text-gray-500">
+              {(index + 1).toLocaleString()} of {orders.length.toLocaleString()}
+            </span>
+            <button onClick={() => onIndex(index + 1)} disabled={!hasNext} className={NAV} title="Next order (right arrow)">
+              Next
+              <ChevronRight size={14} />
+            </button>
+          </div>
           <button
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            onClick={() => downloadInvoice(order.num!)}
+            title="Open the invoice in its own window to print or save as PDF"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700"
           >
+            <Download size={14} />
+            Download
+          </button>
+          <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-6 px-5 py-5">
-          {detail.num && (
-            <button
-              onClick={() => downloadInvoice(detail.num!)}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-gray-700"
-            >
-              <Download size={16} />
-              Download invoice
-            </button>
+        {/* Where it is: the invoice itself doesn't say */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs text-gray-600 sm:px-5">
+          <span className={`rounded-full px-2 py-0.5 font-medium ${STAGE_TONE[order.stage]}`}>{badgeLabel(order.stage, order.status)}</span>
+          <span>
+            {dateLabel(order)} {shortDate(order.effective_date)}
+          </span>
+          {order.tracking.length === 0 ? (
+            <span className="text-gray-400">No tracking number yet</span>
+          ) : (
+            order.tracking.map((t, i) => (
+              <span key={`${t.trackingNum}-${i}`} className="inline-flex items-center gap-1">
+                <Truck size={13} className="text-gray-400" />
+                {t.carrier ? `${t.carrier} ` : ""}
+                {t.url ? (
+                  <a href={t.url} target="_blank" rel="noreferrer" className="font-mono text-brand-700 hover:underline">
+                    {t.trackingNum}
+                  </a>
+                ) : (
+                  <span className="font-mono text-gray-900">{t.trackingNum}</span>
+                )}
+              </span>
+            ))
           )}
+        </div>
 
-          {/* Where is it — the reason this page exists */}
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Status
-            </h3>
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-sm font-medium ${STAGE_TONE[detail.stage]}`}
-              >
-                {badgeLabel(detail.stage, detail.status)}
-              </span>
-              <span className="text-sm text-gray-500">
-                {dateLabel(detail)} {shortDate(detail.effective_date)}
-              </span>
-            </div>
-
-            {/* An open order's whole story is its dates, so show the ones set. */}
-            {detail.stage !== "completed" && (
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                {detail.datecreated && (
-                  <span>Created {shortDate(detail.datecreated)}</span>
-                )}
-                {detail.dateissued && (
-                  <span>Issued {shortDate(detail.dateissued)}</span>
-                )}
-              </div>
-            )}
-
-            {detail.tracking.length > 0 ? (
-              <div className="mt-3 space-y-2">
-                {detail.tracking.map((t, i) => (
-                  <div
-                    key={`${t.trackingNum}-${i}`}
-                    className="flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2"
-                  >
-                    <Truck size={15} className="mt-0.5 shrink-0 text-gray-500" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                        <span>{t.carrier ?? "Tracking"}</span>
-                        <span>·</span>
-                        <span>
-                          {t.shipped
-                            ? `Shipped ${shortDate(t.dateShipped)}`
-                            : "Label created"}
-                        </span>
-                      </div>
-                      {t.url ? (
-                        <a
-                          href={t.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="break-all font-mono text-sm text-brand-700 hover:underline"
-                        >
-                          {t.trackingNum}
-                        </a>
-                      ) : (
-                        <div className="break-all font-mono text-sm text-gray-900">
-                          {t.trackingNum}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-3 text-xs text-gray-400">
-                No tracking number recorded for this order yet.
-              </p>
-            )}
-          </section>
-
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Ship to
-            </h3>
-            {shipTo.length > 0 ? (
-              <div className="space-y-0.5 text-sm text-gray-700">
-                {shipTo.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-gray-400">No ship-to on file.</p>
-            )}
-          </section>
-
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Items
-            </h3>
-            {items === null ? (
-              <ListSkeleton rows={3} avatar={false} />
-            ) : items.length === 0 ? (
-              <p className="text-sm text-gray-400">No line items on file.</p>
-            ) : (
-              <div className="space-y-2">
-                {items.map((it, i) => (
-                  <div
-                    key={`${it.productnum}-${it.solineitem}-${i}`}
-                    className="flex items-start gap-3 rounded-lg border border-gray-100 p-3"
-                  >
-                    <Package size={15} className="mt-0.5 shrink-0 text-gray-300" />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-gray-900">
-                        {it.description || it.productnum || "—"}
-                      </div>
-                      {it.productnum && (
-                        <div className="font-mono text-xs text-gray-400">
-                          {it.productnum}
-                        </div>
-                      )}
-                      <div className="mt-0.5 text-xs text-gray-500">
-                        {(it.qtyfulfilled ?? 0).toLocaleString()} of{" "}
-                        {(it.qtyordered ?? 0).toLocaleString()} shipped
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-sm tabular-nums text-gray-700">
-                      {usd(it.totalprice)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="border-t border-gray-100 pt-4">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-gray-500">Order total</span>
-              <span className="text-base font-semibold text-gray-900">
-                {usd(detail.totalprice)}
-              </span>
-            </div>
-          </section>
+        {/* The invoice */}
+        <div className="min-h-0 flex-1 bg-gray-100">
+          {current?.error ? (
+            <p className="p-8 text-center text-sm text-red-700">
+              The invoice for order {order.num} couldn&apos;t be loaded: {current.error} Try Next or Previous, or close and open it again.
+            </p>
+          ) : !current?.html ? (
+            <p className="p-8 text-center text-sm text-gray-500">Loading invoice…</p>
+          ) : (
+            <iframe
+              key={num}
+              title={`Invoice ${order.num}`}
+              srcDoc={current.html}
+              sandbox="allow-scripts allow-modals"
+              className="portal-invoice-in h-full w-full border-0 bg-white"
+            />
+          )}
         </div>
       </div>
     </div>

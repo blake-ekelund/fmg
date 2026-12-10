@@ -295,7 +295,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       )}
 
       <main className="w-full flex-1 px-4 py-6 md:px-8 md:py-8">
-        <div className="mx-auto w-full max-w-6xl">{children}</div>
+        {/* Keyed on the route: each page fades and rises in (.page-enter). */}
+        <div key={pathname} className="page-enter mx-auto w-full max-w-6xl">{children}</div>
       </main>
 
       {/* Floating assistant — available on every portal page, scoped server-side

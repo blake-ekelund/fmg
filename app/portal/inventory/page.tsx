@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, X } from "@/components/portal/icons";
+import { Boxes, Package, Search, Sparkles, Tag, X } from "@/components/portal/icons";
 import Pagination from "@/components/portal/Pagination";
 import MultiSelect from "@/components/portal/MultiSelect";
 import { portalGet, usd, shortDate, type PortalInventory, type PortalInventoryItem } from "@/components/portal/api";
@@ -203,12 +203,13 @@ export default function PortalInventoryPage() {
                   <button
                     key={f.v}
                     onClick={() => setBrand(f.v)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                       active
                         ? "border-gray-900 bg-gray-900 text-white"
                         : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
                     }`}
                   >
+                    {f.v === "all" ? <Boxes size={13} /> : <Sparkles size={13} />}
                     {f.label}
                   </button>
                 );
@@ -280,6 +281,7 @@ export default function PortalInventoryPage() {
           {options.collections.length > 0 && (
             <MultiSelect
               label={collectionLabel}
+              icon={Boxes}
               options={options.collections}
               selected={collectionSel}
               onChange={setCollectionSel}
@@ -288,6 +290,7 @@ export default function PortalInventoryPage() {
           {options.titles.length > 0 && (
             <MultiSelect
               label="Product"
+              icon={Package}
               options={options.titles}
               selected={titleSel}
               onChange={setTitleSel}
@@ -296,6 +299,7 @@ export default function PortalInventoryPage() {
           {options.forms.length > 0 && (
             <MultiSelect
               label="Form"
+              icon={Tag}
               options={options.forms}
               selected={formSel}
               onChange={setFormSel}
@@ -308,9 +312,10 @@ export default function PortalInventoryPage() {
                 setTitleSel(new Set());
                 setFormSel(new Set());
               }}
-              className="text-xs font-medium text-gray-500 underline underline-offset-2 hover:text-gray-800"
+              className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-800"
             >
-              Clear filters
+              <X size={12} />
+              <span className="underline underline-offset-2">Clear filters</span>
             </button>
           )}
         </div>
@@ -339,7 +344,10 @@ export default function PortalInventoryPage() {
                   <th className="px-4 py-3 text-right">Availability</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody
+                key={`${brand}|${status}|${[...collectionSel].sort().join(",")}|${[...titleSel].sort().join(",")}|${[...formSel].sort().join(",")}`}
+                className="portal-filter-in divide-y divide-gray-50"
+              >
                 {paged.map((i) => {
                   const s = STATUS[i.status];
                   const sold = i.units12mo > 0;

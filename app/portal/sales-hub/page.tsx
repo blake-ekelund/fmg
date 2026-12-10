@@ -8,6 +8,7 @@ import {
   Copy,
   Phone,
   Sparkles,
+  Tag,
   TrendingDown,
   TrendingUp,
 } from "@/components/portal/icons";
@@ -120,11 +121,12 @@ export default function PortalSalesHub() {
             <label htmlFor="channel" className="sr-only">
               Channel
             </label>
+            <Tag size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <select
               id="channel"
               value={channel}
               onChange={(e) => setChannel(e.target.value)}
-              className="appearance-none rounded-lg border border-gray-200 bg-white py-2 pl-3 pr-9 text-sm font-medium text-gray-700 transition hover:border-gray-300 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+              className="appearance-none rounded-lg border border-gray-200 bg-white py-2 pl-9 pr-9 text-sm font-medium text-gray-700 transition hover:border-gray-300 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
             >
               <option value="all">All channels</option>
               {soldChannels.map((c) => (
@@ -142,7 +144,7 @@ export default function PortalSalesHub() {
       </div>
 
       {/* Your year at a glance — scoped to the selected channel */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+      <div key={channel} className="portal-filter-in grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
         <Kpi label="Accounts" value={view.customers.toLocaleString()} />
         <Kpi label="2026 sales · YTD" value={usd(view.sales_2026)} />
         {/* Pacing: 2026 YTD as a share of last year's full total. */}

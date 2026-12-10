@@ -2,7 +2,7 @@
 
 import { CardGridSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useState } from "react";
-import { Download, ImageIcon } from "@/components/portal/icons";
+import { Boxes, ChevronDown, Download, ImageIcon, Package, Sparkles } from "@/components/portal/icons";
 import { portalGet, type PortalAsset } from "@/components/portal/api";
 
 type Filter = "all" | "photo" | "product" | "brand";
@@ -52,10 +52,11 @@ export default function PortalAssets() {
                 setFilter(f);
                 setVisible(BATCH);
               }}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium capitalize transition ${
                 filter === f ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50"
               }`}
             >
+              {f === "photo" ? <ImageIcon size={13} /> : f === "product" ? <Package size={13} /> : f === "brand" ? <Sparkles size={13} /> : <Boxes size={13} />}
               {f === "photo"
                 ? "Marketing photos"
                 : f === "product"
@@ -86,7 +87,7 @@ export default function PortalAssets() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div key={filter} className="portal-filter-in grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {shown.slice(0, visible).map((a) => (
               <div key={a.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white">
                 <div className="relative aspect-square bg-gray-50">
@@ -126,8 +127,9 @@ export default function PortalAssets() {
             <div className="flex flex-col items-center gap-1.5 pt-2">
               <button
                 onClick={() => setVisible((v) => v + BATCH * 2)}
-                className="rounded-full bg-white px-5 py-2 text-sm font-medium text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-sm font-medium text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
               >
+                <ChevronDown size={15} data-icon="more" />
                 Show more
               </button>
               <span className="text-xs text-gray-400 tabular-nums">

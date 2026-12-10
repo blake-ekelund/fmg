@@ -143,7 +143,7 @@ export const Menu: PortalIcon = (p) => (
 );
 
 export const X: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="x" {...p}>
     <path d="M18 6 6 18" />
     <path d="m6 6 12 12" />
   </Svg>
@@ -169,7 +169,7 @@ export const Loader2: PortalIcon = (p) => (
 );
 
 export const Download: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="download" {...p}>
     <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
     <path d="m8 11 4 4 4-4" />
     <path d="M12 15V3" />
@@ -177,14 +177,14 @@ export const Download: PortalIcon = (p) => (
 );
 
 export const Copy: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="copy" {...p}>
     <rect x="9" y="9" width="12" height="12" rx="2" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </Svg>
 );
 
 export const LogOut: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="logout" {...p}>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
     <path d="m16 17 5-5-5-5" />
     <path d="M21 12H9" />
@@ -192,7 +192,7 @@ export const LogOut: PortalIcon = (p) => (
 );
 
 export const Send: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="send" {...p}>
     <path d="M22 2 11 13" />
     <path d="M22 2 15 22l-4-9-9-4Z" />
   </Svg>
@@ -282,7 +282,7 @@ export const Megaphone: PortalIcon = (p) => (
 );
 
 export const Truck: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="truck" {...p}>
     <path d="M2 7.5A1.5 1.5 0 0 1 3.5 6h9A1.5 1.5 0 0 1 14 7.5V16H2Z" />
     <path d="M14 10h3.6a2 2 0 0 1 1.7 1l1.7 2.8V16h-7Z" />
     <circle cx="6" cy="18" r="1.8" />
@@ -302,7 +302,7 @@ export const ImageIcon: PortalIcon = (p) => (
 /* ── Motif ───────────────────────────────────────────────────────────────── */
 
 export const Sparkles: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="sparkles" {...p}>
     <path d="M12 3.5 13.6 8 18 9.6 13.6 11.2 12 15.7 10.4 11.2 6 9.6 10.4 8Z" />
     <path d="M18.5 14.5 19 16l1.5.5L19 17l-.5 1.5L18 17l-1.5-.5L18 16Z" />
     <path d="M6 15.5 6.5 17l1.5.5L6.5 19 6 20.5 5.5 19 4 18.5 5.5 18Z" />
@@ -324,7 +324,7 @@ export const Bot: PortalIcon = (p) => (
 /* ── Shell (sidebar + top bar) ───────────────────────────────────────────── */
 
 export const Bell: PortalIcon = (p) => (
-  <Svg {...p}>
+  <Svg data-icon="bell" {...p}>
     <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
   </Svg>
@@ -351,5 +351,22 @@ export const PanelLeftOpen: PortalIcon = (p) => (
     <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
     <path d="M9.5 4.5v15" />
     <path d="m14 9.5 2.5 2.5-2.5 2.5" />
+  </Svg>
+);
+
+/* ── Filters ─────────────────────────────────────────────────────────────── */
+
+export const Filter: PortalIcon = (p) => (
+  <Svg {...p}>
+    <path d="M4 5.5h16l-6.2 7.2v5.3l-3.6 1.5v-6.8Z" />
+  </Svg>
+);
+
+export const Calendar: PortalIcon = (p) => (
+  <Svg {...p}>
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+    <path d="M4 10h16" />
+    <path d="M8.5 3.5v4" />
+    <path d="M15.5 3.5v4" />
   </Svg>
 );

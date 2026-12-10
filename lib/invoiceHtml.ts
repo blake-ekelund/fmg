@@ -13,7 +13,10 @@ const esc = (s: string) =>
 
 const lines = (arr: string[]) => arr.map((l) => esc(l)).join("<br>");
 
-export function renderInvoiceHtml(inv: InvoiceModel): string {
+export function renderInvoiceHtml(inv: InvoiceModel, opts: { autoPrint?: boolean } = {}): string {
+  // Its own window prints on arrival; shown inside a page (the portal's
+  // invoice viewer) it waits for the Print button.
+  const autoPrint = opts.autoPrint !== false;
   const infoCells: [string, string][] = [
     ["Sales Rep", inv.info.salesRep],
     ["Payment Terms", inv.info.paymentTerms],
@@ -200,7 +203,7 @@ export function renderInvoiceHtml(inv: InvoiceModel): string {
     </div>
   </div>
 
-  <script>window.addEventListener("load", function(){ setTimeout(function(){ window.print(); }, 300); });</script>
+  ${autoPrint ? '<script>window.addEventListener("load", function(){ setTimeout(function(){ window.print(); }, 300); });</script>' : ""}
 </body>
 </html>`;
 }
