@@ -1822,55 +1822,37 @@ input[type="checkbox"]:disabled {
     scroll-behavior: smooth;
   }
 
-  /* Any icon inside something pressable: a springy pop on hover, a squeeze on press. */
-  .portal-ni :is(a, button) svg {
-    transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Icons stay still unless they have something to say. The few below make
+     one small, slow movement that acts out what the button does, once per
+     hover. Nothing pops, tilts or squeezes. */
+  .portal-ni :is(a, button) svg[data-icon] {
+    transition: transform 240ms ease;
   }
-  .portal-ni :is(a, button):hover svg {
-    transform: scale(1.14) rotate(-6deg);
-  }
-  .portal-ni :is(a, button):active svg {
-    transform: scale(0.88);
-    transition-duration: 80ms;
-  }
-  .portal-ni :is(a, button):disabled svg,
-  .portal-ni :is(a, button) svg.animate-spin {
-    transform: none;
-  }
-
-  /* A few icons act out what they do. */
+  /* The bell gives one soft ring. */
   .portal-ni :is(a, button):hover svg[data-icon="bell"] {
-    transform-origin: 50% 10%;
-    animation: pi-ring 700ms ease-in-out;
+    transform-origin: 50% 12%;
+    animation: pi-ring 600ms ease-in-out 1;
   }
+  /* Download and Show more dip the way the file will go. */
   .portal-ni :is(a, button):hover svg[data-icon="download"],
   .portal-ni :is(a, button):hover svg[data-icon="more"] {
-    animation: pi-drop 620ms ease-in-out;
+    transform: translateY(2px);
   }
+  /* The assistant's sparkles brighten a touch. */
   .portal-ni :is(a, button):hover svg[data-icon="sparkles"] {
-    animation: pi-twinkle 700ms ease-in-out;
+    transform: scale(1.08);
   }
+  /* Log out, the truck and send lean the way they're headed. */
   .portal-ni :is(a, button):hover svg[data-icon="logout"],
   .portal-ni :is(a, button):hover svg[data-icon="truck"] {
-    transform: translateX(3px);
+    transform: translateX(2px);
   }
   .portal-ni :is(a, button):hover svg[data-icon="send"] {
-    transform: translate(2px, -2px) rotate(-8deg);
+    transform: translate(1px, -1px);
   }
-  .portal-ni :is(a, button):hover svg[data-icon="x"] {
-    transform: rotate(90deg);
-  }
-  .portal-ni :is(a, button):hover svg[data-icon="copy"] {
-    transform: translate(-1px, -1px) scale(1.12);
-  }
-
-  /* Filter buttons and pills give a little under the pointer. */
-  .portal-ni main :is(button, select) {
-    transition-property: color, background-color, border-color, box-shadow, transform;
-    transition-duration: 160ms;
-  }
-  .portal-ni main button:not(:disabled):active {
-    transform: scale(0.97);
+  .portal-ni :is(a, button):disabled svg[data-icon] {
+    transform: none;
+    animation: none;
   }
 
   /* A filter changed: the rows (or tiles) rise in again, one after another. */
@@ -1889,20 +1871,8 @@ input[type="checkbox"]:disabled {
 }
 @keyframes pi-ring {
   0%, 100% { transform: rotate(0); }
-  20% { transform: rotate(16deg); }
-  40% { transform: rotate(-13deg); }
-  60% { transform: rotate(8deg); }
-  80% { transform: rotate(-4deg); }
-}
-@keyframes pi-drop {
-  0%, 100% { transform: translateY(0); }
-  40% { transform: translateY(3px); }
-  70% { transform: translateY(-1px); }
-}
-@keyframes pi-twinkle {
-  0%, 100% { transform: scale(1) rotate(0); }
-  40% { transform: scale(1.25) rotate(14deg); }
-  70% { transform: scale(0.95) rotate(-6deg); }
+  30% { transform: rotate(7deg); }
+  65% { transform: rotate(-5deg); }
 }
 @keyframes pi-row-in {
   from {
