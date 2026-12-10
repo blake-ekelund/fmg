@@ -154,8 +154,8 @@ export default function PortalDashboard() {
           {topCustomers.map((c) => (
             <Link
               key={c.customerid}
-              href={portalHref(`/portal/customers?q=${encodeURIComponent(properCase(c.name))}`)}
-              title={`Open ${properCase(c.name)} in Customers`}
+              href={portalHref(`/portal/customers/${encodeURIComponent(c.customerid)}`)}
+              title={`Open ${properCase(c.name)}`}
               className="-mx-2 flex items-center justify-between rounded-lg px-2 py-2.5 transition hover:bg-white/70"
             >
               <div className="min-w-0">

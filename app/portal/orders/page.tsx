@@ -21,7 +21,7 @@ import {
   type OrderStage,
   type PortalOrder,
 } from "@/components/portal/api";
-import { downloadInvoice } from "@/components/portal/invoiceDownload";
+import { downloadInvoice, downloadInvoicesTogether, SAVE_TOGETHER_MAX } from "@/components/portal/invoiceDownload";
 import { renderInvoiceHtml } from "@/lib/invoiceHtml";
 import type { InvoiceModel } from "@/lib/invoice";
 import Pagination from "@/components/portal/Pagination";
@@ -108,6 +108,31 @@ export default function PortalOrders() {
   const [searching, setSearching] = useState(false);
   // The order whose invoice is open, by order number (so it survives a re-fetch).
   const [openNum, setOpenNum] = useState<string | null>(null);
+  // Orders ticked for "Save together", by order number. Kept across pages,
+  // searches and filters, so a rep can gather invoices from several views.
+  const [picked, setPicked] = useState<Map<string, PortalOrder>>(() => new Map());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  function togglePick(o: PortalOrder) {
+    if (!o.num) return;
+    setSaveError(null);
+    setPicked((m) => {
+      const next = new Map(m);
+      if (next.has(o.num!)) next.delete(o.num!);
+      else next.set(o.num!, o);
+      return next;
+    });
+  }
+  async function saveTogether() {
+    const list = [...picked.values()];
+    if (list.length > SAVE_TOGETHER_MAX) {
+      setSaveError(`That's ${list.length} invoices. Save ${SAVE_TOGETHER_MAX} or fewer at a time: untick some and try again.`);
+      return;
+    }
+    setSaving(true);
+    setSaveError(await downloadInvoicesTogether(list.map((o) => ({ num: o.num!, total: o.totalprice ?? 0 }))));
+    setSaving(false);
+  }
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [pageSize, setPageSize] = useState(25);
@@ -179,6 +204,9 @@ export default function PortalOrders() {
     () => (visible ? visible.slice(page * pageSize, page * pageSize + pageSize) : visible),
     [visible, page, pageSize],
   );
+
+  /** The orders on this page that have an invoice to save. */
+  const pageNums = useMemo(() => (paged ?? []).filter((o) => !!o.num), [paged]);
 
   /* Export the current view (same search + stage filters) to a two-sheet
      Excel workbook — Orders summary and Line Items — built server-side. */
@@ -277,10 +305,69 @@ export default function PortalOrders() {
         <p className="text-xs text-red-600">{exportError}</p>
       )}
 
+      {/* Save together: shows once an order is ticked */}
+      {picked.size > 0 && (
+        <div className="portal-filter-in">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-gray-200 bg-white px-4 py-3">
+            <div className="text-sm text-gray-700">
+              <span className="font-semibold text-gray-900">
+                {picked.size} invoice{picked.size === 1 ? "" : "s"} selected
+              </span>
+              <span className="text-gray-500">
+                {" · "}
+                {usd([...picked.values()].reduce((s, o) => s + (o.totalprice ?? 0), 0))} in all
+              </span>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setPicked(new Map());
+                  setSaveError(null);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-800"
+              >
+                <X size={12} />
+                <span className="underline underline-offset-2">Clear</span>
+              </button>
+              <button
+                onClick={saveTogether}
+                disabled={saving}
+                title="One document: a summary page that adds them up, then each invoice on its own page"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 disabled:cursor-wait disabled:opacity-60"
+              >
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Save together
+              </button>
+            </div>
+            {saveError && <p className="w-full text-xs text-red-600">{saveError}</p>}
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
         <table className="min-w-full text-xs">
           <thead>
             <tr className="border-b border-gray-100 text-left text-xs font-medium text-gray-500">
+              <th className="w-10 py-3 pl-4">
+                <input
+                  type="checkbox"
+                  aria-label="Select every order on this page"
+                  title="Select every order on this page"
+                  className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[var(--color-brand-700)]"
+                  checked={pageNums.length > 0 && pageNums.every((o) => picked.has(o.num!))}
+                  onChange={(e) => {
+                    setSaveError(null);
+                    setPicked((m) => {
+                      const next = new Map(m);
+                      for (const o of pageNums) {
+                        if (e.target.checked) next.set(o.num!, o);
+                        else next.delete(o.num!);
+                      }
+                      return next;
+                    });
+                  }}
+                />
+              </th>
               <th className="px-4 py-3">Order</th>
               <th className="px-4 py-3">Customer</th>
               <th className="px-4 py-3">Status</th>
@@ -291,12 +378,12 @@ export default function PortalOrders() {
             </tr>
           </thead>
           {!visible ? (
-            <TableSkeleton cols={7} />
+            <TableSkeleton cols={8} />
           ) : (
             <tbody key={[...stageSel].sort().join(",")} className="portal-filter-in divide-y divide-gray-50">
               {visible && visible.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400">
+                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
                     {search
                       ? `No orders match “${search.trim()}”.`
                       : stageSel.size > 0
@@ -310,8 +397,20 @@ export default function PortalOrders() {
                   key={`${o.id}-${o.num}`}
                   onClick={() => o.num && setOpenNum(o.num)}
                   title={o.num ? "Open the invoice" : undefined}
-                  className={`transition hover:bg-gray-50 ${o.num ? "cursor-pointer" : ""}`}
+                  className={`transition hover:bg-gray-50 ${o.num ? "cursor-pointer" : ""} ${o.num && picked.has(o.num) ? "bg-brand-50/70" : ""}`}
                 >
+                  {/* Its own click target: ticking a row never opens the invoice. */}
+                  <td className="w-10 py-3 pl-4" onClick={(e) => e.stopPropagation()}>
+                    {o.num && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select order ${o.num}`}
+                        className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[var(--color-brand-700)]"
+                        checked={picked.has(o.num)}
+                        onChange={() => togglePick(o)}
+                      />
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-gray-900">{o.num ?? "—"}</div>
                     {o.customerpo && (

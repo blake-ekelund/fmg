@@ -13,50 +13,7 @@ const esc = (s: string) =>
 
 const lines = (arr: string[]) => arr.map((l) => esc(l)).join("<br>");
 
-export function renderInvoiceHtml(inv: InvoiceModel, opts: { autoPrint?: boolean } = {}): string {
-  // Its own window prints on arrival; shown inside a page (the portal's
-  // invoice viewer) it waits for the Print button.
-  const autoPrint = opts.autoPrint !== false;
-  const infoCells: [string, string][] = [
-    ["Sales Rep", inv.info.salesRep],
-    ["Payment Terms", inv.info.paymentTerms],
-    ["FOB Point", inv.info.fobPoint],
-    ["Carrier", inv.info.carrier],
-    ["Ship Service", inv.info.shipService],
-    ["Date Scheduled", inv.info.dateScheduled],
-  ];
-
-  const itemRows = inv.lines
-    .map((l) => {
-      const priced = l.unitPrice !== null;
-      return `<tr>
-        <td class="c-num">${l.num || ""}</td>
-        <td class="c-type">${esc(l.type)}</td>
-        <td class="c-item">${esc(l.itemNumber)}</td>
-        <td class="c-desc">${esc(l.description)}</td>
-        <td class="c-unit">${priced ? esc(l.unitPrice!) : ""}</td>
-        <td class="c-qty">${priced ? `${esc(l.qty!)} ${esc(l.uom!)}` : ""}</td>
-        <td class="c-total">${esc(l.total)}</td>
-      </tr>`;
-    })
-    .join("");
-
-  const trackingRow = inv.tracking.length
-    ? `<tr class="tracking"><td></td><td></td><td></td><td colspan="4">Tracking: ${inv.tracking
-        .map((t) =>
-          t.url
-            ? `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.num)}</a>`
-            : esc(t.num),
-        )
-        .join(", ")}</td></tr>`
-    : "";
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Invoice ${esc(inv.orderNum)} — ${esc(inv.company.name)}</title>
-<style>
+const INVOICE_CSS = `
   :root { --ink:#111; --rule:#999; --muted:#555; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -125,14 +82,53 @@ export function renderInvoiceHtml(inv: InvoiceModel, opts: { autoPrint?: boolean
     .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
     @page { size: letter; margin: 0.5in; }
   }
-</style>
-</head>
-<body>
-  <div class="toolbar">
-    <button onclick="window.print()">Print / Save as PDF</button>
-  </div>
 
-  <div class="sheet">
+  /* Several invoices in one document: each starts a new page. */
+  .sheet + .sheet { break-before: page; page-break-before: always; }
+  .summary { width: 100%; border-collapse: collapse; margin-top: 18px; }
+  .summary th, .summary td { border: 1px solid var(--rule); padding: 5px 8px; font-size: 10pt; text-align: left; }
+  .summary th { background: #f3f4f6; }
+  .summary .r { text-align: right; white-space: nowrap; }
+  .summary tfoot td { font-weight: bold; border-top: 1.5px solid var(--ink); }
+`;
+
+/** One invoice's page: the white sheet, without the document around it. */
+function invoiceSheet(inv: InvoiceModel): string {
+  const infoCells: [string, string][] = [
+    ["Sales Rep", inv.info.salesRep],
+    ["Payment Terms", inv.info.paymentTerms],
+    ["FOB Point", inv.info.fobPoint],
+    ["Carrier", inv.info.carrier],
+    ["Ship Service", inv.info.shipService],
+    ["Date Scheduled", inv.info.dateScheduled],
+  ];
+
+  const itemRows = inv.lines
+    .map((l) => {
+      const priced = l.unitPrice !== null;
+      return `<tr>
+        <td class="c-num">${l.num || ""}</td>
+        <td class="c-type">${esc(l.type)}</td>
+        <td class="c-item">${esc(l.itemNumber)}</td>
+        <td class="c-desc">${esc(l.description)}</td>
+        <td class="c-unit">${priced ? esc(l.unitPrice!) : ""}</td>
+        <td class="c-qty">${priced ? `${esc(l.qty!)} ${esc(l.uom!)}` : ""}</td>
+        <td class="c-total">${esc(l.total)}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const trackingRow = inv.tracking.length
+    ? `<tr class="tracking"><td></td><td></td><td></td><td colspan="4">Tracking: ${inv.tracking
+        .map((t) =>
+          t.url
+            ? `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.num)}</a>`
+            : esc(t.num),
+        )
+        .join(", ")}</td></tr>`
+    : "";
+
+  return `<div class="sheet">
     <div class="head">
       <div class="left">
         <div class="co-name">${esc(inv.company.name)}</div>
@@ -201,9 +197,94 @@ export function renderInvoiceHtml(inv: InvoiceModel, opts: { autoPrint?: boolean
         <span>Page 1 of 1</span>
       </div>
     </div>
+  </div>`;
+}
+
+function invoiceDocument(title: string, sheets: string, autoPrint: boolean): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(title)}</title>
+<style>${INVOICE_CSS}</style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="window.print()">Print / Save as PDF</button>
   </div>
+
+  ${sheets}
 
   ${autoPrint ? '<script>window.addEventListener("load", function(){ setTimeout(function(){ window.print(); }, 300); });</script>' : ""}
 </body>
 </html>`;
+}
+
+export function renderInvoiceHtml(inv: InvoiceModel, opts: { autoPrint?: boolean } = {}): string {
+  // Its own window prints on arrival; shown inside a page (the portal's
+  // invoice viewer) it waits for the Print button.
+  return invoiceDocument(`Invoice ${inv.orderNum} — ${inv.company.name}`, invoiceSheet(inv), opts.autoPrint !== false);
+}
+
+const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+/**
+ * Several invoices saved together: a summary page that lists them and adds
+ * them up, then each invoice on its own page. `totals` are the orders' own
+ * totals as numbers (the model only carries formatted text), in the same order.
+ */
+export function renderInvoiceBundleHtml(
+  invoices: InvoiceModel[],
+  totals: number[],
+  opts: { autoPrint?: boolean } = {},
+): string {
+  const first = invoices[0];
+  const sum = totals.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const rows = invoices
+    .map(
+      (inv, i) => `<tr>
+        <td>${esc(inv.orderNum)}</td>
+        <td>${esc(inv.date)}</td>
+        <td>${esc(inv.customer)}</td>
+        <td>${esc(inv.poNumber) || "&nbsp;"}</td>
+        <td class="r">${esc(money(totals[i] ?? 0))}</td>
+      </tr>`,
+    )
+    .join("");
+  const summary = `<div class="sheet">
+    <div class="head">
+      <div class="left">
+        <div class="co-name">${esc(first.company.name)}</div>
+        <div class="co-addr">
+          ${lines(first.company.address)}<br>
+          Phone: ${esc(first.company.phone)}<br>
+          Email: ${esc(first.company.email)}
+        </div>
+      </div>
+      <div class="right">
+        <div class="title">Invoice Summary</div>
+        <table class="meta">
+          <tr><th>Invoices</th><th>Total</th></tr>
+          <tr><td>${invoices.length}</td><td>${esc(money(sum))}</td></tr>
+        </table>
+      </div>
+    </div>
+    <table class="summary">
+      <thead>
+        <tr><th>Order #</th><th>Date</th><th>Customer</th><th>PO Number</th><th class="r">Total</th></tr>
+      </thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr><td colspan="4" class="r">Total of ${invoices.length} invoice${invoices.length === 1 ? "" : "s"}:</td><td class="r">${esc(money(sum))}</td></tr>
+      </tfoot>
+    </table>
+    <div class="footer">
+      <div class="gen"><span>${esc(first.generatedAt)}</span><span>Each invoice follows on its own page</span></div>
+    </div>
+  </div>`;
+  return invoiceDocument(
+    `${invoices.length} invoices — ${first.company.name}`,
+    [summary, ...invoices.map(invoiceSheet)].join(""),
+    opts.autoPrint !== false,
+  );
 }
