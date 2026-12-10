@@ -12,6 +12,8 @@ import {
   Megaphone,
   Menu,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sparkles,
   TrendingUp,
   Users,
@@ -24,6 +26,10 @@ import { getDefaultRoute } from "@/components/navConfig";
 import Logo, { LogoMark } from "@/components/ui/Logo";
 import AssistantWidget from "@/components/portal/AssistantWidget";
 import FragranceTheme from "@/components/FragranceTheme";
+import PortalTopBar from "@/components/portal/PortalTopBar";
+
+/** Where the sidebar's collapsed state is remembered, per browser. */
+const COLLAPSE_KEY = "fmg-portal-sidebar-collapsed";
 
 // The sidebar's rows, in the same shape as the staff app's sidebar
 // (components/Sidebar.tsx): an icon and a label, the current page filled in.
@@ -49,6 +55,25 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  /* Read on the first client render. The shell below only renders once the
+     profile has loaded (client-side), so the server never disagrees. */
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  function toggleCollapsed() {
+    setCollapsed((v) => {
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, v ? "0" : "1");
+      } catch {
+        /* can't be remembered here */
+      }
+      return !v;
+    });
+  }
 
   /* Admin preview: Team → Rep Portal Preview embeds this shell as
      /portal?previewAgency=<code>. Owners and admins are let through so they can
@@ -131,14 +156,28 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       <div className="app-backdrop" aria-hidden="true" />
       <FragranceTheme />
       {/* Desktop: a frosted sidebar down the left, like the staff app's. */}
-      <aside className="glass hidden select-none flex-col border-r border-brand-900/10 md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex md:w-60">
-        <Link href={tabHref("/portal")} className="flex h-18 shrink-0 items-center pl-4 pr-2.5">
-          <Logo size={30} className="min-w-0" />
-        </Link>
+      <aside
+        className={`glass hidden select-none flex-col border-r border-brand-900/10 transition-[width] duration-200 md:fixed md:inset-y-0 md:left-0 md:z-40 md:flex ${
+          collapsed ? "md:w-[4.5rem]" : "md:w-60"
+        }`}
+      >
+        <div className={`flex h-18 shrink-0 items-center ${collapsed ? "justify-center" : "justify-between pl-4 pr-2.5"}`}>
+          {!collapsed && (
+            <Link href={tabHref("/portal")} className="min-w-0">
+              <Logo size={30} className="min-w-0" />
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition hover:bg-brand-900/[0.06] hover:text-ink"
+          >
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2">
-          <div className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-subtle">
-            Rep Portal
-          </div>
           {TABS.map((t) => {
             const active = isActive(t.href);
             return (
@@ -146,37 +185,46 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                 key={t.href}
                 href={tabHref(t.href)}
                 aria-current={active ? "page" : undefined}
-                className={`${ROW} ${active ? ROW_ACTIVE : ROW_IDLE}`}
+                title={collapsed ? t.label : undefined}
+                aria-label={collapsed ? t.label : undefined}
+                className={`${ROW} ${collapsed ? "justify-center px-0" : ""} ${active ? ROW_ACTIVE : ROW_IDLE}`}
               >
                 <t.icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
-                <span className="truncate">{t.label}</span>
+                {!collapsed && <span className="truncate">{t.label}</span>}
               </Link>
             );
           })}
         </nav>
-        {/* Who is signed in, and the way out. Sign out is inert in preview: it
-            would log the admin out of the internal app. */}
+        {/* The way out; who is signed in lives in the top bar's account menu.
+            Inert in preview: it would log the admin out of the internal app. */}
         <div className="shrink-0 border-t border-brand-900/[0.08] p-2.5">
-          <div className="flex items-center gap-3 px-3 py-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-700 text-sm font-semibold text-white">
-              {(profile.first_name || "?").trim().charAt(0).toUpperCase()}
-            </span>
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-medium text-ink">{profile.first_name || "Signed in"}</div>
-              <div className="truncate text-xs text-ink-muted">{isPreviewer ? "Previewing as a rep" : "Sales rep"}</div>
-            </div>
-          </div>
           <button
             onClick={isPreviewer ? undefined : signOut}
             disabled={isPreviewer}
-            title={isPreviewer ? "Disabled while previewing" : undefined}
-            className={`${ROW} ${ROW_IDLE} w-full disabled:cursor-not-allowed disabled:opacity-50`}
+            title={isPreviewer ? "Disabled while previewing" : collapsed ? "Log out" : undefined}
+            aria-label="Log out"
+            className={`${ROW} ${ROW_IDLE} ${collapsed ? "justify-center px-0" : ""} w-full disabled:cursor-not-allowed disabled:opacity-50`}
           >
             <LogOut size={18} className="shrink-0" strokeWidth={1.75} />
-            <span>Log out</span>
+            {!collapsed && <span>Log out</span>}
           </button>
         </div>
       </aside>
+
+      {/* Everything beside the sidebar moves over with it. */}
+      <div
+        className={`flex min-h-screen flex-1 flex-col transition-[margin] duration-200 ${
+          collapsed ? "md:ml-[4.5rem]" : "md:ml-60"
+        }`}
+      >
+      {/* Desktop: alerts, help, the assistant and the account menu. */}
+      <PortalTopBar
+        firstName={profile.first_name}
+        email={isPreviewer ? null : profile.email}
+        previewAgency={isPreviewer ? previewAgency : null}
+        onOpenAssistant={() => setAssistantOpen(true)}
+        onSignOut={signOut}
+      />
 
       {/* Phones: one bar with the brand and a menu button. */}
       <header className="glass sticky top-0 z-20 border-b border-white/70 md:hidden">
@@ -246,7 +294,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         </div>
       )}
 
-      <main className="w-full flex-1 px-4 py-6 md:pl-[calc(15rem+2rem)] md:pr-8 md:py-8">
+      <main className="w-full flex-1 px-4 py-6 md:px-8 md:py-8">
         <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
 
@@ -260,13 +308,14 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       />
 
       <PortalFooter tabHref={tabHref} />
+      </div>
     </div>
   );
 }
 
 function PortalFooter({ tabHref }: { tabHref: (href: string) => string }) {
   return (
-      <footer className="border-t border-white/60 md:ml-60">
+      <footer className="border-t border-white/60">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 py-6 text-center md:flex-row md:justify-between md:gap-3 md:px-8 md:text-left">
           <p className="text-xs text-ink-muted">
             <span className="portal-ni-tagline">Beautifully indulgent. Authentically natural.</span>

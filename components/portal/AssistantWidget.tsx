@@ -256,12 +256,15 @@ export default function AssistantWidget({
   return (
     <>
       {/* Launcher — turns gold with a pinging dot when a reply arrived while
-          the panel was closed. */}
+          the panel was closed. On desktop it shows only for that new reply:
+          the top bar has its own assistant button (PortalTopBar). */}
       {!open && showLauncher && (
         <button
           onClick={() => setOpen(true)}
           aria-label={hasUnread ? "Open assistant — new reply" : "Open assistant"}
-          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full px-4 py-3 text-sm font-medium shadow-lg ring-1 transition ${
+          className={`fixed bottom-5 right-5 z-40 items-center gap-2 rounded-full px-4 py-3 text-sm font-medium shadow-lg ring-1 transition ${
+            hasUnread ? "flex" : "flex md:hidden"
+          } ${
             hasUnread
               ? "bg-accent-500 text-brand-900 ring-accent-600/20 hover:bg-accent-400"
               : "bg-brand-700 text-white ring-brand-900/10 hover:bg-brand-600"

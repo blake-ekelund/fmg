@@ -125,7 +125,11 @@ export default function PortalCustomers() {
   const [search, setSearch] = useState("");
   // Multi-select account status. Empty set = all (keeps cleared and everything
   // as one state), so the desktop and mobile reads can't disagree.
-  const [statusSel, setStatusSel] = useState<Set<Health>>(() => new Set());
+  // The top bar's alerts link here with ?status=at_risk (or churned / none).
+  const [statusSel, setStatusSel] = useState<Set<Health>>(() => {
+    const from = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("status");
+    return new Set(from && (["active", "at_risk", "churned", "none"] as string[]).includes(from) ? [from as Health] : []);
+  });
   const [channel, setChannel] = useState<string>("all");
   const [sortKey, setSortKey] = useState<SortKey>("sales_2026");
   const [sortDir, setSortDir] = useState<SortDir>("desc");

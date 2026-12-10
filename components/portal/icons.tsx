@@ -320,3 +320,36 @@ export const Bot: PortalIcon = (p) => (
     <path d="M22 13v3" />
   </Svg>
 );
+
+/* ── Shell (sidebar + top bar) ───────────────────────────────────────────── */
+
+export const Bell: PortalIcon = (p) => (
+  <Svg {...p}>
+    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
+    <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </Svg>
+);
+
+export const HelpCircle: PortalIcon = (p) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8" />
+    <path d="M12 16.6v.1" />
+  </Svg>
+);
+
+export const PanelLeftClose: PortalIcon = (p) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+    <path d="m16 9.5-2.5 2.5 2.5 2.5" />
+  </Svg>
+);
+
+export const PanelLeftOpen: PortalIcon = (p) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+    <path d="m14 9.5 2.5 2.5-2.5 2.5" />
+  </Svg>
+);
