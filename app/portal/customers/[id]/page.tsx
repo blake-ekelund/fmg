@@ -27,6 +27,7 @@ import {
 } from "@/components/portal/api";
 import ChannelIcon from "@/components/portal/ChannelIcon";
 import { properCase } from "@/lib/textCase";
+import { useOpenBalances } from "@/components/portal/useOpenBalances";
 
 /**
  * One customer, in depth.
@@ -72,6 +73,8 @@ export default function PortalCustomerDetail() {
   const [ytdThrough, setYtdThrough] = useState<string | null>(null);
   const [orders, setOrders] = useState<PortalOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // What this customer owes FMG, from the A/R report accounting posts.
+  const balances = useOpenBalances();
 
   useEffect(() => {
     if (!id) return;
@@ -266,7 +269,21 @@ export default function PortalCustomerDetail() {
 
       {/* Headline numbers — the YTD story, like-for-like against last year */}
       <div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className={`grid grid-cols-2 gap-3 ${balances.asOf ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+          {balances.asOf &&
+            (() => {
+              const b = balances.byCustomer.get(id);
+              return (
+                <Link href={portalHref("/portal/ar")} title="See all open balances" className="block">
+                  <Stat
+                    label="Open balance"
+                    value={b ? usd(b.total) : "$0"}
+                    sub={b ? (b.pastDue > 0 ? `${usd(b.pastDue)} past due` : "none past due") : "nothing owed"}
+                    tone={b && b.pastDue > 0 ? "bad" : undefined}
+                  />
+                </Link>
+              );
+            })()}
           <Stat
             label="2026 YTD"
             value={usd(ytd2026)}

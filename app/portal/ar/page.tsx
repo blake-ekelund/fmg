@@ -13,6 +13,7 @@ import { AR_BUCKETS, pastDue, sumBuckets, type ArBuckets } from "@/lib/arAging";
 
 type Row = ArBuckets & { name: string; customerid: string };
 type View = "all" | "pastdue" | "over90";
+type SortKey = "name" | keyof ArBuckets;
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "all", label: "All balances" },
@@ -30,6 +31,11 @@ export default function PortalArPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [view, setView] = useState<View>("all");
+  // No column picked = most overdue money first: what a rep can act on.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const sortBy = (key: SortKey) =>
+    setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "name" ? 1 : -1 }));
+  const arrow = (key: SortKey) => (sort?.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
 
   useEffect(() => {
     portalGet<{ asOf: string | null; rows: Row[] }>("/api/portal/ar")
@@ -50,9 +56,14 @@ export default function PortalArPage() {
         if (view === "over90") return r.d90_plus > 0;
         return true;
       })
-      // Most overdue money first: that is what a rep can act on.
-      .sort((a, b) => pastDue(b) - pastDue(a) || b.total - a.total);
-  }, [rows, search, view]);
+      .sort((a, b) =>
+        !sort
+          ? pastDue(b) - pastDue(a) || b.total - a.total
+          : sort.key === "name"
+            ? sort.dir * a.name.localeCompare(b.name)
+            : sort.dir * (a[sort.key] - b[sort.key]) || a.name.localeCompare(b.name),
+      );
+  }, [rows, search, view, sort]);
   const totals = useMemo(() => sumBuckets(shown), [shown]);
   const all = useMemo(() => sumBuckets(rows), [rows]);
   const allPastDue = pastDue(all);
@@ -130,10 +141,17 @@ export default function PortalArPage() {
         <table className="min-w-full text-xs tabular-nums">
           <thead>
             <tr className="border-b border-gray-100 text-left text-xs font-medium text-gray-500">
-              <th className="px-4 py-3">Customer</th>
+              <th className="px-4 py-3">
+                <button onClick={() => sortBy("name")} title="Sort by customer" className={`hover:text-gray-900 ${sort?.key === "name" ? "text-gray-900" : ""}`}>
+                  Customer{arrow("name")}
+                </button>
+              </th>
               {AR_BUCKETS.map((b) => (
                 <th key={b.key} className="px-4 py-3 text-right">
-                  {b.label}
+                  <button onClick={() => sortBy(b.key)} title={`Sort by ${b.label}`} className={`hover:text-gray-900 ${sort?.key === b.key ? "text-gray-900" : ""}`}>
+                    {b.label}
+                    {arrow(b.key)}
+                  </button>
                 </th>
               ))}
             </tr>
@@ -141,7 +159,7 @@ export default function PortalArPage() {
           {!data ? (
             <TableSkeleton cols={7} />
           ) : (
-            <tbody key={view} className="portal-filter-in divide-y divide-gray-50">
+            <tbody key={`${view}|${sort?.key ?? ""}|${sort?.dir ?? ""}`} className="portal-filter-in divide-y divide-gray-50">
               {!shown.length && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-gray-400">

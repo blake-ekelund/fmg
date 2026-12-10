@@ -28,6 +28,7 @@ import {
 import ChannelIcon from "@/components/portal/ChannelIcon";
 import Pagination from "@/components/portal/Pagination";
 import { properCase } from "@/lib/textCase";
+import { useOpenBalances } from "@/components/portal/useOpenBalances";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Active",
@@ -61,7 +62,8 @@ type SortKey =
   | "last_order"
   | "sales_2024"
   | "sales_2025"
-  | "sales_2026";
+  | "sales_2026"
+  | "balance";
 type SortDir = "asc" | "desc";
 
 /**
@@ -144,6 +146,8 @@ export default function PortalCustomers() {
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(0);
   const router = useRouter();
+  // What each customer owes FMG, from the A/R report (blank until one is posted).
+  const balances = useOpenBalances();
 
   useEffect(() => {
     portalGet<{ customers: PortalCustomer[]; ytdThrough?: string }>(
@@ -230,12 +234,17 @@ export default function PortalCustomers() {
         case "sales_2026":
           cmp = salesFor(a, 2026, mode) - salesFor(b, 2026, mode);
           break;
+        case "balance":
+          cmp =
+            (balances.byCustomer.get(a.customerid)?.total ?? 0) -
+            (balances.byCustomer.get(b.customerid)?.total ?? 0);
+          break;
       }
       // Name breaks ties so equal values don't shuffle between renders.
       if (cmp === 0) return a.name.localeCompare(b.name);
       return cmp * dir;
     });
-  }, [rows, search, statusSel, channel, sortKey, sortDir, mode]);
+  }, [rows, search, statusSel, channel, sortKey, sortDir, mode, balances]);
 
   /* Client-side pagination over the filtered list. */
   useEffect(() => {
@@ -422,17 +431,18 @@ export default function PortalCustomers() {
               <Th label="2024" sortKey="sales_2024" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
               <Th label="2025" sortKey="sales_2025" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
               <Th label="2026" sortKey="sales_2026" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
+              <Th label="Open balance" sortKey="balance" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
             </tr>
           </thead>
           {!rows ? (
-            <TableSkeleton cols={8} />
+            <TableSkeleton cols={9} />
           ) : (
             // Re-keyed when a filter changes, so the rows rise in again
             // (.portal-filter-in) and the change is seen.
             <tbody key={`${[...statusSel].sort().join(",")}|${channel}|${mode}`} className="portal-filter-in divide-y divide-gray-50">
               {rows && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
+                  <td colSpan={9} className="px-4 py-10 text-center text-gray-400">
                     No customers match.
                   </td>
                 </tr>
@@ -494,6 +504,22 @@ export default function PortalCustomers() {
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-900">
                       {usd(salesFor(c, 2026, mode))}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {(() => {
+                        const b = balances.byCustomer.get(c.customerid);
+                        if (!b) return <span className="text-gray-300">—</span>;
+                        return (
+                          <>
+                            <div className="font-medium text-gray-900">{usd(b.total)}</div>
+                            {b.pastDue > 0 && (
+                              <div className={`text-[11px] ${b.d90_plus > 0 ? "text-red-700" : "text-amber-700"}`}>
+                                {usd(b.pastDue)} past due
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </td>
                   </tr>
                 );

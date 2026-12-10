@@ -8,6 +8,7 @@ import {
   Download,
   Loader2,
   Search,
+  Filter,
   Truck,
   X,
 } from "@/components/portal/icons";
@@ -529,10 +530,10 @@ function StageMultiSelect({
   const allCount = counts ? counts.open + counts.completed + counts.cancelled : null;
   const label =
     selected.size === 0
-      ? "All orders"
-      : selected.size === 1
-        ? STAGE_LABEL[[...selected][0]]
-        : `${selected.size} stages`;
+      ? "All"
+      : STAGE_OPTIONS.filter((o) => selected.has(o.value))
+          .map((o) => STAGE_LABEL[o.value])
+          .join(", ");
   const shown =
     counts == null
       ? null
@@ -556,8 +557,10 @@ function StageMultiSelect({
             : "border-gray-200 text-gray-600 hover:border-gray-300"
         }`}
       >
-        <Truck size={13} className={selected.size > 0 ? "text-gray-900" : "text-gray-400"} />
-        <span>{label}</span>
+        <Filter size={13} className={selected.size > 0 ? "text-gray-900" : "text-gray-400"} />
+        <span>
+          <span className="font-normal text-gray-500">Status:</span> {label}
+        </span>
         {shown !== null && (
           <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-gray-500">
             {shown}

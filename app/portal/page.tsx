@@ -8,6 +8,7 @@ import { portalGet, portalHref, usd, shortDate, type PortalSummary } from "@/com
 import { properCase } from "@/lib/textCase";
 import DashboardHero, { useFragrance } from "@/components/dashboard/DashboardHero";
 import { useUser } from "@/components/UserContext";
+import { useOpenBalances } from "@/components/portal/useOpenBalances";
 
 function greetingNow(): string {
   const h = new Date().getHours();
@@ -25,6 +26,12 @@ export default function PortalDashboard() {
   const [error, setError] = useState<string | null>(null);
   const { profile } = useUser();
   const fragrance = useFragrance();
+  // What the rep's customers owe FMG; the card shows once a report is posted.
+  const balances = useOpenBalances();
+  const owed = [...balances.byCustomer.values()];
+  const owedTotal = owed.reduce((s, b) => s + b.total, 0);
+  const owedPastDue = owed.reduce((s, b) => s + b.pastDue, 0);
+  const owedPastDueCount = owed.filter((b) => b.pastDue > 0).length;
 
   useEffect(() => {
     portalGet<PortalSummary>("/api/portal/summary")
@@ -59,7 +66,7 @@ export default function PortalDashboard() {
       </DashboardHero>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-4 ${balances.asOf ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
         {/* Customers — count with its health split in the same card. The
             count opens the full list; each chip opens that group. */}
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
@@ -134,6 +141,29 @@ export default function PortalDashboard() {
             />
           </div>
         </Link>
+
+        {/* Open balance — what customers owe FMG, from accounting's A/R report */}
+        {balances.asOf && (
+          <Link href={portalHref("/portal/ar")} title="See open balances by customer" className="group block rounded-2xl border border-gray-200 bg-white p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
+              <DollarSign className="h-4 w-4" />
+              Open balance
+              <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold text-gray-900">{usd(owedTotal)}</span>
+              <span className="text-xs text-gray-500">
+                owed by {owed.length} customer{owed.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <div className={`mt-1 text-xs ${owedPastDue > 0 ? "font-medium text-red-700" : "text-gray-500"}`}>
+              {owedPastDue > 0
+                ? `${usd(owedPastDue)} past due across ${owedPastDueCount} customer${owedPastDueCount === 1 ? "" : "s"}`
+                : "Nothing past due"}
+            </div>
+            <div className="mt-1 text-xs text-gray-400">As of {shortDate(`${balances.asOf.slice(0, 10)}T12:00:00`)}</div>
+          </Link>
+        )}
       </div>
 
       {/* Monthly trend */}
