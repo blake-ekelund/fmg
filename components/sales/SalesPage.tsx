@@ -12,6 +12,7 @@ import { CHANNEL_LABEL, type MatrixMode, type SalesChannel } from "./constants";
 import {
   DIM_LABEL,
   DIM_PLURAL,
+  LAST_YEAR,
   breakdown,
   distinct,
   money,
@@ -23,14 +24,22 @@ import {
   type Fact,
   type SortKey,
 } from "./cube/engine";
-import { BreakdownList, Delta, Num, TrendBars, percent1, wholeNumber } from "./cube/parts";
+import { BreakdownList, CompareContext, Delta, Num, TrendBars, percent1, wholeNumber } from "./cube/parts";
+import { COMPARE_LABEL, MAX_MONTHS, addDays, addMonthsToDate, compareWording, comparisonFor, isDate, iso, monthsApart, presetRange, rangeLabel, type CompareKind } from "./cube/periods";
 import SalesDrawer, { Points, type DrillView } from "./cube/SalesDrawer";
-import { useSalesCube } from "./cube/useSalesCube";
+import { useSalesCube, type CustomSpan } from "./cube/useSalesCube";
 
 export type { MatrixMode };
 
-type Range = "12" | "ytd" | "3" | "1";
-const RANGE_LABEL: Record<Range, string> = { "12": "12 months", ytd: "Year to date", "3": "3 months", "1": "Month" };
+type Range = "12" | "ytd" | "3" | "1" | "custom";
+const RANGE_LABEL: Record<Range, string> = { "12": "12 months", ytd: "Year to date", "3": "3 months", "1": "Month", custom: "Custom dates" };
+
+/** Two dates kept in order and no more than MAX_MONTHS apart, whichever end was just changed. */
+function fitDates(from: string, to: string, changed: "from" | "to"): { from: string; to: string } {
+  if (from > to) return changed === "from" ? { from, to: from } : { from: to, to };
+  if (monthsApart(from, to) < MAX_MONTHS) return { from, to };
+  return changed === "from" ? { from, to: addDays(addMonthsToDate(from, MAX_MONTHS), -1) } : { from: addDays(addMonthsToDate(to, -MAX_MONTHS), 1), to };
+}
 
 /** The cuts shown as cards on the page, in order. One-value cuts are left out. */
 const CARDS: DimKey[] = ["line", "customer", "state", "type", "agency", "rep", "source", "fragrance", "segment", "brand"];
@@ -57,16 +66,37 @@ export default function SalesPage() {
     const c = params.get("channel");
     return c === "wholesale" || c === "d2c" ? c : "all";
   });
-  const [range, setRange] = useState<Range>("12");
+  const [today] = useState(() => iso(new Date()));
+  const urlDates = isDate(params.get("from")) && isDate(params.get("to")) && params.get("from")! <= params.get("to")!;
+  const [range, setRange] = useState<Range>(urlDates ? "custom" : "12");
+  // Chosen dates for the period, and for the comparison when it has its own.
+  const [dates, setDates] = useState(() => (urlDates ? fitDates(params.get("from")!, params.get("to")!, "from") : { from: `${today.slice(0, 8)}01`, to: today }));
+  const urlCompare = isDate(params.get("cfrom")) && isDate(params.get("cto")) && params.get("cfrom")! <= params.get("cto")!;
+  const [cmpKind, setCmpKind] = useState<CompareKind>(() => (urlCompare ? "custom" : params.get("cmp") === "prev" ? "prev" : "year"));
+  const [cmpDates, setCmpDates] = useState(() => (urlCompare ? fitDates(params.get("cfrom")!, params.get("cto")!, "from") : comparisonFor({ from: `${today.slice(0, 8)}01`, to: today }, "year", today)));
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [mode, setMode] = useState<MatrixMode>("products");
   const [moverDim, setMoverDim] = useState<DimKey>("line");
   const [trail, setTrail] = useState<DrillView[]>([]);
 
-  const { data, loading, error, comparing } = useSalesCube(year, month);
+  /* Whole months against the same months last year is the page's ordinary
+     view (twelve months loaded, the period picked out of them). Anything else,
+     chosen dates or a different comparison, is loaded as exactly those dates. */
+  const span: CustomSpan | null = useMemo(() => {
+    if (range !== "custom" && cmpKind === "year") return null;
+    const r = range === "custom" ? dates : presetRange(range, year, month);
+    return { range: r, compare: cmpKind === "custom" ? cmpDates : comparisonFor(r, cmpKind, today) };
+  }, [range, cmpKind, dates, cmpDates, year, month, today]);
+  const cmp = useMemo(() => (span ? compareWording(cmpKind, span.compare) : LAST_YEAR), [span, cmpKind]);
 
-  function setUrl(next: { q?: string; year?: number; month?: number; channel?: SalesChannel }) {
+  const { data, loading, error, comparing } = useSalesCube(year, month, span);
+
+  function setUrl(next: { q?: string; year?: number; month?: number; channel?: SalesChannel; set?: Record<string, string | null> }) {
     const p = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(next.set ?? {})) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
     if (next.channel !== undefined) {
       if (next.channel === "all") p.delete("channel");
       else p.set("channel", next.channel);
@@ -104,17 +134,18 @@ export default function SalesPage() {
 
   const rangeMonths = useMemo(() => {
     const all = data?.months ?? [];
+    if (span) return all; // only the chosen dates were loaded
     if (range === "1") return all.slice(-1);
     if (range === "3") return all.slice(-3);
     if (range === "ytd") return all.filter((m) => m.startsWith(String(year)));
     return all;
-  }, [data, range, year]);
+  }, [data, range, year, span]);
 
   const facts = useMemo(() => {
-    if (range === "12") return yearFacts;
+    if (span || range === "12") return yearFacts;
     const keep = new Set(rangeMonths);
     return yearFacts.filter((f) => keep.has(f.month));
-  }, [yearFacts, range, rangeMonths]);
+  }, [yearFacts, range, rangeMonths, span]);
 
   const t = useMemo(() => totals(facts), [facts]);
   const series = useMemo(() => monthly(yearFacts, data?.months ?? []), [yearFacts, data]);
@@ -149,8 +180,10 @@ export default function SalesPage() {
 
   const open = (view: DrillView) => setTrail([view]);
   // Changes whenever the filters change what the lists show, so they settle in again.
-  const shownKey = [channel, brand, range, year, month, search.trim().toLowerCase(), comparing].join("|");
-  const periodLabel = rangeMonths.length
+  const shownKey = [channel, brand, range, year, month, search.trim().toLowerCase(), comparing, span ? JSON.stringify(span) : ""].join("|");
+  const periodLabel = span
+    ? rangeLabel(span.range)
+    : rangeMonths.length
     ? rangeMonths.length === 1
       ? monthLabel(rangeMonths[0], true)
       : `${monthLabel(rangeMonths[0])} ${rangeMonths[0].slice(0, 4)} to ${monthLabel(rangeMonths[rangeMonths.length - 1])} ${rangeMonths[rangeMonths.length - 1].slice(0, 4)}`
@@ -183,7 +216,46 @@ export default function SalesPage() {
     );
   };
 
+  /* Period and comparison controls. Every change leaves valid dates behind:
+     an end that passes the other one drags it along, and a period is held to
+     MAX_MONTHS. A half-typed date is ignored until it is a real one. */
+  const pickRange = (next: Range) => {
+    if (next === "custom" && range !== "custom") {
+      const r = presetRange(range as Exclude<Range, "custom">, year, month);
+      const d = { from: r.from, to: r.to > today && r.from <= today ? today : r.to };
+      setDates(d);
+      setUrl({ set: { from: d.from, to: d.to } });
+    } else if (next !== "custom") {
+      setUrl({ set: { from: null, to: null } });
+    }
+    setRange(next);
+  };
+  const changeDate = (end: "from" | "to", value: string) => {
+    if (!isDate(value)) return;
+    const d = fitDates(end === "from" ? value : dates.from, end === "to" ? value : dates.to, end);
+    setDates(d);
+    setUrl({ set: { from: d.from, to: d.to } });
+  };
+  const pickCompare = (next: CompareKind) => {
+    if (next === "custom") {
+      // Start from the dates being compared right now, so only the change is typed.
+      const d = span && cmpKind !== "custom" ? span.compare : cmpKind === "custom" ? cmpDates : comparisonFor(range === "custom" ? dates : presetRange(range, year, month), "year", today);
+      setCmpDates(d);
+      setUrl({ set: { cmp: null, cfrom: d.from, cto: d.to } });
+    } else {
+      setUrl({ set: { cmp: next === "prev" ? "prev" : null, cfrom: null, cto: null } });
+    }
+    setCmpKind(next);
+  };
+  const changeCompareDate = (end: "from" | "to", value: string) => {
+    if (!isDate(value)) return;
+    const d = fitDates(end === "from" ? value : cmpDates.from, end === "to" ? value : cmpDates.to, end);
+    setCmpDates(d);
+    setUrl({ set: { cfrom: d.from, cto: d.to } });
+  };
+
   return (
+    <CompareContext.Provider value={cmp}>
     <div className="space-y-4 px-4 py-4 md:px-8 md:py-5">
       <PageMeta
         title="Sales Analysis"
@@ -220,7 +292,15 @@ export default function SalesPage() {
           }}
           options={(Object.keys(CHANNEL_LABEL) as SalesChannel[]).map((k) => ({ key: k, label: CHANNEL_LABEL[k] }))}
         />
-        <Segmented label="Period" value={range} onChange={setRange} options={(Object.keys(RANGE_LABEL) as Range[]).map((k) => ({ key: k, label: RANGE_LABEL[k] }))} />
+        <Segmented label="Period" value={range} onChange={pickRange} options={(Object.keys(RANGE_LABEL) as Range[]).map((k) => ({ key: k, label: RANGE_LABEL[k] }))} />
+        {range === "custom" ? (
+          <>
+            <input type="date" value={dates.from} max={today} aria-label="Period start date" onChange={(e) => changeDate("from", e.target.value)} className="glass-input px-3" />
+            <span className="text-xs text-ink-muted">to</span>
+            <input type="date" value={dates.to} aria-label="Period end date" onChange={(e) => changeDate("to", e.target.value)} className="glass-input px-3" />
+          </>
+        ) : (
+          <>
         <span className="text-xs text-ink-muted">ending</span>
         <select
           value={month}
@@ -252,8 +332,27 @@ export default function SalesPage() {
             </option>
           ))}
         </select>
+          </>
+        )}
+        <span className="text-xs text-ink-muted">compared with</span>
+        <select value={cmpKind} aria-label="Compared with" onChange={(e) => pickCompare(e.target.value as CompareKind)} className="glass-input px-3">
+          {(Object.keys(COMPARE_LABEL) as CompareKind[]).map((k) => (
+            <option key={k} value={k}>
+              {k === "year" && range !== "custom" ? "Same months last year" : COMPARE_LABEL[k]}
+            </option>
+          ))}
+        </select>
+        {cmpKind === "custom" ? (
+          <>
+            <input type="date" value={cmpDates.from} max={today} aria-label="Comparison start date" onChange={(e) => changeCompareDate("from", e.target.value)} className="glass-input px-3" />
+            <span className="text-xs text-ink-muted">to</span>
+            <input type="date" value={cmpDates.to} aria-label="Comparison end date" onChange={(e) => changeCompareDate("to", e.target.value)} className="glass-input px-3" />
+          </>
+        ) : span ? (
+          <span className="text-xs text-ink-muted">{rangeLabel(span.compare)}</span>
+        ) : null}
         <span className="ml-auto text-xs text-ink-muted">
-          {loading && data ? "Updating…" : data && !comparing ? "Loading last year for comparison…" : periodLabel}
+          {loading && data ? "Updating…" : data && !comparing ? "Loading the comparison…" : periodLabel}
         </span>
       </div>
 
@@ -267,9 +366,9 @@ export default function SalesPage() {
         <div className={clsx("space-y-4 transition-opacity duration-300", loading && "opacity-50")}>
           {/* ── Headline figures ── */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-            <Kpi label="Revenue" value={<Num value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : "No sales in these months last year"} onClick={() => open({ filters: [] })} />
-            <Kpi label="Orders" value={<Num value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={`${t.priorOrders.toLocaleString()} last year`} onClick={() => open({ filters: [], dim: "source" })} />
-            <Kpi label="Average order" value={<Num value={aov} format={money} />} delta={<Delta now={aov} before={priorAov} />} sub={`${money(priorAov)} last year`} onClick={() => open({ filters: [], dim: "type" })} />
+            <Kpi label="Revenue" value={<Num value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} ${cmp.short}` : `No sales ${cmp.span}`} onClick={() => open({ filters: [] })} />
+            <Kpi label="Orders" value={<Num value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={`${t.priorOrders.toLocaleString()} ${cmp.short}`} onClick={() => open({ filters: [], dim: "source" })} />
+            <Kpi label="Average order" value={<Num value={aov} format={money} />} delta={<Delta now={aov} before={priorAov} />} sub={`${money(priorAov)} ${cmp.short}`} onClick={() => open({ filters: [], dim: "type" })} />
             <Kpi
               label="Customers"
               value={<Num value={t.customers} format={wholeNumber} />}
@@ -298,12 +397,12 @@ export default function SalesPage() {
               <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
                 <section className="glass-card p-5 xl:col-span-2">
                   <CardHead title="Revenue by month" note="Click a month to open it" />
-                  <TrendBars series={series} picked={range === "1" ? rangeMonths[0] : null} onPick={(m) => open({ filters: [{ dim: "month", value: m }] })} />
+                  <TrendBars series={series} picked={!span && range === "1" ? rangeMonths[0] : null} onPick={(m) => open({ filters: [{ dim: "month", value: m }] })} />
                 </section>
 
                 <section className="glass-card flex flex-col pb-2 pt-5">
                   <div className="px-5">
-                    <CardHead title="What changed against last year" />
+                    <CardHead title={`What changed against ${cmp.short}`} />
                     <div className="-mt-1 mb-2 flex flex-wrap gap-1.5">
                       {MOVER_DIMS.filter((d) => distinct(facts, d) > 1).map((d) => (
                         <button
@@ -318,9 +417,9 @@ export default function SalesPage() {
                     </div>
                   </div>
                   {!comparing ? (
-                    <p className="px-5 py-6 text-xs text-ink-muted">Loading last year…</p>
+                    <p className="px-5 py-6 text-xs text-ink-muted">Loading the comparison…</p>
                   ) : movers.up.length + movers.down.length === 0 ? (
-                    <p className="px-5 py-6 text-xs text-ink-muted">Nothing to compare: no sales in these months last year.</p>
+                    <p className="px-5 py-6 text-xs text-ink-muted">Nothing to compare: no sales {cmp.span}.</p>
                   ) : (
                     <div key={`${shownKey}|${moverDim}`} className="sales-settle grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                       {moversList("Growing", "growing", movers.up)}
@@ -349,7 +448,8 @@ export default function SalesPage() {
                 ))}
               </div>
 
-              {/* ── Month by month ── */}
+              {/* ── Month by month: the twelve-month table, when twelve months are loaded ── */}
+              {!span && (
               <section className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-[15px] font-semibold tracking-tight text-ink">Month by month, twelve months ending {monthLabel(data.months[data.months.length - 1], true)}</h2>
@@ -365,6 +465,7 @@ export default function SalesPage() {
                 </div>
                 <Trailing12MonthMatrix rows={matrixRows} mode={mode} endYear={year} endMonth={month} />
               </section>
+              )}
             </>
           )}
         </div>
@@ -372,6 +473,7 @@ export default function SalesPage() {
 
       {data && <SalesDrawer data={data} facts={facts} scopeLabel={scopeLabel} trail={trail} setTrail={setTrail} />}
     </div>
+    </CompareContext.Provider>
   );
 }
 

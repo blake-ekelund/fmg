@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Mail, Workflow, X } from "lucide-react";
+import { setMany, useShiftSelect } from "@/lib/useShiftSelect";
 import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import { useBrand } from "@/components/BrandContext";
@@ -193,16 +194,9 @@ export default function CustomersPage({
   const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
 
-  const handleToggleSelect = useCallback((id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const { noteClick, rangeFor } = useShiftSelect();
 
-  // handleToggleAll is defined below hooks (needs customer data)
+  // handleToggleSelect and handleToggleAll are defined below hooks (they need customer data)
 
   // Clear selection (and any stale cap notice) on page / filter / view change
   useEffect(() => {
@@ -303,6 +297,20 @@ export default function CustomersPage({
   const totalCount = isD2C ? d2cTotalCount : wholesaleTotalCount;
   const stats = isD2C ? d2cStats : wholesaleStats;
   const stateOptions = isD2C ? d2cStateOptions : wholesaleStateOptions;
+
+  /* Tick or untick one customer. With Shift held, every customer on the page
+     between the last box clicked and this one gets the same. */
+  const handleToggleSelect = useCallback(
+    (id: string) => {
+      const currentCustomers = isD2C ? d2cCustomers : wholesaleCustomers;
+      const pageIds = (currentCustomers ?? []).map((c) =>
+        isD2C ? (c as D2CCustomer).person_key : (c as Customer).customerid
+      );
+      const ids = rangeFor(id, pageIds);
+      setSelectedIds((prev) => setMany(prev, ids, !prev.has(id)));
+    },
+    [isD2C, d2cCustomers, wholesaleCustomers, rangeFor],
+  );
 
   const handleToggleAll = useCallback(() => {
     const currentCustomers = isD2C ? d2cCustomers : wholesaleCustomers;
@@ -696,6 +704,7 @@ export default function CustomersPage({
         viewMode={viewMode}
         selectedIds={selectedIds}
         onToggleSelect={handleToggleSelect}
+        onSelectClick={noteClick}
         onToggleAll={handleToggleAll}
         suppression={suppression}
         quality={quality}
@@ -710,6 +719,7 @@ export default function CustomersPage({
           viewMode={viewMode}
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
+          onSelectClick={noteClick}
         />
       </div>
 

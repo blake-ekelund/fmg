@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { ChevronRight } from "lucide-react";
 import { pctChange } from "../constants";
-import { labelOf, money, moneyShort, monthLabel, type BreakdownRow, type Dataset, type DimKey } from "./engine";
+import { LAST_YEAR, labelOf, money, moneyShort, monthLabel, type BreakdownRow, type Compare, type Dataset, type DimKey } from "./engine";
+
+/** How the page's comparison is worded ("last year", "the period before", or its dates). */
+export const CompareContext = createContext<Compare>(LAST_YEAR);
+export const useCompare = () => useContext(CompareContext);
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * A figure that counts to its new value when it changes, so a recalculation
@@ -50,8 +55,9 @@ export function Num({ value, format, fromZero = false }: { value: number; format
 export const wholeNumber = (n: number) => Math.round(n).toLocaleString();
 export const percent1 = (n: number) => `${n.toFixed(1)}%`;
 
-/** Year-over-year change. "New" when there was nothing a year ago, nothing when both are nothing. */
+/** Change against the comparison period. "New" when there was nothing then, nothing when both are nothing. */
 export function Delta({ now, before, className, format = money }: { now: number; before: number; className?: string; format?: (n: number) => string }) {
+  const cmp = useCompare();
   const change = pctChange(now, before);
   if (change === null) {
     if (now <= 0) return null;
@@ -60,14 +66,14 @@ export function Delta({ now, before, className, format = money }: { now: number;
   if (now <= 0 && before > 0) return <span className={clsx("font-medium text-red-600", className)}>Gone</span>;
   const up = change >= 0;
   return (
-    <span className={clsx("font-medium tabular-nums", up ? "text-emerald-700" : "text-red-600", className)} title={`${format(before)} in the same months last year`}>
+    <span className={clsx("font-medium tabular-nums", up ? "text-emerald-700" : "text-red-600", className)} title={`${format(before)} ${cmp.span}`}>
       {up ? "▲" : "▼"} {Math.abs(change * 100).toFixed(Math.abs(change) >= 1 ? 0 : 1)}%
     </span>
   );
 }
 
 /**
- * Twelve months as paired bars: last year pale, this year solid. Each month is
+ * Months as paired bars: the comparison pale, this period solid. Each month is
  * a button when `onPick` is given.
  */
 export function TrendBars({
@@ -81,6 +87,7 @@ export function TrendBars({
   picked?: string | null;
   size?: "lg" | "sm";
 }) {
+  const cmp = useCompare();
   const max = Math.max(1, ...series.map((s) => Math.max(s.rev, s.prior)));
   const showLastYear = series.some((s) => s.prior > 0);
   return (
@@ -93,7 +100,7 @@ export function TrendBars({
               key={s.month}
               type={onPick ? "button" : undefined}
               onClick={onPick ? () => onPick(s.month) : undefined}
-              title={`${monthLabel(s.month, true)}: ${money(s.rev)}${showLastYear ? ` (last year ${money(s.prior)})` : ""}`}
+              title={`${monthLabel(s.month, true)}: ${money(s.rev)}${showLastYear ? ` (${cmp.short} ${money(s.prior)})` : ""}`}
               className={clsx(
                 "group flex min-w-0 flex-1 flex-col rounded-lg px-0.5 pt-1 text-center transition",
                 onPick && "cursor-pointer hover:bg-brand-50",
@@ -123,7 +130,7 @@ export function TrendBars({
             <span className="h-2 w-2 rounded-sm bg-brand-600" /> This period
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-sm bg-brand-200" /> Same months last year
+            <span className="h-2 w-2 rounded-sm bg-brand-200" /> {capitalize(cmp.short === "last year" ? "same months last year" : cmp.short)}
           </span>
         </div>
       )}

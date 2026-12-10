@@ -29,6 +29,7 @@ import PageMeta from "@/components/PageMeta";
 import { displayName, fileName } from "./format";
 import type { LibraryFolder, LibraryImage, ShareScope } from "./types";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
+import { setMany, useShiftSelect } from "@/lib/useShiftSelect";
 
 /** Filter choices: who can see an image, and what it is still missing. */
 const SCOPE_OPTIONS: { value: ShareScope; label: string }[] = [
@@ -421,13 +422,12 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
     setNewFolderOpen(false);
   }
 
-  function togglePick(path: string) {
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  // Shift + click does the same to every library image showing between the
+  // last one clicked and this one.
+  const { noteClick, rangeFor } = useShiftSelect();
+  function togglePick(path: string, showing: LibraryImage[]) {
+    const paths = rangeFor(path, showing.filter((i) => i.source === "library").map((i) => i.path));
+    setPicked((prev) => setMany(prev, paths, !prev.has(path)));
   }
 
   function stopSelecting() {
@@ -1046,13 +1046,13 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                   <button
                     draggable={isLibrary && !pick && canChange(img)}
                     onDragStart={isLibrary && !pick && canChange(img) ? (e) => onImageDragStart(e, img) : undefined}
-                    onClick={() =>
-                      pick
-                        ? pick.onPick(img.url)
-                        : selecting && isLibrary
-                          ? togglePick(img.path)
-                          : setSelected(img)
-                    }
+                    onClick={(e) => {
+                      if (pick) pick.onPick(img.url);
+                      else if (selecting && isLibrary) {
+                        noteClick(e);
+                        togglePick(img.path, shown);
+                      } else setSelected(img);
+                    }}
                     className={`relative block aspect-square w-full overflow-hidden bg-gray-50 transition ${
                       isLibrary && !pick ? "cursor-grab active:cursor-grabbing" : ""
                     } ${

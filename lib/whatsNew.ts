@@ -23,6 +23,24 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-sales-custom-dates",
+    date: "2026-12-10",
+    title: "Sales: pick your own dates and what to compare with",
+    body:
+      "Sales Analysis has a new Custom dates period: choose any start and end date, up to two years. Next to it, choose what the figures are compared with: the same dates last year, the period just before, or any other dates you pick. The link in the address bar keeps your choice, so it can be shared.",
+    href: "/sales",
+    linkLabel: "Open Sales Analysis",
+  },
+  {
+    id: "2026-12-10-shift-select",
+    date: "2026-12-10",
+    title: "Hold Shift to select a run of rows",
+    body:
+      "On any list with tick boxes, tick one row, hold Shift and tick another: every row in between is selected too. Shift and untick clears a run the same way. It now works on Customers, Sales Team, Bundles, Faire Payouts and the Image Library, as it already did on Tasks, Blog and Social.",
+    href: "/customers",
+    linkLabel: "Open Customers",
+  },
+  {
     id: "2026-12-09-photo-reps-switch",
     date: "2026-12-09",
     title: "Choose which product photos reps can see",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SHIFT_SELECT_HINT, setMany, useShiftSelect } from "@/lib/useShiftSelect";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, ExternalLink, ImageOff, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -129,6 +130,14 @@ export default function BundlesPage() {
 
   const visible = groups.flatMap((g) => g.rows.map((b) => b.id));
   const chosen = picked.filter((id) => visible.includes(id));
+  // Shift + click does the same to every bundle showing between the last box
+  // and this one. Bundles inside a closed set aren't showing, so they're skipped.
+  const { noteClick, rangeFor } = useShiftSelect();
+  const showing = groups.filter((g) => !closed.includes(g.key)).flatMap((g) => g.rows.map((b) => b.id));
+  const pick = (id: string, on: boolean) => {
+    const ids = rangeFor(id, showing);
+    setPicked((p) => [...setMany(new Set(p), ids, on)]);
+  };
 
   async function change(ids: string[], patch: { status?: BundleStatus; percent_off?: number | null }) {
     setBusy((b) => [...b, ...ids]);
@@ -378,7 +387,8 @@ export default function BundlesPage() {
                           ready={ready}
                           busy={busy.includes(b.id)}
                           picked={picked.includes(b.id)}
-                          onPick={(v) => setPicked((p) => (v ? [...p, b.id] : p.filter((id) => id !== b.id)))}
+                          onPick={(v) => pick(b.id, v)}
+                          onPickClick={noteClick}
                           onChange={(patch) => change([b.id], patch)}
                         />
                       ))}
@@ -433,6 +443,7 @@ function Row({
   busy,
   picked,
   onPick,
+  onPickClick,
   onChange,
 }: {
   b: Bundle;
@@ -441,6 +452,7 @@ function Row({
   busy: boolean;
   picked: boolean;
   onPick: (on: boolean) => void;
+  onPickClick: (e: { shiftKey: boolean }) => void;
   onChange: (patch: { status?: BundleStatus; percent_off?: number | null }) => Promise<boolean>;
 }) {
   const saved = b.percent_off == null ? "" : String(b.percent_off);
@@ -466,7 +478,7 @@ function Row({
   return (
     <tr className={clsx("border-t border-brand-900/6 align-middle transition-colors hover:bg-white/60", picked && "bg-brand-50/60", busy && "opacity-60")}>
       <td className="px-3 py-2">
-        <input type="checkbox" aria-label={`Choose ${b.name}`} checked={picked} onChange={(e) => onPick(e.target.checked)} />
+        <input type="checkbox" aria-label={`Choose ${b.name}`} title={SHIFT_SELECT_HINT} checked={picked} onClick={onPickClick} onChange={(e) => onPick(e.target.checked)} />
       </td>
       <td className="px-3 py-2">
         <Link href={href} className="flex min-w-0 items-center gap-3">

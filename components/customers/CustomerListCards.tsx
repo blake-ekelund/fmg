@@ -27,12 +27,14 @@ export default function CustomerListCards({
   viewMode = "wholesale",
   selectedIds,
   onToggleSelect,
+  onSelectClick,
 }: {
   customers?: (Customer | D2CCustomer)[];
   loading: boolean;
   viewMode?: CustomerViewMode;
   selectedIds?: Set<string>;
   onToggleSelect?: (id: string) => void;
+  onSelectClick?: (e: { shiftKey: boolean }) => void;
 }) {
   const router = useRouter();
   const isD2C = viewMode === "d2c";
@@ -105,6 +107,7 @@ export default function CustomerListCards({
                   <input
                     type="checkbox"
                     checked={selected}
+                    onClick={onSelectClick}
                     onChange={() => onToggleSelect(id)}
                     aria-label={`Select ${c.name}`}
                     className="h-4 w-4 rounded border-gray-300 text-gray-900 focus:ring-gray-500"

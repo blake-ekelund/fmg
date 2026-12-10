@@ -497,7 +497,7 @@ function CardShell({
   void iconTone;
   const toneClasses = "bg-gradient-to-br from-brand-100 to-brand-50 text-brand-700";
   return (
-    <div className="glass-card max-w-4xl overflow-hidden">
+    <div className="glass-card overflow-hidden">
       <div className="flex items-center gap-3.5 border-b border-brand-900/6 px-6 py-4">
         <div
           className={
@@ -691,6 +691,7 @@ function ProfileCard() {
           </div>
         </Field>
 
+        <div className="grid gap-4 md:grid-cols-2">
         <Field label="Display name">
           <input
             value={firstName}
@@ -707,6 +708,7 @@ function ProfileCard() {
             className="w-full rounded-lg border border-brand-900/10 bg-brand-50/50 px-3 py-2 text-sm text-ink-muted cursor-not-allowed"
           />
         </Field>
+        </div>
 
         <Field label="Role">
           <div className="inline-flex items-center rounded-md bg-brand-900/6 px-2.5 py-1 text-xs font-medium text-ink-secondary capitalize">

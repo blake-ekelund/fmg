@@ -2,6 +2,7 @@
 
 import { ListSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SHIFT_SELECT_HINT, setMany, useShiftSelect } from "@/lib/useShiftSelect";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -215,13 +216,12 @@ export default function SalesTeamPage() {
   const allSelected =
     selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
 
+  // Shift + click does the same to every rep on the page between the last box
+  // and this one (reps with no email can't be selected, so they are skipped).
+  const { noteClick, rangeFor } = useShiftSelect();
   function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const ids = rangeFor(id, pageItems.filter((r) => r.email).map((r) => r.id as string));
+    setSelected((prev) => setMany(prev, ids, !prev.has(id)));
   }
 
   function toggleAll() {
@@ -480,9 +480,10 @@ export default function SalesTeamPage() {
                           type="checkbox"
                           checked={isSel}
                           disabled={!canSelect}
+                          onClick={noteClick}
                           onChange={() => toggle(id)}
                           aria-label={`Select ${r.name}`}
-                          title={canSelect ? `Select ${r.name}` : "No email on file"}
+                          title={canSelect ? SHIFT_SELECT_HINT : "No email on file"}
                           className="h-3 w-3 cursor-pointer rounded border-line-strong accent-brand-700 disabled:cursor-not-allowed disabled:opacity-30"
                         />
                       </td>
@@ -651,6 +652,7 @@ export default function SalesTeamPage() {
                         type="checkbox"
                         checked={isSel}
                         disabled={!canSelect}
+                        onClick={noteClick}
                         onChange={() => toggle(id)}
                         aria-label={`Select ${r.name}`}
                         className="h-4 w-4 cursor-pointer rounded border-line-strong accent-brand-700 disabled:cursor-not-allowed disabled:opacity-30"

@@ -5,8 +5,9 @@
  * orders behind a number. Everything the page and the drill-down drawer show
  * comes from these few functions, so the two can never disagree.
  *
- * Last year's lines are kept in the same list with their month moved forward
- * a year, so one filter narrows this year and its comparison together.
+ * The comparison period's lines are kept in the same list with their month
+ * moved forward to line up with the period on screen (a year, by default), so
+ * one filter narrows the period and its comparison together.
  */
 import type { SalesCube } from "@/lib/salesCube";
 import { productRowKey } from "../constants";
@@ -59,7 +60,7 @@ export const DIM_PLURAL: Record<DimKey, string> = {
 export const DIM_ORDER: DimKey[] = ["line", "sku", "fragrance", "customer", "state", "type", "agency", "rep", "source", "segment", "brand", "month"];
 
 export type Fact = {
-  /** 0 = the period on screen, 1 = the same months a year earlier. */
+  /** 0 = the period on screen, 1 = the period it is compared with (by default the same months a year earlier). */
   prior: 0 | 1;
   orderId: number;
   orderNum: string;
@@ -100,8 +101,32 @@ export function monthLabel(key: string, long = false): string {
 
 const shiftYear = (monthKey: string, by: number) => `${Number(monthKey.slice(0, 4)) + by}${monthKey.slice(4)}`;
 
-export function buildDataset(current: SalesCube, prior: SalesCube | null, months: string[]): Dataset {
-  const data: Dataset = { facts: [], months, customerName: new Map(), skuName: new Map(), skuLabel: new Map(), loadedAt: current.loadedAt };
+/** A first-of-month key moved by a number of months. */
+export function addMonths(monthKey: string, by: number): string {
+  const d = new Date(Number(monthKey.slice(0, 4)), Number(monthKey.slice(5, 7)) - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+}
+
+/** Inclusive yyyy-mm-dd dates. */
+export type DateRange = { from: string; to: string };
+
+/** How the comparison is worded: "$5,000 {short}", "no sales {span}". */
+export type Compare = { short: string; span: string };
+export const LAST_YEAR: Compare = { short: "last year", span: "in the same months last year" };
+
+export type DatasetOptions = {
+  /** Keep only the period's lines on these dates, and the comparison's on those. Without them, whole months against the same months a year earlier. */
+  range?: DateRange;
+  compare?: DateRange;
+  /** Months to move a comparison line forward so it sits under its counterpart. Default 12. */
+  shift?: number;
+};
+
+export function buildDataset(current: SalesCube | SalesCube[], prior: SalesCube | SalesCube[] | null, months: string[], opts: DatasetOptions = {}): Dataset {
+  const cur = Array.isArray(current) ? current : [current];
+  const pri = !prior ? [] : Array.isArray(prior) ? prior : [prior];
+  const shift = opts.shift ?? 12;
+  const data: Dataset = { facts: [], months, customerName: new Map(), skuName: new Map(), skuLabel: new Map(), loadedAt: cur[0]?.loadedAt ?? null };
   const today = new Date().toLocaleDateString("en-CA");
   const add = (cube: SalesCube, isPrior: 0 | 1) => {
     const products = cube.products.map((p) => ({
@@ -120,9 +145,15 @@ export function buildDataset(current: SalesCube, prior: SalesCube | null, months
     const L = cube.lines;
     for (let i = 0; i < L.length; i += 5) {
       const o = cube.orders[L[i]];
-      // A month still in progress is compared with last year only up to the
-      // same day, or the part-month would always look like a fall.
-      if (isPrior && shiftYear(o[2], 1) > today) continue;
+      if (opts.range) {
+        // Chosen dates: the caller has already matched the comparison's length to the period's.
+        const keep = isPrior ? opts.compare : opts.range;
+        if (!keep || o[2] < keep.from || o[2] > keep.to) continue;
+      } else if (isPrior && shiftYear(o[2], 1) > today) {
+        // A month still in progress is compared with last year only up to the
+        // same day, or the part-month would always look like a fall.
+        continue;
+      }
       const p = products[L[i + 1]];
       const month = `${o[2].slice(0, 7)}-01`;
       data.facts.push({
@@ -130,7 +161,7 @@ export function buildDataset(current: SalesCube, prior: SalesCube | null, months
         orderId: o[0],
         orderNum: o[1],
         date: o[2],
-        month: isPrior ? shiftYear(month, 1) : month,
+        month: isPrior ? addMonths(month, shift) : month,
         customer: cube.customers[o[3]][0],
         state: cube.states[o[4]],
         agency: cube.agencies[o[5]],
@@ -148,8 +179,8 @@ export function buildDataset(current: SalesCube, prior: SalesCube | null, months
       });
     }
   };
-  add(current, 0);
-  if (prior) add(prior, 1);
+  for (const cube of cur) add(cube, 0);
+  for (const cube of pri) add(cube, 1);
   return data;
 }
 

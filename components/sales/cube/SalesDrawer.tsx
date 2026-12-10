@@ -24,7 +24,7 @@ import {
   type Filter,
   type SortKey,
 } from "./engine";
-import { BreakdownList, Delta, Num, TrendBars, percent1, wholeNumber } from "./parts";
+import { BreakdownList, Delta, Num, TrendBars, percent1, useCompare, wholeNumber } from "./parts";
 import { useSalesOrder } from "./useSalesCube";
 
 /** One step of a drill-down: the filters so far and what the step is looking at. */
@@ -140,6 +140,7 @@ export default function SalesDrawer({
 /* ── A filtered slice: figures, trend, breakdowns, orders ─────────────── */
 
 function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; view: DrillView; push: (v: DrillView) => void }) {
+  const cmp = useCompare();
   const scoped = useMemo(() => applyFilters(facts, view.filters), [facts, view.filters]);
   const t = useMemo(() => totals(scoped), [scoped]);
   const months = useMemo(() => {
@@ -198,13 +199,13 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
         </div>
 
         <dl className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-brand-100 bg-brand-100">
-          <Stat label="Revenue" value={<Num fromZero value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} last year` : undefined} />
-          <Stat label="Orders" value={<Num fromZero value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={t.priorOrders ? `${t.priorOrders.toLocaleString()} last year` : undefined} />
+          <Stat label="Revenue" value={<Num fromZero value={t.rev} format={money} />} delta={<Delta now={t.rev} before={t.prior} />} sub={t.prior ? `${money(t.prior)} ${cmp.short}` : undefined} />
+          <Stat label="Orders" value={<Num fromZero value={t.orders} format={wholeNumber} />} delta={<Delta now={t.orders} before={t.priorOrders} format={wholeNumber} />} sub={t.priorOrders ? `${t.priorOrders.toLocaleString()} ${cmp.short}` : undefined} />
           <Stat
             label="Average order"
             value={<Num fromZero value={t.orders ? t.rev / t.orders : 0} format={money} />}
             delta={<Delta now={t.orders ? t.rev / t.orders : 0} before={t.priorOrders ? t.prior / t.priorOrders : 0} />}
-            sub={t.priorOrders ? `${money(t.prior / t.priorOrders)} last year` : undefined}
+            sub={t.priorOrders ? `${money(t.prior / t.priorOrders)} ${cmp.short}` : undefined}
           />
           <Stat label="Units" value={<Num fromZero value={t.units} format={wholeNumber} />} delta={<Delta now={t.units} before={t.priorUnits} format={wholeNumber} />} sub={t.units ? `${money(t.rev / t.units)} a unit` : undefined} />
           <Stat
@@ -262,7 +263,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
           <div className="mt-2 flex items-center justify-between px-5">
             <span className="text-[11px] text-ink-muted">
               {rows.length.toLocaleString()} {DIM_PLURAL[active]}
-              {sort !== "largest" ? ` ${sort} against last year` : ""}. Click one to go deeper.
+              {sort !== "largest" ? ` ${sort} against ${cmp.short}` : ""}. Click one to go deeper.
             </span>
             <Segmented
               label="Order rows by"
@@ -289,7 +290,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
                 onPick={(value) => push({ filters: [...view.filters, { dim: active, value }] })}
               />
             ) : (
-              <p className="px-5 py-6 text-center text-xs text-ink-muted">Nothing is {sort} here against the same months last year.</p>
+              <p className="px-5 py-6 text-center text-xs text-ink-muted">Nothing is {sort} here against {cmp.short}.</p>
             )}
           </div>
           {rows.length > shown && <More onClick={() => setShown(shown + 100)} label={`Show more (${(rows.length - shown).toLocaleString()} left)`} />}
@@ -324,7 +325,7 @@ function ScopeView({ data, facts, view, push }: { data: Dataset; facts: Fact[]; 
               {!orders.length && (
                 <tr>
                   <td colSpan={5} className="px-5 py-6 text-center text-xs text-ink-muted">
-                    No orders in this period. Any figures above are from the same months last year.
+                    No orders in this period. Any figures above are from {cmp.short}.
                   </td>
                 </tr>
               )}
@@ -352,10 +353,11 @@ function Stat({ label, value, delta, sub }: { label: string; value: React.ReactN
 
 /** Change between two percentages, in points. */
 export function Points({ now, before }: { now: number; before: number }) {
+  const cmp = useCompare();
   const pts = (now - before) * 100;
   if (Math.abs(pts) < 0.05) return null;
   return (
-    <span className={clsx("font-medium tabular-nums", pts >= 0 ? "text-emerald-700" : "text-red-600")} title={`${(before * 100).toFixed(1)}% in the same months last year`}>
+    <span className={clsx("font-medium tabular-nums", pts >= 0 ? "text-emerald-700" : "text-red-600")} title={`${(before * 100).toFixed(1)}% ${cmp.span}`}>
       {pts >= 0 ? "▲" : "▼"} {Math.abs(pts).toFixed(1)} pts
     </span>
   );

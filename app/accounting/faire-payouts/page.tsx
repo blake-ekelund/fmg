@@ -2,6 +2,7 @@
 
 import { TableSkeleton } from "@/components/Skeletons";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SHIFT_SELECT_HINT, setMany, useShiftSelect } from "@/lib/useShiftSelect";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, FileSpreadsheet, Loader2, RefreshCw, Search } from "lucide-react";
@@ -147,13 +148,12 @@ export default function FairePayoutsPage() {
   const openCount = payments.filter((p) => !p.qboEnteredAt).length;
   const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.displayId));
 
-  const toggle = (order: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (next.has(order)) next.delete(order);
-      else next.add(order);
-      return next;
-    });
+  // Shift + click does the same to every row between the last box and this one.
+  const { noteClick, rangeFor } = useShiftSelect();
+  const toggle = (order: string) => {
+    const ids = rangeFor(order, visible.map((p) => p.displayId));
+    setSelected((s) => setMany(s, ids, !s.has(order)));
+  };
 
   const btn =
     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium bg-white ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40 disabled:pointer-events-none";
@@ -320,6 +320,8 @@ export default function FairePayoutsPage() {
                         aria-label={`Select ${p.retailer}, order ${p.displayId}`}
                         className="h-4 w-4 accent-[#0b2a4a]"
                         checked={selected.has(p.displayId)}
+                        title={SHIFT_SELECT_HINT}
+                        onClick={noteClick}
                         onChange={() => toggle(p.displayId)}
                       />
                     </td>

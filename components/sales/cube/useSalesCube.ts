@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { SalesCube, SalesOrderDetail } from "@/lib/salesCube";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { getTrailingMonths, ym } from "../constants";
-import { buildDataset, type Dataset } from "./engine";
+import { buildDataset, type Dataset, type DatasetOptions, type DateRange } from "./engine";
+import { monthKeys, monthWindows, monthsApart } from "./periods";
 
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -34,56 +35,67 @@ function loadWindow(from: string, until: string): Promise<SalesCube> {
   return cube;
 }
 
-/**
- * Every sales line for the twelve months ending at (year, month), and for the
- * twelve before them. `month` is 1 to 12. The comparison year arrives second
- * and the page fills in its year-over-year figures when it lands. While a new
- * period loads, the last one stays on screen.
- */
-export function useSalesCube(year: number, month: number) {
-  const [current, setCurrent] = useState<SalesCube | null>(null);
-  const [prior, setPrior] = useState<SalesCube | null>(null);
-  const [failed, setFailed] = useState<{ from: string; message: string } | null>(null);
+/** Chosen dates for the period and for what it is compared with (both inclusive). */
+export type CustomSpan = { range: DateRange; compare: DateRange };
 
-  const span = useMemo(() => {
+type Win = { from: string; until: string };
+type Plan = { key: string; cur: Win[]; prior: Win[]; months: string[]; opts: DatasetOptions };
+
+/**
+ * Every sales line for a period and for the period it is compared with.
+ *
+ * Without `custom`: the twelve months ending at (year, month) against the
+ * twelve before them; `month` is 1 to 12. With `custom`: exactly those dates
+ * against exactly those. The comparison arrives second and the page fills in
+ * its change figures when it lands. While a new period loads, the last one
+ * stays on screen.
+ */
+export function useSalesCube(year: number, month: number, custom: CustomSpan | null = null) {
+  const [current, setCurrent] = useState<{ plan: Plan; cubes: SalesCube[] } | null>(null);
+  const [prior, setPrior] = useState<{ key: string; cubes: SalesCube[] } | null>(null);
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
+
+  const customKey = custom ? [custom.range.from, custom.range.to, custom.compare.from, custom.compare.to].join("|") : "";
+  const plan: Plan = useMemo(() => {
+    if (customKey) {
+      const [from, to, cFrom, cTo] = customKey.split("|");
+      const range = { from, to };
+      const compare = { from: cFrom, to: cTo };
+      return { key: customKey, cur: monthWindows(range), prior: monthWindows(compare), months: monthKeys(range), opts: { range, compare, shift: monthsApart(cFrom, from) } };
+    }
     const end = new Date(year, month, 1); // first of the month after the window
-    return {
-      until: ym(end.getFullYear(), end.getMonth()),
-      from: ym(end.getFullYear() - 1, end.getMonth()),
-      priorFrom: ym(end.getFullYear() - 2, end.getMonth()),
-      months: getTrailingMonths(year, month),
-    };
-  }, [year, month]);
+    const until = ym(end.getFullYear(), end.getMonth());
+    const from = ym(end.getFullYear() - 1, end.getMonth());
+    const priorFrom = ym(end.getFullYear() - 2, end.getMonth());
+    return { key: `${from}|${until}`, cur: [{ from, until }], prior: [{ from: priorFrom, until: from }], months: getTrailingMonths(year, month), opts: {} };
+  }, [year, month, customKey]);
 
   useEffect(() => {
     let cancelled = false;
-    loadWindow(span.from, span.until)
-      .then((cube) => !cancelled && setCurrent(cube))
-      .catch((e: Error) => !cancelled && setFailed({ from: span.from, message: e.message }));
-    loadWindow(span.priorFrom, span.from)
-      .then((cube) => !cancelled && setPrior(cube))
+    Promise.all(plan.cur.map((w) => loadWindow(w.from, w.until)))
+      .then((cubes) => !cancelled && setCurrent({ plan, cubes }))
+      .catch((e: Error) => !cancelled && setFailed({ key: plan.key, message: e.message }));
+    Promise.all(plan.prior.map((w) => loadWindow(w.from, w.until)))
+      .then((cubes) => !cancelled && setPrior({ key: plan.key, cubes }))
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [span]);
+  }, [plan]);
 
-  // What is on screen is whatever window last arrived; its own months go with it.
+  // What is on screen is whatever period last arrived; its own months and dates go with it.
   const data: Dataset | null = useMemo(() => {
     if (!current) return null;
-    const end = new Date(Number(current.until.slice(0, 4)), Number(current.until.slice(5, 7)) - 1, 1);
-    end.setMonth(end.getMonth() - 1);
-    const months = current.from === span.from ? span.months : getTrailingMonths(end.getFullYear(), end.getMonth() + 1);
-    return buildDataset(current, prior && prior.until === current.from ? prior : null, months);
-  }, [current, prior, span]);
+    return buildDataset(current.cubes, prior && prior.key === current.plan.key ? prior.cubes : null, current.plan.months, current.plan.opts);
+  }, [current, prior]);
 
-  const error = failed && failed.from === span.from ? failed.message : null;
-  const arrived = current?.from === span.from;
+  const error = failed && failed.key === plan.key ? failed.message : null;
+  const arrived = current?.plan.key === plan.key;
   return {
     data,
     loading: !arrived && !error,
     error,
-    comparing: !!prior && !!current && prior.until === current.from,
+    comparing: !!prior && !!current && prior.key === current.plan.key,
   };
 }
 

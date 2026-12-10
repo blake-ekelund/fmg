@@ -105,6 +105,7 @@ export default function CustomersTable({
   viewMode = "wholesale",
   selectedIds,
   onToggleSelect,
+  onSelectClick,
   onToggleAll,
   suppression,
   quality,
@@ -120,6 +121,8 @@ export default function CustomersTable({
   viewMode?: CustomerViewMode;
   selectedIds?: Set<string>;
   onToggleSelect?: (id: string) => void;
+  /** Called on a row box's click, before its change, so the page can see Shift. */
+  onSelectClick?: (e: { shiftKey: boolean }) => void;
   onToggleAll?: () => void;
   /** Email-suppression maps from the page (shared with its filter). */
   suppression: SuppressionMaps;
@@ -192,7 +195,9 @@ export default function CustomersTable({
         <input
           type="checkbox"
           checked={selectedIds.has(id)}
+          onClick={onSelectClick}
           onChange={() => onToggleSelect(id)}
+          title={onSelectClick ? "Hold Shift and click another box to select everything in between" : undefined}
           aria-label={selectedIds.has(id) ? `Unselect ${name}` : `Select ${name}`}
           className="align-middle"
         />
