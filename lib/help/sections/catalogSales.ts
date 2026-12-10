@@ -535,6 +535,44 @@ Use the **All / NI / Sassy** switch in the top bar.
 - The separate Wholesale and D2C pages are gone; old links to them open this page with the switch already set.`,
   },
 
+  /* ──────────────────────────── Store Finder ─────────────────────────────── */
+  {
+    path: "/sales/stores",
+    title: "Store Finder",
+    section: "Sales",
+    summary:
+      "Type a SKU and a zip code, city or state to list the wholesale stores there that bought it, with address, phone, rep, units and last order date.",
+    body: `## What it's for
+Answering "which stores near here carry this product?". It lists wholesale stores by where their orders shipped and what was on them. Visible to owner, admin, full-access users, sales and customer care. It shows no prices or revenue.
+
+## What's on the page
+- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), **Ordered in the last 12 months** or **the last 2 years**, a sort order, and **Download**.
+- One row per store: name (and the billed account, when a chain's shop has its own name), address, phone, rep and agency, the products it bought, units and last order date.
+
+## How to…
+### Find stores near a shopper that carry a product
+1. Type the SKU, or part of the product name or fragrance, in the first box.
+2. Type the shopper's zip code in the second box. Stores in that exact zip come first, then stores in the same postal area (the same first three digits).
+3. To widen the area, type only the first three digits of the zip, or type the city or the state instead.
+
+### List every store in a city or state
+1. Leave the product box empty and type the city ("Austin" or "Austin, TX") or the state ("Texas" or "TX").
+
+### List every store that carries a product
+1. Type the SKU and leave the place box empty.
+
+### Get the list into a spreadsheet
+1. Click **Download**. You get every store in the list, not only the page on screen.
+
+## Good to know
+- Wholesale accounts only. Online D2C orders from the storefronts and Amazon orders are never included.
+- A store is here only if it received a completed wholesale order in the last two years. A store that last ordered a product before the period you picked is left out, since it may no longer stock it.
+- The place is where the order shipped, so a chain shows one row per shop it ships to.
+- There is no distance in miles: "near" means the same zip or the same three-digit postal area.
+- The brand switch in the top bar narrows the products to NI or Sassy.
+- Your search is kept in the address bar, so a result can be bookmarked or shared.`,
+  },
+
   /* ──────────────────────────── Rep Directory ────────────────────────────── */
   {
     path: "/sales-team",

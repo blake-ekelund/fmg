@@ -40,6 +40,7 @@ import {
   History,
   Lightbulb,
   PackagePlus,
+  MapPin,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -152,6 +153,15 @@ export const navSections: readonly NavSection[] = [
         href: "/sales",
         icon: TrendingUp,
         roles: [...FULL_ACCESS, "sales"],
+      },
+      {
+        // Type a SKU and a zip, city or state: the wholesale stores there that
+        // bought it (lib/storeFinder.ts). No money on the page, so customer
+        // care can use it to tell a shopper where to buy.
+        label: "Store Finder",
+        href: "/sales/stores",
+        icon: MapPin,
+        roles: [...FULL_ACCESS, "sales", "operations"],
       },
     ],
   },

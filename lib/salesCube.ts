@@ -15,7 +15,7 @@
  */
 import { supabaseServer } from "@/lib/supabaseServer";
 
-const D2C_IDS = new Set(["12345", "12483", "13704"]);
+export const D2C_IDS = new Set(["12345", "12483", "13704"]);
 const PAGE = 1000;
 const PARALLEL = 10;
 
@@ -111,7 +111,7 @@ async function inBatches<T>(jobs: (() => Promise<T>)[]): Promise<T[]> {
 }
 
 /** Every row of a filtered read: count first, then the pages side by side. */
-async function readAll<T>(
+export async function readAll<T>(
   table: string,
   columns: string,
   order: string,

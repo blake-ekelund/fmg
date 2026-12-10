@@ -14,6 +14,7 @@ import {
   Boxes,
   TrendingUp,
   KanbanSquare,
+  MapPin,
 } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
@@ -53,6 +54,7 @@ const PAGE_RESULTS: SearchResult[] = [
   { id: "p-inventory", category: "pages", title: "Inventory", subtitle: "Forecast and current stock", href: "/inventory", icon: Boxes },
   { id: "p-customers", category: "pages", title: "Customer List", subtitle: "View all customers", href: "/customers", icon: Users },
   { id: "p-sales", category: "pages", title: "Sales Analysis", subtitle: "Revenue and trend data", href: "/sales", icon: TrendingUp },
+  { id: "p-store-finder", category: "pages", title: "Store Finder", subtitle: "Stores that carry a product near a zip, city or state", href: "/sales/stores", icon: MapPin },
   { id: "p-marketing", category: "pages", title: "Social Media", subtitle: "Content calendar and planning", href: "/marketing", icon: Hash },
   { id: "p-tasks", category: "pages", title: "Task List", subtitle: "Manage workspace tasks", href: "/task-list", icon: KanbanSquare },
 ];

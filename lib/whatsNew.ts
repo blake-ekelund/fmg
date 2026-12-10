@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-10-store-finder",
+    date: "2026-12-10",
+    title: "Store Finder: which stores near a zip carry a product",
+    body:
+      "A new page under Sales. Type a SKU, product name or fragrance, and a zip code, city or state, and get the wholesale stores there that bought it: address, phone, rep, units and last order date. Either box works alone, and Download gives you the list as a spreadsheet.",
+    href: "/sales/stores",
+    linkLabel: "Open Store Finder",
+  },
+  {
     id: "2026-12-10-sales-custom-dates",
     date: "2026-12-10",
     title: "Sales: pick your own dates and what to compare with",
