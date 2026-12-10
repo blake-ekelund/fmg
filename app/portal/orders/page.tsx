@@ -113,15 +113,26 @@ export default function PortalOrders() {
   const [picked, setPicked] = useState<Map<string, PortalOrder>>(() => new Map());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  function togglePick(o: PortalOrder) {
+  // The last box ticked or unticked, and whether Shift was down on this click:
+  // Shift + click does the same to every order between the two.
+  const lastPick = useRef<string | null>(null);
+  const shiftDown = useRef(false);
+  function togglePick(o: PortalOrder, list: PortalOrder[]) {
     if (!o.num) return;
     setSaveError(null);
+    const turnOn = !picked.has(o.num);
+    const from = shiftDown.current && lastPick.current ? list.findIndex((x) => x.num === lastPick.current) : -1;
+    const to = list.findIndex((x) => x.num === o.num);
+    const range = from >= 0 && to >= 0 ? list.slice(Math.min(from, to), Math.max(from, to) + 1) : [o];
     setPicked((m) => {
       const next = new Map(m);
-      if (next.has(o.num!)) next.delete(o.num!);
-      else next.set(o.num!, o);
+      for (const x of range) {
+        if (turnOn) next.set(x.num!, x);
+        else next.delete(x.num!);
+      }
       return next;
     });
+    lastPick.current = o.num;
   }
   async function saveTogether() {
     const list = [...picked.values()];
@@ -317,6 +328,7 @@ export default function PortalOrders() {
                 {" · "}
                 {usd([...picked.values()].reduce((s, o) => s + (o.totalprice ?? 0), 0))} in all
               </span>
+              <span className="ml-3 hidden text-xs text-gray-400 sm:inline">Tip: hold Shift and click to select a run</span>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <button
@@ -400,14 +412,18 @@ export default function PortalOrders() {
                   className={`transition hover:bg-gray-50 ${o.num ? "cursor-pointer" : ""} ${o.num && picked.has(o.num) ? "bg-brand-50/70" : ""}`}
                 >
                   {/* Its own click target: ticking a row never opens the invoice. */}
-                  <td className="w-10 py-3 pl-4" onClick={(e) => e.stopPropagation()}>
+                  <td className="w-10 select-none py-3 pl-4" onClick={(e) => e.stopPropagation()}>
                     {o.num && (
                       <input
                         type="checkbox"
                         aria-label={`Select order ${o.num}`}
+                        title="Hold Shift and click another box to select everything in between"
                         className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-[var(--color-brand-700)]"
                         checked={picked.has(o.num)}
-                        onChange={() => togglePick(o)}
+                        onClick={(e) => {
+                          shiftDown.current = e.shiftKey;
+                        }}
+                        onChange={() => togglePick(o, walkable)}
                       />
                     )}
                   </td>
