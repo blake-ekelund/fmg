@@ -1,20 +1,20 @@
 "use client";
 
 import { ListSkeleton } from "@/components/Skeletons";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
   Download,
   Mail,
   MapPin,
-  Package,
   Phone,
 } from "@/components/portal/icons";
-import { downloadInvoice } from "@/components/portal/invoiceDownload";
+import { downloadInvoice, downloadInvoicesTogether, SAVE_TOGETHER_MAX } from "@/components/portal/invoiceDownload";
+import InvoiceViewer from "@/components/portal/InvoiceViewer";
 import {
   portalGet,
   portalHref,
@@ -24,7 +24,6 @@ import {
   type PortalContact,
   type PortalCustomer,
   type PortalOrder,
-  type PortalOrderItem,
 } from "@/components/portal/api";
 import ChannelIcon from "@/components/portal/ChannelIcon";
 import { properCase } from "@/lib/textCase";
@@ -300,7 +299,7 @@ export default function PortalCustomerDetail() {
         </p>
       </div>
 
-      {/* Open orders — expandable to line items */}
+      {/* Open orders: click one for its invoice, tick several to save together */}
       <OrdersSection
         title="Open orders"
         subtitle="Estimates and orders not yet completed."
@@ -308,7 +307,7 @@ export default function PortalCustomerDetail() {
         emptyText="No open orders."
       />
 
-      {/* Completed orders — expandable to line items */}
+      {/* Completed orders: same */}
       <OrdersSection
         title="Completed orders"
         subtitle="Fulfilled and closed orders."
@@ -324,8 +323,9 @@ export default function PortalCustomerDetail() {
 }
 
 /**
- * A titled section of orders whose rows expand to reveal line items.
- * `orders === undefined` means still loading.
+ * A titled list of the customer's orders. Clicking a row opens its invoice,
+ * with Previous / Next through the list; ticking rows offers "Save together"
+ * (one document with a summary page). `orders === undefined` = still loading.
  */
 function OrdersSection({
   title,
@@ -342,27 +342,86 @@ function OrdersSection({
   limit?: number;
   allOrdersHref?: string;
 }) {
-  const shown = limit ? orders?.slice(0, limit) : orders;
+  const shown = useMemo(() => (limit ? orders?.slice(0, limit) : orders) ?? [], [orders, limit]);
   const hidden = orders && limit ? Math.max(orders.length - limit, 0) : 0;
+  // Only orders with a number have an invoice to open or save.
+  const walkable = useMemo(() => shown.filter((o) => !!o.num), [shown]);
+
+  const [openNum, setOpenNum] = useState<string | null>(null);
+  const openIndex = openNum ? walkable.findIndex((o) => o.num === openNum) : -1;
+
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Shift + click ticks (or unticks) the whole run back to the last box used.
+  const lastPick = useRef<string | null>(null);
+  const shiftDown = useRef(false);
+
+  function toggle(num: string) {
+    setSaveError(null);
+    const turnOn = !picked.has(num);
+    const from = shiftDown.current && lastPick.current ? walkable.findIndex((o) => o.num === lastPick.current) : -1;
+    const to = walkable.findIndex((o) => o.num === num);
+    const run = from >= 0 && to >= 0 ? walkable.slice(Math.min(from, to), Math.max(from, to) + 1).map((o) => o.num!) : [num];
+    setPicked((prev) => {
+      const next = new Set(prev);
+      for (const n of run) {
+        if (turnOn) next.add(n);
+        else next.delete(n);
+      }
+      return next;
+    });
+    lastPick.current = num;
+  }
+
+  const pickedOrders = walkable.filter((o) => picked.has(o.num!));
+  const allPicked = walkable.length > 0 && pickedOrders.length === walkable.length;
+
+  async function saveTogether() {
+    if (pickedOrders.length > SAVE_TOGETHER_MAX) {
+      setSaveError(`That's ${pickedOrders.length} invoices. Save ${SAVE_TOGETHER_MAX} or fewer at a time: untick some and try again.`);
+      return;
+    }
+    setSaving(true);
+    setSaveError(await downloadInvoicesTogether(pickedOrders.map((o) => ({ num: o.num!, total: o.totalprice ?? 0 }))));
+    setSaving(false);
+  }
+
+  const box = "h-4 w-4 cursor-pointer rounded border-gray-300 accent-[var(--color-brand-700)]";
 
   return (
     <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-      <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5">
-        <div>
-          <h2 className="text-sm font-semibold text-gray-900">
-            {title}
-            {orders && orders.length > 0 && (
-              <span className="ml-1.5 text-xs font-normal text-gray-400">
-                {orders.length}
-              </span>
-            )}
-          </h2>
-          <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>
+      <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-3.5">
+        <div className="flex items-center gap-3">
+          {walkable.length > 1 && (
+            <input
+              type="checkbox"
+              aria-label={`Select every order under ${title}`}
+              title="Select all of these"
+              className={box}
+              checked={allPicked}
+              onChange={(e) => {
+                setSaveError(null);
+                setPicked(e.target.checked ? new Set(walkable.map((o) => o.num!)) : new Set());
+              }}
+            />
+          )}
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">
+              {title}
+              {orders && orders.length > 0 && (
+                <span className="ml-1.5 text-xs font-normal text-gray-400">
+                  {orders.length}
+                </span>
+              )}
+            </h2>
+            <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>
+          </div>
         </div>
         {allOrdersHref && (
           <Link
             href={allOrdersHref}
-            className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-800"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-800"
           >
             All orders
             <ArrowRight size={12} />
@@ -370,12 +429,95 @@ function OrdersSection({
         )}
       </div>
 
+      {/* Save together: shows once an order is ticked */}
+      {pickedOrders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-100 bg-brand-50/60 px-5 py-2.5">
+          <div className="text-sm text-gray-700">
+            <span className="font-semibold text-gray-900">
+              {pickedOrders.length} invoice{pickedOrders.length === 1 ? "" : "s"} selected
+            </span>
+            <span className="text-gray-500">
+              {" · "}
+              {usd(pickedOrders.reduce((s, o) => s + (o.totalprice ?? 0), 0))} in all
+            </span>
+          </div>
+          <div className="ml-auto flex items-center gap-3">
+            <button
+              onClick={() => {
+                setPicked(new Set());
+                setSaveError(null);
+              }}
+              className="text-xs font-medium text-gray-500 underline underline-offset-2 hover:text-gray-800"
+            >
+              Clear
+            </button>
+            <button
+              onClick={saveTogether}
+              disabled={saving}
+              title="One document: a summary page that adds them up, then each invoice on its own page"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-gray-700 disabled:cursor-wait disabled:opacity-60"
+            >
+              <Download size={14} />
+              {saving ? "Gathering…" : "Save together"}
+            </button>
+          </div>
+          {saveError && <p className="w-full text-xs text-red-600">{saveError}</p>}
+        </div>
+      )}
+
       {orders === undefined ? (
         <ListSkeleton rows={4} avatar={false} />
-      ) : shown && shown.length > 0 ? (
+      ) : shown.length > 0 ? (
         <ul className="divide-y divide-gray-50">
           {shown.map((o) => (
-            <OrderRow key={`${o.id}-${o.num}`} order={o} />
+            <li
+              key={`${o.id}-${o.num}`}
+              className={`flex items-center transition hover:bg-gray-50 ${o.num && picked.has(o.num) ? "bg-brand-50/70" : ""}`}
+            >
+              {/* Its own click target: ticking a row never opens the invoice. */}
+              <div className="flex w-10 shrink-0 select-none items-center pl-5">
+                {o.num && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select order ${o.num}`}
+                    title="Hold Shift and click another box to select everything in between"
+                    className={box}
+                    checked={picked.has(o.num)}
+                    onClick={(e) => {
+                      shiftDown.current = e.shiftKey;
+                    }}
+                    onChange={() => toggle(o.num!)}
+                  />
+                )}
+              </div>
+              <button
+                onClick={() => o.num && setOpenNum(o.num)}
+                disabled={!o.num}
+                title={o.num ? "Open the invoice" : undefined}
+                className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-2 pr-3 text-left"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-gray-900">{o.num ?? "—"}</div>
+                  <div className="text-xs text-gray-500">
+                    {o.status} · {shortDate(o.effective_date)}
+                    {o.customerpo ? ` · PO ${o.customerpo}` : ""}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right text-sm tabular-nums text-gray-900">
+                  {usd(o.totalprice)}
+                </div>
+              </button>
+              {o.num && (
+                <button
+                  onClick={() => downloadInvoice(o.num!)}
+                  title="Download invoice"
+                  aria-label={`Download invoice for order ${o.num}`}
+                  className="mr-3 shrink-0 rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-800"
+                >
+                  <Download size={15} />
+                </button>
+              )}
+            </li>
           ))}
         </ul>
       ) : (
@@ -387,106 +529,20 @@ function OrdersSection({
           {hidden} more not shown{allOrdersHref ? " — see all orders" : ""}.
         </div>
       )}
-    </section>
-  );
-}
 
-/** One order row that expands to fetch and show its line items on first open. */
-function OrderRow({ order }: { order: PortalOrder }) {
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<PortalOrderItem[] | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  async function toggle() {
-    const next = !open;
-    setOpen(next);
-    // Lazy-load items the first time the row is opened.
-    if (next && items === null && order.num) {
-      setLoading(true);
-      try {
-        const d = await portalGet<{ items: PortalOrderItem[] }>(
-          `/api/portal/orders?num=${encodeURIComponent(order.num)}`,
-        );
-        setItems(d.items ?? []);
-      } catch {
-        setItems([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-  }
-
-  return (
-    <li>
-      <div className="flex items-center transition hover:bg-gray-50">
-        <button
-          onClick={toggle}
-          aria-expanded={open}
-          className="flex flex-1 items-center gap-3 px-5 py-3 text-left"
-        >
-          <ChevronDown
-            size={14}
-            className={`shrink-0 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-gray-900">{order.num}</div>
-            <div className="text-xs text-gray-500">
-              {order.status} · {shortDate(order.effective_date)}
-              {order.customerpo ? ` · PO ${order.customerpo}` : ""}
-            </div>
-          </div>
-          <div className="shrink-0 text-right text-sm tabular-nums text-gray-900">
-            {usd(order.totalprice)}
-          </div>
-        </button>
-        {order.num && (
-          <button
-            onClick={() => downloadInvoice(order.num!)}
-            title="Download invoice"
-            aria-label={`Download invoice for order ${order.num}`}
-            className="mr-3 shrink-0 rounded-md p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-800"
-          >
-            <Download size={15} />
-          </button>
+      {/* Sent up to the portal shell: inside this card it would be clipped to
+          the card (a frosted box holds its fixed children in). */}
+      {openIndex >= 0 &&
+        createPortal(
+          <InvoiceViewer
+            orders={walkable}
+            index={openIndex}
+            onIndex={(i) => setOpenNum(walkable[i]?.num ?? null)}
+            onClose={() => setOpenNum(null)}
+          />,
+          document.querySelector(".portal-ni") ?? document.body,
         )}
-      </div>
-
-      {open && (
-        <div className="bg-gray-50/60 px-5 pb-4 pl-12">
-          {loading ? (
-            <ListSkeleton rows={2} avatar={false} className="py-2" />
-          ) : items && items.length > 0 ? (
-            <div className="space-y-1.5 py-2">
-              {items.map((it, i) => (
-                <div
-                  key={`${it.productnum}-${it.solineitem}-${i}`}
-                  className="flex items-start gap-2.5 rounded-lg border border-gray-100 bg-white p-2.5"
-                >
-                  <Package size={14} className="mt-0.5 shrink-0 text-gray-300" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm text-gray-900">
-                      {it.description || it.productnum || "—"}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {(it.qtyfulfilled ?? 0).toLocaleString()} of{" "}
-                      {(it.qtyordered ?? 0).toLocaleString()} shipped
-                      {it.productnum ? ` · ${it.productnum}` : ""}
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-sm tabular-nums text-gray-700">
-                    {usd(it.totalprice)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="py-3 text-xs text-gray-400">
-              No line items on file for this order.
-            </p>
-          )}
-        </div>
-      )}
-    </li>
+    </section>
   );
 }
 

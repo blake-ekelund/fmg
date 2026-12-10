@@ -31,6 +31,7 @@ import {
   PanelsTopLeft,
   Calculator,
   Landmark,
+  HandCoins,
   Warehouse,
   Link2,
   CalendarCheck,
@@ -331,6 +332,13 @@ export const navSections: readonly NavSection[] = [
     label: "Accounting",
     icon: Calculator,
     items: [
+      {
+        // What each customer owes, by age, from QuickBooks' A/R Aging Summary; feeds the rep portal.
+        label: "A/R",
+        href: "/accounting/ar",
+        icon: HandCoins,
+        roles: ["owner", "admin"],
+      },
       {
         label: "Amazon Payments",
         href: "/accounting/amazon-payments",
