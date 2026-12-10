@@ -3,7 +3,7 @@
 import { PageSkeleton } from "@/components/Skeletons";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Users, DollarSign, TrendingUp } from "@/components/portal/icons";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Users, DollarSign, TrendingUp } from "@/components/portal/icons";
 import { portalGet, portalHref, usd, shortDate, type PortalSummary } from "@/components/portal/api";
 import { properCase } from "@/lib/textCase";
 import DashboardHero, { useFragrance } from "@/components/dashboard/DashboardHero";
@@ -60,15 +60,19 @@ export default function PortalDashboard() {
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {/* Customers — count with its health split in the same card */}
+        {/* Customers — count with its health split in the same card. The
+            count opens the full list; each chip opens that group. */}
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
-          <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
-            <Users className="h-4 w-4" />
-            Customers
-          </div>
-          <div className="mt-2 text-2xl font-semibold text-gray-900">
-            {kpis.customers.toLocaleString()}
-          </div>
+          <Link href={portalHref("/portal/customers")} className="group block" title="See all customers">
+            <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
+              <Users className="h-4 w-4" />
+              Customers
+              <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold text-gray-900">
+              {kpis.customers.toLocaleString()}
+            </div>
+          </Link>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <HealthChip label="Active" value={kpis.active} tone="active" />
             <HealthChip label="At risk" value={kpis.at_risk} tone="at_risk" />
@@ -80,10 +84,11 @@ export default function PortalDashboard() {
         </div>
 
         {/* 2026 sales YTD — compared to the SAME window last year */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+        <Link href={portalHref("/portal/orders")} title="See your orders" className="group block rounded-2xl border border-gray-200 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
             <DollarSign className="h-4 w-4" />
             2026 sales · YTD
+            <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
           </div>
           <div className="mt-2 text-2xl font-semibold text-gray-900">
             {usd(kpis.sales_2026)}
@@ -103,13 +108,14 @@ export default function PortalDashboard() {
               vs. {usd(kpis.sales_2025_ytd)} through {kpis.ytd_through} 2025
             </span>
           </div>
-        </div>
+        </Link>
 
         {/* Year over year — full-year 2025 vs 2026 YTD, and where 2026 is pacing */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-4">
+        <Link href={portalHref("/portal/customers")} title="See sales by customer" className="group block rounded-2xl border border-gray-200 bg-white p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
             <TrendingUp className="h-4 w-4" />
             Year over year
+            <ArrowRight className="ml-auto h-3.5 w-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-semibold text-gray-900">
@@ -127,7 +133,7 @@ export default function PortalDashboard() {
               style={{ width: `${Math.min(kpis.pct_of_2025 ?? 0, 100)}%` }}
             />
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Monthly trend */}
@@ -146,7 +152,12 @@ export default function PortalDashboard() {
             <p className="py-6 text-center text-sm text-gray-400">No customers found for your agency yet.</p>
           )}
           {topCustomers.map((c) => (
-            <div key={c.customerid} className="flex items-center justify-between py-2.5">
+            <Link
+              key={c.customerid}
+              href={portalHref(`/portal/customers?q=${encodeURIComponent(properCase(c.name))}`)}
+              title={`Open ${properCase(c.name)} in Customers`}
+              className="-mx-2 flex items-center justify-between rounded-lg px-2 py-2.5 transition hover:bg-white/70"
+            >
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium text-gray-900">{properCase(c.name)}</div>
                 <div className="text-xs text-gray-400">
@@ -157,7 +168,7 @@ export default function PortalDashboard() {
                 <div className="text-sm font-semibold text-gray-900">{usd(c.sales_2026)}</div>
                 <div className="text-xs text-gray-400">2025: {usd(c.sales_2025)}</div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </div>
@@ -182,6 +193,9 @@ function MonthlyChart({ monthly }: { monthly: PortalSummary["monthly"] }) {
         <div className="flex items-center gap-4 text-xs text-gray-500">
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-gray-300" />2025</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-gray-900" />2026</span>
+          <Link href={portalHref("/portal/orders")} className="font-medium text-gray-500 hover:text-gray-900">
+            View orders →
+          </Link>
         </div>
       </div>
       <div className="flex items-end gap-1.5 sm:gap-3" style={{ height: 188 }}>
@@ -267,11 +281,13 @@ function HealthChip({
   tone: "active" | "at_risk" | "churned" | "none";
 }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${HEALTH_TONE[tone]}`}
+    <Link
+      href={portalHref(`/portal/customers?status=${tone}`)}
+      title={`See ${label.toLowerCase()} customers`}
+      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition hover:ring-1 hover:ring-current ${HEALTH_TONE[tone]}`}
     >
       <span className="tabular-nums">{value.toLocaleString()}</span>
       {label}
-    </span>
+    </Link>
   );
 }

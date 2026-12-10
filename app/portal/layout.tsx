@@ -203,7 +203,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             disabled={isPreviewer}
             title={isPreviewer ? "Disabled while previewing" : collapsed ? "Log out" : undefined}
             aria-label="Log out"
-            className={`${ROW} ${ROW_IDLE} ${collapsed ? "justify-center px-0" : ""} w-full disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`${ROW} ${collapsed ? "justify-center px-0" : ""} w-full font-medium text-ink hover:bg-brand-900/[0.08] disabled:cursor-not-allowed disabled:opacity-60`}
           >
             <LogOut size={18} className="shrink-0" strokeWidth={1.75} />
             {!collapsed && <span>Log out</span>}
@@ -314,24 +314,17 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 }
 
 function PortalFooter({ tabHref }: { tabHref: (href: string) => string }) {
+  /* The staff app's footer (.app-footer in globals.css): its height matches
+     the foot of the sidebar, so the two rules meet in one line. */
   return (
-      <footer className="border-t border-white/60">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-4 py-6 text-center md:flex-row md:justify-between md:gap-3 md:px-8 md:text-left">
-          <p className="text-xs text-ink-muted">
-            <span className="portal-ni-tagline">Beautifully indulgent. Authentically natural.</span>
-            <span className="mx-2 hidden md:inline">·</span>
-            <span className="block md:inline">© {new Date().getFullYear()} Fragrance Marketing Group</span>
-          </p>
-          <p className="text-xs text-ink-subtle">
-            Rep Portal · Questions?{" "}
-            <Link
-              href={tabHref("/portal/contact")}
-              className="underline underline-offset-2 hover:text-ink-secondary"
-            >
-              Contact us
-            </Link>
-          </p>
-        </div>
-      </footer>
+    <footer className="app-footer">
+      <p className="app-footer-tagline">Authentically natural. Beautifully indulgent.</p>
+      <p className="app-footer-legal">
+        © {new Date().getFullYear()} Fragrance Marketing Group ·{" "}
+        <Link href={tabHref("/portal/contact")} className="underline underline-offset-2 hover:text-ink">
+          Contact us
+        </Link>
+      </p>
+    </footer>
   );
 }

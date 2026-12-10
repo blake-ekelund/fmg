@@ -122,7 +122,10 @@ export default function PortalCustomers() {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  // The dashboard's top customers link here with ?q=<name>.
+  const [search, setSearch] = useState(
+    () => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") ?? ""),
+  );
   // Multi-select account status. Empty set = all (keeps cleared and everything
   // as one state), so the desktop and mobile reads can't disagree.
   // The top bar's alerts link here with ?status=at_risk (or churned / none).
