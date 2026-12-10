@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-10",
     title: "Store Finder: which stores near a zip carry a product",
     body:
-      "A new page under Sales. Type a SKU, product name or fragrance, and a zip code, city or state, and get the wholesale stores there that bought it: address, phone, rep, units and last order date. Either box works alone, and Download gives you the list as a spreadsheet.",
+      "A new page under Sales. Type a SKU, product name or fragrance, and a zip code, city or state, and get the wholesale stores there that ordered it in the last 180 days: address, phone, rep, units and last order date. Each store is marked Likely to have it (ordered in the last 90 days) or Possible (91 to 180 days ago). Either box works alone, and Download gives you the list as a spreadsheet.",
     href: "/sales/stores",
     linkLabel: "Open Store Finder",
   },

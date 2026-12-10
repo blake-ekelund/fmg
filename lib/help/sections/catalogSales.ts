@@ -546,8 +546,8 @@ Use the **All / NI / Sassy** switch in the top bar.
 Answering "which stores near here carry this product?". It lists wholesale stores by where their orders shipped and what was on them. Visible to owner, admin, full-access users, sales and customer care. It shows no prices or revenue.
 
 ## What's on the page
-- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), **Ordered in the last 12 months** or **the last 2 years**, a sort order, and **Download**.
-- One row per store: name (and the billed account, when a chain's shop has its own name), address, phone, rep and agency, the products it bought, units and last order date.
+- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), a period (**Ordered in the last 180 days** to start with; also 90 days, 12 months or 2 years), a sort order, and **Download**.
+- One row per store: name (and the billed account, when a chain's shop has its own name), address, phone, rep and agency, the products it bought, units, last order date, and **Has it now?**: **Likely** when it ordered in the last 90 days, **Possible** when its last order was 91 to 180 days ago, **Unlikely** when older.
 
 ## How to…
 ### Find stores near a shopper that carry a product
@@ -566,7 +566,7 @@ Answering "which stores near here carry this product?". It lists wholesale store
 
 ## Good to know
 - Wholesale accounts only. Online D2C orders from the storefronts and Amazon orders are never included.
-- A store is here only if it received a completed wholesale order in the last two years. A store that last ordered a product before the period you picked is left out, since it may no longer stock it.
+- The list opens on stores that ordered in the last 180 days. **Likely** and **Possible** are a guide from how recently the store ordered, not a stock count: a store that has not reordered in a while may have sold through. Likely stores come first. Pick 12 months or 2 years to go further back; two years is the limit.
 - The place is where the order shipped, so a chain shows one row per shop it ships to.
 - There is no distance in miles: "near" means the same zip or the same three-digit postal area.
 - The brand switch in the top bar narrows the products to NI or Sassy.

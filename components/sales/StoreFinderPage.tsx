@@ -13,13 +13,30 @@ import type { FinderStore, StoreFinderData } from "@/lib/storeFinder";
 import { STATE_CODE, STATE_NAME } from "@/lib/usStates";
 
 const PAGE_SIZE = 50;
-type Months = "12" | "24";
+/**
+ * How far back an order counts. The list opens on 180 days: a store that ordered in the last 90 is likely to
+ * have the product on the shelf, one that last ordered 91 to 180 days ago may have sold through.
+ */
+type Months = "3" | "6" | "12" | "24";
+const PERIOD_DAYS: Record<Months, number> = { "3": 90, "6": 180, "12": 365, "24": 731 };
+/** How likely the store still has it, from the days since it last ordered. */
+type Chance = "likely" | "possible" | "unlikely";
+const CHANCE: Record<Chance, { label: string; cls: string; why: string }> = {
+  likely: { label: "Likely", cls: "bg-emerald-50 text-emerald-700", why: "Ordered in the last 90 days" },
+  possible: { label: "Possible", cls: "bg-amber-50 text-amber-800", why: "Last ordered 91 to 180 days ago, so it may have sold through" },
+  unlikely: { label: "Unlikely", cls: "bg-gray-100 text-gray-600", why: "Last ordered more than 180 days ago" },
+};
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+};
 type Sort = "recent" | "units" | "name";
 const SORT_LABEL: Record<Sort, string> = { recent: "Most recent order first", units: "Most units first", name: "Store name A to Z" };
 /** Roles that can open a customer's page (components/navConfig.ts). */
 const CUSTOMER_ROLES = ["owner", "admin", "user", "sales"];
 
-type Row = { store: FinderStore; units: number; last: number; products: number[]; exactZip: boolean };
+type Row = { store: FinderStore; units: number; last: number; chance: Chance; products: number[]; exactZip: boolean };
 
 /** How the Place box is read: a zip (or the start of one), a whole state, or part of a city. */
 type Place = { kind: "none" } | { kind: "zip"; zip: string } | { kind: "state"; state: string } | { kind: "text"; q: string };
@@ -67,7 +84,10 @@ export default function StoreFinderPage() {
   const [error, setError] = useState<string | null>(null);
   const [product, setProduct] = useState(params.get("sku") ?? "");
   const [place, setPlace] = useState(params.get("near") ?? "");
-  const [months, setMonths] = useState<Months>(params.get("months") === "24" ? "24" : "12");
+  const [months, setMonths] = useState<Months>(() => {
+    const m = params.get("months");
+    return m === "3" || m === "12" || m === "24" ? m : "6";
+  });
   const [sort, setSort] = useState<Sort>("recent");
   const [page, setPage] = useState(0);
 
@@ -92,7 +112,7 @@ export default function StoreFinderPage() {
     const p = new URLSearchParams();
     if (product.trim()) p.set("sku", product.trim());
     if (place.trim()) p.set("near", place.trim());
-    if (months !== "12") p.set("months", months);
+    if (months !== "6") p.set("months", months);
     const qs = p.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
   }, [product, place, months]);
@@ -114,9 +134,9 @@ export default function StoreFinderPage() {
 
   const rows = useMemo(() => {
     if (!data) return [] as Row[];
-    const d = new Date();
-    d.setMonth(d.getMonth() - Number(months));
-    const since = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    const since = daysAgo(PERIOD_DAYS[months]);
+    const likelyFrom = daysAgo(90);
+    const possibleFrom = daysAgo(180);
     const out: Row[] = [];
     for (const store of data.stores) {
       if (!inPlace(store, where)) continue;
@@ -132,7 +152,7 @@ export default function StoreFinderPage() {
       }
       if (!products.length) continue;
       products.sort((a, z) => z[1] - a[1]);
-      out.push({ store, units, last, products: products.map((p) => p[0]), exactZip: where.kind === "zip" && where.zip.length === 5 && store.zip === where.zip });
+      out.push({ store, units, last, chance: last >= likelyFrom ? "likely" : last >= possibleFrom ? "possible" : "unlikely", products: products.map((p) => p[0]), exactZip: where.kind === "zip" && where.zip.length === 5 && store.zip === where.zip });
     }
     out.sort((a, z) => {
       if (a.exactZip !== z.exactZip) return a.exactZip ? -1 : 1;
@@ -152,12 +172,15 @@ export default function StoreFinderPage() {
 
   const searching = !!product.trim();
   const exact = rows.filter((r) => r.exactZip).length;
-  const summary =
+  const likely = rows.filter((r) => r.chance === "likely").length;
+  const chances = rows.length ? `${likely.toLocaleString()} likely to have it, ${(rows.length - likely).toLocaleString()} less sure` : "";
+  const placeSummary =
     where.kind === "zip" && where.zip.length === 5
       ? `${exact.toLocaleString()} in ${where.zip}, ${(rows.length - exact).toLocaleString()} more in the ${where.zip.slice(0, 3)} area`
       : searching && wanted
         ? `${wanted.size.toLocaleString()} matching ${wanted.size === 1 ? "product" : "products"}`
         : undefined;
+  const summary = [chances, placeSummary].filter(Boolean).join(" · ") || undefined;
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const shown = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const productsLabel = (r: Row) => r.products.map((i) => data!.products[i].num);
@@ -168,9 +191,9 @@ export default function StoreFinderPage() {
       const s = String(v);
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const head = ["Store", "Account", "Address", "City", "State", "Zip", "Phone", "Rep", "Rep agency", searching ? "Matching SKUs bought" : "SKUs bought", "Units", "Last order"];
+    const head = ["Store", "Account", "Address", "City", "State", "Zip", "Phone", "Rep", "Rep agency", searching ? "Matching SKUs bought" : "SKUs bought", "Units", "Last order", "Likely to have it"];
     const lines = rows.map((r) =>
-      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, r.store.phone, r.store.rep, r.store.agency, productsLabel(r).join(" "), r.units, dayLabel(r.last)].map(cell).join(","),
+      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, r.store.phone, r.store.rep, r.store.agency, productsLabel(r).join(" "), r.units, dayLabel(r.last), CHANCE[r.chance].label].map(cell).join(","),
     );
     const blob = new Blob([[head.join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -188,6 +211,7 @@ export default function StoreFinderPage() {
     { label: searching ? "Matching products bought" : "Products bought" },
     { label: "Units", className: "text-right" },
     { label: "Last order", className: "text-right" },
+    { label: "Has it now?" },
   ];
 
   const box = (value: string, set: (v: string) => void, placeholder: string, Icon: typeof Search, width: string) => (
@@ -212,6 +236,8 @@ export default function StoreFinderPage() {
         {box(product, setProduct, "SKU, product or fragrance", PackageSearch, "min-w-[200px] max-w-[340px]")}
         {box(place, setPlace, "Zip code, city or state", MapPin, "min-w-[200px] max-w-[300px]")}
         <select value={months} aria-label="Ordered in" onChange={(e) => setMonths(e.target.value as Months)} className="glass-input px-3">
+          <option value="3">Ordered in the last 90 days</option>
+          <option value="6">Ordered in the last 180 days</option>
           <option value="12">Ordered in the last 12 months</option>
           <option value="24">Ordered in the last 2 years</option>
         </select>
@@ -245,8 +271,8 @@ export default function StoreFinderPage() {
               {searching && wanted && wanted.size === 0
                 ? "No product matches that SKU, name or fragrance. Check the spelling, or set the brand switch at the top of the page to All."
                 : where.kind === "zip"
-                  ? "No store there bought it in this period. Type just the first three digits of the zip to widen the area, or switch to the last 2 years."
-                  : "Check the spelling of the city or state, or switch to the last 2 years."}
+                  ? "No store there bought it in this period. Type just the first three digits of the zip to widen the area, or pick a longer period."
+                  : "Check the spelling of the city or state, or pick a longer period."}
             </TableMessage>
           ) : (
             <tbody className="glass-rows">
@@ -290,6 +316,11 @@ export default function StoreFinderPage() {
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-ink-secondary">{Math.round(r.units).toLocaleString()}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-secondary">{dayLabel(r.last)}</td>
+                    <td className="px-3 py-2.5">
+                      <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${CHANCE[r.chance].cls}`} title={CHANCE[r.chance].why}>
+                        {CHANCE[r.chance].label}
+                      </span>
+                    </td>
                   </tr>
                 );
               })}
