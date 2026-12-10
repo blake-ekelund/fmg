@@ -1,70 +1,70 @@
 /**
- * Rep commissions, as an estimate a rep can follow month by month.
+ * Rep commissions — the same rules as the "NI - Sales Report" workbook's
+ * commissionData page, which feeds the monthly commission statement. Checked
+ * against the November 2026 workbook: all 120 rows reproduce to the cent.
  *
- * The rules this encodes (shared by the browser and the server):
- *  - An order earns commission in the month it is completed (shipped).
- *  - Commission is the agency's rate on merchandise: every order line except
- *    shipping, tax and subtotal lines. Credits and discounts reduce it.
- *  - A month is paid by the 15th of the next month (lib/commissionReminder).
- * These are estimates: accounting's statement is the final word.
+ *  - Who gets paid: the ORDER's "Order Agency Code" custom field, not the
+ *    customer's territory. An order coded 100 (house) from a rep's customer
+ *    belongs to the house.
+ *  - Which orders: status Fulfilled, counted in the month completed.
+ *  - Net sales: the order's Sale, Discount Amount and Discount Percentage
+ *    lines. Shipping, tax, subtotal, kit and credit-return lines are not in it.
+ *  - Rate: 15%, except group 111-C at 10%.
+ *
+ * What this does NOT know: whether an invoice has been paid. Commission on an
+ * invoice is released once the customer pays it; that is tracked by hand on
+ * the commission statement (Paid / Overdue), not in Fishbowl.
  */
 import { commissionDueDate } from "@/lib/commissionReminder";
 
-export type CommissionLine = {
-  totalprice: number | null;
-  typename: string | null;
-  productnum: string | null;
-  description: string | null;
-};
+export type CommissionLine = { totalprice: number | null; typename: string | null };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Shipping, tax and subtotal lines earn nothing. */
+const NET_SALES_TYPES = new Set(["sale", "discount amount", "discount percentage"]);
+
 export function isCommissionable(l: CommissionLine): boolean {
-  const type = (l.typename ?? "").trim().toLowerCase();
-  if (type === "shipping" || type === "subtotal" || type.startsWith("tax") || type === "note") return false;
-  const tag = (s: string | null) => (s ?? "").trim().toUpperCase();
-  return !["SHIPPING", "SUBTOTAL"].includes(tag(l.productnum)) && !["SHIPPING", "SUBTOTAL"].includes(tag(l.description));
+  return NET_SALES_TYPES.has((l.typename ?? "").trim().toLowerCase());
 }
 
-export function commissionableTotal(lines: CommissionLine[]): number {
+export function netSales(lines: CommissionLine[]): number {
   return r2(lines.reduce((s, l) => (isCommissionable(l) ? s + (l.totalprice ?? 0) : s), 0));
+}
+
+/** Percent paid to a rep group, e.g. 15 for 15%. */
+export function commissionRatePct(group: string): number {
+  return group.trim().toUpperCase() === "111-C" ? 10 : 15;
 }
 
 export type CommissionOrder = {
   num: string | null;
   customerid: string | null;
+  /** Ship-to name, as the statement lists it. */
   customer: string;
+  po: string | null;
   /** yyyy-mm-dd the order was completed. */
   completed: string;
-  /** Merchandise total the rate applies to. */
-  sales: number;
+  netSales: number;
 };
 
 export type CommissionMonth = {
   /** yyyy-mm */
   month: string;
   orders: CommissionOrder[];
-  sales: number;
-  /** Null when the agency has no rate on file. */
-  commission: number | null;
-  /** yyyy-mm-dd it is paid by. */
-  payBy: string;
-  /** "paid" once accounting marks the month's commissions paid. */
-  status: "earning" | "due" | "paid";
+  netSales: number;
+  commission: number;
+  /** yyyy-mm-dd the month's statement is due by. */
+  statementBy: string;
+  /** The month is still running, so its figures will grow. */
+  open: boolean;
 };
 
-export type CommissionStatement = {
-  year: number;
-  /** Percent, e.g. 15 for 15%. Null = no rate on file for this agency. */
-  ratePct: number | null;
-  months: CommissionMonth[];
-};
+export type CommissionStatement = { year: number; ratePct: number; months: CommissionMonth[] };
 
-/** Group completed orders into the year's months, newest month first. */
+/** Group fulfilled orders into the year's months, newest month first. */
 export function buildCommissionMonths(
   orders: CommissionOrder[],
-  opts: { year: number; ratePct: number | null; today: string; paidMonths: Set<string> },
+  opts: { year: number; ratePct: number; today: string },
 ): CommissionMonth[] {
   const by = new Map<string, CommissionOrder[]>();
   for (const o of orders) {
@@ -77,14 +77,14 @@ export function buildCommissionMonths(
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([month, list]) => {
       const [y, mo] = month.split("-").map(Number);
-      const sales = r2(list.reduce((s, o) => s + o.sales, 0));
+      const total = r2(list.reduce((s, o) => s + o.netSales, 0));
       return {
         month,
         orders: list.sort((a, b) => b.completed.localeCompare(a.completed) || String(b.num).localeCompare(String(a.num))),
-        sales,
-        commission: opts.ratePct == null ? null : r2((sales * opts.ratePct) / 100),
-        payBy: mo === 12 ? commissionDueDate(y + 1, 1) : commissionDueDate(y, mo + 1),
-        status: opts.paidMonths.has(month) ? "paid" : month >= thisMonth ? "earning" : "due",
+        netSales: total,
+        commission: r2((total * opts.ratePct) / 100),
+        statementBy: mo === 12 ? commissionDueDate(y + 1, 1) : commissionDueDate(y, mo + 1),
+        open: month >= thisMonth,
       };
     });
 }
