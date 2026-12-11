@@ -124,6 +124,8 @@ async function build(): Promise<StoreFinderData> {
 
     const storeOfOrder = cube.orders.map((o) => {
       if (o[9]) return null; // D2C: a shopper, not a store
+      // A WEB order is an online shopper whatever account it was keyed under: never a store.
+      if (/^(web|storefront)$/i.test(cube.types[o[8]])) return null;
       const a = addressOf.get(o[0]);
       if (!a) return null;
       const account = cube.customers[o[3]][1];
