@@ -108,6 +108,18 @@ async function underDailyTotal(): Promise<boolean> {
   }
 }
 
+/**
+ * A ship-to address as a shopper should see it. Orders carry receiving notes
+ * in the address ("ATTN: Megan Frieler 4391 South Lake Ave", "1601 West Cty
+ * Rd C ATTN: HBC"): the buyer's name and department are not ours to publish.
+ */
+export function publicAddress(address: string): string {
+  return address
+    .replace(/\b(attn|attention|c\/o)\b\s*[:.\-]?\s*[^\d]*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 export async function locateStores(input: { brand: Brand; zip: string; product?: string | null }): Promise<LocatorResult> {
@@ -158,10 +170,12 @@ export async function locateStores(input: { brand: Brand; zip: string; product?:
         has ||= s.bought[i + 2] >= since && want(s.bought[i]);
       }
       if (!has || units < MIN_UNITS) continue;
-      const key = `${s.name}|${s.address}|${s.zip}`.toLowerCase();
+      // One row per building: the same shop is often keyed twice with its name or address written differently.
+      const address = publicAddress(s.address);
+      const key = `${address.match(/\d+/)?.[0] ?? `${s.name}|${address}`.toLowerCase()}|${s.zip}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      found.push({ name: s.name, address: s.address, city: s.city, state: s.state, zip: s.zip, phone: s.phone, miles: Math.max(1, Math.round(miles)) });
+      found.push({ name: s.name, address, city: s.city, state: s.state, zip: s.zip, phone: s.phone, miles: Math.max(1, Math.round(miles)) });
     }
     return found.sort((a, z) => a.miles - z.miles || a.name.localeCompare(z.name)).slice(0, MAX_STORES);
   };
