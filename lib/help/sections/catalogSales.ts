@@ -546,8 +546,8 @@ Use the **All / NI / Sassy** switch in the top bar.
 Answering "which stores near here carry this product?". It lists wholesale stores by where their orders shipped and what was on them. Visible to owner, admin, full-access users, sales and customer care. It shows no prices or revenue.
 
 ## What's on the page
-- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), a period (**Ordered in the last 180 days** to start with; also 90 days, 12 months or 2 years), a sort order, and **Download**. With a full zip code typed, a distance choice appears (**Within 50 miles** to start with; 10 to 250).
-- One row per store: name (and the billed account, when a chain's shop has its own name), address, **Miles** from the zip you typed (zip searches only), phone, rep and agency, the products it bought, units, last order date, and **Has it now?**: **Likely** when it ordered in the last 90 days, **Possible** when its last order was 91 to 180 days ago, **Unlikely** when older.
+- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), a period (**Ordered in the last 180 days** to start with; also 90 days, 12 months or 2 years), a sort order, and **Download** (the spreadsheet also lists the SKUs bought and the units). With a full zip code typed, a distance choice appears (**Within 50 miles** to start with; 10 to 250).
+- One row per store: name (and the billed account, when a chain's shop has its own name), address, **Miles** from the zip you typed (a dash until you type a five-digit zip), phone, rep and agency, last order date, and **Has it now?**: **Likely** when it ordered in the last 90 days, **Possible** when its last order was 91 to 180 days ago, **Unlikely** when older.
 
 ## How to…
 ### Find stores near a shopper that carry a product

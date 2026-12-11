@@ -31,8 +31,8 @@ const daysAgo = (n: number) => {
   d.setDate(d.getDate() - n);
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 };
-type Sort = "near" | "recent" | "units" | "name";
-const SORT_LABEL: Record<Sort, string> = { near: "Nearest first", recent: "Most recent order first", units: "Most units first", name: "Store name A to Z" };
+type Sort = "near" | "recent" | "name";
+const SORT_LABEL: Record<Sort, string> = { near: "Nearest first", recent: "Most recent order first", name: "Store name A to Z" };
 /** Roles that can open a customer's page (components/navConfig.ts). */
 const CUSTOMER_ROLES = ["owner", "admin", "user", "sales"];
 
@@ -239,7 +239,6 @@ export default function StoreFinderPage() {
       if (a.exactZip !== z.exactZip) return a.exactZip ? -1 : 1;
       if (sort === "near") return (a.miles ?? Infinity) - (z.miles ?? Infinity) || z.last - a.last;
       if (sort === "name") return a.store.name.localeCompare(z.store.name);
-      if (sort === "units") return z.units - a.units || z.last - a.last;
       return z.last - a.last || a.store.name.localeCompare(z.store.name);
     });
     return out;
@@ -290,11 +289,9 @@ export default function StoreFinderPage() {
   const COLS = [
     { label: "Store" },
     { label: "Address" },
-    ...(origin ? [{ label: "Miles", className: "text-right" }] : []),
+    { label: "Miles", className: "text-right", title: origin ? `Straight-line miles from ${fullZip}, zip code to zip code` : "Type a five-digit zip code in the place box to see how far each store is" },
     { label: "Phone" },
     { label: "Rep" },
-    { label: searching ? "Matching products bought" : "Products bought" },
-    { label: "Units", className: "text-right" },
     { label: "Last order", className: "text-right" },
     { label: "Has it now?" },
   ];
@@ -352,7 +349,7 @@ export default function StoreFinderPage() {
           <thead>
             <tr className="glass-table-head text-left text-[10px] uppercase tracking-wider text-ink-muted">
               {COLS.map((c) => (
-                <th key={c.label} className={`whitespace-nowrap px-3 py-2.5 font-medium ${c.className ?? ""}`}>
+                <th key={c.label} title={c.title} className={`whitespace-nowrap px-3 py-2.5 font-medium ${c.className ?? ""}`}>
                   {c.label}
                 </th>
               ))}
@@ -376,7 +373,6 @@ export default function StoreFinderPage() {
             <tbody className="glass-rows">
               {shown.map((r, i) => {
                 const s = r.store;
-                const skus = productsLabel(r);
                 return (
                   <tr key={`${s.id}|${s.zip}|${s.name}|${i}`} className="align-top">
                     <td className="px-3 py-2.5">
@@ -409,25 +405,14 @@ export default function StoreFinderPage() {
                         {[s.city, s.state].filter(Boolean).join(", ")} <span className={r.exactZip ? "font-semibold text-ink" : undefined}>{s.zip}</span>
                       </span>
                     </td>
-                    {origin ? <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-secondary">{r.miles === null ? "" : milesLabel(r.miles)}</td> : null}
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-secondary" title={origin ? undefined : "Type a five-digit zip code to see miles"}>
+                      {r.miles === null ? <span className="text-ink-subtle">–</span> : milesLabel(r.miles)}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-secondary">{s.phone}</td>
                     <td className="px-3 py-2.5 text-ink-secondary">
                       <span className="block">{s.rep}</span>
                       {s.agency && s.agency !== s.rep ? <span className="block text-[11px] text-ink-muted">{s.agency}</span> : null}
                     </td>
-                    <td className="max-w-[280px] px-3 py-2.5 text-ink-secondary" title={skus.map((n, j) => `${n}  ${data.products[r.products[j]].name}`).join("\n")}>
-                      {skus.length === 1 ? (
-                        <>
-                          <span className="tabular-nums">{skus[0]}</span> <span className="text-ink-muted">{data.products[r.products[0]].name}</span>
-                        </>
-                      ) : (
-                        <span className="tabular-nums">
-                          {skus.slice(0, 4).join(", ")}
-                          {skus.length > 4 ? <span className="text-ink-muted"> and {skus.length - 4} more</span> : null}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-ink-secondary">{Math.round(r.units).toLocaleString()}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-secondary">{dayLabel(r.last)}</td>
                     <td className="px-3 py-2.5">
                       <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${CHANCE[r.chance].cls}`} title={CHANCE[r.chance].why}>
