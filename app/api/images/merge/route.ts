@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { canEditCatalog, CATALOG_READ_ONLY_MESSAGE } from "@/lib/catalogAccess";
-import { mergeLibraryImages } from "@/lib/images/merge";
+import { mergeImages } from "@/lib/images/merge";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * POST /api/images/merge — fold duplicate Image Library photos into one.
+ * POST /api/images/merge — fold duplicate photos (library uploads and product photos) into one.
  *
- *   { keep: "<path>", drop: ["<path>", …] }
+ *   { keep: "<key>", drop: ["<key>", …] }   keys as the Image Library lists them
  *
  * Everything that shows one of `drop` shows `keep` afterwards; see
  * lib/images/merge.ts. It rewrites saved pages, posts and emails, so
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   if (drop.length > MAX) return NextResponse.json({ error: `Merge up to ${MAX} photos at a time.` }, { status: 400 });
 
   try {
-    return NextResponse.json(await mergeLibraryImages({ keep, drop, userId: user.id }));
+    return NextResponse.json(await mergeImages({ keep, drop, userId: user.id }));
   } catch (e) {
     const msg = e instanceof Error ? e.message : "The photos couldn't be merged. Please try again.";
     console.error("[images/merge]", msg);

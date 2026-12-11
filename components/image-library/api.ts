@@ -113,7 +113,7 @@ export async function deleteImage(path: string, force = false): Promise<void> {
 
 /** Delete several library images at once. Returns how many were removed. */
 /** Fold duplicate library photos into `keep`: everything using the others uses it afterwards. */
-export async function mergeImages(keep: string, drop: string[]): Promise<{ merged: number; content: number; skipped: { path: string; reason: string }[] }> {
+export async function mergeImages(keep: string, drop: string[]): Promise<{ merged: number; products: number; content: number; skipped: { path: string; reason: string }[] }> {
   const res = await fetch("/api/images/merge", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(await authHeader()) },

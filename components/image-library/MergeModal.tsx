@@ -23,7 +23,13 @@ export default function MergeModal({
   onClose: () => void;
   onMerge: (keep: string) => void;
 }) {
-  const [keep, setKeep] = useState(() => images.reduce((a, b) => (b.size > a.size ? b : a), images[0]).path);
+  // A product can only hold a product photo, so with one in the mix the photo to keep must be one too.
+  const hasProduct = images.some((i) => i.source === "product");
+  const canKeep = (i: LibraryImage) => !hasProduct || i.source === "product";
+  const [keep, setKeep] = useState(() => {
+    const ok = images.filter((i) => !images.some((x) => x.source === "product") || i.source === "product");
+    return ok.reduce((a, b) => (b.size > a.size ? b : a), ok[0]).path;
+  });
   const others = images.length - 1;
 
   useEffect(() => {
@@ -53,7 +59,8 @@ export default function MergeModal({
                 key={img.path}
                 type="button"
                 onClick={() => setKeep(img.path)}
-                disabled={busy}
+                disabled={busy || !canKeep(img)}
+                title={canKeep(img) ? undefined : "Can't be the one to keep: products can only hold a product photo"}
                 aria-pressed={on}
                 className={`relative overflow-hidden rounded-2xl border-2 text-left transition ${on ? "border-emerald-500 ring-2 ring-emerald-200" : "border-gray-200 hover:border-gray-400"}`}
               >
@@ -63,7 +70,9 @@ export default function MergeModal({
                 </div>
                 <div className="px-2.5 py-2">
                   <div className="truncate text-sm font-medium text-gray-900">{displayName(img)}</div>
-                  <div className="text-xs text-gray-500">{img.size ? `${Math.max(1, Math.round(img.size / 1024)).toLocaleString()} KB` : " "}</div>
+                  <div className="text-xs text-gray-500">
+                    {img.source === "product" ? "Product photo" : img.size ? `${Math.max(1, Math.round(img.size / 1024)).toLocaleString()} KB` : " "}
+                  </div>
                 </div>
                 {on ? (
                   <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white">
@@ -77,9 +86,10 @@ export default function MergeModal({
 
         <div className="flex-shrink-0 space-y-3 border-t border-gray-100 px-6 py-4">
           <p className="text-sm text-gray-600">
-            Every page, blog post, email and bundle that uses the other {others === 1 ? "photo" : `${others} photos`} will show the kept photo instead. The other{" "}
+            Every product, page, blog post, email and bundle that uses the other {others === 1 ? "photo" : `${others} photos`} will show the kept photo instead. The other{" "}
             {others === 1 ? "photo leaves" : "photos leave"} the library now and {others === 1 ? "is" : "are"} deleted after 30 days, so emails already sent keep their picture until then. This can&apos;t be undone
             from here.
+            {hasProduct ? " Product photos are in the mix, so the one to keep must be a product photo." : ""}
           </p>
           {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
           <div className="flex items-center justify-end gap-2">

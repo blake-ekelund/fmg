@@ -136,6 +136,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const { profile } = useUser();
   const canChange = (i: LibraryImage) =>
     i.source === "library" && (canEdit || (!!profile?.id && i.uploadedBy === profile.id));
+  /** What Select can tick: your library images, and (for catalog editors) product photos, which can only be merged. */
+  const canPick = (i: LibraryImage) => canChange(i) || (canEdit && i.source === "product");
   const picking = !!pick;
   // The pickers have their own Unsplash tab (it credits the photographer
   // and records the use), so picking leaves the Unsplash folders out.
@@ -435,7 +437,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   // last one clicked and this one.
   const { noteClick, rangeFor } = useShiftSelect();
   function togglePick(path: string, showing: LibraryImage[]) {
-    const paths = rangeFor(path, showing.filter((i) => i.source === "library").map((i) => i.path));
+    const paths = rangeFor(path, showing.filter(canPick).map((i) => i.path));
     setPicked((prev) => setMany(prev, paths, !prev.has(path)));
   }
 
@@ -454,6 +456,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
     try {
       const r = await mergeImages(keep, drop);
       const parts = [`Merged ${r.merged + 1} photos into 1.`];
+      if (r.products) parts.push(`${r.products} product${r.products === 1 ? " now shows" : "s now show"} the kept photo.`);
       if (r.content) parts.push(`${r.content} page${r.content === 1 ? "" : "s"}, post${r.content === 1 ? "" : "s"} or email${r.content === 1 ? "" : "s"} now use${r.content === 1 ? "s" : ""} the kept photo.`);
       if (r.skipped.length) parts.push(`${r.skipped.length} couldn't be merged and ${r.skipped.length === 1 ? "is" : "are"} still here.`);
       setMergeOpen(false);
@@ -620,7 +623,9 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   // Start each folder / search / filter back at the first batch.
   useEffect(() => setVisible(BATCH), [folder, query, scope, missing]);
 
-  const pickable = filtered.filter(canChange);
+  const pickable = filtered.filter(canPick);
+  /** Delete and Move to folder act on library images only; product photos are managed on their product. */
+  const libPicked = images.filter((i) => picked.has(i.path) && i.source === "library").length;
   const tooSmall = (i: LibraryImage) => {
     const d = dims[i.url];
     return !!(sizeFilter && d && !sizeFilter.fits(d[0], d[1]));
@@ -992,7 +997,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             {confirmDelete ? (
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <span className="text-sm text-gray-200">
-                  Delete {picked.size} photo{picked.size === 1 ? "" : "s"} for good? Emails or blog posts using {picked.size === 1 ? "it" : "them"} will show a broken image.
+                  Delete {libPicked} photo{libPicked === 1 ? "" : "s"} for good? Emails or blog posts using {libPicked === 1 ? "it" : "them"} will show a broken image.
                 </span>
                 <button
                   onClick={() => setConfirmDelete(false)}
@@ -1007,14 +1012,15 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                   className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   {deleting && <Loader2 size={16} className="animate-spin" />}
-                  Delete {picked.size}
+                  Delete {libPicked}
                 </button>
               </div>
             ) : (
             <div className="ml-auto flex items-center gap-2">
               <button
                 onClick={() => setConfirmDelete(true)}
-                disabled={picked.size === 0 || moving}
+                disabled={libPicked === 0 || moving}
+                title={picked.size > 0 && libPicked === 0 ? "Product photos are taken off on the product's page" : undefined}
                 className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-red-300 hover:bg-white/10 hover:text-red-200 disabled:opacity-40"
               >
                 <Trash2 size={16} />
@@ -1036,7 +1042,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
               ) : null}
               <button
                 onClick={() => setMoveOpen(true)}
-                disabled={moving || picked.size === 0}
+                disabled={moving || libPicked === 0}
+                title={picked.size > 0 && libPicked === 0 ? "Product photos stay in their product's folder" : undefined}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-medium text-gray-900 hover:bg-gray-100 disabled:opacity-40"
               >
                 <FolderInput size={16} />
@@ -1102,7 +1109,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                     onDragStart={isLibrary && !pick && canChange(img) ? (e) => onImageDragStart(e, img) : undefined}
                     onClick={(e) => {
                       if (pick) pick.onPick(img.url);
-                      else if (selecting && isLibrary) {
+                      else if (selecting && canPick(img)) {
                         noteClick(e);
                         togglePick(img.path, shown);
                       } else setSelected(img);
@@ -1113,7 +1120,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                       isPicked
                         ? "ring-4 ring-inset ring-violet-500"
                         : ""
-                    } ${selecting && !isLibrary ? "opacity-40" : ""}`}
+                    } ${selecting && !canPick(img) ? "opacity-40" : ""}`}
                     aria-label={displayName(img)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1143,7 +1150,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                       </span>
                     )}
 
-                    {selecting && isLibrary && (
+                    {selecting && canPick(img) && (
                       <span
                         className={`absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 ${
                           isPicked ? "border-violet-600 bg-violet-600 text-white" : "border-white bg-black/20"
@@ -1240,7 +1247,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         <MoveToFolderDrawer
           open={moveOpen}
           onClose={() => setMoveOpen(false)}
-          count={picked.size}
+          count={libPicked}
           folders={moveTargets}
           currentFolder={folder}
           busy={moving}
