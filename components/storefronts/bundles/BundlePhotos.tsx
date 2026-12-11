@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ImagePlus, Images, Loader2, Upload, X } from "lucide-react";
 import clsx from "clsx";
 import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
-import { uploadToFolder } from "@/lib/images/client";
+import { askForUploadBatch, endUploadBatch, uploadToFolder } from "@/lib/images/client";
 import {
   MAX_PHOTOS,
   MAX_PHOTOS_SHOWN,
@@ -114,6 +114,7 @@ export default function BundlePhotos({
     setNotice(null);
     setError(list.length < images.length ? `A bundle holds up to ${MAX_PHOTOS} photos, so ${images.length - list.length} didn't fit.` : null);
     if (!list.length) return;
+    if (!(await askForUploadBatch(list, { kind: "folder", folder: BUNDLE_INBOX }))) return;
     setUploading(true);
     onBusy(true);
     let repeats = 0;
@@ -127,6 +128,7 @@ export default function BundlePhotos({
       if (res.deduped) repeats += 1;
       add(res.url);
     }
+    endUploadBatch();
     onBusy(false);
     if (!here.current) return;
     setUploading(false);

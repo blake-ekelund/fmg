@@ -56,6 +56,40 @@ async function findByHash(sha: string, bucket: Bucket): Promise<string | null> {
   return null;
 }
 
+/** What the person typed in the upload prompt. Blank fields are left for Sage to write. */
+export type UploadDetails = { title?: string; altText?: string; description?: string; shareScope?: "internal" | "third_party" };
+
+/**
+ * Save the upload prompt's answers on the image's registry row. Runs before
+ * Sage describes the image, and Sage only fills what is still empty, so what a
+ * person typed always wins. Tolerant: a missing column never fails an upload.
+ */
+export async function saveUploadDetails(bucket: Bucket, path: string, details: UploadDetails | null, userId: string): Promise<void> {
+  if (!details) return;
+  const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  const row: Record<string, unknown> = { path: metaKey(bucket, path), updated_by: userId, updated_at: new Date().toISOString() };
+  const title = text(details.title, 200);
+  const alt = text(details.altText, 500);
+  const description = text(details.description, 2000);
+  if (title) row.title = title;
+  if (alt) row.alt_text = alt;
+  if (description) row.description = description;
+  const scope = details.shareScope === "internal" || details.shareScope === "third_party" ? details.shareScope : null;
+  // Library images carry "who can use it" here; product photos carry it on their own rows (below).
+  if (scope && bucket === LIBRARY_BUCKET) row.share_scope = scope;
+  if (Object.keys(row).length > 3) {
+    const { error } = await supabaseServer.from("email_asset_meta").upsert(row, { onConflict: "path" });
+    if (error) console.error("[images] upload details not saved:", path, error.message);
+  }
+  if (scope && bucket === PRODUCT_BUCKET) {
+    await supabaseServer
+      .from("media_kit_assets")
+      .update({ share_with_reps: scope === "third_party" })
+      .eq("storage_path", path)
+      .then(() => undefined, () => undefined);
+  }
+}
+
 /** Record fingerprint + size on the registry row (tolerates the columns not existing yet). */
 export async function recordFile(
   bucket: Bucket,

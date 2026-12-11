@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { X, Loader2, Trash2, Copy, Check, ExternalLink, ChevronDown, RefreshCw } from "lucide-react";
+import { X, Loader2, Trash2, Copy, Check, ExternalLink, ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { replaceImage } from "@/lib/images/client";
 import { updateImageMeta, deleteImage, getImageUsage, trackUnsplashUse } from "./api";
 import { displayName, fileName } from "./format";
@@ -167,6 +167,9 @@ export default function ImageDetailModal({
   onDeleted,
   onReplaced,
   readOnly = false,
+  onPrev,
+  onNext,
+  position,
 }: {
   image: LibraryImage;
   /** Folders the image can be filed into, with their full-path labels. */
@@ -180,6 +183,11 @@ export default function ImageDetailModal({
   onReplaced: (message: string) => void;
   /** View-only roles looking at an image they didn't add: details only. */
   readOnly?: boolean;
+  /** Step to the image before / after this one in the list it was opened from (absent at either end). */
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** "3 of 48", shown between the arrows. */
+  position?: string;
 }) {
   const [title, setTitle] = useState(image.title ?? "");
   const [altText, setAltText] = useState(image.altText ?? "");
@@ -247,12 +255,6 @@ export default function ImageDetailModal({
     setError(null);
   }, [image]);
 
-  // Escape closes.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   async function handleSave() {
     setSaving(true);
@@ -315,6 +317,24 @@ export default function ImageDetailModal({
     shareScope !== image.shareScope ||
     folder !== image.folder;
 
+  // Unsaved changes hold you on this image: stepping away would drop them without a word.
+  const prev = dirty ? undefined : onPrev;
+  const next = dirty ? undefined : onNext;
+  const stepHint = dirty ? "Save your changes first" : undefined;
+
+  // Escape closes; the left and right arrow keys step through the list (not while typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return onClose();
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+      if (e.key === "ArrowLeft") prev?.();
+      if (e.key === "ArrowRight") next?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, prev, next]);
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm"
@@ -329,13 +349,40 @@ export default function ImageDetailModal({
           <h2 className="truncate text-xl font-semibold text-gray-900" title={fileName(image.path)}>
             {displayName(image)}
           </h2>
-          <button
-            onClick={onClose}
-            className="shrink-0 rounded-full p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
-            aria-label="Close"
-          >
-            <X size={22} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {onPrev || onNext ? (
+              <>
+                <button
+                  type="button"
+                  onClick={prev}
+                  disabled={!prev}
+                  title={stepHint ?? "Previous image (left arrow key)"}
+                  aria-label="Previous image"
+                  className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+                {position ? <span className="min-w-[4.5rem] text-center text-sm tabular-nums text-gray-500">{position}</span> : null}
+                <button
+                  type="button"
+                  onClick={next}
+                  disabled={!next}
+                  title={stepHint ?? "Next image (right arrow key)"}
+                  aria-label="Next image"
+                  className="mr-2 rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                >
+                  <ChevronRight size={22} />
+                </button>
+              </>
+            ) : null}
+            <button
+              onClick={onClose}
+              className="rounded-full p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              aria-label="Close"
+            >
+              <X size={22} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

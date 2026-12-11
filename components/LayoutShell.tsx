@@ -15,6 +15,7 @@ import { useUser } from "@/components/UserContext";
 import { securityCall, twoStepState, type PasswordStanding } from "@/components/auth/SecurityForms";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
+import UploadDetailsHost from "@/components/image-library/UploadDetailsHost";
 
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
@@ -129,6 +130,8 @@ export default function LayoutShell({
       {/* Soft tinted backdrop the glass chrome and cards sit on */}
       <div className="app-backdrop" aria-hidden="true" />
       <FragranceTheme />
+      {/* Asks for a photo's name, folder and sharing before any upload (lib/images/uploadPrompt.ts) */}
+      <UploadDetailsHost />
       {/* Desktop sidebar */}
       <Sidebar
         collapsed={sidebarCollapsed}

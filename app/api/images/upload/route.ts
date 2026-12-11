@@ -13,7 +13,9 @@ import {
   productInfo,
   productNaming,
   singleFragrance,
+  saveUploadDetails,
   storeImage,
+  type UploadDetails,
 } from "@/lib/images/registry";
 import { seoSlug } from "@/lib/images/optimize";
 
@@ -30,6 +32,8 @@ export const maxDuration = 60;
  *         scent is attached to that FRAGRANCE instead (share !== false), so
  *         every product with the scent shows it — one file, not 16 copies.
  *     { kind: "fragrance", brand, fragrance, assetType? }
+ *   details optional JSON { title, altText, description, shareScope }: what the
+ *           person typed in the upload prompt. Blank fields are left to Sage.
  *     { kind: "folder", folder }
  *         An Image Library folder. Product folders ("~products-<brand>/
  *         products/<part>") attach to that product; Collections folders
@@ -82,6 +86,13 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Missing upload target." }, { status: 400 });
   }
+  let details: UploadDetails | null = null;
+  try {
+    const raw = form?.get("details");
+    if (typeof raw === "string" && raw) details = JSON.parse(raw) as UploadDetails;
+  } catch {
+    details = null;
+  }
   const fileName = (file as File).name ?? "image";
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -129,6 +140,9 @@ export async function POST(request: Request) {
           .from("email_asset_meta")
           .upsert({ path: stored.path, uploaded_by: user.id }, { onConflict: "path" })
           .then(() => undefined, () => undefined);
+      }
+      await saveUploadDetails(LIBRARY_BUCKET, stored.path, details, user.id);
+      if (!stored.deduped) {
         after(() => describeAndSave(LIBRARY_BUCKET, stored.path, stored.data, { folder, fileName }).then(() => undefined));
       }
       return NextResponse.json({ url: stored.url, path: stored.path, bucket: stored.bucket, deduped: stored.deduped });
@@ -151,6 +165,7 @@ export async function POST(request: Request) {
         });
         try {
           const res = await attachToFragrance({ brand: p.brand, fragrance: scent, storagePath: stored.path, userId: user.id });
+          await saveUploadDetails(PRODUCT_BUCKET, stored.path, details, user.id);
           if (!stored.deduped) {
             const brandName = BRAND_NAMES[p.brand] ?? p.brand;
             after(() =>
@@ -182,6 +197,7 @@ export async function POST(request: Request) {
         baseName,
       });
       const id = await linkToProduct(part, stored.path, assetType, user.id);
+      await saveUploadDetails(PRODUCT_BUCKET, stored.path, details, user.id);
       if (!stored.deduped) after(() => describeAndSave(PRODUCT_BUCKET, stored.path, stored.data, ctx).then(() => undefined));
       return NextResponse.json({ url: stored.url, path: stored.path, bucket: stored.bucket, deduped: stored.deduped, photoId: id });
     }

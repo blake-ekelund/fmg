@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { DeleteConfirmModal } from "@/components/marketing/media-kit/components/modalSections/DeleteConfirmModal";
 import ProductPhotoModal, { type PhotoDetails } from "./ProductPhotoModal";
 import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
-import { replaceImage } from "@/lib/images/client";
+import { askForUploadBatch, endUploadBatch, replaceImage, uploadImage } from "@/lib/images/client";
 import { PHOTO_TAGS, REQUIRED_PHOTO_TAGS, type PhotoTag } from "./photoTags";
 
 export type ProductPhoto = {
@@ -30,14 +30,10 @@ type SharedFrom = { id: string; fragrance: string } | null;
 type UploadResult = { deduped?: boolean; sharedWith?: { fragrance: string; products: number }; error?: string };
 
 /** The one upload path: optimized, de-duplicated, described by Sage (see /api/images/upload). */
-async function uploadPhoto(file: File, part: string, assetType: string): Promise<UploadResult> {
-  const body = new FormData();
-  body.append("file", file);
-  body.append("target", JSON.stringify({ kind: "product", part, assetType }));
-  const res = await fetch("/api/images/upload", { method: "POST", headers: await authHeader(), body });
-  const json = (await res.json().catch(() => ({}))) as UploadResult;
-  if (!res.ok) throw new Error(json.error ?? "Upload failed.");
-  return json;
+async function uploadPhoto(file: File, part: string, assetType: string, ask = true): Promise<UploadResult> {
+  const res = await uploadImage(file, { kind: "product", part, assetType }, undefined, ask ? undefined : false);
+  if ("error" in res) throw new Error(res.error);
+  return res;
 }
 
 async function removePhoto(id: string): Promise<{ hidden: boolean }> {
@@ -208,16 +204,19 @@ export default function ProductPhotos({
   const open = openId ? typed.find((p) => p.id === openId) ?? null : null;
   const typeLabel = (t: string) => PHOTO_TAGS.find((x) => x.tag === t)?.label ?? t;
 
-  async function upload(files: FileList | File[] | null) {
+  /** `ask` is false for a picture picked from the Image Library: its details are already there. */
+  async function upload(files: FileList | File[] | null, ask = true) {
     const list = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) return;
+    // One prompt for every photo chosen: name, who can use it, description, alt text.
+    if (ask && !(await askForUploadBatch(list, { kind: "product", part, assetType: tagForUpload }))) return;
     setUploading(true);
     setError(null);
     setNotice(null);
     const notes: string[] = [];
     try {
       for (const file of list) {
-        const r = await uploadPhoto(file, part, tagForUpload);
+        const r = await uploadPhoto(file, part, tagForUpload, ask);
         if (r.sharedWith) {
           notes.push(
             `Shared with all ${r.sharedWith.products} ${r.sharedWith.fragrance} product${r.sharedWith.products === 1 ? "" : "s"}.`,
@@ -232,6 +231,7 @@ export default function ProductPhotos({
       console.error("Upload failed", e);
       setError(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {
+      endUploadBatch();
       setUploading(false);
     }
   }
@@ -260,7 +260,7 @@ export default function ProductPhotos({
       setUploading(false);
       return;
     }
-    await upload([file]);
+    await upload([file], false);
   }
 
   async function retype(photo: ProductPhoto, tag: string) {

@@ -19,7 +19,7 @@ import {
   Inbox,
   FolderInput,
 } from "lucide-react";
-import { uploadToFolder } from "@/lib/images/client";
+import { askForUploadBatch, endUploadBatch, uploadToFolder } from "@/lib/images/client";
 import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
 import MoveToFolderDrawer, { type MoveTarget } from "./MoveToFolderDrawer";
@@ -329,6 +329,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
       if (files && Array.from(files).length > 0) setError("Only image files can be uploaded.");
       return;
     }
+    // One prompt for every photo chosen: name, folder, who can use it, description, alt text.
+    if (!(await askForUploadBatch(list, { kind: "folder", folder: target }))) return;
     setUploading(true);
     setError(null);
     let lastError: string | null = null;
@@ -351,6 +353,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         if (r.sharedWith) shared = r.sharedWith;
       }
     }
+    endUploadBatch();
     setUploading(false);
     // Picking: an upload is a choice — use it right away.
     if (pick && firstUrl) {
@@ -359,7 +362,8 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
     }
     if (lastError) setError(lastError);
     if (ok) {
-      const parts = [`Uploaded ${ok} image${ok === 1 ? "" : "s"} to ${pathName(target)}.`];
+      // No folder named here: the prompt lets each photo go to a different one.
+      const parts = [`Uploaded ${ok} image${ok === 1 ? "" : "s"}.`];
       if (shared) parts.push(`Now on all ${shared.products} ${shared.fragrance} product${shared.products === 1 ? "" : "s"}.`);
       if (reused) parts.push(`${reused} ${reused === 1 ? "was" : "were"} already in the library, so no copy was made.`);
       setNotice(parts.join(" "));
@@ -598,6 +602,16 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const sized = sizeFilter && !showSmall ? filtered.filter((i) => !tooSmall(i)) : filtered;
   const hiddenSmall = filtered.length - sized.length;
   const shown = sized.slice(0, visible);
+  /** Previous / next for the image pop-up: the list as filtered and sorted on screen, including rows not scrolled to yet. */
+  const stepFrom = (img: LibraryImage) => {
+    const i = sized.findIndex((x) => x.path === img.path);
+    if (i < 0) return {};
+    return {
+      onPrev: i > 0 ? () => setSelected(sized[i - 1]) : undefined,
+      onNext: i < sized.length - 1 ? () => setSelected(sized[i + 1]) : undefined,
+      position: `${(i + 1).toLocaleString()} of ${sized.length.toLocaleString()}`,
+    };
+  };
   const folderTotal = folder ? folderStats.get(folder)?.count ?? 0 : images.length;
   const folderEmpty = !!folder && folderTotal === 0 && childrenOf(folder).length === 0;
   const crumbs: string[] = [];
@@ -1198,7 +1212,10 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
 
       {selected && (
         <ImageDetailModal
+          // A new image is a fresh pop-up: its own fields, usage and confirmations.
+          key={selected.path}
           image={selected}
+          {...stepFrom(selected)}
           readOnly={!canEdit && !canChange(selected)}
           folders={fileableFolders.map((id) => ({ id, label: pathName(id) }))}
           currentFolderLabel={pathName(selected.folder)}

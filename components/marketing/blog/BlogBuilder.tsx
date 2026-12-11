@@ -55,6 +55,7 @@ import MediaLibraryModal from "@/components/templates/MediaLibraryModal";
 import RichTextEditor from "./RichTextEditor";
 import { NI_BODY, SASSY_BODY } from "./StorefrontPreview";
 import { uploadBlogImage, uploadBlogImageResult } from "./api";
+import { askForUploadBatch, endUploadBatch } from "@/lib/images/client";
 
 /**
  * The blog builder: palette on the left, the post in its brand format in the
@@ -224,6 +225,7 @@ export default function BlogBuilder({ brand, blocks, onChange, header, rail, onE
     // Image files from the desktop → upload at full size, drop in as image blocks.
     const files = Array.from(e.dataTransfer.files ?? []).filter((f) => f.type.startsWith("image/"));
     if (!payload && files.length) {
+      if (!(await askForUploadBatch(files, { kind: "folder", folder: "blog-uploads" }))) return;
       setUploading(true);
       try {
         let next = blocks;
@@ -238,6 +240,7 @@ export default function BlogBuilder({ brand, blocks, onChange, header, rail, onE
       } catch (err) {
         onError(err instanceof Error ? err.message : "Upload failed.");
       } finally {
+        endUploadBatch();
         setUploading(false);
       }
       return;

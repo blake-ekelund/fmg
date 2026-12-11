@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-photo-details-on-upload",
+    date: "2026-12-11",
+    title: "Photo details asked on every upload",
+    body:
+      "Whenever you upload a photo (in the Image Library, on a product, or while building an email, post, page or bundle) you are now asked for its name, folder, who can use it, description and alt text before it is saved. Several photos at once are stepped through one by one, and the folder and sharing you pick carry to the rest. Leave the description or alt text empty and Sage still writes it. In the Image Library, the arrows at the top of a photo (or the left and right arrow keys) now move to the previous or next photo.",
+    href: "/marketing/assets",
+    linkLabel: "Open Image Library",
+  },
+  {
     id: "2026-12-11-where-to-buy",
     date: "2026-12-11",
     title: "Where to buy on Sassy and NI",
