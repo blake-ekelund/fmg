@@ -18,10 +18,12 @@ import {
   Package,
   Inbox,
   FolderInput,
+  Merge,
 } from "lucide-react";
 import { askForUploadBatch, endUploadBatch, uploadToFolder } from "@/lib/images/client";
-import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, refileImages, trackUnsplashUse } from "./api";
+import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, mergeImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
+import MergeModal from "./MergeModal";
 import MoveToFolderDrawer, { type MoveTarget } from "./MoveToFolderDrawer";
 import { useUser } from "@/components/UserContext";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
@@ -175,6 +177,9 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const [folderBusy, setFolderBusy] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -439,6 +444,27 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
     setPicked(new Set());
     setMoveOpen(false);
     setConfirmDelete(false);
+  }
+
+  /** Fold the selected look-alikes into the one chosen to keep. */
+  async function mergeSelected(keep: string) {
+    const drop = Array.from(picked).filter((p) => p !== keep);
+    setMerging(true);
+    setMergeError(null);
+    try {
+      const r = await mergeImages(keep, drop);
+      const parts = [`Merged ${r.merged + 1} photos into 1.`];
+      if (r.content) parts.push(`${r.content} page${r.content === 1 ? "" : "s"}, post${r.content === 1 ? "" : "s"} or email${r.content === 1 ? "" : "s"} now use${r.content === 1 ? "s" : ""} the kept photo.`);
+      if (r.skipped.length) parts.push(`${r.skipped.length} couldn't be merged and ${r.skipped.length === 1 ? "is" : "are"} still here.`);
+      setMergeOpen(false);
+      stopSelecting();
+      setNotice(parts.join(" "));
+      await load();
+    } catch (e) {
+      setMergeError(e instanceof Error ? e.message : "The photos couldn't be merged. Please try again.");
+    } finally {
+      setMerging(false);
+    }
   }
 
   /** Permanently delete the selected library images (storage + metadata). */
@@ -994,6 +1020,20 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
                 <Trash2 size={16} />
                 Delete
               </button>
+              {canEdit ? (
+                <button
+                  onClick={() => {
+                    setMergeError(null);
+                    setMergeOpen(true);
+                  }}
+                  disabled={moving || picked.size < 2}
+                  title={picked.size < 2 ? "Select two or more photos that are the same picture" : "Keep one of these and use it everywhere the others are used"}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-gray-100 hover:bg-white/10 disabled:opacity-40"
+                >
+                  <Merge size={16} />
+                  Merge duplicates
+                </button>
+              ) : null}
               <button
                 onClick={() => setMoveOpen(true)}
                 disabled={moving || picked.size === 0}
@@ -1207,6 +1247,16 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           onMove={(id) => void moveImages(Array.from(picked), id)}
           onCreateFolder={createFolderForMove}
           canCreate={canEdit}
+        />
+      )}
+
+      {mergeOpen && picked.size >= 2 && (
+        <MergeModal
+          images={images.filter((i) => picked.has(i.path))}
+          busy={merging}
+          error={mergeError}
+          onClose={() => setMergeOpen(false)}
+          onMerge={(keep) => void mergeSelected(keep)}
         />
       )}
 

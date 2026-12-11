@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
-import { registerUploadPrompt, type PhotoAnswers, type ShareScope, type UploadAsk } from "@/lib/images/uploadPrompt";
+import { registerUploadPrompt, usedInFor, type PhotoAnswers, type ShareScope, type UploadAsk } from "@/lib/images/uploadPrompt";
+import { useCanEditCatalog } from "@/components/ViewOnlyBadge";
+import FolderBrowser from "./FolderBrowser";
 import { lastImageListing, listImages } from "./api";
 import type { LibraryFolder } from "./types";
 
@@ -35,6 +37,7 @@ export default function UploadDetailsHost() {
   const [at, setAt] = useState(0);
   const [folders, setFolders] = useState<LibraryFolder[]>(() => lastImageListing()?.folders ?? []);
   const nameRef = useRef<HTMLInputElement>(null);
+  const canEdit = useCanEditCatalog();
 
   useEffect(
     () =>
@@ -61,20 +64,10 @@ export default function UploadDetailsHost() {
   const previews = useMemo(() => (open ? open.ask.files.map((f) => URL.createObjectURL(f.blob)) : []), [open]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
-  /** Library folders a photo can be filed into, with their full path as the label. */
-  const folderOptions = useMemo(() => {
-    const nameOf = new Map(folders.map((f) => [f.id, f.name]));
-    const label = (id: string) =>
-      id
-        .split("/")
-        .map((_, i, segs) => nameOf.get(segs.slice(0, i + 1).join("/")) ?? segs[i])
-        .join(" › ");
-    const list = folders
-      .filter((f) => !f.readOnly && !f.id.startsWith("~") && f.id !== "root")
-      .map((f) => ({ id: f.id, label: label(f.id), inbox: f.kind === "inbox" }))
-      .sort((a, z) => Number(z.inbox) - Number(a.inbox) || a.label.localeCompare(z.label));
+  /** The library's folders, plus the starting folder when the list doesn't hold it yet (a brand-new inbox). */
+  const browseFolders = useMemo(() => {
     const start = open?.ask.folder;
-    return start && !list.some((f) => f.id === start) ? [{ id: start, label: label(start), inbox: false }, ...list] : list;
+    return start && !folders.some((f) => f.id === start) ? [...folders, { id: start, name: start.replace(/[-_]+/g, " "), readOnly: false } as LibraryFolder] : folders;
   }, [folders, open]);
 
   const close = (result: PhotoAnswers[] | null) => {
@@ -160,19 +153,12 @@ export default function UploadDetailsHost() {
             </div>
 
             <div>
-              <label className={labelClass} htmlFor="upload-folder">
-                Folder
-              </label>
+              <div className={labelClass}>Folder</div>
               {ask.folder === null ? (
                 <div className="text-[15px] text-gray-900">{ask.place}</div>
               ) : (
-                <select id="upload-folder" value={a.folder ?? ""} onChange={(e) => set({ folder: e.target.value })} className={fieldClass}>
-                  {folderOptions.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
+                // Keyed by photo so each one opens where its own folder is.
+                <FolderBrowser key={at} folders={browseFolders} value={a.folder} onChange={(folder) => set({ folder })} withProducts={canEdit} />
               )}
             </div>
 
@@ -199,7 +185,7 @@ export default function UploadDetailsHost() {
 
             <div>
               <div className={labelClass}>Where it&apos;s used</div>
-              <div className="text-[15px] text-gray-700">{ask.usedIn}</div>
+              <div className="text-[15px] text-gray-700">{a.folder?.startsWith("~") ? usedInFor(a.folder) : ask.usedIn}</div>
             </div>
 
             <div>

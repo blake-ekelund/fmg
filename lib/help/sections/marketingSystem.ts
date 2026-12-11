@@ -327,8 +327,14 @@ Click **New folder**, type a name, click **Create**. Folders can be nested up to
 ### Move images into a folder
 Drag an image onto a folder tile or breadcrumb, or click **Select**, tap images (or **Select all**) and click **Move to folder**. A panel slides in from the right: pick a folder (search, or **New folder** to make one), then click **Move to …** at the bottom.
 
+### Merge duplicate photos
+When the same picture is in the library more than once (saved at different sizes, or uploaded again), click **Select**, tap every copy, then **Merge duplicates**. Click the photo to keep (the largest file is picked to start) and **Merge**. Every website page, blog post, email and bundle that used one of the others now uses the kept photo. The others leave the library straight away and are deleted after 30 days, so emails already sent keep their picture until then. Only merge photos that are the same picture, because a merge can't be undone from this page. Product photos (the Products folders) can't be merged here.
+
+### Choosing a folder when you upload
+The **Folder** step of the upload prompt is a browser: pick **Natural Inspirations**, **Sassy** or **Both brands**, then **Products** or **Marketing**, then the folder. A photo put in a product's folder goes on that product's page on the storefront; one put in a fragrance folder goes on every product of that fragrance. **Goes in** under the list shows where the photo will land.
+
 ### Add alt text, a name or a description
-Click the image. Edit **Name**, **Folder**, **Who can use it**, **Description** (notes, usage guidance, photographer) and **Alt text** (describes the image for screen readers), then **Save changes**. Good descriptions help the AI email and blog writers pick the photo.
+Click the image. Use the arrows at the top (or the left and right arrow keys) to step to the previous or next photo. Edit **Name**, **Folder**, **Who can use it**, **Description** (notes, usage guidance, photographer) and **Alt text** (describes the image for screen readers), then **Save changes**. Good descriptions help the AI email and blog writers pick the photo.
 
 ### Share an image with reps
 Open it and set **Who can use it** to **Our team + reps** (or **Our team** for internal only), then **Save changes**. Shared images show on the rep portal.

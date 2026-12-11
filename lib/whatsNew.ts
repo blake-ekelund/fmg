@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-merge-duplicate-photos",
+    date: "2026-12-11",
+    title: "Merge duplicate photos, and browse to a folder when uploading",
+    body:
+      "In the Image Library, click Select, pick two or more photos that are the same picture, then Merge duplicates. Choose the one to keep: every page, blog post, email and bundle that used the others now uses it, and the others leave the library (they are deleted after 30 days). When you upload a photo, the Folder step is now a browser: pick the brand, then Products or Marketing, then the folder.",
+    href: "/marketing/assets",
+    linkLabel: "Open Image Library",
+  },
+  {
     id: "2026-12-11-photo-details-on-upload",
     date: "2026-12-11",
     title: "Photo details asked on every upload",

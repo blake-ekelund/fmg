@@ -146,16 +146,26 @@ export async function replaceOnProduct(opts: { photoId: string; bytes: Buffer; c
 /* Saved content that can hold an image URL (the same places lib/images/usage.ts reads). */
 const CONTENT_TABLES = ["site_pages", "site_widgets", "blog_posts", "email_templates", "storefront_bundles"];
 
-/** Swap the old file's URL for the new one in saved content. Returns how many rows changed. */
-async function swapInContent(bucket: Bucket, oldPath: string, newPath: string): Promise<number> {
+/** The ways one file's URL can be written in saved content, each paired with the new file's. */
+export function urlPairs(bucket: Bucket, oldPath: string, newPath: string): [string, string][] {
   const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
-  const pairs = Array.from(
+  return Array.from(
     new Map([
       [`${bucket}/${oldPath}`, `${bucket}/${newPath}`],
       [`${bucket}/${enc(oldPath)}`, `${bucket}/${enc(newPath)}`],
       [`${bucket}/${encodeURI(oldPath)}`, `${bucket}/${encodeURI(newPath)}`],
     ]),
   );
+}
+
+/** Swap the old file's URL for the new one in saved content. Returns how many rows changed. */
+async function swapInContent(bucket: Bucket, oldPath: string, newPath: string): Promise<number> {
+  return swapUrlsInContent(urlPairs(bucket, oldPath, newPath));
+}
+
+/** One pass over saved content, swapping every old URL for its new one. Returns how many rows changed. */
+export async function swapUrlsInContent(pairs: [string, string][]): Promise<number> {
+  if (!pairs.length) return 0;
   let changed = 0;
   for (const table of CONTENT_TABLES) {
     for (let from = 0; from < 5000; from += 500) {
