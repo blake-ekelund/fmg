@@ -51,7 +51,7 @@ function milesBetween(a: Point, b: Point): number {
 /** Zips are measured middle to middle, so anything under a mile is "the same zip". */
 const milesLabel = (m: number) => (m < 1 ? "Under 1" : Math.round(m).toLocaleString());
 
-type Row = { store: FinderStore; units: number; last: number; chance: Chance; products: number[]; exactZip: boolean; miles: number | null };
+type Row = { store: FinderStore; last: number; chance: Chance; exactZip: boolean; miles: number | null };
 
 /** How the Place box is read: a zip (or the start of one), a whole state, or part of a city. */
 type Place = { kind: "none" } | { kind: "zip"; zip: string } | { kind: "state"; state: string } | { kind: "text"; q: string };
@@ -221,19 +221,14 @@ export default function StoreFinderPage() {
       // With a zip we can place, "near" means within the chosen miles; otherwise the same postal area.
       const miles = origin && store.at ? milesBetween(origin, store.at) : null;
       if (miles !== null ? miles > within : !inPlace(store, where)) continue;
-      let units = 0;
       let last = 0;
-      const products: [index: number, units: number][] = [];
       const b = store.bought;
       for (let i = 0; i < b.length; i += 3) {
         if (b[i + 2] < since || (wanted && !wanted.has(b[i]))) continue;
-        units += b[i + 1];
         if (b[i + 2] > last) last = b[i + 2];
-        products.push([b[i], b[i + 1]]);
       }
-      if (!products.length) continue;
-      products.sort((a, z) => z[1] - a[1]);
-      out.push({ store, units, last, chance: last >= likelyFrom ? "likely" : last >= possibleFrom ? "possible" : "unlikely", products: products.map((p) => p[0]), exactZip: store.zip === fullZip, miles });
+      if (!last) continue;
+      out.push({ store, last, chance: last >= likelyFrom ? "likely" : last >= possibleFrom ? "possible" : "unlikely", exactZip: store.zip === fullZip, miles });
     }
     out.sort((a, z) => {
       if (a.exactZip !== z.exactZip) return a.exactZip ? -1 : 1;
@@ -266,7 +261,6 @@ export default function StoreFinderPage() {
   const summary = [chances, placeSummary].filter(Boolean).join(" · ") || undefined;
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const shown = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const productsLabel = (r: Row) => r.products.map((i) => data!.products[i].num);
 
   const download = () => {
     if (!data) return;
@@ -274,9 +268,9 @@ export default function StoreFinderPage() {
       const s = String(v);
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const head = ["Store", "Account", "Address", "City", "State", "Zip", ...(origin ? [`Miles from ${fullZip}`] : []), "Phone", "Rep", "Rep agency", searching ? "Matching SKUs bought" : "SKUs bought", "Units", "Last order", "Likely to have it", "Hidden from shoppers"];
+    const head = ["Store", "Account", "Address", "City", "State", "Zip", ...(origin ? [`Miles from ${fullZip}`] : []), "Phone", "Rep", "Rep agency", "Last order", "Likely to have it", "Hidden from shoppers"];
     const lines = rows.map((r) =>
-      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, ...(origin ? [r.miles === null ? "" : Math.round(r.miles)] : []), r.store.phone, r.store.rep, r.store.agency, productsLabel(r).join(" "), r.units, dayLabel(r.last), CHANCE[r.chance].label, r.store.id && hidden.has(r.store.id) ? "Yes" : ""].map(cell).join(","),
+      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, ...(origin ? [r.miles === null ? "" : Math.round(r.miles)] : []), r.store.phone, r.store.rep, r.store.agency, dayLabel(r.last), CHANCE[r.chance].label, r.store.id && hidden.has(r.store.id) ? "Yes" : ""].map(cell).join(","),
     );
     const blob = new Blob([[head.join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
