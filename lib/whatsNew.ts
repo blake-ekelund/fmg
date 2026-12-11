@@ -23,6 +23,24 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-11-where-to-buy",
+    date: "2026-12-11",
+    title: "Where to buy on Sassy and NI",
+    body:
+      "Shoppers can now find a store near them: a Where to buy page on each storefront, and the chat can look one up too. They enter a zip code and get up to five nearby stores that ordered recently, with address and phone. To keep the store list from being copied, searches are limited per visitor and per day. In the Store Finder, click Hide from shoppers under a store to leave that account out.",
+    href: "/sales/stores",
+    linkLabel: "Open Store Finder",
+  },
+  {
+    id: "2026-12-11-store-finder-miles",
+    date: "2026-12-11",
+    title: "Store Finder: miles from a zip code",
+    body:
+      "Type a five-digit zip code in the Store Finder and the list now shows how many miles each store is from it, nearest first. Pick how far to look, from 10 to 250 miles (50 to start with). Miles are straight-line between zip codes, so treat them as a guide, not driving distance. The download has the miles too.",
+    href: "/sales/stores",
+    linkLabel: "Open Store Finder",
+  },
+  {
     id: "2026-12-10-store-finder",
     date: "2026-12-10",
     title: "Store Finder: which stores near a zip carry a product",

@@ -31,12 +31,27 @@ const daysAgo = (n: number) => {
   d.setDate(d.getDate() - n);
   return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 };
-type Sort = "recent" | "units" | "name";
-const SORT_LABEL: Record<Sort, string> = { recent: "Most recent order first", units: "Most units first", name: "Store name A to Z" };
+type Sort = "near" | "recent" | "units" | "name";
+const SORT_LABEL: Record<Sort, string> = { near: "Nearest first", recent: "Most recent order first", units: "Most units first", name: "Store name A to Z" };
 /** Roles that can open a customer's page (components/navConfig.ts). */
 const CUSTOMER_ROLES = ["owner", "admin", "user", "sales"];
 
-type Row = { store: FinderStore; units: number; last: number; chance: Chance; products: number[]; exactZip: boolean };
+/** How far from a searched zip a store may be. */
+type Radius = "10" | "25" | "50" | "100" | "250";
+const RADII: Radius[] = ["10", "25", "50", "100", "250"];
+type Point = [lat: number, lng: number];
+
+/** Straight-line miles between two points. */
+function milesBetween(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b[0] - a[0]) * rad) / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(((b[1] - a[1]) * rad) / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Zips are measured middle to middle, so anything under a mile is "the same zip". */
+const milesLabel = (m: number) => (m < 1 ? "Under 1" : Math.round(m).toLocaleString());
+
+type Row = { store: FinderStore; units: number; last: number; chance: Chance; products: number[]; exactZip: boolean; miles: number | null };
 
 /** How the Place box is read: a zip (or the start of one), a whole state, or part of a city. */
 type Place = { kind: "none" } | { kind: "zip"; zip: string } | { kind: "state"; state: string } | { kind: "text"; q: string };
@@ -88,8 +103,18 @@ export default function StoreFinderPage() {
     const m = params.get("months");
     return m === "3" || m === "12" || m === "24" ? m : "6";
   });
-  const [sort, setSort] = useState<Sort>("recent");
+  const [radius, setRadius] = useState<Radius>(() => {
+    const m = params.get("miles") as Radius | null;
+    return m && RADII.includes(m) ? m : "50";
+  });
+  /** The sort the person picked; until they pick, a zip search lists the nearest store first. */
+  const [pickedSort, setSort] = useState<Sort | null>(null);
+  /** Where the searched zip is, once looked up (at is null for a zip that does not exist). */
+  const [centre, setCentre] = useState<{ zip: string; at: Point | null } | null>(null);
   const [page, setPage] = useState(0);
+  /** Accounts hidden from the storefronts' Where to buy lookup. */
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const canHide = canOpenCustomer;
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +124,10 @@ export default function StoreFinderPage() {
       const res = await fetch("/api/sales/stores", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       const body = await res.json().catch(() => ({}));
       if (cancelled) return;
-      if (res.ok) setData(body as StoreFinderData);
+      if (res.ok) {
+        setData(body as StoreFinderData);
+        setHidden(new Set((body as StoreFinderData).hidden ?? []));
+      }
       else setError(body?.error || "Stores couldn't be loaded. Try again in a minute.");
     })().catch(() => !cancelled && setError("Stores couldn't be loaded. Check your connection and reload the page."));
     return () => {
@@ -113,11 +141,61 @@ export default function StoreFinderPage() {
     if (product.trim()) p.set("sku", product.trim());
     if (place.trim()) p.set("near", place.trim());
     if (months !== "6") p.set("months", months);
+    if (radius !== "50") p.set("miles", radius);
     const qs = p.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
-  }, [product, place, months]);
+  }, [product, place, months, radius]);
+
+  /** Hide an account from shoppers or show it again; the list changes at once and goes back if the save fails. */
+  const toggleHidden = async (id: string) => {
+    const hide = !hidden.has(id);
+    const flip = (on: boolean) =>
+      setHidden((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+    flip(hide);
+    try {
+      const { data: auth } = await supabaseBrowser().auth.getSession();
+      const token = auth.session?.access_token;
+      const res = await fetch("/api/sales/stores", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ customerId: id, hidden: hide }),
+      });
+      if (res.ok) return;
+      const body = await res.json().catch(() => ({}));
+      setError(body?.error || "That couldn't be saved. Try again in a minute.");
+    } catch {
+      setError("That couldn't be saved. Check your connection and try again.");
+    }
+    flip(!hide);
+  };
 
   const where = useMemo(() => readPlace(place), [place]);
+  const fullZip = where.kind === "zip" && where.zip.length === 5 ? where.zip : null;
+
+  // A full zip is measured from: ask the server where it is (the zip table is too big to send to the browser).
+  useEffect(() => {
+    if (!fullZip) return;
+    let cancelled = false;
+    (async () => {
+      const { data: auth } = await supabaseBrowser().auth.getSession();
+      const token = auth.session?.access_token;
+      const res = await fetch(`/api/sales/stores?zip=${fullZip}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const body = await res.json().catch(() => ({}));
+      if (!cancelled) setCentre({ zip: fullZip, at: res.ok && Array.isArray(body?.at) ? (body.at as Point) : null });
+    })().catch(() => !cancelled && setCentre({ zip: fullZip, at: null }));
+    return () => {
+      cancelled = true;
+    };
+  }, [fullZip]);
+
+  /** The point distances are measured from; null when the search is not a zip we can place. */
+  const origin = fullZip && centre?.zip === fullZip ? centre.at : null;
+  const sort: Sort = pickedSort && (pickedSort !== "near" || origin) ? pickedSort : origin ? "near" : "recent";
 
   /** The products the Product box (and the brand switch) allow; null when neither narrows anything. */
   const wanted = useMemo(() => {
@@ -137,9 +215,12 @@ export default function StoreFinderPage() {
     const since = daysAgo(PERIOD_DAYS[months]);
     const likelyFrom = daysAgo(90);
     const possibleFrom = daysAgo(180);
+    const within = Number(radius);
     const out: Row[] = [];
     for (const store of data.stores) {
-      if (!inPlace(store, where)) continue;
+      // With a zip we can place, "near" means within the chosen miles; otherwise the same postal area.
+      const miles = origin && store.at ? milesBetween(origin, store.at) : null;
+      if (miles !== null ? miles > within : !inPlace(store, where)) continue;
       let units = 0;
       let last = 0;
       const products: [index: number, units: number][] = [];
@@ -152,18 +233,19 @@ export default function StoreFinderPage() {
       }
       if (!products.length) continue;
       products.sort((a, z) => z[1] - a[1]);
-      out.push({ store, units, last, chance: last >= likelyFrom ? "likely" : last >= possibleFrom ? "possible" : "unlikely", products: products.map((p) => p[0]), exactZip: where.kind === "zip" && where.zip.length === 5 && store.zip === where.zip });
+      out.push({ store, units, last, chance: last >= likelyFrom ? "likely" : last >= possibleFrom ? "possible" : "unlikely", products: products.map((p) => p[0]), exactZip: store.zip === fullZip, miles });
     }
     out.sort((a, z) => {
       if (a.exactZip !== z.exactZip) return a.exactZip ? -1 : 1;
+      if (sort === "near") return (a.miles ?? Infinity) - (z.miles ?? Infinity) || z.last - a.last;
       if (sort === "name") return a.store.name.localeCompare(z.store.name);
       if (sort === "units") return z.units - a.units || z.last - a.last;
       return z.last - a.last || a.store.name.localeCompare(z.store.name);
     });
     return out;
-  }, [data, where, wanted, months, sort]);
+  }, [data, where, fullZip, origin, radius, wanted, months, sort]);
 
-  const shownKey = `${product}|${place}|${months}|${sort}|${brand}`;
+  const shownKey = `${product}|${place}|${months}|${radius}|${sort}|${brand}`;
   const [lastKey, setLastKey] = useState(shownKey);
   if (lastKey !== shownKey) {
     setLastKey(shownKey);
@@ -175,8 +257,10 @@ export default function StoreFinderPage() {
   const likely = rows.filter((r) => r.chance === "likely").length;
   const chances = rows.length ? `${likely.toLocaleString()} likely to have it, ${(rows.length - likely).toLocaleString()} less sure` : "";
   const placeSummary =
-    where.kind === "zip" && where.zip.length === 5
-      ? `${exact.toLocaleString()} in ${where.zip}, ${(rows.length - exact).toLocaleString()} more in the ${where.zip.slice(0, 3)} area`
+    fullZip && origin
+      ? `${exact.toLocaleString()} in ${fullZip}, ${(rows.length - exact).toLocaleString()} more within ${radius} miles`
+      : fullZip
+      ? `${exact.toLocaleString()} in ${fullZip}, ${(rows.length - exact).toLocaleString()} more in the ${fullZip.slice(0, 3)} area`
       : searching && wanted
         ? `${wanted.size.toLocaleString()} matching ${wanted.size === 1 ? "product" : "products"}`
         : undefined;
@@ -191,9 +275,9 @@ export default function StoreFinderPage() {
       const s = String(v);
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const head = ["Store", "Account", "Address", "City", "State", "Zip", "Phone", "Rep", "Rep agency", searching ? "Matching SKUs bought" : "SKUs bought", "Units", "Last order", "Likely to have it"];
+    const head = ["Store", "Account", "Address", "City", "State", "Zip", ...(origin ? [`Miles from ${fullZip}`] : []), "Phone", "Rep", "Rep agency", searching ? "Matching SKUs bought" : "SKUs bought", "Units", "Last order", "Likely to have it", "Hidden from shoppers"];
     const lines = rows.map((r) =>
-      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, r.store.phone, r.store.rep, r.store.agency, productsLabel(r).join(" "), r.units, dayLabel(r.last), CHANCE[r.chance].label].map(cell).join(","),
+      [r.store.name, r.store.account ?? r.store.name, r.store.address, r.store.city, r.store.state, r.store.zip, ...(origin ? [r.miles === null ? "" : Math.round(r.miles)] : []), r.store.phone, r.store.rep, r.store.agency, productsLabel(r).join(" "), r.units, dayLabel(r.last), CHANCE[r.chance].label, r.store.id && hidden.has(r.store.id) ? "Yes" : ""].map(cell).join(","),
     );
     const blob = new Blob([[head.join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -206,6 +290,7 @@ export default function StoreFinderPage() {
   const COLS = [
     { label: "Store" },
     { label: "Address" },
+    ...(origin ? [{ label: "Miles", className: "text-right" }] : []),
     { label: "Phone" },
     { label: "Rep" },
     { label: searching ? "Matching products bought" : "Products bought" },
@@ -241,8 +326,17 @@ export default function StoreFinderPage() {
           <option value="12">Ordered in the last 12 months</option>
           <option value="24">Ordered in the last 2 years</option>
         </select>
+        {origin ? (
+          <select value={radius} aria-label="Distance from the zip code" onChange={(e) => setRadius(e.target.value as Radius)} className="glass-input px-3">
+            {RADII.map((r) => (
+              <option key={r} value={r}>
+                Within {r} miles
+              </option>
+            ))}
+          </select>
+        ) : null}
         <select value={sort} aria-label="Sort stores" onChange={(e) => setSort(e.target.value as Sort)} className="glass-input px-3">
-          {(Object.keys(SORT_LABEL) as Sort[]).map((k) => (
+          {(Object.keys(SORT_LABEL) as Sort[]).filter((k) => k !== "near" || origin).map((k) => (
             <option key={k} value={k}>
               {SORT_LABEL[k]}
             </option>
@@ -270,7 +364,11 @@ export default function StoreFinderPage() {
             <TableMessage cols={COLS.length} icon={<Search size={18} />} title="No stores match">
               {searching && wanted && wanted.size === 0
                 ? "No product matches that SKU, name or fragrance. Check the spelling, or set the brand switch at the top of the page to All."
-                : where.kind === "zip"
+                : origin
+                  ? `No store within ${radius} miles of ${fullZip} bought it in this period. Pick a wider distance or a longer period.`
+                  : fullZip && centre?.zip === fullZip
+                    ? `${fullZip} isn't a zip code we can place, so miles can't be measured. Check the number, or type a city or state.`
+                    : where.kind === "zip"
                   ? "No store there bought it in this period. Type just the first three digits of the zip to widen the area, or pick a longer period."
                   : "Check the spelling of the city or state, or pick a longer period."}
             </TableMessage>
@@ -290,6 +388,20 @@ export default function StoreFinderPage() {
                         <span className="font-medium text-ink">{s.name}</span>
                       )}
                       {s.account ? <span className="block text-[11px] text-ink-muted">Account: {s.account}</span> : null}
+                      {s.id && hidden.has(s.id) ? (
+                        <span className="mt-0.5 block text-[11px] text-amber-800">
+                          Hidden from shoppers
+                          {canHide ? (
+                            <button type="button" onClick={() => toggleHidden(s.id!)} className="ml-1.5 underline hover:text-ink" title="Let the storefronts' Where to buy page list this account again">
+                              Show again
+                            </button>
+                          ) : null}
+                        </span>
+                      ) : canHide && s.id ? (
+                        <button type="button" onClick={() => toggleHidden(s.id!)} className="mt-0.5 block text-[11px] text-ink-subtle underline-offset-2 hover:text-ink hover:underline" title="Keep every location of this account off the storefronts' Where to buy page">
+                          Hide from shoppers
+                        </button>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2.5 text-ink-secondary">
                       {s.address ? <span className="block">{s.address}</span> : null}
@@ -297,6 +409,7 @@ export default function StoreFinderPage() {
                         {[s.city, s.state].filter(Boolean).join(", ")} <span className={r.exactZip ? "font-semibold text-ink" : undefined}>{s.zip}</span>
                       </span>
                     </td>
+                    {origin ? <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-ink-secondary">{r.miles === null ? "" : milesLabel(r.miles)}</td> : null}
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-ink-secondary">{s.phone}</td>
                     <td className="px-3 py-2.5 text-ink-secondary">
                       <span className="block">{s.rep}</span>

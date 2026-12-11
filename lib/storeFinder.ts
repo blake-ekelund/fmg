@@ -14,6 +14,7 @@
  */
 import { D2C_IDS, loadSalesCube, readAll, tidy, type CubeProduct } from "@/lib/salesCube";
 import { STATE_NAME } from "@/lib/usStates";
+import { zipPoint } from "@/lib/zipPoint";
 
 export type FinderStore = {
   /** Fishbowl customer id, for the link to the customer page. */
@@ -26,9 +27,13 @@ export type FinderStore = {
   city: string;
   state: string;
   zip: string;
+  /** The middle of the zip (latitude, longitude), for miles from a searched zip; null when the zip is not a known US one. */
+  at: [number, number] | null;
   phone: string;
   rep: string;
   agency: string;
+  /** The account's sales channel on its latest order ("Gift", "Distributor", "Not set"). */
+  type: string;
   /** Three numbers per product bought: product index, units, last order day as yyyymmdd. */
   bought: number[];
 };
@@ -39,6 +44,8 @@ export type StoreFinderData = {
   from: string;
   products: CubeProduct[];
   stores: FinderStore[];
+  /** Fishbowl customer ids hidden from the storefronts' Where to buy lookup. Added by the route, fresh on every load. */
+  hidden?: string[];
 };
 
 type AddressRow = {
@@ -128,7 +135,7 @@ async function build(): Promise<StoreFinderData> {
       let entry = storeAt.get(key);
       if (!entry) {
         entry = {
-          store: { id: a.customerid, name, account: null, address: "", city: "", state: "", zip, phone: "", rep: "", agency: "", bought: [] },
+          store: { id: a.customerid, name, account: null, address: "", city: "", state: "", zip, at: zipPoint(zip), phone: "", rep: "", agency: "", type: "", bought: [] },
           bought: new Map(),
         };
         storeAt.set(key, entry);
@@ -142,6 +149,7 @@ async function build(): Promise<StoreFinderData> {
       s.phone = phoneNumber(a.phone) || s.phone;
       s.rep = cube.reps[o[6]];
       s.agency = cube.agencies[o[5]];
+      s.type = cube.types[o[8]];
       return entry;
     });
 

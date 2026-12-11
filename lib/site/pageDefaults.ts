@@ -890,6 +890,11 @@ const SITE: PageBlock[] = [
               "href": "/collections/holiday"
             },
             {
+              "id": "where-to-buy",
+              "label": "Where to Buy",
+              "href": "/where-to-buy"
+            },
+            {
               "id": "order",
               "label": "Find My Order",
               "href": "/order"

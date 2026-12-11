@@ -546,14 +546,14 @@ Use the **All / NI / Sassy** switch in the top bar.
 Answering "which stores near here carry this product?". It lists wholesale stores by where their orders shipped and what was on them. Visible to owner, admin, full-access users, sales and customer care. It shows no prices or revenue.
 
 ## What's on the page
-- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), a period (**Ordered in the last 180 days** to start with; also 90 days, 12 months or 2 years), a sort order, and **Download**.
-- One row per store: name (and the billed account, when a chain's shop has its own name), address, phone, rep and agency, the products it bought, units, last order date, and **Has it now?**: **Likely** when it ordered in the last 90 days, **Possible** when its last order was 91 to 180 days ago, **Unlikely** when older.
+- Toolbar: a product box ("SKU, product or fragrance"), a place box ("Zip code, city or state"), a period (**Ordered in the last 180 days** to start with; also 90 days, 12 months or 2 years), a sort order, and **Download**. With a full zip code typed, a distance choice appears (**Within 50 miles** to start with; 10 to 250).
+- One row per store: name (and the billed account, when a chain's shop has its own name), address, **Miles** from the zip you typed (zip searches only), phone, rep and agency, the products it bought, units, last order date, and **Has it now?**: **Likely** when it ordered in the last 90 days, **Possible** when its last order was 91 to 180 days ago, **Unlikely** when older.
 
 ## How to…
 ### Find stores near a shopper that carry a product
 1. Type the SKU, or part of the product name or fragrance, in the first box.
-2. Type the shopper's zip code in the second box. Stores in that exact zip come first, then stores in the same postal area (the same first three digits).
-3. To widen the area, type only the first three digits of the zip, or type the city or the state instead.
+2. Type the shopper's five-digit zip code in the second box. You get the stores within 50 miles, nearest first, with the miles to each.
+3. To widen or narrow the area, change **Within 50 miles**, or type the city or the state instead.
 
 ### List every store in a city or state
 1. Leave the product box empty and type the city ("Austin" or "Austin, TX") or the state ("Texas" or "TX").
@@ -564,12 +564,20 @@ Answering "which stores near here carry this product?". It lists wholesale store
 ### Get the list into a spreadsheet
 1. Click **Download**. You get every store in the list, not only the page on screen.
 
+### Keep a store off the storefronts' Where to buy page
+Shoppers on sassyandco.com and naturalinspirations.com can type a zip code on the **Where to buy** page (or ask the chat) and get up to five nearby stores. To leave an account out of that:
+1. Find the store here and click **Hide from shoppers** under its name. Every location of that account is hidden.
+2. To list it again, click **Show again** next to "Hidden from shoppers".
+Owners, admins, full-access users and sales can do this; customer care sees the mark but can't change it.
+
 ## Good to know
 - Wholesale accounts only. Online D2C orders from the storefronts and Amazon orders are never included.
 - The list opens on stores that ordered in the last 180 days. **Likely** and **Possible** are a guide from how recently the store ordered, not a stock count: a store that has not reordered in a while may have sold through. Likely stores come first. Pick 12 months or 2 years to go further back; two years is the limit.
 - The place is where the order shipped, so a chain shows one row per shop it ships to.
-- There is no distance in miles: "near" means the same zip or the same three-digit postal area.
+- Miles are straight-line, measured from the middle of the typed zip to the middle of the store's zip, so they are good to a mile or two and are not driving distance. Stores in the same zip show "Under 1".
+- Typing only the start of a zip (three digits, say) lists that postal area without miles.
 - The brand switch in the top bar narrows the products to NI or Sassy.
+- What shoppers see is much less than this page: a zip code is required, they get at most five stores within 50 miles that ordered in the last 180 days, with name, address, phone and rough miles only. Distributors are never shown, nor is anyone who bought fewer than 12 units in two years (a person or a sample order, not a shop). Each visitor gets 10 searches an hour, and the two storefronts together get 500 a day; if that is ever passed, the lookup closes until the next day and a High task lands on the owner's list.
 - Your search is kept in the address bar, so a result can be bookmarked or shared.`,
   },
 
