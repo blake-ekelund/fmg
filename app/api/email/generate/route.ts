@@ -6,7 +6,7 @@ import { checkEmailImages } from "@/lib/email/generateImages";
 import { gatherImageCandidates, type ImageCandidate } from "@/lib/generatorImages";
 import { libraryImagesByUrl } from "@/lib/email/libraryImages";
 import { trackUnsplashDownload } from "@/lib/unsplash";
-import { buildGeneratePrompt, type GenerateInput } from "@/lib/email/generatePrompt";
+import { buildGeneratePrompt, buildRevisePrompt, type GenerateInput } from "@/lib/email/generatePrompt";
 import type { Brand, Channel, TemplatePurpose } from "@/components/templates/types";
 
 export const runtime = "nodejs";
@@ -24,7 +24,31 @@ const MAX_PROMPT_CHARS = 4000;
  * Returns: { subject, previewText, blocks, images_missing? } — a full email composed from our
  * block/section vocabulary, validated by normalizeBlocks so it always opens
  * cleanly in the builder. Does NOT write the DB — the caller seeds a draft.
+ *
+ * With `revise: { subject, preview_text, blocks }` it EDITS that email instead:
+ * `prompt` is the change to make, and the same shape comes back with only that
+ * change applied, plus `summary` (one sentence on what changed). Images already
+ * in the email are kept; new ones come only from use_images.
  */
+
+/** Every image URL a saved email already uses, so an edit may keep them. */
+function imageUrlsIn(blocks: unknown): string[] {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+      return;
+    }
+    if (!v || typeof v !== "object") return;
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof val === "string") {
+        if (["src", "imageUrl", "logoUrl", "bgImage"].includes(k) && val.trim()) out.add(val.trim());
+      } else walk(val);
+    }
+  };
+  walk(blocks);
+  return [...out];
+}
 
 export async function POST(request: Request) {
   const user = await requireInternalUser(request);
@@ -44,6 +68,7 @@ export async function POST(request: Request) {
     prompt?: string;
     name?: string;
     use_images?: unknown;
+    revise?: { subject?: unknown; preview_text?: unknown; blocks?: unknown };
   };
   try {
     body = (await request.json()) as typeof body;
@@ -56,12 +81,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Describe the email you want to generate." }, { status: 400 });
   }
 
+  const revise = body.revise && typeof body.revise === "object" ? body.revise : null;
+  const current = revise ? normalizeBlocks(revise.blocks) : [];
+  if (revise && current.length === 0) {
+    return NextResponse.json({ error: "This email has no blocks to change. Open it in the editor instead." }, { status: 400 });
+  }
+
   const brand = (["ni", "sassy", "both"].includes(body.brand ?? "") ? body.brand : "both") as Brand;
 
   // Photos the user asked for go in front of the usual candidates, as our own
   // (library) images, so they pass the same "only URLs we offered" check.
   const [candidates, chosen] = await Promise.all([
-    gatherImageCandidates([brand]),
+    // An edit keeps the email's own images and adds only what was asked for.
+    revise ? Promise.resolve([] as ImageCandidate[]) : gatherImageCandidates([brand]),
     libraryImagesByUrl(
       Array.isArray(body.use_images) ? body.use_images.filter((u): u is string => typeof u === "string").slice(0, 8) : [],
     ),
@@ -78,14 +110,34 @@ export async function POST(request: Request) {
     images: [...requested, ...candidates.filter((c) => !requestedUrls.includes(c.url))],
     requestedImages: requestedUrls,
   };
+  // What the result may contain. For an edit: the photos asked for, plus every
+  // image the email already had (treated as ours, wherever it sits).
+  const allowed: ImageCandidate[] = revise
+    ? [
+        ...requested,
+        ...imageUrlsIn(current)
+          .filter((u) => !requestedUrls.includes(u))
+          .map((url): ImageCandidate => ({ url, title: null, alt: null, description: null, source: "library" })),
+      ]
+    : (input.images ?? []);
+  const text0 = (v: unknown) => (typeof v === "string" ? v : "");
+  const message = revise
+    ? buildRevisePrompt({
+        brand,
+        channel: input.channel,
+        current: { subject: text0(revise.subject), preview_text: text0(revise.preview_text), blocks: current },
+        changes: prompt,
+        requested,
+      })
+    : buildGeneratePrompt(input);
 
   let text: string;
   try {
     const client = new Anthropic();
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: 8000,
-      messages: [{ role: "user", content: buildGeneratePrompt(input) }],
+      max_tokens: revise ? 12000 : 8000,
+      messages: [{ role: "user", content: message }],
     });
     text = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -103,7 +155,7 @@ export async function POST(request: Request) {
   if (!match) {
     return NextResponse.json({ error: "Couldn't read the generated email. Try again." }, { status: 502 });
   }
-  let parsed: { subject?: unknown; preview_text?: unknown; blocks?: unknown };
+  let parsed: { subject?: unknown; preview_text?: unknown; blocks?: unknown; summary?: unknown };
   try {
     parsed = JSON.parse(match[0]);
   } catch {
@@ -120,7 +172,7 @@ export async function POST(request: Request) {
 
   // Every image URL must be one we offered; Unsplash photos get a credit line
   // and are reported as used.
-  const { blocks, usedUnsplash } = checkEmailImages(normalized, input.images ?? []);
+  const { blocks, usedUnsplash } = checkEmailImages(normalized, allowed);
   await Promise.allSettled(
     usedUnsplash.flatMap((p) => (p.downloadLocation ? [trackUnsplashDownload(p.downloadLocation)] : [])),
   );
@@ -133,6 +185,7 @@ export async function POST(request: Request) {
     subject: typeof parsed.subject === "string" ? parsed.subject : "",
     preview_text: typeof parsed.preview_text === "string" ? parsed.preview_text : "",
     blocks,
+    ...(revise && typeof parsed.summary === "string" ? { summary: parsed.summary.slice(0, 300) } : {}),
     ...(imagesMissing.length ? { images_missing: imagesMissing } : {}),
   });
 }

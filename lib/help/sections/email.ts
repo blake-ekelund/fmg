@@ -36,6 +36,14 @@ Every marketing or sales email starts here. A template is a reusable email (subj
 3. Say **Build it**. One email opens as a draft; a sequence lands as drafts in its own folder, in send order. Nothing is sent.
 4. To use particular photos, name them ("use the lavender hand cream photo"). Sage looks in the Image Library and builds the email around the ones you pick. Photos have to be in the Image Library, with a title or description, for Sage to find them.
 
+### Have Sage change an email
+1. In **Ask Sage**, say what to change and which email, e.g. "On the Sassy Holiday email, put the Sassy logo at the top and add the fragrance under each product name."
+2. Sage changes that same draft and keeps everything you didn't mention. It does not make a second copy.
+3. Click **Open** on Sage's reply to check it. If the email was already open in the editor, reload the page to see the change.
+- To keep the old version too, say "keep both versions"; Sage saves the change as a new draft.
+- Sage only changes drafts in place. For an active or archived template it offers to save the change as a new draft.
+- Emails uploaded as an HTML file can't be changed by Sage.
+
 ### Keep emails that belong together in a folder
 - Hover a template and click the **folder** icon, then pick a folder, type a new name, or click one of the suggested names (Welcome series, Abandoned cart…).
 - Folders show as buttons above the gallery. Click one to see only its emails, in the order they send; click its name's pencil to rename it. **Not in a folder** shows the rest.

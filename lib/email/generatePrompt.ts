@@ -134,6 +134,63 @@ function imagesBlock(images: ImageCandidate[], requested: string[] = []): string
   return parts.join("\n\n");
 }
 
+export type ReviseInput = {
+  brand: Brand;
+  channel: Channel;
+  /** The email as it is saved now. */
+  current: { subject: string; preview_text: string; blocks: unknown[] };
+  /** What to change, in plain words. */
+  changes: string;
+  /** Images the change asks for (already checked against the Image Library). */
+  requested?: ImageCandidate[];
+};
+
+/**
+ * Ask for an EDIT of a saved email: the same blocks back with only the asked-for
+ * changes made. Everything not mentioned must come back untouched, so a small
+ * request ("put the logo in the header") doesn't rewrite the email.
+ */
+export function buildRevisePrompt(input: ReviseInput): string {
+  const mergeTokens = mergeGroupsFor(input.channel)
+    .flatMap((g) => g.fields.map((f) => `{{${f.key}}}`))
+    .join(", ");
+  const requested = input.requested ?? [];
+  const images = requested.length
+    ? `IMAGES TO USE FOR THIS CHANGE — our own brand images, allowed in any block including the header logo. Copy URLs exactly:\n${requested
+        .map((im) => `- ${im.url}  (${[im.title, im.description || im.alt].filter(Boolean).join(" — ") || "no description"})`)
+        .join("\n")}`
+    : `No new images were supplied. Keep the image URLs already in the email exactly as they are; you may move or remove them if the change asks, but never write a URL that is not already in the email.`;
+
+  return `You are an expert email designer editing an existing marketing email in our email builder. Make the requested changes and nothing else.
+
+${brandBlock(input.brand)}
+
+THE EMAIL NOW (JSON):
+${JSON.stringify(input.current)}
+
+THE CHANGES TO MAKE:
+"""
+${input.changes}
+"""
+
+${BLOCK_VOCAB}
+
+${images}
+
+RULES
+- Change ONLY what the request asks for. Every block, word, colour, link, image and setting the request does not mention comes back exactly as it is, in the same order.
+- Keep each existing block's "id". Give new blocks new unique ids.
+- Return the COMPLETE email: every block, not just the ones you touched.
+- A logo in the header goes in the header block's "logoUrl" (keep "companyName" as the fallback text).
+- A product block has one "name" and one "description". When the request wants a second, smaller line under a product's name (a scent, a size), replace that product block with: an image block (the same photo), a text block for the name, a smaller text block (fontSize 12–13, the palette's secondary text colour) for the second line, then text for the description and price — keeping the button if there was one. Do the same for every product so they match.
+- Stay inside the brand palette and voice above for anything you add. Never use emojis. Do not invent facts (prices, dates, codes, product names) that are not in the email or the request.
+- Change the subject or preview text only if the request asks, or if they would now be wrong.
+- Merge fields allowed, verbatim: ${mergeTokens || "none"}.
+
+Return ONLY valid JSON, no prose or code fences, in exactly this shape:
+{"subject":"...","preview_text":"...","blocks":[ ... ],"summary":"one short sentence saying what you changed"}`;
+}
+
 export function buildGeneratePrompt(input: GenerateInput): string {
   const mergeTokens = mergeGroupsFor(input.channel)
     .flatMap((g) => g.fields.map((f) => `{{${f.key}}} (${f.label})`))

@@ -404,6 +404,191 @@ const createEmailTemplate: HelpTool = {
   },
 };
 
+type TemplateRow = {
+  id: string;
+  name: string | null;
+  subject: string | null;
+  preview_text: string | null;
+  blocks: unknown;
+  brand: string | null;
+  channel: string | null;
+  source: string | null;
+  status: string | null;
+  type: string | null;
+  updated_at: string | null;
+  [k: string]: unknown;
+};
+
+/**
+ * Find the template someone means by its id or its name. An exact name wins;
+ * otherwise names containing the words, newest first. More than one match comes
+ * back as `choices` so Sage asks which, never guesses.
+ */
+async function findTemplate(ref: string): Promise<{ row: TemplateRow } | { choices: { name: string; status: string; updated: string }[] } | null> {
+  const wanted = ref.trim();
+  if (!wanted) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(wanted)) {
+    const { data } = await supabaseServer.from("email_templates").select("*").eq("id", wanted).maybeSingle();
+    return data ? { row: data as TemplateRow } : null;
+  }
+  // % and _ are wildcards in ilike, and commas/parentheses break the filter.
+  const like = `%${wanted.replace(/[%_,()\\]/g, " ").trim().replace(/\s+/g, "%")}%`;
+  const { data, error } = await supabaseServer
+    .from("email_templates")
+    .select("*")
+    .eq("type", "email")
+    .ilike("name", like)
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(8);
+  if (error) throw new Error(`Couldn't look up the template: ${error.message}`);
+  const rows = (data ?? []) as TemplateRow[];
+  if (!rows.length) return null;
+  const exact = rows.filter((r) => (r.name ?? "").trim().toLowerCase() === wanted.toLowerCase());
+  if (exact.length === 1) return { row: exact[0] };
+  if (rows.length === 1) return { row: rows[0] };
+  return {
+    choices: (exact.length > 1 ? exact : rows).map((r) => ({
+      name: r.name ?? "Untitled",
+      status: r.status ?? "draft",
+      updated: (r.updated_at ?? "").slice(0, 16).replace("T", " "),
+    })),
+  };
+}
+
+const updateEmailTemplate: HelpTool = {
+  page: "/templates",
+  status: "Changing the email…",
+  def: {
+    name: "update_email_template",
+    description:
+      "Change an EXISTING designed email on the Email Templates page: the template is edited in place, keeping everything the request doesn't mention. Use for any follow-up on an email that is already built (\"put the logo at the top\", \"add the fragrance under each name\", \"make it funnier\", \"change the code to HOLIDAY20\", \"swap the hero photo\", \"new subject line\") instead of building another copy. Only drafts are changed in place; for a template that is active or archived pass save_as_copy. Nothing is sent. Takes up to a minute.",
+    input_schema: {
+      type: "object",
+      properties: {
+        template: {
+          type: "string",
+          description: "Which template: its id (from the create tool's result) or its name as shown on Email Templates. A name is fine; part of one works if it's unambiguous.",
+        },
+        changes: {
+          type: "string",
+          description:
+            "Exactly what to change, in full: every change the user asked for, with the real words, names, codes and dates to use. Look facts up first (e.g. each product's fragrance) and write them here; the editor does not look anything up.",
+        },
+        image_urls: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional: Image Library urls (from find_images) the change needs, e.g. the logo for the header or a new photo. Say in `changes` where each goes.",
+        },
+        new_name: { type: "string", description: "Optional: rename the template." },
+        save_as_copy: {
+          type: "boolean",
+          description: "Save the changed email as a NEW draft and leave the original alone. Only when the user asks to keep both versions, or the template isn't a draft.",
+        },
+      },
+      required: ["template", "changes"],
+    },
+  },
+  async run(input, ctx) {
+    const changes = str(input.changes);
+    if (!changes) throw new Error("Say what to change.");
+    const found = await findTemplate(str(input.template, 200));
+    if (!found) {
+      throw new Error("No email template has that name. Check the name on Email Templates, or ask the user which email they mean.");
+    }
+    if ("choices" in found) {
+      return {
+        result: {
+          changed: false,
+          several_match: found.choices,
+          tell_the_user: "More than one template matches. Ask which one (offer the names as pills, newest first) and call again with that exact name. Nothing was changed.",
+        },
+      };
+    }
+    const row = found.row;
+    const name = row.name ?? "Untitled Template";
+    if (row.type && row.type !== "email") throw new Error(`“${name}” is not an email template.`);
+    if (row.source === "html") {
+      throw new Error(`“${name}” was uploaded as an HTML file, so it can't be changed here. It has to be edited in the file and uploaded again on Email Templates.`);
+    }
+    if (!Array.isArray(row.blocks) || !row.blocks.length) throw new Error(`“${name}” is empty. Build it with create_email_template instead.`);
+    const asCopy = input.save_as_copy === true;
+    if (!asCopy && row.status && row.status !== "draft") {
+      return {
+        result: {
+          changed: false,
+          tell_the_user: `“${name}” is ${row.status}, not a draft, so it wasn't changed in place (it may already be in use). Ask "Save the change as a new draft?" and call again with save_as_copy if they say yes.`,
+        },
+      };
+    }
+
+    const brand = pick(row.brand, ["ni", "sassy", "both"] as const, "both");
+    const channel = pick(row.channel, ["wholesale", "d2c", "both"] as const, "both");
+    const gen = await callApi<GeneratedEmail & { summary?: string }>(ctx, "POST", "/api/email/generate", {
+      brand,
+      channel,
+      prompt: changes,
+      name,
+      use_images: urlList(input.image_urls),
+      revise: { subject: row.subject ?? "", preview_text: row.preview_text ?? "", blocks: row.blocks },
+    });
+
+    const newName = str(input.new_name, 120);
+    const content = {
+      subject: gen.subject || row.subject || "",
+      preview_text: gen.preview_text || row.preview_text || "",
+      blocks: gen.blocks,
+      updated_at: new Date().toISOString(),
+    };
+    let id = row.id;
+    let savedName = newName || name;
+    if (asCopy) {
+      // A copy starts as a fresh draft: same settings, its own id and history.
+      savedName = newName || `${name} (edited)`.slice(0, 120);
+      const purpose = pickMany(row.purpose, TEMPLATE_PURPOSES);
+      const folder = typeof row.folder === "string" && row.folder.trim() ? row.folder : null;
+      const saved = await saveGeneratedTemplate(
+        {
+          ...draftRow(savedName, brand, channel, purpose, { ...gen, subject: content.subject, preview_text: content.preview_text }, "Edited by Sage"),
+          from_name: typeof row.from_name === "string" ? row.from_name : "",
+        },
+        folder ? { folder, folder_order: null } : null,
+      );
+      id = saved.id;
+    } else {
+      // Guard on updated_at: if someone saved it in the editor while this ran,
+      // don't write over their work.
+      let q = supabaseServer.from("email_templates").update({ ...content, ...(newName ? { name: newName } : {}) }).eq("id", row.id);
+      if (row.updated_at) q = q.eq("updated_at", row.updated_at);
+      const { data, error } = await q.select("id");
+      if (error) throw new Error(error.message);
+      if (!data?.length) {
+        throw new Error(`“${name}” was changed in the editor while I was working, so I didn't save over it. Close the editor (it saves by itself) and ask again.`);
+      }
+    }
+
+    return {
+      result: {
+        changed: true,
+        saved_as_copy: asCopy,
+        id,
+        name: savedName,
+        what_changed: gen.summary ?? null,
+        subject: content.subject,
+        preview_text: content.preview_text,
+        ...(gen.images_missing?.length
+          ? { images_missing: gen.images_missing, tell_the_user: "Some requested images were not placed — say which, so the user can add them in the editor." }
+          : {}),
+        note: asCopy
+          ? "Saved as a new draft; the original is unchanged."
+          : "The same draft was changed; there is no second copy. If the email is open in the editor, it needs a page reload to show the change.",
+        link: `/templates?edit=${id}`,
+      },
+      action: { label: `Open “${savedName}”`, href: `/templates?edit=${id}` },
+    };
+  },
+};
+
 const createTask: HelpTool = {
   page: "/task-list",
   status: "Adding the task…",
@@ -2773,6 +2958,7 @@ const STATIC_TOOLS: HelpTool[] = [
   recallConversations,
   proposePublishing,
   createEmailTemplate,
+  updateEmailTemplate,
   createEmailSequence,
   findImages,
   getKeyDates,

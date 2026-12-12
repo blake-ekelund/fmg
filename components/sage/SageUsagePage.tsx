@@ -81,6 +81,7 @@ const TOOL_WORDS: Record<string, string> = {
   update_task: "Updated a task",
   create_email_template: "Drafted an email",
   create_email_sequence: "Drafted an email series",
+  update_email_template: "Changed an email",
   find_images: "Searched images",
   create_social_post: "Drafted a social post",
   create_blog_post: "Drafted a blog post",

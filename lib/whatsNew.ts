@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-sage-edits-emails",
+    date: "2026-12-12",
+    title: "Sage can change an email it already built",
+    body:
+      "After Sage builds a draft email, just tell it what to change: \"put the logo at the top\", \"add the fragrance under each name\", \"make it funnier\". It now changes the same draft and no longer builds a second copy. Ask it to \"keep both versions\" if you want the old one left alone.",
+    href: "/templates",
+    linkLabel: "Open Email Templates",
+  },
+  {
     id: "2026-12-11-merge-product-photos",
     date: "2026-12-11",
     title: "Merge duplicates now covers product photos",
