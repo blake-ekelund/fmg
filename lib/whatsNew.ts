@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-d2c-brand-scope",
+    date: "2026-12-12",
+    title: "Email only Sassy shoppers, or only NI shoppers",
+    body:
+      "The brand switch at the top of the page (All · NI · Sassy) now works on the D2C customer list too. Pick Sassy and the list shows only shoppers who have bought Sassy, so Select all and Send email reach only them. A note above the table tells you when a brand is on.",
+    href: "/customers?channel=d2c",
+    linkLabel: "Open D2C customers",
+  },
+  {
     id: "2026-12-12-sage-edits-emails",
     date: "2026-12-12",
     title: "Sage can change an email it already built",

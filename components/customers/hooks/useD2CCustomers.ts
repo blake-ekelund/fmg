@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import type { D2CCustomer } from "../types";
+import type { BrandFilter } from "@/types/brand";
 import {
   applyLastOrderWindow,
   applySpendBuckets,
@@ -32,6 +33,8 @@ type Params = {
   spendBucket: Many<D2CSpendBucket>;
   /** Recency buckets over last_order_date. Empty means no restriction. */
   lastOrder?: Many<LastOrderWindow>;
+  /** The top bar's brand switch: one brand = only shoppers who have bought it. */
+  brand?: BrandFilter;
   sortColumn: string;
   sortDir: "asc" | "desc";
   enabled: boolean;
@@ -54,6 +57,27 @@ interface FilterableD2CQuery<T> {
   is: (column: string, value: null) => T;
   not: (column: string, operator: string, value: string) => T;
   in: (column: string, values: string[]) => T;
+  ilike: (column: string, pattern: string) => T;
+}
+
+/**
+ * Where the D2C list reads from. The plain summary has no brand, so a brand
+ * scope reads the view that adds brands_purchased (migration
+ * 20261212000000). Every query for the list — rows, counts, select-all,
+ * export — must go through this with the same brand, or a send could reach
+ * shoppers the list isn't showing.
+ */
+export function d2cSummarySource(brand: BrandFilter | undefined): string {
+  return brand && brand !== "all" ? "d2c_customer_summary_brands" : "d2c_customer_summary";
+}
+
+/** Plain words for the list when the brand view isn't in the database yet. */
+function d2cLoadError(error: { code?: string; message?: string }, brand: BrandFilter | undefined): string {
+  const missing = error.code === "PGRST205" || error.code === "42P01" || /d2c_customer_summary_brands/.test(error.message ?? "");
+  if (missing && brand && brand !== "all") {
+    return `The ${brand} shopper list isn't switched on yet. Set the brand switch at the top of the page to All to see every shopper, and ask Blake to run the database update (migration 20261212000000).`;
+  }
+  return error.message || "Couldn't load customers.";
 }
 
 /**
@@ -78,9 +102,14 @@ export function applyD2CFilters<T extends FilterableD2CQuery<T>>(
     spendBucket: Many<D2CSpendBucket>;
     lastOrder?: Many<LastOrderWindow>;
     states?: string[];
+    /** Pair with d2cSummarySource(brand): the column only exists on that view. */
+    brand?: BrandFilter;
   },
 ): T {
   let out = q;
+  if (args.brand && args.brand !== "all") {
+    out = out.ilike("brands_purchased", `%${args.brand}%`);
+  }
   if (args.search.trim()) {
     out = out.or(
       orIlikeClauses(["name", "email", "bill_to_state"], args.search),
@@ -111,6 +140,7 @@ export function useD2CCustomers({
   repeatOnly,
   spendBucket,
   lastOrder,
+  brand,
   sortColumn,
   sortDir,
   enabled,
@@ -142,8 +172,9 @@ export function useD2CCustomers({
       // Pin the builder to its concrete type before passing it through the
       // generic applyD2CFilters, then chain order/range on the concrete type —
       // chaining on the generic return trips TS2589 ("excessively deep").
+      const source = d2cSummarySource(brand);
       let baseQuery = supabase
-        .from("d2c_customer_summary")
+        .from(source)
         .select("*", { count: "exact" });
       baseQuery = applyD2CFilters(baseQuery, {
         search,
@@ -152,6 +183,7 @@ export function useD2CCustomers({
         spendBucket,
         states,
         lastOrder,
+        brand,
       });
       if (restrictIds) {
         baseQuery = baseQuery.in("person_key", restrictIds);
@@ -169,7 +201,7 @@ export function useD2CCustomers({
       // rows and silently under-counted past that.
       function countFor(bucket: "" | "active" | "at_risk" | "churned") {
         let q = supabase
-          .from("d2c_customer_summary")
+          .from(source)
           .select("person_key", { count: "exact", head: true });
         q = applyD2CFilters(q, {
           search,
@@ -178,6 +210,7 @@ export function useD2CCustomers({
           spendBucket,
           states,
           lastOrder,
+          brand,
         });
         if (restrictIds) {
           q = q.in("person_key", restrictIds);
@@ -202,7 +235,7 @@ export function useD2CCustomers({
           console.error(error);
           // Don't leave the previous filter's rows on screen as if they were
           // a valid result for the new one.
-          setError(error.message || "Couldn't load customers.");
+          setError(d2cLoadError(error, brand));
           setCustomers([]);
           setTotalCount(0);
           setStats({ all: 0, active: 0, atRisk: 0, churned: 0 });
@@ -227,7 +260,7 @@ export function useD2CCustomers({
 
     load();
     return () => { cancelled = true; };
-  }, [page, pageSize, search, statuses, states, repeatOnly, spendBucket, lastOrder, sortColumn, sortDir, enabled, restrictIds]);
+  }, [page, pageSize, search, statuses, states, repeatOnly, spendBucket, lastOrder, brand, sortColumn, sortDir, enabled, restrictIds]);
 
   /* Distinct billing states for the filter dropdown (only when this view is
      active, so the wholesale page doesn't query the D2C summary needlessly). */

@@ -284,6 +284,7 @@ Emailing a chosen set of customers — either a quick personal note from your ow
 
 ## How to open it
 1. On a customer list, tick the customers you want (use the filters, then **Select all N** to take everyone matching the filter).
+   - To email only one brand's customers, first click **NI** or **Sassy** in the brand switch at the top of the page. Both lists then show only customers who have bought that brand, and **Select all N** takes only them. On **All**, the D2C list is shoppers of both brands.
 2. In the selection bar click **Send Email**. The **Send Email** window shows how many recipients you selected.
 
 ## What's in the window

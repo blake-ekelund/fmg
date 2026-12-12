@@ -445,6 +445,14 @@ It works like the Wholesale list, with a few differences:
 3. Choose **Write a message** (plain text from your connected Outlook) or **Designed template** (a template from Email → Templates, sent in the background from the brand's domain). For designed templates, use **Test run — send every copy to me instead** to check first.
 4. Click **Send N emails**.
 
+**Email only one brand's shoppers (for example a Sassy eblast)**
+1. In the bar at the top of the page, click **Sassy** or **NI** in the brand switch (All · NI · Sassy).
+2. The D2C list now shows only shoppers who have bought that brand, and a note above the table says so. A shopper who has bought both brands is on both lists.
+3. Tick the header checkbox, click **Select all N**, then **Send Email**. Only those shoppers get it.
+4. Click **Show all brands** in the note (or **All** in the switch) to go back to every shopper.
+- With the switch on **All**, a send goes to shoppers of both brands.
+- Shoppers whose orders have no branded product appear only under **All**.
+
 **Find your best repeat buyers**
 1. Click **Filters**, turn on **Repeat customers only** and choose a spend bucket such as **$250 – $1,000**.
 2. Sort by **2026** (or another year) to rank them.

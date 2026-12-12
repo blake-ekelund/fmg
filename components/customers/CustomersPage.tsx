@@ -15,6 +15,7 @@ import {
 import {
   useD2CCustomers,
   applyD2CFilters,
+  d2cSummarySource,
   type D2CSpendBucket,
 } from "./hooks/useD2CCustomers";
 import CustomersFilters from "./CustomersFilters";
@@ -85,10 +86,11 @@ export default function CustomersPage({
   /** False for the list kept loaded behind the one on screen (it must not set the page title). */
   active?: boolean;
 }) {
-  // The wholesale list is brand-scoped (see useCustomers). Export and
-  // select-all-matching have to honour the same scope or they reach outside
-  // the rows the user can actually see.
-  const { brand } = useBrand();
+  // Both lists are brand-scoped by the top bar's switch (wholesale: accounts
+  // that bought the brand, see useCustomers; D2C: shoppers who bought it, see
+  // d2cSummarySource). Export and select-all-matching have to honour the same
+  // scope or they reach outside the rows the user can actually see.
+  const { brand, setBrand } = useBrand();
 
   const [page, setPage] = useState(0);
 
@@ -202,7 +204,7 @@ export default function CustomersPage({
   useEffect(() => {
     setSelectedIds(new Set());
     setNotice(null);
-  }, [page, search, statuses, channel, agency, states, repeatOnly, spendBucket, emailFlag, lastOrder, openOnly, viewMode]);
+  }, [page, search, statuses, channel, agency, states, repeatOnly, spendBucket, emailFlag, lastOrder, openOnly, viewMode, brand]);
 
   /* Export column picker state */
   const [exportColumns, setExportColumns] = useState<Record<string, boolean>>({
@@ -284,6 +286,7 @@ export default function CustomersPage({
     repeatOnly,
     spendBucket: spendBucket as D2CSpendBucket[],
     lastOrder,
+    brand,
     sortColumn,
     sortDir,
     enabled: viewMode === "d2c",
@@ -334,7 +337,7 @@ export default function CustomersPage({
         // Pin the builder to its concrete type before passing it through the
         // generic applyD2CFilters, then chain range — chaining on the generic
         // return trips TS2589 ("excessively deep").
-        let q = supabase.from("d2c_customer_summary").select("person_key");
+        let q = supabase.from(d2cSummarySource(brand)).select("person_key");
         q = applyD2CFilters(q, {
           search,
           statuses,
@@ -342,8 +345,15 @@ export default function CustomersPage({
           spendBucket: spendBucket as D2CSpendBucket[],
           states,
           lastOrder,
+          brand,
         });
-        const { data } = await q.range(0, 4999);
+        // Ordered: a .range() with no stable order can drop rows.
+        const { data, error } = await q.order("person_key", { ascending: true }).range(0, 4999);
+        if (error) {
+          // Never fall back to a wider list: selecting nobody is the safe failure.
+          setNotice("Couldn't select everyone on this list. Nothing was selected. Reload the page and try again.");
+          return;
+        }
         if ((data?.length ?? 0) >= 5000) {
           setNotice("Selected the first 5,000 matching customers — narrow the filter to include them all.");
         }
@@ -415,7 +425,7 @@ export default function CustomersPage({
   /* Reset page when filters/sort/view change */
   useEffect(() => {
     setPage(0);
-  }, [search, statuses, channel, agency, states, repeatOnly, spendBucket, emailFlag, lastOrder, openOnly, sortColumn, sortDir]);
+  }, [search, statuses, channel, agency, states, repeatOnly, spendBucket, emailFlag, lastOrder, openOnly, sortColumn, sortDir, brand]);
 
   const totalPages = totalCount > 0 ? Math.ceil(totalCount / PAGE_SIZE) : 1;
   const canGoNext = page + 1 < totalPages;
@@ -489,7 +499,7 @@ export default function CustomersPage({
     // here: the hand-rolled copy dropped repeatOnly/spendBucket and used an
     // unescaped search term in .or().
     let query = supabase
-      .from("d2c_customer_summary")
+      .from(d2cSummarySource(brand))
       .select("*")
       .range(0, 9999);
 
@@ -499,6 +509,8 @@ export default function CustomersPage({
       repeatOnly,
       spendBucket: spendBucket as D2CSpendBucket[],
       states,
+      lastOrder,
+      brand,
     });
 
     const { data, error } = await query;
@@ -674,6 +686,23 @@ export default function CustomersPage({
         exportColumns={activeExportColumns}
         setExportColumns={activeSetExportColumns}
       />
+
+      {/* Brand scope. The switch lives in the top bar (and is hidden on phones),
+          so say it here too: a send from this list only reaches these people. */}
+      {brand !== "all" && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-brand-900/10 bg-brand-50/60 px-3 py-2 text-xs text-ink">
+          <span>
+            {isD2C ? (
+              <>Showing only shoppers who have bought <strong>{brand === "NI" ? "Natural Inspirations" : "Sassy"}</strong>. Select all and Send email reach only them.</>
+            ) : (
+              <>Showing only accounts that have bought <strong>{brand === "NI" ? "Natural Inspirations" : "Sassy"}</strong>.</>
+            )}
+          </span>
+          <button type="button" onClick={() => setBrand("all")} className="font-semibold text-brand-600 transition hover:text-brand-700">
+            Show all brands
+          </button>
+        </div>
+      )}
 
       {/* Row-cap notice (export / select-all) */}
       {notice && (
