@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-sage-builds-automations",
+    date: "2026-12-12",
+    title: "Sage builds a whole automation",
+    body:
+      "Ask Sage to build an automation, such as a welcome series, a reorder reminder or a win-back. It asks five short questions, shows you one plan, then writes the emails and sets up the automation with who it's for, what starts and stops it, and each email on its day. It is always created switched off: you read the emails, send a test and turn it on yourself.",
+    href: "/automations",
+    linkLabel: "Open Automations",
+  },
+  {
     id: "2026-12-12-sage-product-photos",
     date: "2026-12-12",
     title: "Sage puts each product's photo in the email",

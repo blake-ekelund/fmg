@@ -101,6 +101,16 @@ export default function AutomationsPage() {
     };
   }, [reload]);
 
+  /* A link to one automation (/automations?open=<id>, as Sage gives after
+     building one) opens that card once the list has loaded. */
+  useEffect(() => {
+    if (loading) return;
+    const wanted = new URLSearchParams(window.location.search).get("open");
+    if (wanted && automations.some((a) => a.id === wanted)) setActiveId((cur) => cur ?? wanted);
+    // Only when the list first arrives: later reloads must not reopen a card the user closed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   /* No auto-select: cards start collapsed so the page opens on the full
      roster and its stats. The old two-pane layout had to auto-pick something
      or the right pane sat empty. */

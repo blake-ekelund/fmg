@@ -150,6 +150,13 @@ An automation sends a series of saved email templates to customers automatically
 3. Set **Who**, **Starts** and **Stops when** (below), then add emails.
 4. Click **Turn on** when ready.
 
+### Have Sage build one
+Ask Sage (the chat button) to "build an automation", e.g. a welcome series or a reorder reminder. Sage asks five short questions (the goal, the brand, who it's for, what starts it, any offer), shows you one plan to approve, then writes the emails and creates the automation with every email in place.
+- It is created **Off**. Sage can't turn it on or send a test.
+- The emails are drafts in a folder with the automation's name on Email Templates.
+- Before you turn it on: read each email in the journey, use **Send test**, and click **Who** → **Check eligible customers** to see how many people it reaches.
+- It takes in people who newly qualify, not everyone who already does, unless you asked Sage to include them.
+
 ### Choose who gets it (Who)
 1. Click the **Who** card.
 2. **Audience**: D2C, Wholesale, or Both.

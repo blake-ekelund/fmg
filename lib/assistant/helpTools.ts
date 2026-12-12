@@ -12,6 +12,7 @@ import { listKeyDates } from "@/lib/keyDatesStore";
 import { addDays, fmgToday } from "@/lib/keyDates";
 import { searchLibraryImages } from "@/lib/email/libraryImages";
 import { findProductPhotos } from "@/lib/email/productPhotos";
+import { AUTOMATION_REPEATS, AUTOMATION_STARTS, overlapsWith, planAutomation, sendDays } from "@/lib/automations/sageBuild";
 import {
   PLAN_AUDIENCES,
   PLAN_ITEM_STATUSES,
@@ -273,6 +274,59 @@ const findImages: HelpTool = {
 
 const MAX_SEQUENCE_EMAILS = 7;
 
+type SequenceEmail = { name: string; timing: string; brief: string; images: string[]; products: unknown };
+
+/**
+ * Write the emails of a sequence as drafts in one folder. Shared by
+ * create_email_sequence and create_email_automation. All emails are written
+ * at once: each is its own request, so the whole sequence takes about as long
+ * as one email. Throws when none could be written.
+ */
+async function writeSequence(
+  ctx: ToolContext,
+  o: { folder: string; brand: "ni" | "sassy" | "both"; channel: "wholesale" | "d2c" | "both"; purpose: string[]; shared: string; emails: SequenceEmail[] },
+) {
+  const { brand, channel, purpose, shared, emails } = o;
+  const { folder, ready } = await resolveFolder(o.folder);
+  const total = emails.length;
+  const outline = emails.map((e, i) => `${i + 1}. ${e.name || "Email"} (${e.timing || "no timing set"})`).join("\n");
+
+  const settled = await Promise.allSettled(
+    emails.map(async (e, i) => {
+      const name = `${folder} ${i + 1}: ${e.name || `Email ${i + 1}`}`.slice(0, 120);
+      const prompt = [
+        `This is email ${i + 1} of ${total} in the "${folder}" sequence. It goes out: ${e.timing || "not set"}.`,
+        `The whole sequence, in order:\n${outline}`,
+        `Write ONLY email ${i + 1}. Don't repeat what the other emails cover; it should read as the next step after the one before it, in the same voice and look.`,
+        shared ? `For the whole sequence: ${shared}` : "",
+        `This email: ${e.brief}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, 4000);
+      const shots = await productShotsFor(e.products, brand, channel);
+      const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images, product_images: shots.send });
+      const description = `Email ${i + 1} of ${total}${e.timing ? ` · ${e.timing}` : ""} · Drafted by Sage`;
+      const saved = await saveGeneratedTemplate(draftRow(name, brand, channel, purpose, gen, description), ready ? { folder, folder_order: i + 1 } : null);
+      return { position: i + 1, id: saved.id, filed: saved.filed, name, subject: gen.subject, timing: e.timing, images_missing: [...(gen.images_missing ?? []), ...(gen.product_photos_missing ?? [])], photos: shots.report };
+    }),
+  );
+
+  const created = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  const failed = settled.flatMap((s, i) =>
+    s.status === "rejected" ? [{ position: i + 1, name: emails[i].name, error: s.reason instanceof Error ? s.reason.message : "failed" }] : [],
+  );
+  if (!created.length) throw new Error(`None of the emails could be written. ${failed[0]?.error ?? ""}`.trim());
+  return { folder, total, created, failed, filed: created.every((c) => c.filed) };
+}
+
+const sequenceEmails = (raw: unknown, timing: (e: Record<string, unknown>, i: number) => string): SequenceEmail[] =>
+  (Array.isArray(raw) ? raw : [])
+    .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
+    .map((e, i) => ({ name: str(e.name, 80), timing: timing(e, i), brief: str(e.brief, 2500), images: urlList(e.image_urls), products: e.products }))
+    .filter((e) => e.brief)
+    .slice(0, MAX_SEQUENCE_EMAILS);
+
 const createEmailSequence: HelpTool = {
   page: "/templates",
   status: "Writing the emails…",
@@ -317,46 +371,10 @@ const createEmailSequence: HelpTool = {
     const channel = pick(input.audience, ["wholesale", "d2c", "both"] as const, "both");
     const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
     const shared = str(input.shared_brief);
-    const emails = (Array.isArray(input.emails) ? input.emails : [])
-      .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
-      .map((e) => ({ name: str(e.name, 80), timing: str(e.timing, 120), brief: str(e.brief, 2500), images: urlList(e.image_urls), products: e.products }))
-      .filter((e) => e.brief)
-      .slice(0, MAX_SEQUENCE_EMAILS);
+    const emails = sequenceEmails(input.emails, (e) => str(e.timing, 120));
     if (emails.length < 2) throw new Error("A sequence needs at least two emails, each with its own brief. For a single email use create_email_template.");
 
-    const { folder, ready } = await resolveFolder(str(input.folder, 60) || "Email sequence");
-    const total = emails.length;
-    const outline = emails.map((e, i) => `${i + 1}. ${e.name || "Email"} (${e.timing || "no timing set"})`).join("\n");
-
-    // All emails are written at once: each call is its own request, so the
-    // whole sequence takes about as long as one email.
-    const settled = await Promise.allSettled(
-      emails.map(async (e, i) => {
-        const name = `${folder} ${i + 1}: ${e.name || `Email ${i + 1}`}`.slice(0, 120);
-        const prompt = [
-          `This is email ${i + 1} of ${total} in the "${folder}" sequence. It goes out: ${e.timing || "not set"}.`,
-          `The whole sequence, in order:\n${outline}`,
-          `Write ONLY email ${i + 1}. Don't repeat what the other emails cover; it should read as the next step after the one before it, in the same voice and look.`,
-          shared ? `For the whole sequence: ${shared}` : "",
-          `This email: ${e.brief}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-          .slice(0, 4000);
-        const shots = await productShotsFor(e.products, brand, channel);
-        const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images, product_images: shots.send });
-        const description = `Email ${i + 1} of ${total}${e.timing ? ` · ${e.timing}` : ""} · Drafted by Sage`;
-        const saved = await saveGeneratedTemplate(draftRow(name, brand, channel, purpose, gen, description), ready ? { folder, folder_order: i + 1 } : null);
-        return { position: i + 1, id: saved.id, filed: saved.filed, name, subject: gen.subject, timing: e.timing, images_missing: [...(gen.images_missing ?? []), ...(gen.product_photos_missing ?? [])], photos: shots.report };
-      }),
-    );
-
-    const created = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
-    const failed = settled.flatMap((s, i) =>
-      s.status === "rejected" ? [{ position: i + 1, name: emails[i].name, error: s.reason instanceof Error ? s.reason.message : "failed" }] : [],
-    );
-    if (!created.length) throw new Error(`None of the emails could be written. ${failed[0]?.error ?? ""}`.trim());
-    const filed = created.every((c) => c.filed);
+    const { folder, total, created, failed, filed } = await writeSequence(ctx, { folder: str(input.folder, 60) || "Email sequence", brand, channel, purpose, shared, emails });
     const notes = [
       failed.length
         ? `${failed.length} of ${total} emails could not be written — say which, and offer to try those again with create_email_template (folder "${folder}").`
@@ -386,6 +404,179 @@ const createEmailSequence: HelpTool = {
       action: filed
         ? { label: `Open the “${folder}” folder`, href: `/templates?folder=${encodeURIComponent(folder)}` }
         : { label: "Open Email Templates", href: "/templates" },
+    };
+  },
+};
+
+/**
+ * A whole automation in one go: the emails (drafts in one folder), the
+ * automation itself (who / starts / stops) and its steps with their waits.
+ * It is always created switched OFF: turning an automation on emails
+ * customers, and that stays a person's click on the Automations page.
+ */
+const createEmailAutomation: HelpTool = {
+  page: "/automations",
+  status: "Building the automation…",
+  def: {
+    name: "create_email_automation",
+    description:
+      `Build a complete email AUTOMATION: writes its 1–${MAX_SEQUENCE_EMAILS} emails as drafts in one folder, creates the automation on the Automations page (who it's for, what starts it, what stops it) and adds each email as a step with its wait. It is created switched OFF and sends nothing: a person reviews it, sends a test and turns it on there. Use when the user wants emails that go out on their own (welcome series, reorder reminder, win-back, post-purchase, a dated campaign that should run itself). For emails with no automation, use create_email_sequence. Plan it first and only call this after the user has approved the plan. Takes about a minute.`,
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Name of the automation, with the brand, e.g. 'Sassy Welcome Series' or 'NI Wholesale Win-back'. Also the emails' folder." },
+        goal: { type: "string", description: "One line on what it is for, shown under the name." },
+        brand: { type: "string", enum: ["ni", "sassy", "both"], description: "Natural Inspirations, Sassy, or both. For shoppers, one brand limits it to people who bought that brand." },
+        audience: { type: "string", enum: ["d2c", "wholesale"], description: "Retail shoppers (d2c) or wholesale buyers. One per automation." },
+        starts: {
+          type: "string",
+          enum: [...AUTOMATION_STARTS],
+          description:
+            "What puts someone in: first_order / last_order = some days after their first / most recent order (set days_after); at_risk / churned = when they haven't ordered for long enough to be counted at risk / lost; date = everyone in the audience on start_date; manual = only when added by hand.",
+        },
+        days_after: { type: "number", description: "For first_order / last_order: days after the order that they enter. 0 = the same day." },
+        start_date: { type: "string", description: "For starts=date: YYYY-MM-DD." },
+        repeats: { type: "string", enum: [...AUTOMATION_REPEATS], description: "For starts=date: whether it repeats. Default none." },
+        include_backlog: {
+          type: "boolean",
+          description: "Also take in people who ALREADY qualify when it is turned on (for at_risk / churned that is everyone at risk or lost today). Default false: only people who newly qualify. Only true when the user asked for it.",
+        },
+        stop_on_order: { type: "boolean", description: "Take someone out when they place an order. Default true (false for a dated send)." },
+        stop_on_click: { type: "boolean", description: "Take someone out when they click a link in one of the emails. Default false." },
+        stop_after_days: { type: "number", description: "Take someone out after this many days with no response. Optional." },
+        restart_on_reorder: { type: "boolean", description: "For first_order / last_order: someone who orders again starts over at the first email. Default false." },
+        priority: { type: "number", description: "1 (highest) to 10. A person is in one journey at a time; the higher priority goes first. Default 5." },
+        purposes: { type: "array", items: { type: "string", enum: [...TEMPLATE_PURPOSES] } },
+        shared_brief: { type: "string", description: "What every email shares: the goal, the offer or code and which emails carry it, the tone, anything the user asked for." },
+        emails: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_SEQUENCE_EMAILS,
+          description: "The emails, in send order.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Short title, e.g. 'Welcome + brand story'. The tool adds the automation name and number." },
+              wait_days: { type: "number", description: "Days to wait after the email before it (for the first email: after the person enters; usually 0)." },
+              brief: { type: "string", description: "This email's own job: the angle, the main message, what to feature, the call to action. Specific and different from the others." },
+              image_urls: { type: "array", items: { type: "string" }, description: "Optional: Image Library urls (from find_images) this email must use." },
+              products: PRODUCTS_PARAM,
+            },
+            required: ["name", "wait_days", "brief"],
+          },
+        },
+      },
+      required: ["name", "brand", "audience", "starts", "emails"],
+    },
+  },
+  async run(input, ctx) {
+    const brand = pick(input.brand, ["ni", "sassy", "both"] as const, "both");
+    const audience = pick(input.audience, ["d2c", "wholesale"] as const, "d2c");
+    const starts = pick(input.starts, AUTOMATION_STARTS, "manual");
+    const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
+    const name = str(input.name, 60) || "New automation";
+    const rawEmails = (Array.isArray(input.emails) ? input.emails : []).map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}));
+    const waitOf = (e: Record<string, unknown>) => Math.max(0, Math.round(Number(e.wait_days) || 0));
+
+    // Days from entering to each email, for the writer ("goes out: day 4").
+    const withBrief = rawEmails.filter((e) => str(e.brief, 2500)).slice(0, MAX_SEQUENCE_EMAILS);
+    if (!withBrief.length) throw new Error("An automation needs at least one email with a brief.");
+    const dayOf = sendDays(withBrief.map(waitOf));
+    const emails = sequenceEmails(withBrief, (_e, i) => (dayOf[i] === 0 ? "Right when they enter" : `Day ${dayOf[i]} after they enter`));
+
+    // Check the answers make an automation BEFORE writing any email.
+    const bool = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+    const answers = {
+      brand,
+      audience,
+      starts,
+      daysAfter: num(input.days_after),
+      startDate: str(input.start_date, 10) || undefined,
+      repeats: pick(input.repeats, AUTOMATION_REPEATS, "none"),
+      includeBacklog: bool(input.include_backlog),
+      stopOnOrder: bool(input.stop_on_order),
+      stopOnClick: bool(input.stop_on_click),
+      stopAfterDays: num(input.stop_after_days),
+      restartOnReorder: bool(input.restart_on_reorder),
+      priority: num(input.priority),
+    };
+    planAutomation({ ...answers, waits: withBrief.map(waitOf) });
+
+    const seq = await writeSequence(ctx, { folder: name, brand, channel: audience, purpose, shared: str(input.shared_brief), emails });
+
+    // Only the emails that were written become steps; a failed one is left
+    // out, and its wait is added to the next so the later emails keep their day.
+    const written = new Map(seq.created.map((c) => [c.position, c]));
+    const steps: { templateId: string; wait: number; position: number }[] = [];
+    let carried = 0;
+    withBrief.forEach((e, i) => {
+      const made = written.get(i + 1);
+      if (!made) {
+        carried += waitOf(e);
+        return;
+      }
+      steps.push({ templateId: made.id, wait: waitOf(e) + carried, position: i + 1 });
+      carried = 0;
+    });
+    const plan = planAutomation({ ...answers, waits: steps.map((s) => s.wait) });
+
+    const { data: auto, error: autoErr } = await supabaseServer
+      .from("automations")
+      .insert({
+        name: seq.folder,
+        description: str(input.goal, 300) || null,
+        trigger_type: plan.trigger_type,
+        trigger_config: plan.trigger_config,
+        enabled: false,
+      })
+      .select("id")
+      .single();
+    if (autoErr || !auto) {
+      return {
+        result: {
+          error: `The emails were written (folder "${seq.folder}") but the automation could not be created: ${autoErr?.message ?? "no row returned"}. Tell the user the emails are safe in that folder, and that the automation can be made by hand on the Automations page with those emails as its steps.`,
+        },
+        action: { label: `Open the “${seq.folder}” folder`, href: `/templates?folder=${encodeURIComponent(seq.folder)}` },
+      };
+    }
+    const automationId = (auto as { id: string }).id;
+    const { error: stepErr } = await supabaseServer.from("automation_steps").insert(
+      steps.map((s, i) => ({ automation_id: automationId, step_order: i + 1, template_id: s.templateId, delay_days: plan.delays[i], send_date: null })),
+    );
+
+    const { data: others } = await supabaseServer.from("automations").select("id, name, enabled, trigger_type, trigger_config").neq("id", automationId);
+    const overlaps = overlapsWith(plan, (others ?? []) as Parameters<typeof overlapsWith>[1]);
+    const days = sendDays(plan.delays);
+    const missing = seq.created.filter((c) => c.images_missing.length);
+    const notes = [
+      stepErr ? `The automation exists but its emails could not be added as steps (${stepErr.message}). They are in the "${seq.folder}" folder; say so, and that each can be added on the automation's journey with Add email.` : "",
+      seq.failed.length ? `${seq.failed.length} of ${seq.total} emails could not be written and were left out of the journey: say which, and offer to write them again.` : "",
+      missing.length ? "Some requested images were not placed (see images_missing): say which emails." : "",
+      ...plan.notes,
+    ].filter(Boolean);
+
+    return {
+      result: {
+        automation: seq.folder,
+        status: "Switched OFF. It sends nothing until a person turns it on.",
+        who: plan.who,
+        starts: plan.startsWhen,
+        stops: plan.stopsWhen,
+        priority: plan.trigger_config.priority ?? null,
+        emails: stepErr
+          ? []
+          : steps.map((s, i) => {
+              const c = written.get(s.position)!;
+              return { step: i + 1, day: days[i], name: c.name, subject: c.subject, ...c.photos, ...(c.images_missing.length ? { images_missing: c.images_missing } : {}) };
+            }),
+        ...(seq.failed.length ? { failed: seq.failed } : {}),
+        ...(overlaps.length ? { other_journeys_for_these_people: overlaps } : {}),
+        tell_the_user: notes.join(" "),
+        next_steps_for_the_user:
+          "On the Automations page: open it, read each email in the journey, use Send test, check the Who card for how many people it reaches, then turn it on. You (Sage) cannot turn it on or send a test.",
+      },
+      action: { label: `Open “${seq.folder}”`, href: `/automations?open=${automationId}` },
     };
   },
 };
@@ -3118,6 +3309,7 @@ const STATIC_TOOLS: HelpTool[] = [
   readGuide,
   proposePublishing,
   createEmailTemplate,
+  createEmailAutomation,
   updateEmailTemplate,
   createEmailSequence,
   findImages,

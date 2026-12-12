@@ -112,6 +112,7 @@ const TOOL_WORDS: Record<string, string> = {
   site_inventory: "Checked stock on the sites",
   recall_conversations: "Looked through past chats",
   read_guide: "Read the guide",
+  create_email_automation: "Built an automation",
 };
 
 function whatSageDid(r: Row): string {
