@@ -41,6 +41,17 @@ const EDIT_CSS = `
   [data-add-col].__drop-col{ outline:2px solid #2563eb !important; outline-offset:-2px; background:#eff6ff !important; }
 `;
 
+/**
+ * The width the email is laid out at, in real pixels. Side-by-side columns need
+ * about 624px (600 of email plus the page margin); any narrower and they stack
+ * as they would on a phone. It is set inline, not as a class, because class
+ * sizes are multiplied by the app's --ui-scale (660px became 528px, which is
+ * why two- and three-column sections showed stacked here). When the pane is
+ * narrower than this, the canvas is shrunk to fit instead of re-flowed.
+ */
+const CANVAS_W = 660;
+
+/** Positions inside the iframe, before the canvas scale is applied. */
 type Rect = { top: number; left: number; width: number };
 
 type Props = {
@@ -72,6 +83,20 @@ export default function EmailCanvas({ blocks, selectedId, onSelect, onMove, onDe
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [rect, setRect] = useState<Rect | null>(null);
   const [addMenu, setAddMenu] = useState<AddMenu | null>(null);
+  // How wide the pane lets the canvas be, and how tall the email is at CANVAS_W.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [wrapW, setWrapW] = useState(0);
+  const [contentH, setContentH] = useState(400);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setWrapW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const scale = wrapW > 0 ? Math.min(1, wrapW / CANVAS_W) : 1;
   // Latest selection, readable from the iframe load handler without stale closures.
   const selRef = useRef(selectedId);
   useEffect(() => {
@@ -113,7 +138,11 @@ export default function EmailCanvas({ blocks, selectedId, onSelect, onMove, onDe
   const sizeToContent = useCallback(() => {
     const f = iframeRef.current;
     const d = f?.contentDocument;
-    if (f && d?.documentElement) f.style.height = `${d.documentElement.scrollHeight}px`;
+    if (f && d?.documentElement) {
+      const h = d.documentElement.scrollHeight;
+      f.style.height = `${h}px`;
+      setContentH(h);
+    }
   }, []);
 
   const applySelection = useCallback((doc: Document) => {
@@ -305,7 +334,7 @@ export default function EmailCanvas({ blocks, selectedId, onSelect, onMove, onDe
     return (
       <div
         className="absolute z-10 flex items-center gap-0.5 rounded-lg border border-gray-200 bg-white/95 p-0.5 shadow-md backdrop-blur-sm"
-        style={{ top: Math.max(2, rect.top + 2), left: Math.max(2, rect.left + rect.width - 86) }}
+        style={{ top: Math.max(2, rect.top * scale + 2), left: Math.max(2, (rect.left + rect.width) * scale - 86) }}
       >
         <button onClick={() => onMove(selectedId, -1)} title="Move up" className="rounded p-1 text-gray-500 hover:bg-gray-100">
           <ArrowUp size={13} />
@@ -318,16 +347,24 @@ export default function EmailCanvas({ blocks, selectedId, onSelect, onMove, onDe
         </button>
       </div>
     );
-  }, [rect, selectedId, onMove, onDelete]);
+  }, [rect, selectedId, onMove, onDelete, scale]);
 
   return (
-    <div className="relative mx-auto w-full max-w-[660px]">
+    <div ref={wrapRef} className="relative mx-auto w-full" style={{ maxWidth: CANVAS_W, height: Math.max(400, contentH) * scale }}>
       <iframe
         ref={iframeRef}
         srcDoc={html}
         title="Email canvas"
-        className="block w-full border-0 bg-white"
-        style={{ minHeight: 400 }}
+        className="border-0 bg-white"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: CANVAS_W,
+          minHeight: 400,
+          transform: scale < 1 ? `scale(${scale})` : undefined,
+          transformOrigin: "top left",
+        }}
       />
       {toolbar}
       {addMenu && onAddToColumn && (
@@ -335,7 +372,7 @@ export default function EmailCanvas({ blocks, selectedId, onSelect, onMove, onDe
           <div className="fixed inset-0 z-10" onClick={() => setAddMenu(null)} />
           <div
             className="absolute z-20 w-40 rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
-            style={{ top: addMenu.top, left: addMenu.left }}
+            style={{ top: addMenu.top * scale, left: addMenu.left * scale }}
           >
             <div className="px-3 py-1 text-[9px] font-semibold uppercase tracking-wider text-gray-400">Add block</div>
             {ADD_TYPES.map(({ type, label, icon: Icon }) => (

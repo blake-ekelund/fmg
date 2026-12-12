@@ -33,6 +33,8 @@ Every marketing or sales email starts here. A template is a reusable email (subj
 ### Have Sage build an email or a whole sequence
 1. Open **Ask Sage** (bottom right) and ask for an email, or for a sequence such as a welcome series, abandoned cart or win-back.
 2. Answer its questions one at a time (brand, who it's for, what it's about, any offer). For a sequence it also asks how many emails, then shows the plan: one line per email with its timing.
+   - At **Any offer to include?** choose **Use a code we have** to pick from the live discount codes for that brand, or **Create a new code** to make one right there. Sage then carries on with the email using that code. An email never promises an offer that no live code gives.
+   - When you ask Sage only for a discount code, it offers to build an email about it once the code is made.
 3. Say **Build it**. One email opens as a draft; a sequence lands as drafts in its own folder, in send order. Nothing is sent.
 4. To use particular photos, name them ("use the lavender hand cream photo"). Sage looks in the Image Library and builds the email around the ones you pick. Photos have to be in the Image Library, with a title or description, for Sage to find them.
 

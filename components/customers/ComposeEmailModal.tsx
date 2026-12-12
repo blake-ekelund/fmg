@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ScaledEmailFrame from "@/components/email/ScaledEmailFrame";
 import {
   X,
   Mail,
@@ -748,11 +749,10 @@ export default function ComposeEmailModal({
                   </div>
                 ) : previewHtml !== null ? (
                   <>
-                    <iframe
+                    <ScaledEmailFrame
                       key={blockTemplateId}
                       title="Template preview"
-                      srcDoc={previewHtml}
-                      sandbox=""
+                      html={previewHtml}
                       className="sales-settle min-h-[22rem] w-full flex-1 rounded-2xl bg-white shadow-[0_14px_34px_-22px_rgb(16_41_58/0.45)] ring-1 ring-brand-900/5"
                     />
                     <p className="mt-3 text-[11px] leading-relaxed text-ink-subtle">Shown with sample details. Each customer gets their own.</p>

@@ -23,6 +23,24 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-sage-email-offer-codes",
+    date: "2026-12-12",
+    title: "Sage picks or creates the discount code for an email",
+    body:
+      "When Sage builds an email and asks about an offer, choose Use a code we have to pick a live code for that brand, or Create a new code to make one on the spot. And when you ask Sage only for a discount code, it now offers to build an email about it.",
+    href: "/templates",
+    linkLabel: "Open Email Templates",
+  },
+  {
+    id: "2026-12-12-email-preview-columns",
+    date: "2026-12-12",
+    title: "Email previews show columns side by side again",
+    body:
+      "Two- and three-column sections were showing stacked in the email editor and in previews, because the preview was narrower than a real inbox. The editor, the quick look, the Send Email preview and the Automations preview now show the desktop layout. Use the phone button to see how it stacks on a phone.",
+    href: "/templates",
+    linkLabel: "Open Email Templates",
+  },
+  {
     id: "2026-12-12-d2c-brand-scope",
     date: "2026-12-12",
     title: "Email only Sassy shoppers, or only NI shoppers",

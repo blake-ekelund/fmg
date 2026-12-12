@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
+import ScaledEmailFrame from "@/components/email/ScaledEmailFrame";
 import clsx from "clsx";
 import {
   AlertTriangle,
@@ -311,7 +312,6 @@ export function EmailInspector({
 /** The email as a send renders it (sample merge values), desktop or phone width. */
 function EmailPreview({ templateId }: { templateId: string | null }) {
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
-  const [height, setHeight] = useState(640);
   // Keyed by template id, so switching emails never flashes the previous one.
   const [loaded, setLoaded] = useState<{ id: string; html: string | null } | null>(null);
 
@@ -363,16 +363,15 @@ function EmailPreview({ templateId }: { templateId: string | null }) {
             <Loader2 size={13} className="animate-spin" /> Loading email…
           </div>
         ) : (
-          <iframe
+          <ScaledEmailFrame
+            key={device}
             title="Email preview"
-            srcDoc={html}
+            html={html}
+            device={device}
+            autoHeight
             sandbox="allow-same-origin allow-popups"
-            onLoad={(e) => {
-              const doc = (e.target as HTMLIFrameElement).contentDocument;
-              if (doc) setHeight(doc.documentElement.scrollHeight + 4);
-            }}
-            style={{ height, width: device === "desktop" ? 640 : 375 }}
-            className="max-w-full rounded-xl border-0 bg-white shadow-raised transition-[width] duration-200"
+            className="w-full rounded-xl bg-white shadow-raised"
+            style={{ maxWidth: device === "desktop" ? 660 : 390 }}
           />
         )}
       </div>

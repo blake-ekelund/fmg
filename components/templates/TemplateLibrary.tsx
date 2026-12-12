@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ScaledEmailFrame from "@/components/email/ScaledEmailFrame";
 import {
   Plus,
   Search,
@@ -257,12 +258,11 @@ function QuickLook({
         </div>
         <div className="flex-1 overflow-auto bg-gray-100 p-4">
           {html ? (
-            <iframe
-              srcDoc={html}
-              sandbox=""
+            <ScaledEmailFrame
+              html={html}
               title={`Preview of ${template.name}`}
-              className="mx-auto block h-full rounded-lg bg-white shadow-sm transition-all"
-              style={{ width: device === "desktop" ? "100%" : 390, maxWidth: "100%", border: 0 }}
+              device={device === "desktop" ? "desktop" : "phone"}
+              className="h-full rounded-lg"
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-gray-400">This draft is empty.</div>
