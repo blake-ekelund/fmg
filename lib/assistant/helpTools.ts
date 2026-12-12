@@ -7,6 +7,7 @@ import { SITES, SITE_NAMES, loadSiteStock, siteCounts, siteStockTable, type Site
 import { TOOL_DEFS as DATA_TOOL_DEFS, runTool as runDataTool } from "./tools";
 import { FILTER_OPS, METRIC_FNS, datasetsForRole, describeDatasets, runQuery, type QuerySpec } from "./dataCatalog";
 import { searchConversations } from "./sageMemory";
+import { guideForRole, type GuideEntry } from "@/lib/help";
 import { listKeyDates } from "@/lib/keyDatesStore";
 import { addDays, fmgToday } from "@/lib/keyDates";
 import { searchLibraryImages } from "@/lib/email/libraryImages";
@@ -1624,6 +1625,99 @@ const recallConversations: HelpTool = {
 };
 
 /**
+ * The user guide, a page at a time. Sage's instructions carry only a one-line
+ * index of the guide (sending all of it with every question was most of the
+ * bill), so this is how it reads the pages it needs. Only pages the asker's
+ * role can open.
+ */
+const GUIDE_READ_MAX_PAGES = 4;
+const GUIDE_READ_MAX_CHARS = 45_000;
+const guidePage = (g: GuideEntry) => `<page path="${g.path}" title="${g.title}" section="${g.section}">\n${g.summary}\n\n${g.body.trim()}\n</page>`;
+
+const readGuide: HelpTool = {
+  page: "*",
+  status: "Checking the guide…",
+  def: {
+    name: "read_guide",
+    description:
+      "Read the user guide for pages other than the one the user is on: what's on the page, what each button and tab does, and the step-by-step how-tos. Call it before explaining how to do something on a page whose full entry you don't already have in front of you. Give `pages` (paths exactly as in the GUIDE INDEX, up to 4) to read those entries in full. Give `search` (a few key words) when you can't tell from the index which page covers something: it returns the matching pages with the lines that matched, and you then read the right one with `pages`.",
+    input_schema: {
+      type: "object",
+      properties: {
+        pages: { type: "array", items: { type: "string" }, description: 'Page paths from the GUIDE INDEX, e.g. ["/templates", "/automations"].' },
+        search: { type: "string", description: 'Key words to look for across the whole guide, e.g. "resend invite" or "case pack".' },
+      },
+    },
+  },
+  async run(input, ctx) {
+    const guide = guideForRole(ctx.role);
+    const norm = (p: string) => p.trim().split("?")[0].replace(/\/+$/, "").toLowerCase() || "/";
+    const asked = Array.isArray(input.pages) ? input.pages.filter((p): p is string => typeof p === "string" && !!p.trim()).slice(0, GUIDE_READ_MAX_PAGES) : [];
+    const found: GuideEntry[] = [];
+    const notFound: string[] = [];
+    for (const a of asked) {
+      const want = norm(a);
+      // By path first (also "/customers/123" for "/customers/[id]"), then by title.
+      const hit =
+        guide.find((g) => norm(g.path) === want) ??
+        guide.find((g) => g.title.toLowerCase() === a.trim().toLowerCase()) ??
+        guide.find((g) => {
+          const gs = norm(g.path).split("/");
+          const ws = want.split("/");
+          return gs.length === ws.length && gs.every((s, i) => s.startsWith("[") || s === ws[i]);
+        });
+      if (hit && !found.includes(hit)) found.push(hit);
+      else if (!hit) notFound.push(a);
+    }
+
+    let pagesText = "";
+    const left: string[] = [];
+    for (const g of found) {
+      const text = guidePage(g);
+      if (pagesText && pagesText.length + text.length > GUIDE_READ_MAX_CHARS) left.push(g.path);
+      else pagesText += (pagesText ? "\n\n" : "") + text;
+    }
+
+    const words = str(input.search, 120)
+      .toLowerCase()
+      .split(/[^a-z0-9+]+/)
+      .filter((w) => w.length > 1)
+      .slice(0, 6);
+    let matches: { path: string; title: string; lines: string[] }[] | undefined;
+    if (words.length) {
+      matches = guide
+        .map((g) => {
+          const whole = `${g.title}\n${g.summary}\n${g.body}`.toLowerCase();
+          if (!words.every((w) => whole.includes(w))) return null;
+          const lines = `${g.summary}\n${g.body}`
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter((l) => l && words.some((w) => l.toLowerCase().includes(w)));
+          // Lines that match more of the words first.
+          const score = (l: string) => words.filter((w) => l.toLowerCase().includes(w)).length;
+          return { path: g.path, title: g.title, hits: lines.reduce((a, l) => a + score(l), 0), lines: lines.sort((a, b) => score(b) - score(a)).slice(0, 4).map((l) => l.slice(0, 300)) };
+        })
+        .filter((m): m is { path: string; title: string; hits: number; lines: string[] } => m !== null)
+        .sort((a, b) => b.hits - a.hits)
+        .slice(0, 6)
+        .map(({ path, title, lines }) => ({ path, title, lines }));
+    }
+
+    if (!found.length && !words.length) {
+      return { result: { error: "Give `pages` (paths from the GUIDE INDEX) or `search` (key words)." } };
+    }
+    return {
+      result: {
+        ...(pagesText ? { guide: pagesText } : {}),
+        ...(left.length ? { not_included_too_long: left, note: "Call read_guide again for the pages not included." } : {}),
+        ...(notFound.length ? { not_found: notFound, note_not_found: "No guide page at that path for this user. Use a path from the GUIDE INDEX, or search." } : {}),
+        ...(matches ? (matches.length ? { matches } : { matches: [], note_search: "Nothing in the guide matched. Don't guess: say you're not sure and point to the closest page." }) : {}),
+      },
+    };
+  },
+};
+
+/**
  * Scheduling and publishing go out under the user's own click, never Sage's:
  * this tool only checks the post and returns a confirmation card. The widget
  * runs the schedule/publish (the same API routes the Social / Blog pages use,
@@ -3021,6 +3115,7 @@ const STATIC_TOOLS: HelpTool[] = [
   importAmazonSettlement,
   investigateAmazonFishbowl,
   recallConversations,
+  readGuide,
   proposePublishing,
   createEmailTemplate,
   updateEmailTemplate,

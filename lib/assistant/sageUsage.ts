@@ -15,7 +15,15 @@ import { supabaseServer } from "@/lib/supabaseServer";
 export type SageOutcome = "answered" | "could_not_help" | "error";
 
 /** What one question used at the AI provider, added up over every round of the answer. */
-export type TokenTally = { input: number; output: number; cacheWrite: number; cacheRead: number };
+export type TokenTally = {
+  input: number;
+  output: number;
+  /** Every token written to the cache, whichever kind. */
+  cacheWrite: number;
+  cacheRead: number;
+  /** The part of cacheWrite kept for an hour (it costs more to write). */
+  cacheWrite1h?: number;
+};
 
 /** Filled in by the agent loop as it runs tools. */
 export type UsageTally = { tools: string[]; toolErrors: number; actions: number; model?: string; tokens?: TokenTally };
@@ -27,11 +35,12 @@ export const newTally = (): UsageTally => ({
   tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
 });
 
-/* Dollars per million tokens, by model. Cache writes are the 5-minute kind
-   (1.25x input), which is what Sage's system prompt uses. When Sage moves to
+/* Dollars per million tokens, by model. Cache writes come in two kinds: kept
+   for 5 minutes (1.25x input) or for an hour (2x input). Sage's instructions
+   use the hour, the guide for the page you're on the 5 minutes. When Sage moves to
    another model, add its prices here or its questions are saved with no cost. */
-const PRICES: Record<string, { input: number; output: number; cacheWrite: number; cacheRead: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+const PRICES: Record<string, { input: number; output: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number }> = {
+  "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheWrite1h: 8, cacheRead: 0.2 },
 };
 
 /** A model's prices per million tokens, or null when it has none here. */
@@ -46,7 +55,9 @@ export const priceFor = (model: string) => PRICES[model] ?? null;
 export function costOf(model: string | undefined, t: TokenTally | undefined): number | null {
   const p = model ? PRICES[model] : undefined;
   if (!p || !t) return null;
-  const dollars = (t.input * p.input + t.output * p.output + t.cacheWrite * p.cacheWrite + t.cacheRead * p.cacheRead) / 1_000_000;
+  const hour = Math.min(t.cacheWrite, t.cacheWrite1h ?? 0);
+  const dollars =
+    (t.input * p.input + t.output * p.output + (t.cacheWrite - hour) * p.cacheWrite + hour * p.cacheWrite1h + t.cacheRead * p.cacheRead) / 1_000_000;
   return Math.round(dollars * 1_000_000) / 1_000_000;
 }
 

@@ -10,9 +10,12 @@ import { listConversations } from "./sageMemory";
  * ./helpTools: creating drafts (email templates, tasks, social and blog posts)
  * and looking up data. It never sends, publishes or schedules.
  *
- * The guide goes in the system prompt, filtered to the pages the asker's role
- * can open, and is prompt-cached — it's identical across every turn for that
- * role. The page the user is on rides with their latest message.
+ * What is sent on every round trip is kept small, because it is most of the
+ * bill: the instructions, the tool list and a one-line INDEX of the guide
+ * (filtered to the pages the asker's role can open). That part is identical
+ * across every turn for a role and is prompt-cached for an hour. The full
+ * guide entry for the page the user is on rides along as a second, short-lived
+ * system block; any other page's entry Sage fetches with read_guide.
  *
  * Env: ANTHROPIC_API_KEY (server-only).
  */
@@ -34,10 +37,18 @@ export type HelpEvent =
   | { t: "meta"; usageId: string }
   | ({ t: "action" } & ToolAction);
 
+/** One guide entry in full, as Sage reads it (read_guide in helpTools writes the same shape). */
+export function renderGuidePage(g: GuideEntry): string {
+  return `<page path="${g.path}" title="${g.title}" section="${g.section}">\n${g.summary}\n\n${g.body.trim()}\n</page>`;
+}
+
 function renderGuide(entries: GuideEntry[]): string {
-  return entries
-    .map((g) => `<page path="${g.path}" title="${g.title}" section="${g.section}">\n${g.summary}\n\n${g.body.trim()}\n</page>`)
-    .join("\n\n");
+  return entries.map(renderGuidePage).join("\n\n");
+}
+
+/** The guide as a list of pages: where each is and what it's for, one line each. */
+function renderGuideIndex(entries: GuideEntry[]): string {
+  return entries.map((g) => `- ${g.path} · ${g.title}${g.section ? ` (${g.section})` : ""}: ${g.summary}`).join("\n");
 }
 
 function systemPrompt(role: UserRole, toolNames: string[]): string {
@@ -133,7 +144,7 @@ Doing tasks:
 - If they ask for something you have no tool for, say you can't do that yet and give the steps to do it themselves. If the site has no way to do it at all, offer to send it to Blake as a request (report_problem, kind "request").
 
 Explaining the site:
-- Ground answers in the USER GUIDE below. Use the exact button, tab and page names it gives, in **bold**.
+- Ground answers in the user guide. You don't carry the whole guide: the GUIDE INDEX below lists every page with one line on what it's for, and the full entry for the page they're on comes after it when there is one. Before you describe the buttons, tabs or steps of any OTHER page, call read_guide with that page's path from the index (up to 4 at once; use \`search\` when you can't tell which page covers it). Never write steps for a page from its index line alone. You don't need the guide when these instructions already say what to do, when a tool answers the question, or to answer a pill in a flow you are already running. Use the exact button, tab and page names the guide gives, in **bold**.
 - For "how do I…" questions, give short numbered steps, starting with which page to go to as a Markdown link to its path, e.g. [Orders](/storefronts/purchases).
 - Only link to paths in the guide or sitemap (or links your tools return). Never invent a page, button, setting or feature. If the guide doesn't cover it, say you're not sure and suggest the closest page or asking Blake (who builds the portal).
 - The user is signed in with the "${role}" role and can only open the pages listed below. If they ask about a page outside their access, say their account doesn't include it and an owner or admin can help or change their access.
@@ -152,8 +163,8 @@ The app turns that line into buttons; don't mention it. When your reply asks the
 SITEMAP (sidebar for this user):
 ${sitemapForRole(role)}
 
-USER GUIDE:
-${renderGuide(guideForRole(role))}`;
+GUIDE INDEX (path · title (sidebar section): what the page is for). The full entry for each is one read_guide call away:
+${renderGuideIndex(guideForRole(role))}`;
 }
 
 /* Name + a short peek at each attached file, so Sage can tell what it is and
@@ -209,9 +220,22 @@ export async function* streamHelpAnswer(
   }));
 
   const client = new Anthropic();
+  // The stable part (tools + instructions + guide index) is the same for
+  // everyone with this role, so it is cached for an hour: a pause while
+  // someone reads a draft no longer means paying to load it again. The guide
+  // for the page they're on changes as they move around, so it sits after
+  // that breakpoint with the short cache (it only has to last a few clicks).
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral" } },
+    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
+  const canSeeHere = here && guideForRole(ctx.role).some((g) => g.path === here.path);
+  if (here && canSeeHere) {
+    system.push({
+      type: "text",
+      text: `THE PAGE THE USER IS ON (its full guide entry):\n${renderGuidePage(here)}`,
+      cache_control: { type: "ephemeral" },
+    });
+  }
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const stream = client.messages.stream({
@@ -238,6 +262,7 @@ export async function* streamHelpAnswer(
       ctx.usage.tokens.input += u.input_tokens ?? 0;
       ctx.usage.tokens.output += u.output_tokens ?? 0;
       ctx.usage.tokens.cacheWrite += u.cache_creation_input_tokens ?? 0;
+      ctx.usage.tokens.cacheWrite1h = (ctx.usage.tokens.cacheWrite1h ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0);
       ctx.usage.tokens.cacheRead += u.cache_read_input_tokens ?? 0;
     }
     if (response.stop_reason !== "tool_use") return;
@@ -271,9 +296,10 @@ export const SAGE_MODEL = MODEL;
 
 const promptTokenCache = new Map<string, number>();
 /**
- * Roughly how many tokens Sage's instructions and tool list come to for a
- * role: what is sent, and cached, on every round trip. Used only to estimate
- * the cost of questions asked before real costs were kept.
+ * Roughly how many tokens Sage's instructions and tool list came to for a
+ * role when the WHOLE guide was still sent on every round trip (until
+ * 2026-12-12). Used only to estimate the cost of questions asked before real
+ * costs were kept, which is why it still counts the whole guide.
  */
 export function sagePromptTokens(role: string | null): number {
   const key = role ?? "";
@@ -282,7 +308,10 @@ export function sagePromptTokens(role: string | null): number {
   let tokens = 20_000;
   try {
     const tools = toolsForRole((role ?? "user") as UserRole);
-    const chars = systemPrompt((role ?? "user") as UserRole, tools.map((t) => t.def.name)).length + JSON.stringify(tools.map((t) => t.def)).length;
+    const chars =
+      systemPrompt((role ?? "user") as UserRole, tools.map((t) => t.def.name)).length +
+      renderGuide(guideForRole((role ?? "user") as UserRole)).length +
+      JSON.stringify(tools.map((t) => t.def)).length;
     tokens = Math.round(chars / 4);
   } catch {
     // An old row with a role that no longer exists: a typical size will do.

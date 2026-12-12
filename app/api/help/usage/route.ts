@@ -5,7 +5,7 @@ import { buildExport, readExportSpec } from "@/lib/assistant/reportExport";
 import type { UserRole } from "@/components/UserContext";
 import { SAGE_MODEL, sagePromptTokens } from "@/lib/assistant/helpAgent";
 import { priceFor } from "@/lib/assistant/sageUsage";
-import { calibrationOf, rawEstimates, realCost, roundCost, type EstRow } from "@/lib/assistant/sageCostEstimate";
+import { CALIBRATE_BEFORE, calibrationOf, rawEstimates, realCost, roundCost, type EstRow } from "@/lib/assistant/sageCostEstimate";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -54,6 +54,8 @@ async function calibration(): Promise<{ ratio: number; basedOn: number }> {
   const { data, error } = await supabaseServer
     .from("sage_usage_events")
     .select(EST_COLUMNS + ", cost_usd")
+    // Only questions from when the whole guide was still sent: see CALIBRATE_BEFORE.
+    .lt("created_at", CALIBRATE_BEFORE)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(400);

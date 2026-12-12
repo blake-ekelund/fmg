@@ -24,6 +24,13 @@
 
 /** Real costs needed before estimates are scaled to them. */
 export const CALIBRATE_MIN_ROWS = 20;
+/**
+ * Estimates are for old questions, asked when the whole guide was sent every
+ * time. Real costs from after that changed are much lower and would drag the
+ * estimates down with them, so only real costs up to this moment are used to
+ * scale an estimate.
+ */
+export const CALIBRATE_BEFORE = "2026-12-13T00:00:00Z";
 
 const CACHE_MINUTES = 5;
 const MAX_ROUNDS = 8;
@@ -106,7 +113,7 @@ export function calibrationOf(rows: EstRow[], raw: Map<string, number>): { ratio
   for (const r of rows) {
     const cost = realCost(r);
     const guess = raw.get(r.id);
-    if (cost === null || cost <= 0 || !guess) continue;
+    if (cost === null || cost <= 0 || !guess || r.created_at >= CALIBRATE_BEFORE) continue;
     real += cost;
     guessed += guess;
     n++;

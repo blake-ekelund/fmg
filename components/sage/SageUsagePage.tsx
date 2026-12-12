@@ -111,6 +111,7 @@ const TOOL_WORDS: Record<string, string> = {
   investigate_amazon_fishbowl: "Checked Amazon against Fishbowl",
   site_inventory: "Checked stock on the sites",
   recall_conversations: "Looked through past chats",
+  read_guide: "Read the guide",
 };
 
 function whatSageDid(r: Row): string {
