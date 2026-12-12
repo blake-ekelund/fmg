@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import { emailLogoFor } from "@/lib/email/brandLogo";
 import { supabase } from "@/lib/supabaseClient";
 import {
   X,
@@ -577,7 +578,12 @@ export default function TemplateEditorPage() {
       setShowPromoPicker(true);
       return;
     }
-    const b = createDefaultBlock(type, brand);
+    let b = createDefaultBlock(type, brand);
+    // The email's first header carries the brand's logo, not its name as text.
+    // Later header blocks are headings and stay as text.
+    if (b.type === "header" && !blocks.some((x) => x.type === "header")) {
+      b = { ...b, logoUrl: emailLogoFor(brand, b.bgColor).url };
+    }
     setBlocks((prev) => [...prev, b]);
     setSelectedBlockId(b.id);
   }
@@ -1114,7 +1120,7 @@ export default function TemplateEditorPage() {
         <div className="flex-1 flex overflow-hidden">
           {/* Left: Block Palette */}
           {!showPreview && (
-            <div className="w-56 flex-shrink-0 bg-white border-r border-gray-200 overflow-y-auto">
+            <div className="w-72 flex-shrink-0 bg-white border-r border-gray-200 overflow-y-auto">
               <div className="p-3">
                 {/* Blocks grouped by where they usually go in an email —
                     a nudge toward the typical top → pitch → close flow. */}
@@ -1231,7 +1237,7 @@ export default function TemplateEditorPage() {
 
           {/* Right: Block Properties */}
           {!showPreview && selectedBlock && (
-            <div className="w-96 flex-shrink-0 bg-white border-l border-gray-200 overflow-y-auto p-4">
+            <div className="w-[28rem] flex-shrink-0 bg-white border-l border-gray-200 overflow-y-auto p-4">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">Properties</span>
                 <button

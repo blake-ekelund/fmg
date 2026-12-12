@@ -7,6 +7,7 @@ import { gatherImageCandidates, type ImageCandidate } from "@/lib/generatorImage
 import { libraryImagesByUrl } from "@/lib/email/libraryImages";
 import { trackUnsplashDownload } from "@/lib/unsplash";
 import { buildGeneratePrompt, buildRevisePrompt, type GenerateInput } from "@/lib/email/generatePrompt";
+import { ensureBrandLogo } from "@/lib/email/brandLogo";
 import type { Brand, Channel, TemplatePurpose } from "@/components/templates/types";
 
 export const runtime = "nodejs";
@@ -172,7 +173,10 @@ export async function POST(request: Request) {
 
   // Every image URL must be one we offered; Unsplash photos get a credit line
   // and are reported as used.
-  const { blocks, usedUnsplash } = checkEmailImages(normalized, allowed);
+  const checked = checkEmailImages(normalized, allowed);
+  const usedUnsplash = checked.usedUnsplash;
+  // Every email we build opens with the brand's logo, not its name as text.
+  const blocks = ensureBrandLogo(checked.blocks, brand);
   await Promise.allSettled(
     usedUnsplash.flatMap((p) => (p.downloadLocation ? [trackUnsplashDownload(p.downloadLocation)] : [])),
   );

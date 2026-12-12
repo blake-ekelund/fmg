@@ -22,6 +22,7 @@
  * do, since we never escape braces.
  */
 
+import { knownLogoSize } from "./brandLogo";
 import type { EmailBlock, SectionBlock, CaptionBlock, TextAlign, FontFamily, VAlign } from "@/components/templates/types";
 
 const DEFAULT_WIDTH = 600;
@@ -236,8 +237,15 @@ function applyMargins(html: string, marginTop?: number, marginBottom?: number): 
 function renderBlock(block: EmailBlock, width: number, editable = false): string {
   switch (block.type) {
     case "header": {
+      // Our own brand logos are shown at their set size (the NI wordmark is far
+      // too wide for a fixed 40px height). The alt text is styled so the brand
+      // name still reads when a client blocks images.
+      const logo = block.logoUrl ? knownLogoSize(block.logoUrl) : null;
+      const altStyle = `font-family:${fontStack(block.fontFamily ?? "sans")};font-size:18px;font-weight:bold;color:${escapeHtml(block.textColor)};`;
       const inner = block.logoUrl
-        ? `<img src="${safeUrl(block.logoUrl)}" alt="${escapeHtml(block.companyName)}" height="40" style="display:block;margin:0 auto;border:0;height:40px;max-height:40px;width:auto;">`
+        ? logo
+          ? `<img src="${safeUrl(block.logoUrl)}" alt="${escapeHtml(block.companyName)}" width="${logo.w}" height="${logo.h}" style="display:block;margin:0 auto;border:0;width:${logo.w}px;max-width:100%;height:auto;${altStyle}">`
+          : `<img src="${safeUrl(block.logoUrl)}" alt="${escapeHtml(block.companyName)}" height="40" style="display:block;margin:0 auto;border:0;height:40px;max-height:40px;width:auto;max-width:100%;${altStyle}">`
         : `<div style="font-family:${fontStack(block.fontFamily ?? "sans")};font-size:${px(block.fontSize ?? 20)};font-weight:bold;letter-spacing:0.5px;color:${escapeHtml(block.textColor)};">${escapeHtml(block.companyName)}</div>`;
       return row(`<div align="center" style="text-align:center;color:${escapeHtml(block.textColor)};">${inner}</div>`, {
         padding: block.padding,

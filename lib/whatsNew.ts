@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-email-header-logo",
+    date: "2026-12-12",
+    title: "Built emails open with the brand logo",
+    body:
+      "Every email Sage or Generate with AI builds now has the Natural Inspirations or Sassy logo at the top, not the brand name as text. The logo version is picked to read on the header colour. In the email editor, the first Header block you add gets the logo too, and the block list and Properties panes are wider.",
+    href: "/templates",
+    linkLabel: "Open Email Templates",
+  },
+  {
     id: "2026-12-12-sage-email-offer-codes",
     date: "2026-12-12",
     title: "Sage picks or creates the discount code for an email",

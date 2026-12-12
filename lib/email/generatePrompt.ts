@@ -181,7 +181,7 @@ RULES
 - Change ONLY what the request asks for. Every block, word, colour, link, image and setting the request does not mention comes back exactly as it is, in the same order.
 - Keep each existing block's "id". Give new blocks new unique ids.
 - Return the COMPLETE email: every block, not just the ones you touched.
-- A logo in the header goes in the header block's "logoUrl" (keep "companyName" as the fallback text).
+- A logo in the header goes in the header block's "logoUrl" (keep "companyName" as the fallback text). Keep the email's first header block and whatever logo it has unless the request is about the logo; if you change the header's bgColor, set "logoUrl" to "" so the right version of the logo is placed again.
 - A product block has one "name" and one "description". When the request wants a second, smaller line under a product's name (a scent, a size), replace that product block with: an image block (the same photo), a text block for the name, a smaller text block (fontSize 12–13, the palette's secondary text colour) for the second line, then text for the description and price — keeping the button if there was one. Do the same for every product so they match.
 - Stay inside the brand palette and voice above for anything you add. Never use emojis. Do not invent facts (prices, dates, codes, product names) that are not in the email or the request.
 - Change the subject or preview text only if the request asks, or if they would now be wrong.
@@ -222,6 +222,7 @@ MERGE FIELDS — you may personalise with these exact tokens; they're substitute
 Design it the way a senior email designer at a premium beauty brand would: one idea, generous space, few elements, every one earning its place. A short, calm email beats a long busy one.
 
 STRUCTURE
+- The email opens with a header block. Leave its "logoUrl" as "": the brand's logo is placed there automatically, in the version that reads on the header's bgColor. Set "companyName" to the brand name (it is the fallback when images are blocked) and pick the header's bgColor from the palette. Never write the brand name as a text headline in place of the header.
 - ONE goal and ONE primary call to action for the whole email. The same button (same words, same link) may appear twice: once near the top, once at the end. No other competing buttons.
 - 6 to 10 top-level blocks, about what fits in two phone screens. In order: header → one lead image with the headline → a short intro → ONE main content section (the offer, or 2–4 products, or a story) → the button → footer. Leave things out before you add a second content section.
 - Never build an email in two halves (two brands, two themes). One design, top to bottom.
