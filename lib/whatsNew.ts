@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-12",
     title: "Sage puts each product's photo in the email",
     body:
-      "When Sage builds an email that features products, it now looks up each product's own front photo, fragrance, size and price in the catalog and puts the photo on that product's card. No more empty photo slots to fill by hand. If a product has no front photo yet, Sage says which one. To fix an email you already have, ask Sage to add the product photos.",
+      "When Sage builds an email that features products, it now looks up each product's own front photo, fragrance, size and price in the catalog and puts the photo on that product's card. Prices follow who the email is for: retail prices for shoppers, wholesale prices for wholesale buyers, and none when it goes to both. No more empty photo slots to fill by hand. If a product has no front photo yet, Sage says which one. To fix an email you already have, ask Sage to add the product photos.",
     href: "/templates",
     linkLabel: "Open Email Templates",
   },

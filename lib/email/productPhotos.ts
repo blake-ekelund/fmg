@@ -23,8 +23,14 @@ export type ProductPhoto = {
   name: string;
   fragrance: string | null;
   size: string | null;
-  /** Retail price, e.g. "$25", when the catalog has one. */
+  /**
+   * The price this email's readers pay, e.g. "$25": retail (MSRP) for
+   * shoppers, the wholesale price for wholesale buyers. Null when the catalog
+   * has none, or the email goes to both (no one price is right for both).
+   */
   price: string | null;
+  /** Wholesale emails only: the suggested retail price, e.g. "$25". */
+  retailPrice: string | null;
   url: string;
 };
 
@@ -40,7 +46,10 @@ type ProductRow = {
   is_tester: boolean | null;
   storefront_channel: string | null;
   msrp: number | string | null;
+  wholesale_price: number | string | null;
 };
+
+export type PriceAudience = "d2c" | "wholesale" | "both";
 
 const PART = /^\d{3}-\d{2}-\d{2}$/;
 /** Words that are in every name (or in none), so they can't tell products apart. */
@@ -66,6 +75,7 @@ const priceOf = (v: number | string | null): string | null => {
 export async function findProductPhotos(
   names: string[],
   brand: "ni" | "sassy" | "both",
+  audience: PriceAudience,
   max = 8,
 ): Promise<{ found: ProductPhoto[]; missing: string[] }> {
   const asked = [...new Set(names.map((n) => n.trim()).filter(Boolean))].slice(0, max);
@@ -73,7 +83,7 @@ export async function findProductPhotos(
 
   let pq = supabaseServer
     .from("inventory_products")
-    .select("part, brand, display_name, product_name, product_form, fragrance, collection, size, is_tester, storefront_channel, msrp")
+    .select("part, brand, display_name, product_name, product_form, fragrance, collection, size, is_tester, storefront_channel, msrp, wholesale_price")
     .order("part", { ascending: true })
     .limit(2000);
   if (brand !== "both") pq = pq.eq("brand", brand === "ni" ? "NI" : "Sassy");
@@ -121,8 +131,18 @@ export async function findProductPhotos(
       const words = wordsOf(name);
       if (words.length) {
         const matches = products.filter((p) => !usedParts.has(p.part) && words.every((w) => hay.get(p.part)!.includes(w)));
+        // Sold to this email's readers first, then sold at all.
+        const sold = (p: ProductRow) => {
+          const ch = p.storefront_channel;
+          if (!ch || ch === "off") return 0;
+          return audience === "both" || ch === "both" || ch === audience ? 4 : 2;
+        };
+        // One that has the price these readers pay, over one that would show none.
+        const priced = (p: ProductRow) =>
+          audience === "both" || priceOf(audience === "wholesale" ? p.wholesale_price : p.msrp) ? 3 : 0;
         const score = (p: ProductRow) =>
-          (p.storefront_channel && p.storefront_channel !== "off" ? 4 : 0) +
+          sold(p) +
+          priced(p) +
           (p.fragrance && usedFragrances.has(plain(p.fragrance)) ? 0 : 2) +
           // The closest name wins: "Body Butter" should not pick "Mini Body Butter Trio".
           1 / (1 + Math.max(0, hay.get(p.part)!.trim().split(" ").length - words.length));
@@ -141,7 +161,8 @@ export async function findProductPhotos(
       name: (pick.product_name || pick.display_name || name).trim(),
       fragrance: pick.fragrance,
       size: pick.size,
-      price: priceOf(pick.msrp),
+      price: audience === "wholesale" ? priceOf(pick.wholesale_price) : audience === "d2c" ? priceOf(pick.msrp) : null,
+      retailPrice: audience === "wholesale" ? priceOf(pick.msrp) : null,
       url: supabaseServer.storage.from("media-kit").getPublicUrl(front.get(pick.part)!).data.publicUrl,
     });
   }

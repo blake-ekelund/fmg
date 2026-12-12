@@ -146,7 +146,7 @@ const PRODUCTS_PARAM = {
   type: "array",
   items: { type: "string" },
   description:
-    "The products this email features, by name, at most 8. ALWAYS pass this when the email features specific products: each one's own photo, fragrance, size and price are looked up in the catalog and placed on its product card, so the email doesn't come out with empty photo slots. Give the full name with the product type (\"Ho Ho Glow Mini Hand Creme\", \"Hand + Body Lotion\", \"Lavender Ylang Body Butter\") or a part number (\"110-00-02\"). A product line with no fragrance named gets one fragrance picked for its photo.",
+    "The products this email features, by name, at most 8. ALWAYS pass this when the email features specific products: each one's own photo, fragrance, size and price (retail for shoppers, wholesale for wholesale buyers, none when the email goes to both) are looked up in the catalog and placed on its product card, so the email doesn't come out with empty photo slots. Give the full name with the product type (\"Ho Ho Glow Mini Hand Creme\", \"Hand + Body Lotion\", \"Lavender Ylang Body Butter\") or a part number (\"110-00-02\"). A product line with no fragrance named gets one fragrance picked for its photo.",
 } as const;
 
 /**
@@ -154,10 +154,10 @@ const PRODUCTS_PARAM = {
  * /api/email/generate as product_images; `report` goes back to Sage so it can
  * say which fragrance each line is shown in and which products had no photo.
  */
-async function productShotsFor(names: unknown, brand: "ni" | "sassy" | "both") {
+async function productShotsFor(names: unknown, brand: "ni" | "sassy" | "both", audience: "wholesale" | "d2c" | "both") {
   const asked = Array.isArray(names) ? names.filter((n): n is string => typeof n === "string" && !!n.trim()).map((n) => n.trim().slice(0, 120)) : [];
   if (!asked.length) return { send: [], report: {} as Record<string, unknown>, notes: [] as string[] };
-  const { found, missing } = await findProductPhotos(asked, brand);
+  const { found, missing } = await findProductPhotos(asked, brand, audience);
   const notes: string[] = [];
   if (missing.length) {
     notes.push(
@@ -165,10 +165,18 @@ async function productShotsFor(names: unknown, brand: "ni" | "sassy" | "both") {
     );
   }
   return {
-    send: found.map((f) => ({ product: f.name, fragrance: f.fragrance, size: f.size, price: f.price, url: f.url })),
+    send: found.map((f) => ({ product: f.name, fragrance: f.fragrance, size: f.size, price: f.price, retailPrice: f.retailPrice, priceFor: audience, url: f.url })),
     report: {
       ...(found.length
-        ? { product_photos: found.map((f) => ({ product: f.asked, shown_as: [f.name, f.fragrance, f.size].filter(Boolean).join(", "), price: f.price })) }
+        ? {
+            product_photos: found.map((f) => ({ product: f.asked, shown_as: [f.name, f.fragrance, f.size].filter(Boolean).join(", "), price: f.price })),
+            prices_shown:
+              audience === "wholesale"
+                ? "wholesale prices (a product with no wholesale price in the catalog shows none)"
+                : audience === "d2c"
+                  ? "retail prices"
+                  : "none: the email goes to shoppers and wholesale buyers, who pay different prices",
+          }
         : {}),
       ...(missing.length ? { products_without_a_photo: missing } : {}),
     },
@@ -334,7 +342,7 @@ const createEmailSequence: HelpTool = {
           .filter(Boolean)
           .join("\n\n")
           .slice(0, 4000);
-        const shots = await productShotsFor(e.products, brand);
+        const shots = await productShotsFor(e.products, brand, channel);
         const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images, product_images: shots.send });
         const description = `Email ${i + 1} of ${total}${e.timing ? ` · ${e.timing}` : ""} · Drafted by Sage`;
         const saved = await saveGeneratedTemplate(draftRow(name, brand, channel, purpose, gen, description), ready ? { folder, folder_order: i + 1 } : null);
@@ -420,7 +428,7 @@ const createEmailTemplate: HelpTool = {
     const channel = pick(input.audience, ["wholesale", "d2c", "both"] as const, "both");
     const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
     const name = str(input.name, 120) || "Untitled Template";
-    const shots = await productShotsFor(input.products, brand);
+    const shots = await productShotsFor(input.products, brand, channel);
     const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", {
       brand,
       channel,
@@ -580,7 +588,7 @@ const updateEmailTemplate: HelpTool = {
 
     const brand = pick(row.brand, ["ni", "sassy", "both"] as const, "both");
     const channel = pick(row.channel, ["wholesale", "d2c", "both"] as const, "both");
-    const shots = await productShotsFor(input.products, brand);
+    const shots = await productShotsFor(input.products, brand, channel);
     const gen = await callApi<GeneratedEmail & { summary?: string }>(ctx, "POST", "/api/email/generate", {
       brand,
       channel,

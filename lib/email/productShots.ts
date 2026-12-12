@@ -11,8 +11,12 @@ export type ProductShot = {
   product: string;
   fragrance?: string | null;
   size?: string | null;
-  /** e.g. "$25" */
+  /** What this email's readers pay, e.g. "$25" (retail for shoppers, wholesale for wholesale buyers). */
   price?: string | null;
+  /** Wholesale emails only: the suggested retail price. */
+  retailPrice?: string | null;
+  /** Who the price is for; decides how the writer is told to show it. */
+  priceFor?: "d2c" | "wholesale" | "both";
   url: string;
 };
 
@@ -35,7 +39,16 @@ export function readProductShots(raw: unknown, max = 8): ProductShot[] {
     const product = text(o.product, 120);
     const url = text(o.url, 600);
     if (!product || !/^https:\/\//.test(url) || out.some((x) => x.url === url)) continue;
-    out.push({ product, url, fragrance: text(o.fragrance, 80) || null, size: text(o.size, 30) || null, price: text(o.price, 20) || null });
+    const priceFor = o.priceFor === "wholesale" || o.priceFor === "both" ? o.priceFor : "d2c";
+    out.push({
+      product,
+      url,
+      fragrance: text(o.fragrance, 80) || null,
+      size: text(o.size, 30) || null,
+      price: text(o.price, 20) || null,
+      retailPrice: text(o.retailPrice, 20) || null,
+      priceFor,
+    });
     if (out.length >= max) break;
   }
   return out;
@@ -44,15 +57,31 @@ export function readProductShots(raw: unknown, max = 8): ProductShot[] {
 /** The prompt section that hands the writer each product's photo and facts. */
 export function productShotsPrompt(shots: ProductShot[]): string {
   if (!shots.length) return "";
+  const priceFor = shots[0].priceFor ?? "d2c";
+  const wholesale = priceFor === "wholesale";
+  const priceRule = wholesale
+    ? `- This email goes to wholesale buyers. A product's "price" is its wholesale price exactly as given here, never the retail price. You may mention the suggested retail in the description ("Suggested retail $25") when it is given.`
+    : priceFor === "both"
+      ? `- This email goes to shoppers and wholesale buyers, who pay different prices: leave every product's "price" as "" and state no prices.`
+      : `- This email goes to retail shoppers. A product's "price" is the price given here.`;
   const lines = shots.map((s) => {
-    const facts = [s.fragrance ? `fragrance: ${s.fragrance}` : "", s.size ? `size: ${s.size}` : "", s.price ? `price: ${s.price}` : ""].filter(Boolean).join(", ");
+    const facts = [
+      s.fragrance ? `fragrance: ${s.fragrance}` : "",
+      s.size ? `size: ${s.size}` : "",
+      s.price ? `${wholesale ? "wholesale price" : "price"}: ${s.price}` : "no price",
+      wholesale && s.retailPrice ? `suggested retail: ${s.retailPrice}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
     return `- ${s.product}${facts ? ` (${facts})` : ""} → ${s.url}`;
   });
   return `PRODUCT PHOTOS — the real photo of each product this email features, straight from the catalog. Rules for these:
 - Give every one of these products a product block (or an image beside its text) and use its photo as that block's "imageUrl", copied exactly. Never put a photo on a different product.
 - They are photos of single products on a plain background: use them in product cards and columns, not as the hero or a wide banner, unless the brief says so.
 - With these you DO have a good photo of every product, so show the products as a grid with photos, not as a text list. An odd one out sits centred on its own row.
-- The fragrance, size and price given here are real: use them as written and do not invent others.
+- The fragrance and size given here are real: use them as written and do not invent others.
+${priceRule}
+- A product marked "no price" gets "price": "". Never make up, round or convert a price.
 ${lines.join("\n")}`;
 }
 

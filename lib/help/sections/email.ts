@@ -37,6 +37,7 @@ Every marketing or sales email starts here. A template is a reusable email (subj
    - When you ask Sage only for a discount code, it offers to build an email about it once the code is made.
    - Every email Sage builds opens with the brand's logo (Natural Inspirations or Sassy) in the header. You don't need to ask for it.
    - Each product the email features gets its own photo, taken from the front photo on that product's page. A product line with many fragrances is shown in one of them; ask Sage to show a different one. If a product has no front photo, Sage tells you, and adding one on **Products** fixes it for next time.
+   - Product prices come from the catalog and follow who the email is for: shoppers see the retail price, wholesale buyers see the wholesale price. An email for both shows no prices, because the two pay different prices.
 3. Say **Build it**. One email opens as a draft; a sequence lands as drafts in its own folder, in send order. Nothing is sent.
 4. To use particular photos, name them ("use the lavender hand cream photo"). Sage looks in the Image Library and builds the email around the ones you pick. Photos have to be in the Image Library, with a title or description, for Sage to find them.
 

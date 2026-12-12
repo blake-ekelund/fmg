@@ -15,7 +15,7 @@ describe("product photos in a built email", () => {
       { product: "No link", url: "javascript:alert(1)" },
       "nonsense",
     ]);
-    expect(got).toEqual([{ product: "Body Butter", url: "https://a/b.png", price: "$28", fragrance: "Lavender", size: null }]);
+    expect(got).toEqual([{ product: "Body Butter", url: "https://a/b.png", price: "$28", fragrance: "Lavender", size: null, retailPrice: null, priceFor: "d2c" }]);
     expect(readProductShots("nope")).toEqual([]);
   });
 
@@ -23,6 +23,18 @@ describe("product photos in a built email", () => {
     const text = productShotsPrompt([{ ...shot("Ho Ho Glow", "hoho.png"), fragrance: "Mistletoe Mint", size: "2oz", price: "$15" }]);
     expect(text).toContain("Ho Ho Glow (fragrance: Mistletoe Mint, size: 2oz, price: $15) → https://x.supabase.co/storage/v1/object/public/media-kit/hoho.png");
     expect(productShotsPrompt([])).toBe("");
+  });
+
+  it("gives wholesale buyers the wholesale price and both audiences no price", () => {
+    const base = { ...shot("Body Butter", "butter.png"), size: "12oz" };
+    const ws = productShotsPrompt([{ ...base, price: "$12", retailPrice: "$28", priceFor: "wholesale" }]);
+    expect(ws).toContain("wholesale price: $12, suggested retail: $28");
+    expect(ws).toContain("never the retail price");
+    const noWs = productShotsPrompt([{ ...base, price: null, retailPrice: "$24", priceFor: "wholesale" }]);
+    expect(noWs).toContain("size: 12oz, no price, suggested retail: $24");
+    const both = productShotsPrompt([{ ...base, price: null, priceFor: "both" }]);
+    expect(both).toContain("state no prices");
+    expect(both).not.toContain("$");
   });
 
   it("fills an empty card with its own product's photo, also inside columns", () => {
