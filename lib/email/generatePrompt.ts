@@ -13,6 +13,7 @@
 import { BRAND_PRESETS, type Brand, type Channel, type TemplatePurpose } from "@/components/templates/types";
 import { mergeGroupsFor } from "./mergeFields";
 import type { ImageCandidate } from "@/lib/generatorImages";
+import { productShotsPrompt, type ProductShot } from "./productShots";
 
 const BRAND_VOICE: Record<"ni" | "sassy", string> = {
   ni: "Calm, warm and assured, like a good spa: clean beauty and small daily rituals, for women 35-65. Plain, sensory, specific words (what it smells like, how skin feels after). Elegant through restraint — never gushing, never pretentious, no exclamation marks.",
@@ -63,6 +64,8 @@ export type GenerateInput = {
   images?: ImageCandidate[];
   /** Image URLs the user asked for by name. Each is also in `images`; the model must place them all. */
   requestedImages?: string[];
+  /** The featured products' own photos (not in `images`): each goes on its product. */
+  productShots?: ProductShot[];
 };
 
 function brandBlock(brand: Brand): string {
@@ -143,6 +146,8 @@ export type ReviseInput = {
   changes: string;
   /** Images the change asks for (already checked against the Image Library). */
   requested?: ImageCandidate[];
+  /** Product photos to put on the products the change names. */
+  productShots?: ProductShot[];
 };
 
 /**
@@ -159,7 +164,8 @@ export function buildRevisePrompt(input: ReviseInput): string {
     ? `IMAGES TO USE FOR THIS CHANGE — our own brand images, allowed in any block including the header logo. Copy URLs exactly:\n${requested
         .map((im) => `- ${im.url}  (${[im.title, im.description || im.alt].filter(Boolean).join(" — ") || "no description"})`)
         .join("\n")}`
-    : `No new images were supplied. Keep the image URLs already in the email exactly as they are; you may move or remove them if the change asks, but never write a URL that is not already in the email.`;
+    : `No new images were supplied${input.productShots?.length ? " apart from the product photos below" : ""}. Keep the image URLs already in the email exactly as they are; you may move or remove them if the change asks, but never write a URL that is not already in the email${input.productShots?.length ? " or listed below" : ""}.`;
+  const shots = productShotsPrompt(input.productShots ?? []);
 
   return `You are an expert email designer editing an existing marketing email in our email builder. Make the requested changes and nothing else.
 
@@ -175,7 +181,7 @@ ${input.changes}
 
 ${BLOCK_VOCAB}
 
-${images}
+${images}${shots ? `\n\n${shots}` : ""}
 
 RULES
 - Change ONLY what the request asks for. Every block, word, colour, link, image and setting the request does not mention comes back exactly as it is, in the same order.
@@ -215,7 +221,7 @@ ${input.prompt}
 
 ${BLOCK_VOCAB}
 
-${imagesBlock(input.images ?? [], input.requestedImages ?? [])}
+${imagesBlock(input.images ?? [], input.requestedImages ?? [])}${input.productShots?.length ? `\n\n${productShotsPrompt(input.productShots)}` : ""}
 
 MERGE FIELDS — you may personalise with these exact tokens; they're substituted at send. Only use tokens from this list, verbatim: ${mergeTokens || "none"}.
 
@@ -239,7 +245,7 @@ IMAGES
 - Read each image's description and file name before placing it. Wide website banners and lifestyle photos go ONLY in full-width slots (caption, full-width image, section background). They must never be squeezed into a product card or a narrow column.
 - A product block gets a photo ONLY if the list has a photo of that exact product. Otherwise leave its imageUrl "" — a clean card with no photo is better than the wrong photo.
 - Never use the same image twice. Never use one brand's photo for the other brand's product.
-- Product grids: 2 columns (never 3), 2 or 4 products, each column the same shape. Fewer than 2 good product photos → present the products as a short text list instead.
+- Product grids: 2 columns (never 3), 2 or 4 products, each column the same shape. Fewer than 2 good product photos → present the products as a short text list instead (photos listed under PRODUCT PHOTOS count as good product photos).
 - Give every image real alt text describing what it shows.
 
 COPY

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-12-sage-product-photos",
+    date: "2026-12-12",
+    title: "Sage puts each product's photo in the email",
+    body:
+      "When Sage builds an email that features products, it now looks up each product's own front photo, fragrance, size and price in the catalog and puts the photo on that product's card. No more empty photo slots to fill by hand. If a product has no front photo yet, Sage says which one. To fix an email you already have, ask Sage to add the product photos.",
+    href: "/templates",
+    linkLabel: "Open Email Templates",
+  },
+  {
     id: "2026-12-12-email-header-logo",
     date: "2026-12-12",
     title: "Built emails open with the brand logo",

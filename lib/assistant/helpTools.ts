@@ -10,6 +10,7 @@ import { searchConversations } from "./sageMemory";
 import { listKeyDates } from "@/lib/keyDatesStore";
 import { addDays, fmgToday } from "@/lib/keyDates";
 import { searchLibraryImages } from "@/lib/email/libraryImages";
+import { findProductPhotos } from "@/lib/email/productPhotos";
 import {
   PLAN_AUDIENCES,
   PLAN_ITEM_STATUSES,
@@ -139,7 +140,51 @@ const TEMPLATE_PURPOSES = ["newsletter", "winback", "promotion", "product_launch
 
 /* ---- Email folders, sequences and chosen images ---- */
 
-type GeneratedEmail = { subject: string; preview_text: string; blocks: unknown[]; images_missing?: string[] };
+type GeneratedEmail = { subject: string; preview_text: string; blocks: unknown[]; images_missing?: string[]; product_photos_missing?: string[] };
+
+const PRODUCTS_PARAM = {
+  type: "array",
+  items: { type: "string" },
+  description:
+    "The products this email features, by name, at most 8. ALWAYS pass this when the email features specific products: each one's own photo, fragrance, size and price are looked up in the catalog and placed on its product card, so the email doesn't come out with empty photo slots. Give the full name with the product type (\"Ho Ho Glow Mini Hand Creme\", \"Hand + Body Lotion\", \"Lavender Ylang Body Butter\") or a part number (\"110-00-02\"). A product line with no fragrance named gets one fragrance picked for its photo.",
+} as const;
+
+/**
+ * Look up the featured products' photos for the email writer. `send` goes to
+ * /api/email/generate as product_images; `report` goes back to Sage so it can
+ * say which fragrance each line is shown in and which products had no photo.
+ */
+async function productShotsFor(names: unknown, brand: "ni" | "sassy" | "both") {
+  const asked = Array.isArray(names) ? names.filter((n): n is string => typeof n === "string" && !!n.trim()).map((n) => n.trim().slice(0, 120)) : [];
+  if (!asked.length) return { send: [], report: {} as Record<string, unknown>, notes: [] as string[] };
+  const { found, missing } = await findProductPhotos(asked, brand);
+  const notes: string[] = [];
+  if (missing.length) {
+    notes.push(
+      `No catalog photo was found for: ${missing.join(", ")}. Tell the user those cards have no photo, and that a front photo on the product's page (Products) fixes it for next time.`,
+    );
+  }
+  return {
+    send: found.map((f) => ({ product: f.name, fragrance: f.fragrance, size: f.size, price: f.price, url: f.url })),
+    report: {
+      ...(found.length
+        ? { product_photos: found.map((f) => ({ product: f.asked, shown_as: [f.name, f.fragrance, f.size].filter(Boolean).join(", "), price: f.price })) }
+        : {}),
+      ...(missing.length ? { products_without_a_photo: missing } : {}),
+    },
+    notes,
+  };
+}
+
+/** What the writer reports back about photos, as notes for Sage to pass on. */
+function photoNotes(gen: GeneratedEmail): string[] {
+  return [
+    gen.images_missing?.length ? `These requested images were not placed: ${gen.images_missing.join(", ")}. Say which, so the user can add them in the editor.` : "",
+    gen.product_photos_missing?.length
+      ? `These products' photos could not be placed (the email doesn't show them as product cards): ${gen.product_photos_missing.join(", ")}. Say which.`
+      : "",
+  ].filter(Boolean);
+}
 
 const urlList = (v: unknown, max = 8): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^https:\/\//.test(x.trim())).map((x) => x.trim()).slice(0, max) : [];
@@ -249,6 +294,7 @@ const createEmailSequence: HelpTool = {
               timing: { type: "string", description: "When it goes out, e.g. 'Right away', '2 days after email 1', '1 hour after the cart is left'." },
               brief: { type: "string", description: "This email's own job: the angle, the main message, what to feature, the call to action. Specific and different from the others." },
               image_urls: { type: "array", items: { type: "string" }, description: "Optional: Image Library urls (from find_images) this email must use." },
+              products: PRODUCTS_PARAM,
             },
             required: ["name", "timing", "brief"],
           },
@@ -264,7 +310,7 @@ const createEmailSequence: HelpTool = {
     const shared = str(input.shared_brief);
     const emails = (Array.isArray(input.emails) ? input.emails : [])
       .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
-      .map((e) => ({ name: str(e.name, 80), timing: str(e.timing, 120), brief: str(e.brief, 2500), images: urlList(e.image_urls) }))
+      .map((e) => ({ name: str(e.name, 80), timing: str(e.timing, 120), brief: str(e.brief, 2500), images: urlList(e.image_urls), products: e.products }))
       .filter((e) => e.brief)
       .slice(0, MAX_SEQUENCE_EMAILS);
     if (emails.length < 2) throw new Error("A sequence needs at least two emails, each with its own brief. For a single email use create_email_template.");
@@ -288,10 +334,11 @@ const createEmailSequence: HelpTool = {
           .filter(Boolean)
           .join("\n\n")
           .slice(0, 4000);
-        const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images });
+        const shots = await productShotsFor(e.products, brand);
+        const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", { brand, channel, purpose, prompt, name, use_images: e.images, product_images: shots.send });
         const description = `Email ${i + 1} of ${total}${e.timing ? ` · ${e.timing}` : ""} · Drafted by Sage`;
         const saved = await saveGeneratedTemplate(draftRow(name, brand, channel, purpose, gen, description), ready ? { folder, folder_order: i + 1 } : null);
-        return { position: i + 1, id: saved.id, filed: saved.filed, name, subject: gen.subject, timing: e.timing, images_missing: gen.images_missing ?? [] };
+        return { position: i + 1, id: saved.id, filed: saved.filed, name, subject: gen.subject, timing: e.timing, images_missing: [...(gen.images_missing ?? []), ...(gen.product_photos_missing ?? [])], photos: shots.report };
       }),
     );
 
@@ -315,11 +362,12 @@ const createEmailSequence: HelpTool = {
         created: created.length,
         of: total,
         folder: filed ? folder : null,
-        emails: created.map(({ position, name, subject, timing, images_missing }) => ({
+        emails: created.map(({ position, name, subject, timing, images_missing, photos }) => ({
           position,
           name,
           subject,
           timing,
+          ...photos,
           ...(images_missing.length ? { images_missing } : {}),
         })),
         ...(failed.length ? { failed } : {}),
@@ -362,6 +410,7 @@ const createEmailTemplate: HelpTool = {
           items: { type: "string" },
           description: "Optional: Image Library urls (from find_images) the email must use, most important first — the first becomes the hero.",
         },
+        products: PRODUCTS_PARAM,
       },
       required: ["name", "brief", "brand", "audience"],
     },
@@ -371,6 +420,7 @@ const createEmailTemplate: HelpTool = {
     const channel = pick(input.audience, ["wholesale", "d2c", "both"] as const, "both");
     const purpose = pickMany(input.purposes, TEMPLATE_PURPOSES);
     const name = str(input.name, 120) || "Untitled Template";
+    const shots = await productShotsFor(input.products, brand);
     const gen = await callApi<GeneratedEmail>(ctx, "POST", "/api/email/generate", {
       brand,
       channel,
@@ -378,7 +428,9 @@ const createEmailTemplate: HelpTool = {
       prompt: str(input.brief),
       name,
       use_images: urlList(input.image_urls),
+      product_images: shots.send,
     });
+    const createNotes = [...shots.notes, ...photoNotes(gen)];
     const wanted = str(input.folder, 60);
     const filing = wanted ? await resolveFolder(wanted) : null;
     const data = await saveGeneratedTemplate(
@@ -394,9 +446,8 @@ const createEmailTemplate: HelpTool = {
         preview_text: gen.preview_text,
         blocks: gen.blocks.length,
         folder: data.filed ? filing?.folder : null,
-        ...(gen.images_missing?.length
-          ? { images_missing: gen.images_missing, tell_the_user: "Some requested images were not placed — say which, so the user can add them in the editor." }
-          : {}),
+        ...shots.report,
+        ...(createNotes.length ? { tell_the_user: createNotes.join(" ") } : {}),
         link: `/templates?edit=${data.id}`,
       },
       action: { label: `Open “${name}”`, href: `/templates?edit=${data.id}` },
@@ -480,6 +531,11 @@ const updateEmailTemplate: HelpTool = {
           items: { type: "string" },
           description: "Optional: Image Library urls (from find_images) the change needs, e.g. the logo for the header or a new photo. Say in `changes` where each goes.",
         },
+        products: {
+          ...PRODUCTS_PARAM,
+          description:
+            "Products whose own catalog photo (and real fragrance, size and price) this change needs: pass them when the user says photos are missing, asks to add or swap product photos, or the change adds products. Full names with the product type, or part numbers. Say in `changes` what to do with them, e.g. \"give each product card its photo\".",
+        },
         new_name: { type: "string", description: "Optional: rename the template." },
         save_as_copy: {
           type: "boolean",
@@ -524,12 +580,14 @@ const updateEmailTemplate: HelpTool = {
 
     const brand = pick(row.brand, ["ni", "sassy", "both"] as const, "both");
     const channel = pick(row.channel, ["wholesale", "d2c", "both"] as const, "both");
+    const shots = await productShotsFor(input.products, brand);
     const gen = await callApi<GeneratedEmail & { summary?: string }>(ctx, "POST", "/api/email/generate", {
       brand,
       channel,
       prompt: changes,
       name,
       use_images: urlList(input.image_urls),
+      product_images: shots.send,
       revise: { subject: row.subject ?? "", preview_text: row.preview_text ?? "", blocks: row.blocks },
     });
 
@@ -576,9 +634,8 @@ const updateEmailTemplate: HelpTool = {
         what_changed: gen.summary ?? null,
         subject: content.subject,
         preview_text: content.preview_text,
-        ...(gen.images_missing?.length
-          ? { images_missing: gen.images_missing, tell_the_user: "Some requested images were not placed — say which, so the user can add them in the editor." }
-          : {}),
+        ...shots.report,
+        ...([...shots.notes, ...photoNotes(gen)].length ? { tell_the_user: [...shots.notes, ...photoNotes(gen)].join(" ") } : {}),
         note: asCopy
           ? "Saved as a new draft; the original is unchanged."
           : "The same draft was changed; there is no second copy. If the email is open in the editor, it needs a page reload to show the change.",

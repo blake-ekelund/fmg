@@ -8,6 +8,7 @@ import { libraryImagesByUrl } from "@/lib/email/libraryImages";
 import { trackUnsplashDownload } from "@/lib/unsplash";
 import { buildGeneratePrompt, buildRevisePrompt, type GenerateInput } from "@/lib/email/generatePrompt";
 import { ensureBrandLogo } from "@/lib/email/brandLogo";
+import { fillProductPhotos, readProductShots } from "@/lib/email/productShots";
 import type { Brand, Channel, TemplatePurpose } from "@/components/templates/types";
 
 export const runtime = "nodejs";
@@ -19,7 +20,10 @@ const MAX_PROMPT_CHARS = 4000;
 /**
  * POST /api/email/generate
  *
- * Body: { brand, channel, purpose[], prompt, name?, use_images?[] }
+ * Body: { brand, channel, purpose[], prompt, name?, use_images?[], product_images?[] }
+ *   product_images — { product, url, fragrance?, size?, price? } for each product
+ *   the email features (Sage looks them up in the catalog). Each photo goes on
+ *   its own product card; a card the model leaves empty is filled afterwards.
  *   use_images — Image Library URLs the email must use (Sage passes the photos
  *   someone asked for). Only URLs in our own buckets count; the rest are dropped.
  * Returns: { subject, previewText, blocks, images_missing? } — a full email composed from our
@@ -69,6 +73,7 @@ export async function POST(request: Request) {
     prompt?: string;
     name?: string;
     use_images?: unknown;
+    product_images?: unknown;
     revise?: { subject?: unknown; preview_text?: unknown; blocks?: unknown };
   };
   try {
@@ -101,6 +106,14 @@ export async function POST(request: Request) {
   ]);
   const requested: ImageCandidate[] = chosen.map((c) => ({ ...c, source: "library" }));
   const requestedUrls = requested.map((r) => r.url);
+  // Product photos: only ones in our own buckets (the same check as use_images).
+  const askedShots = readProductShots(body.product_images);
+  const ourShotUrls = new Set((await libraryImagesByUrl(askedShots.map((s) => s.url))).map((x) => x.url));
+  const productShots = askedShots.filter((s) => ourShotUrls.has(s.url));
+  const shotCandidates: ImageCandidate[] = productShots
+    .filter((s) => !requestedUrls.includes(s.url))
+    .map((s) => ({ url: s.url, title: `Product photo: ${s.product}`, alt: null, description: null, source: "library" }));
+  const shotUrls = shotCandidates.map((s) => s.url);
   const input: GenerateInput = {
     brand,
     channel: (["wholesale", "d2c", "both"].includes(body.channel ?? "") ? body.channel : "both") as Channel,
@@ -108,19 +121,21 @@ export async function POST(request: Request) {
     prompt,
     name: typeof body.name === "string" ? body.name.slice(0, 120) : undefined,
     // Tagged Image Library photos + the brand's Unsplash collection ("both" = both).
-    images: [...requested, ...candidates.filter((c) => !requestedUrls.includes(c.url))],
+    images: [...requested, ...candidates.filter((c) => !requestedUrls.includes(c.url) && !shotUrls.includes(c.url))],
     requestedImages: requestedUrls,
+    productShots,
   };
   // What the result may contain. For an edit: the photos asked for, plus every
   // image the email already had (treated as ours, wherever it sits).
   const allowed: ImageCandidate[] = revise
     ? [
         ...requested,
+        ...shotCandidates,
         ...imageUrlsIn(current)
-          .filter((u) => !requestedUrls.includes(u))
+          .filter((u) => !requestedUrls.includes(u) && !shotUrls.includes(u))
           .map((url): ImageCandidate => ({ url, title: null, alt: null, description: null, source: "library" })),
       ]
-    : (input.images ?? []);
+    : [...(input.images ?? []), ...shotCandidates];
   const text0 = (v: unknown) => (typeof v === "string" ? v : "");
   const message = revise
     ? buildRevisePrompt({
@@ -129,6 +144,7 @@ export async function POST(request: Request) {
         current: { subject: text0(revise.subject), preview_text: text0(revise.preview_text), blocks: current },
         changes: prompt,
         requested,
+        productShots,
       })
     : buildGeneratePrompt(input);
 
@@ -176,7 +192,9 @@ export async function POST(request: Request) {
   const checked = checkEmailImages(normalized, allowed);
   const usedUnsplash = checked.usedUnsplash;
   // Every email we build opens with the brand's logo, not its name as text.
-  const blocks = ensureBrandLogo(checked.blocks, brand);
+  // A featured product's card the model left without a photo gets its own photo.
+  const withPhotos = fillProductPhotos(checked.blocks, productShots);
+  const blocks = ensureBrandLogo(withPhotos.blocks, brand);
   await Promise.allSettled(
     usedUnsplash.flatMap((p) => (p.downloadLocation ? [trackUnsplashDownload(p.downloadLocation)] : [])),
   );
@@ -191,5 +209,6 @@ export async function POST(request: Request) {
     blocks,
     ...(revise && typeof parsed.summary === "string" ? { summary: parsed.summary.slice(0, 300) } : {}),
     ...(imagesMissing.length ? { images_missing: imagesMissing } : {}),
+    ...(withPhotos.missing.length ? { product_photos_missing: withPhotos.missing } : {}),
   });
 }
