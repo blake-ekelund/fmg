@@ -405,6 +405,9 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
   );
 }
 
+/** Questions per page of the log. */
+const PAGE_SIZE = 50;
+
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export default function SageUsagePage() {
@@ -420,7 +423,7 @@ export default function SageUsagePage() {
     const asked = new URLSearchParams(window.location.search).get("show");
     if (asked && SHOW.some((s) => s.value === asked)) setShow(asked as Show);
   }, []);
-  const [limit, setLimit] = useState(100);
+  const [page, setPage] = useState(0);
   // The row whose chat is open; kept while the panel slides shut.
   const [openRow, setOpenRow] = useState<Row | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -478,7 +481,8 @@ export default function SageUsagePage() {
     };
   }, [days]);
 
-  useEffect(() => setLimit(100), [query, person, show, days]);
+  // A new search or filter starts again at the first page.
+  useEffect(() => setPage(0), [query, person, show, days]);
 
   const all = useMemo(() => rows ?? [], [rows]);
   const people = useMemo(
@@ -552,7 +556,16 @@ export default function SageUsagePage() {
   }
 
   const loading = rows === null;
-  const shown = filtered.slice(0, limit);
+  // Marking questions resolved can shrink a filtered list, so never sit past its last page.
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, totalPages - 1);
+  const shown = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const pageButton =
+    "rounded-lg border border-gray-200 bg-white px-4 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-default disabled:opacity-30";
+  const turnPage = (to: number) => {
+    setPage(to);
+    window.scrollTo({ top: 0 });
+  };
   const select =
     "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300";
 
@@ -750,15 +763,24 @@ export default function SageUsagePage() {
       </div>
 
       {!loading && filtered.length > 0 && (
-        <div className="flex items-center justify-between text-sm text-gray-500">
-          <span>
-            Showing {shown.length.toLocaleString()} of {filtered.length.toLocaleString()}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
+          <span className="tabular-nums">
+            Showing {(current * PAGE_SIZE + 1).toLocaleString()}–{(current * PAGE_SIZE + shown.length).toLocaleString()} of{" "}
+            {filtered.length.toLocaleString()}
             {filtered.length !== all.length ? ` (${all.length.toLocaleString()} in this period)` : ""}
           </span>
-          {filtered.length > shown.length && (
-            <button type="button" onClick={() => setLimit((n) => n + 100)} className="font-medium text-gray-700 hover:text-gray-900">
-              Show 100 more
-            </button>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs tabular-nums text-gray-400">
+                Page {current + 1} of {totalPages}
+              </span>
+              <button type="button" disabled={current === 0} onClick={() => turnPage(current - 1)} className={pageButton}>
+                Previous
+              </button>
+              <button type="button" disabled={current + 1 >= totalPages} onClick={() => turnPage(current + 1)} className={pageButton}>
+                Next
+              </button>
+            </div>
           )}
         </div>
       )}
