@@ -6,12 +6,16 @@ import { ChevronDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react"
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import ActivityDetail from "@/components/activity/ActivityDetail";
+import { groupActivity, groupBreakdown, groupHeadline, groupNames, groupTook } from "@/lib/activityGroups";
 import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, thingOf, type ActivityRow } from "@/lib/activityLabels";
 
 /**
  * Activity Log (owner / admin): what each person added, edited or deleted in
- * FMG over the last 30 days, newest first, 50 to a page. Click a row for every
- * field that changed, with its old and new value.
+ * FMG over the last 30 days, newest first, 50 lines to a page. Click a row for
+ * every field that changed, with its old and new value.
+ *
+ * Changes made in one go (40 discount codes, an automation with its steps and
+ * emails) are one line that opens to list them: lib/activityGroups.ts.
  *
  * The API hands rows over in batches of 200; paging past the last loaded row
  * fetches the next batch.
@@ -23,6 +27,8 @@ import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, thing
 
 type Reply = { ready?: boolean; rows?: ActivityRow[]; people?: { id: string; name: string }[]; more?: boolean; total?: number | null; error?: string };
 const PAGE_SIZE = 50;
+/** How many changes an opened batch lists. */
+const GROUP_LIST = 100;
 
 type RecordFilter = { table: string; id: string; label: string };
 
@@ -56,6 +62,8 @@ export default function ActivityLogPage() {
   const [record, setRecord] = useState<RecordFilter | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<number | null>(null);
+  // The opened line of several changes made in one go (its rows open with `open`).
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const [rows, setRows] = useState<ActivityRow[]>([]);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
@@ -137,17 +145,20 @@ export default function ActivityLogPage() {
 
   const searching = query.trim() !== "";
   const pageOf = `${key}|${query.trim().toLowerCase()}`;
-  const lastPage = Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1);
+  // Changes made in one go are one line, so a page is 50 lines, not 50 changes.
+  const entries = useMemo(() => groupActivity(shown), [shown]);
+  const lastPage = Math.max(0, Math.ceil(entries.length / PAGE_SIZE) - 1);
   const page = pg.of === pageOf ? Math.min(pg.n, lastPage) : 0;
-  const visible = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const visible = entries.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   // With no search the database's own count is the total; a search only looks
   // through the rows loaded so far.
   const totalShown = searching ? shown.length : Math.max(total ?? 0, rows.length);
-  const pageCount = Math.max(1, Math.ceil(totalShown / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
   const hasNext = page < lastPage || more;
 
   function goTo(n: number) {
     setOpen(null);
+    setOpenGroup(null);
     setPg({ of: pageOf, n });
   }
   async function next() {
@@ -246,12 +257,103 @@ export default function ActivityLogPage() {
               </tr>
             )}
             {!loading &&
-              visible.map((r) => {
+              visible.map((entry) => {
+                if (entry.kind === "group") {
+                  const g = entry;
+                  const groupOpen = openGroup === g.key;
+                  const newest = g.rows[0];
+                  const areas = [...new Set(g.rows.map((x) => areaOf(x.table_name)))];
+                  const took = groupTook(g);
+                  // The batch may run on into changes that haven't been loaded yet.
+                  const partial = more && g.rows[g.rows.length - 1].id === rows[rows.length - 1]?.id;
+                  const listed = g.rows.slice(0, GROUP_LIST);
+                  return (
+                    <Fragment key={g.key}>
+                      <tr
+                        onClick={() => {
+                          setOpen(null);
+                          setOpenGroup(groupOpen ? null : g.key);
+                        }}
+                        className={clsx("cursor-pointer align-top hover:bg-gray-50", groupOpen && "bg-gray-50")}
+                      >
+                        <td className="px-2 py-2 text-gray-400">
+                          <button type="button" aria-label={groupOpen ? "Hide these changes" : "Show each change"} aria-expanded={groupOpen}>
+                            {groupOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-gray-600">{when(newest.at)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 font-medium text-gray-900">{newest.actor_name || "Unknown"}</td>
+                        <td className="px-3 py-2">
+                          <span className={clsx("mr-2 rounded-md px-1.5 py-0.5 text-xs font-medium", ACTION_STYLE[g.action])}>{groupHeadline(g)}</span>
+                          <span className="text-gray-900">{groupNames(g)}</span>
+                          <span className="ml-2 text-xs text-gray-400">{areas.join(", ")}</span>
+                        </td>
+                        <td className="max-w-[420px] truncate px-3 py-2 text-gray-600">
+                          {groupBreakdown(g) || `${g.rows.length.toLocaleString()} changes`}
+                          {partial ? " so far; Next loads the rest" : took ? `, ${took}` : ", all at once"}
+                        </td>
+                      </tr>
+                      {groupOpen &&
+                        listed.map((r) => {
+                          const isOpen = open === r.id;
+                          return (
+                            <Fragment key={r.id}>
+                              <tr
+                                onClick={() => setOpen(isOpen ? null : r.id)}
+                                className={clsx("cursor-pointer bg-gray-50/60 align-top text-[13px] hover:bg-gray-100", isOpen && "bg-gray-100")}
+                              >
+                                <td />
+                                <td className="whitespace-nowrap py-1.5 pl-6 pr-3 text-gray-500">
+                                  <span className="inline-flex items-center gap-1">
+                                    {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                    {new Date(r.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}
+                                  </span>
+                                </td>
+                                <td />
+                                <td className="px-3 py-1.5">
+                                  <span className="mr-2 text-gray-500">{headline(r)}</span>
+                                  <span className="text-gray-900">{r.label || r.record_id || ""}</span>
+                                </td>
+                                <td className="max-w-[420px] truncate px-3 py-1.5 text-gray-600">{changeSummary(r)}</td>
+                              </tr>
+                              {isOpen && (
+                                <tr>
+                                  <td colSpan={5} className="p-0">
+                                    <ActivityDetail
+                                      row={r}
+                                      people={people}
+                                      onRecord={() => {
+                                        setOpen(null);
+                                        setOpenGroup(null);
+                                        setRecord({ table: r.table_name, id: r.record_id ?? "", label: r.label || r.record_id || "" });
+                                      }}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      {groupOpen && g.rows.length > listed.length && (
+                        <tr className="bg-gray-50/60 text-[13px]">
+                          <td />
+                          <td colSpan={4} className="py-1.5 pl-6 pr-3 text-gray-500">
+                            And {(g.rows.length - listed.length).toLocaleString()} more like these. Search for one by name to find it.
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                }
+                const r = entry.row;
                 const isOpen = open === r.id;
                 return (
                   <Fragment key={r.id}>
                     <tr
-                      onClick={() => setOpen(isOpen ? null : r.id)}
+                      onClick={() => {
+                        setOpenGroup(null);
+                        setOpen(isOpen ? null : r.id);
+                      }}
                       className={clsx("cursor-pointer align-top hover:bg-gray-50", isOpen && "bg-gray-50")}
                     >
                       <td className="px-2 py-2 text-gray-400">
@@ -293,8 +395,10 @@ export default function ActivityLogPage() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-600">
           <span>
             Showing {(page * PAGE_SIZE + 1).toLocaleString()}–{(page * PAGE_SIZE + visible.length).toLocaleString()} of{" "}
-            {totalShown.toLocaleString()}
-            {searching ? (more ? " found so far. Next also searches older changes." : " found") : ""}
+            {entries.length.toLocaleString()}
+            {more ? " loaded so far" : ""}
+            {entries.length === 1 ? " line" : " lines"} ({totalShown.toLocaleString()} {totalShown === 1 ? "change" : "changes"}
+            {searching ? (more ? " found so far; Next also searches older changes" : " found") : ""})
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -307,7 +411,7 @@ export default function ActivityLogPage() {
             </button>
             <span className="tabular-nums text-gray-500">
               Page {page + 1}
-              {searching && more ? "" : ` of ${pageCount.toLocaleString()}`}
+              {more ? "" : ` of ${pageCount.toLocaleString()}`}
             </span>
             <button
               type="button"
@@ -323,7 +427,8 @@ export default function ActivityLogPage() {
 
       <p className="text-xs text-gray-500">
         Changes made by a signed-in team member or rep are kept for 30 days. Automatic syncs, scheduled jobs, emails sent and what shoppers do on
-        the stores are not recorded here. This page shows changes; it can&apos;t put them back.
+        the stores are not recorded here. Changes one person made seconds apart (a batch of discount codes, an automation with its emails) are
+        one line; click it to see each one. This page shows changes; it can&apos;t put them back.
       </p>
     </div>
   );

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-13-activity-log-groups",
+    date: "2026-12-13",
+    title: "Activity Log: one line for a batch",
+    body:
+      "Making a batch of discount codes or an automation used to fill the Activity Log with a line for every record. Changes one person makes seconds apart are now one line, such as \"Added 40 discount codes\". Click it to see each one.",
+    href: "/activity",
+    linkLabel: "Open the Activity Log",
+  },
+  {
     id: "2026-12-13-sage-usage-by-chat",
     date: "2026-12-13",
     title: "Sage Usage, chat by chat",

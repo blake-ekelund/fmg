@@ -792,7 +792,8 @@ It only shows changes. It cannot put anything back: to reverse a change, open th
 Newest first. Each line has **When**, **Who**, **What** (for example "Edited product Hand Crème", with the part of FMG it belongs to) and **Change**, which names the first field that moved with its old and new value and counts the rest.
 - Click a line to open it. An edit lists every field that changed with **Before** and **After**. Something added lists the values it was given; something deleted lists what it held.
 - Under an open line, **Everything that happened to this …** narrows the list to that one record. **Show everything** at the top goes back.
-- The list shows 50 changes to a page. **Previous** and **Next** at the bottom move between pages, and the count beside them says how many changes match.
+- Changes made in one go are one line. When the same person adds, edits or deletes three or more things seconds apart (a batch of unique discount codes, an automation with its steps and emails, a bulk edit), the line says for example "Added 40 discount codes", names the first few and says how long it took. Click it to list each change, then click one to see its fields.
+- The list shows 50 lines to a page. **Previous** and **Next** at the bottom move between pages, and the count beside them says how many lines and how many changes match.
 
 ## Filters
 - **Search** looks through the lines already shown: names, people, field names.
