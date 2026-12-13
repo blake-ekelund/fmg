@@ -27,7 +27,7 @@ import { WHATS_NEW, WHATS_NEW_SEEN_EVENT, WHATS_NEW_SEEN_KEY, type WhatsNewEntry
  * What's new: the portal's release notes as a page (it used to be a small
  * dialog off the top-bar ? menu). Everything in lib/whatsNew.ts that this
  * role can open, newest first, grouped by month and day, with a search and an
- * area filter. Entries added since this browser last opened the page are
+ * area filter, `PAGE_SIZE` to a page. Entries added since this browser last opened the page are
  * marked New; opening the page clears the dot on the ? icon.
  */
 
@@ -64,6 +64,9 @@ function areaOf(e: WhatsNewEntry): Area {
   return AREA_BY_KEY.get(key)!;
 }
 
+/** Updates to a page. */
+const PAGE_SIZE = 15;
+
 const at = (ymd: string) => new Date(`${ymd}T12:00:00`);
 const monthLabel = (ym: string) => at(`${ym}-01`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const dayLabel = (ymd: string) => at(ymd).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
@@ -86,6 +89,8 @@ export default function WhatsNewPage() {
 export function WhatsNewView({ role }: { role: UserRole | null }) {
   const [query, setQuery] = useState("");
   const [area, setArea] = useState("all");
+  // The page is remembered against the search + area it belongs to, so changing either starts again at page 1.
+  const [pg, setPg] = useState<{ of: string; n: number }>({ of: "", n: 0 });
   // Ids that were added since this browser last opened What's new.
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const marked = useRef(false);
@@ -120,10 +125,28 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
     return entries.filter((e) => (area === "all" || e.area.key === area) && (!q || `${e.title} ${e.body} ${e.area.label}`.toLowerCase().includes(q)));
   }, [entries, query, area]);
 
-  // month -> day -> entries, keeping newest-first order.
+  const pageOf = `${area}|${query.trim().toLowerCase()}`;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const page = pg.of === pageOf ? Math.min(pg.n, pageCount - 1) : 0;
+  const onPage = useMemo(() => filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), [filtered, page]);
+
+  // Every month that matches, with the page its first update is on (the Jump to list).
+  const allMonths = useMemo(() => {
+    const out: { ym: string; count: number; page: number }[] = [];
+    filtered.forEach((e, i) => {
+      const ym = e.date.slice(0, 7);
+      const m = out[out.length - 1];
+      if (m && m.ym === ym) m.count++;
+      else out.push({ ym, count: 1, page: Math.floor(i / PAGE_SIZE) });
+    });
+    return out;
+  }, [filtered]);
+  const monthTotal = useMemo(() => new Map(allMonths.map((m) => [m.ym, m.count])), [allMonths]);
+
+  // month -> day -> entries on this page, keeping newest-first order.
   const months = useMemo(() => {
     const out: { ym: string; count: number; days: { ymd: string; items: typeof filtered }[] }[] = [];
-    for (const e of filtered) {
+    for (const e of onPage) {
       const ym = e.date.slice(0, 7);
       let m = out[out.length - 1];
       if (!m || m.ym !== ym) out.push((m = { ym, count: 0, days: [] }));
@@ -133,7 +156,7 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
       m.count++;
     }
     return out;
-  }, [filtered]);
+  }, [onPage]);
 
   const areaCounts = useMemo(() => {
     const c = new Map<string, number>();
@@ -147,6 +170,11 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
   const latest = entries.slice(0, 3);
 
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  /** Go to a page, then scroll to an update on it (or the top of the list). */
+  const goTo = (n: number, then = "whats-new-list") => {
+    setPg({ of: pageOf, n });
+    setTimeout(() => jump(then), 0);
+  };
   const pick = (key: string) => {
     setArea(key);
     jump("whats-new-list");
@@ -207,6 +235,7 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
                       onClick={() => {
                         setArea("all");
                         setQuery("");
+                        setPg({ of: "all|", n: 0 });
                         setTimeout(() => jump(`wn-${e.id}`), 0);
                       }}
                       className="group flex w-full items-start gap-3 py-3 text-left"
@@ -260,15 +289,15 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
             })}
           </nav>
 
-          {months.length > 1 && (
+          {allMonths.length > 1 && (
             <div className="mt-6 hidden border-t border-line pt-5 md:block">
               <div className="px-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">Jump to</div>
               <div className="mt-2 space-y-0.5">
-                {months.map((m) => (
+                {allMonths.map((m) => (
                   <button
                     key={m.ym}
                     type="button"
-                    onClick={() => jump(`wn-m-${m.ym}`)}
+                    onClick={() => goTo(m.page, `wn-m-${m.ym}`)}
                     className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-sm text-ink-secondary transition hover:bg-surface-muted hover:text-ink"
                   >
                     <span className="flex-1 text-left">{monthLabel(m.ym)}</span>
@@ -304,7 +333,8 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
               <div className="flex items-baseline gap-3 border-b border-line-strong pb-3">
                 <h2 className="text-2xl font-semibold tracking-tight text-ink md:text-3xl">{monthLabel(m.ym)}</h2>
                 <span className="text-sm text-ink-muted">
-                  {m.count} update{m.count === 1 ? "" : "s"}
+                  {(monthTotal.get(m.ym) ?? m.count)} update{(monthTotal.get(m.ym) ?? m.count) === 1 ? "" : "s"}
+                  {m.count < (monthTotal.get(m.ym) ?? m.count) ? `, ${m.count} on this page` : ""}
                 </span>
               </div>
 
@@ -362,9 +392,48 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
             </section>
           ))}
 
+          {pageCount > 1 && (
+            <nav aria-label="Pages" className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
+              <button
+                type="button"
+                onClick={() => goTo(page - 1)}
+                disabled={page === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:opacity-40"
+              >
+                <ArrowRight size={14} className="rotate-180" /> Newer
+              </button>
+              <div className="flex flex-wrap items-center gap-1">
+                {Array.from({ length: pageCount }, (_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => goTo(i)}
+                    aria-current={i === page ? "page" : undefined}
+                    aria-label={`Page ${i + 1}`}
+                    className={clsx(
+                      "h-8 min-w-8 rounded-lg px-2 text-sm tabular-nums transition",
+                      i === page ? "bg-brand-900 font-medium text-white" : "text-ink-secondary hover:bg-surface-muted hover:text-ink",
+                    )}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => goTo(page + 1)}
+                disabled={page + 1 >= pageCount}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-secondary transition hover:bg-surface-muted hover:text-ink disabled:opacity-40"
+              >
+                Older <ArrowRight size={14} />
+              </button>
+            </nav>
+          )}
+
           {filtered.length > 0 && (
-            <p className="mt-10 border-t border-line pt-5 text-sm text-ink-muted">
-              Showing {filtered.length} of {total} updates
+            <p className={clsx("text-sm text-ink-muted", pageCount > 1 ? "mt-4" : "mt-10 border-t border-line pt-5")}>
+              Showing {page * PAGE_SIZE + 1}–{page * PAGE_SIZE + onPage.length} of {filtered.length}
+              {filtered.length !== total ? ` matching (${total} in all)` : " updates"}
               {first ? `, going back to ${at(first).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}` : ""}.
               Something missing or not working the way it says? Use Report a bug under the ? at the top of the page.
             </p>

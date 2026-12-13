@@ -797,7 +797,8 @@ Newest first. Each line has **When**, **Who**, **What** (for example "Edited pro
 
 ## Filters
 - **Search** looks through the lines already shown: names, people, field names.
-- **Everyone** picks one person.
+- **Everyone** picks one person. Each name is listed once, even when that person has more than one login.
+- A filter that is set is tinted, and **Clear** beside the filters puts them all back.
 - **All of FMG** picks one part: Products, Inventory, Orders, Customers, Discounts, Website, Email, Marketing, Team and tasks, Accounting, Settings, or Everything else.
 - The last menu picks the period: 24 hours, 7 days or 30 days.
 

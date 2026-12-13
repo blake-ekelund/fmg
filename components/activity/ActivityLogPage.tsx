@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
-import { ChevronDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, LayoutGrid, Loader2, Search, UserRound, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import ActivityDetail from "@/components/activity/ActivityDetail";
@@ -17,8 +17,9 @@ import { AREAS, areaOf, changeSummary, changedFields, fieldName, headline, thing
  * Changes made in one go (40 discount codes, an automation with its steps and
  * emails) are one line that opens to list them: lib/activityGroups.ts.
  *
- * The API hands rows over in batches of 200; paging past the last loaded row
- * fetches the next batch.
+ * The API hands rows over in batches of 500. Because a batch of changes is one
+ * line, the page keeps fetching until it has enough lines to fill the page
+ * being shown (and to know whether there is a next one).
  *
  * Reads /api/activity. The database records the changes itself (migration
  * 20261204110000_activity_log.sql); this page only shows them. It cannot put
@@ -29,6 +30,8 @@ type Reply = { ready?: boolean; rows?: ActivityRow[]; people?: { id: string; nam
 const PAGE_SIZE = 50;
 /** How many changes an opened batch lists. */
 const GROUP_LIST = 100;
+/** The page stops fetching on its own past this many changes; Next fetches more. */
+const AUTO_FILL_MAX = 6000;
 
 type RecordFilter = { table: string; id: string; label: string };
 
@@ -76,6 +79,16 @@ export default function ActivityLogPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Set when a fetch of older changes fails, so the page doesn't keep retrying on its own.
+  const [stalled, setStalled] = useState(false);
+
+  // One line per name in the Who list: someone with two logins (a staff login
+  // and a rep login for testing, say) is one person here.
+  const who = useMemo(() => {
+    const by = new Map<string, string[]>();
+    for (const p of people) by.set(p.name, [...(by.get(p.name) ?? []), p.id]);
+    return [...by.entries()].map(([name, ids]) => ({ name, value: ids.join(",") })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [people]);
 
   const key = useMemo(() => {
     const p = new URLSearchParams({ days: String(days) });
@@ -99,6 +112,7 @@ export default function ActivityLogPage() {
         setTotal(typeof j.total === "number" ? j.total : null);
         setReady(j.ready !== false);
         setError(null);
+        setStalled(false);
       } catch (e) {
         if (!live) return;
         setRows([]);
@@ -121,10 +135,13 @@ export default function ActivityLogPage() {
     setLoadingMore(true);
     try {
       const j = await read(`${key}&before=${last.id}`);
-      setRows((cur) => [...cur, ...(j.rows ?? [])]);
+      // Skip a reply for filters that have since changed, or one already added.
+      setRows((cur) => (cur[cur.length - 1]?.id === last.id ? [...cur, ...(j.rows ?? [])] : cur));
       setMore(j.more === true);
+      setStalled(false);
       return true;
     } catch (e) {
+      setStalled(true);
       setError(e instanceof Error ? e.message : "The older changes couldn't load. Try again.");
       return false;
     } finally {
@@ -156,6 +173,19 @@ export default function ActivityLogPage() {
   const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
   const hasNext = page < lastPage || more;
 
+  // Keep fetching older changes until this page is full and we know whether
+  // there is a next one: 500 changes can be a handful of lines.
+  const needMore = !loading && more && !loadingMore && !stalled && rows.length < AUTO_FILL_MAX && entries.length < (page + 1) * PAGE_SIZE + 1;
+  useEffect(() => {
+    if (!needMore) return;
+    const t = setTimeout(() => void loadMore(), 0);
+    return () => clearTimeout(t);
+    // loadMore reads the latest rows; needMore changes whenever a batch lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needMore, rows.length]);
+  const busy = loading || loadingMore || needMore;
+  const filtersOn = !!person || !!area || !!record || searching || days !== 7;
+
   function goTo(n: number) {
     setOpen(null);
     setOpenGroup(null);
@@ -166,48 +196,97 @@ export default function ActivityLogPage() {
     // Past the last loaded row: bring in the next batch first.
     if (more && (await loadMore())) goTo(page + 1);
   }
+  function clearAll() {
+    setQuery("");
+    setPerson("");
+    setArea("");
+    setRecord(null);
+    setDays(7);
+  }
 
   const select =
-    "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300";
+    "appearance-none rounded-lg border bg-white py-1.5 pl-8 pr-7 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-gray-300";
+  const selectLook = (on: boolean, tint: string) => clsx(select, on ? tint : "border-gray-200 text-gray-700");
 
   return (
     <div className="space-y-3 px-4 py-4 md:px-8 md:py-5">
       <PageMeta title="Activity Log" description="What each person added, edited or deleted in FMG over the last 30 days." />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[240px] max-w-[460px] flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+        <div className="act-search relative min-w-[240px] max-w-[460px] flex-1">
+          {busy ? (
+            <Loader2 size={14} className="pointer-events-none absolute left-2.5 top-1/2 -mt-[7px] animate-spin text-sky-600" />
+          ) : (
+            <Search size={14} className={clsx("act-glass pointer-events-none absolute left-2.5 top-1/2 -mt-[7px]", searching ? "text-sky-600" : "text-gray-400")} />
+          )}
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search the changes shown…"
             aria-label="Search the activity log"
-            className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className={clsx(
+              "w-full rounded-lg border bg-white py-1.5 pl-8 pr-8 text-sm transition-colors placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-sky-200",
+              searching ? "border-sky-300" : "border-gray-200",
+            )}
           />
+          {searching && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear the search"
+              className="check-pop absolute right-1.5 top-1/2 -mt-3 rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
-        <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Who" className={select}>
-          <option value="">Everyone</option>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Part of FMG" disabled={!!record} className={clsx(select, record && "opacity-50")}>
-          <option value="">All of FMG</option>
-          {AREAS.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className={select}>
-          {PERIODS.map((p) => (
-            <option key={p.days} value={p.days}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        <label className="act-filter" data-on={!!person}>
+          <UserRound size={14} className={person ? "text-violet-600" : "text-gray-400"} />
+          <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Who" className={selectLook(!!person, "border-violet-300 bg-violet-50 text-violet-900")}>
+            <option value="">Everyone</option>
+            {who.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={clsx("act-filter", record && "opacity-50")} data-on={!!area && !record}>
+          <LayoutGrid size={14} className={area && !record ? "text-emerald-600" : "text-gray-400"} />
+          <select
+            value={area}
+            onChange={(e) => setArea(e.target.value)}
+            aria-label="Part of FMG"
+            disabled={!!record}
+            className={selectLook(!!area && !record, "border-emerald-300 bg-emerald-50 text-emerald-900")}
+          >
+            <option value="">All of FMG</option>
+            {AREAS.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="act-filter" data-on={days !== 7}>
+          <CalendarClock size={14} className={days !== 7 ? "text-amber-600" : "text-gray-400"} />
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className={selectLook(days !== 7, "border-amber-300 bg-amber-50 text-amber-900")}>
+            {PERIODS.map((p) => (
+              <option key={p.days} value={p.days}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtersOn && (
+          <button
+            type="button"
+            onClick={clearAll}
+            className="check-pop inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+          >
+            <X size={14} /> Clear
+          </button>
+        )}
       </div>
 
       {record && (
@@ -240,7 +319,7 @@ export default function ActivityLogPage() {
               <th className="px-3 py-2">Change</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody key={`${pageOf}|${page}`} className="act-rows divide-y divide-gray-100">
             {loading &&
               [0, 1, 2, 3, 4].map((i) => (
                 <tr key={i}>
@@ -278,7 +357,7 @@ export default function ActivityLogPage() {
                       >
                         <td className="px-2 py-2 text-gray-400">
                           <button type="button" aria-label={groupOpen ? "Hide these changes" : "Show each change"} aria-expanded={groupOpen}>
-                            {groupOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            <ChevronRight size={15} className={clsx("transition-transform duration-200", groupOpen && "rotate-90")} />
                           </button>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-gray-600">{when(newest.at)}</td>
@@ -305,7 +384,7 @@ export default function ActivityLogPage() {
                                 <td />
                                 <td className="whitespace-nowrap py-1.5 pl-6 pr-3 text-gray-500">
                                   <span className="inline-flex items-center gap-1">
-                                    {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                    <ChevronRight size={13} className={clsx("transition-transform duration-200", isOpen && "rotate-90")} />
                                     {new Date(r.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}
                                   </span>
                                 </td>
@@ -358,7 +437,7 @@ export default function ActivityLogPage() {
                     >
                       <td className="px-2 py-2 text-gray-400">
                         <button type="button" aria-label={isOpen ? "Hide the details" : "Show the details"} aria-expanded={isOpen}>
-                          {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          <ChevronRight size={15} className={clsx("transition-transform duration-200", isOpen && "rotate-90")} />
                         </button>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-gray-600">{when(r.at)}</td>
@@ -396,9 +475,9 @@ export default function ActivityLogPage() {
           <span>
             Showing {(page * PAGE_SIZE + 1).toLocaleString()}–{(page * PAGE_SIZE + visible.length).toLocaleString()} of{" "}
             {entries.length.toLocaleString()}
-            {more ? " loaded so far" : ""}
-            {entries.length === 1 ? " line" : " lines"} ({totalShown.toLocaleString()} {totalShown === 1 ? "change" : "changes"}
-            {searching ? (more ? " found so far; Next also searches older changes" : " found") : ""})
+            {more ? "+" : ""}
+            {entries.length === 1 && !more ? " line" : " lines"} ({totalShown.toLocaleString()} {totalShown === 1 ? "change" : "changes"}
+            {searching ? (more ? " found so far" : " found") : ""}){busy ? ". Loading older changes…" : ""}
           </span>
           <div className="flex items-center gap-2">
             <button

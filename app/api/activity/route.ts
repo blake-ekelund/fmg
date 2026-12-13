@@ -5,12 +5,13 @@ import { AREAS, tablesIn, type ActivityRow } from "@/lib/activityLabels";
 
 export const runtime = "nodejs";
 
-const PAGE = 200;
+const PAGE = 500;
 
 /**
  * GET /api/activity             what people changed in FMG, newest first
  *   ?days=7                     how far back (1 to 30)
- *   &person=<profile id>        one person
+ *   &person=<profile id>        one person (several ids, comma-separated, for
+ *                               someone with more than one login)
  *   &area=Products              one part of FMG (lib/activityLabels.ts)
  *   &table=…&record=…           one record's own history
  *   &before=<id>                the next batch (older than this row)
@@ -43,7 +44,8 @@ export async function GET(request: Request) {
     .gte("at", new Date(Date.now() - days * 86_400_000).toISOString())
     .order("id", { ascending: false })
     .limit(PAGE + 1);
-  if (/^[0-9a-f-]{36}$/i.test(person)) q = q.eq("actor_id", person);
+  const who = person.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
+  if (who.length) q = q.in("actor_id", who);
   if (table && /^[a-z0-9_]+$/.test(table)) {
     q = q.eq("table_name", table);
     if (record) q = q.eq("record_id", record);
