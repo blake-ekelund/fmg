@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-13-sage-rules",
+    date: "2026-12-13",
+    title: "See and adjust Sage's rules",
+    body:
+      "A new System page lists every action Sage can take and the rules she is given for each one, such as when she must ask before acting. Owners and admins can read them; the owner can reword one and put the original back at any time.",
+    href: "/sage-rules",
+    linkLabel: "Open Sage Rules",
+  },
+  {
     id: "2026-12-12-sage-builds-automations",
     date: "2026-12-12",
     title: "Sage builds a whole automation",

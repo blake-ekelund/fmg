@@ -41,6 +41,7 @@ import {
   Lightbulb,
   PackagePlus,
   MapPin,
+  ScrollText,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -448,6 +449,14 @@ export const navSections: readonly NavSection[] = [
         label: "Sage Usage",
         href: "/sage-usage",
         icon: Sparkles,
+        roles: ["owner", "admin"],
+      },
+      {
+        // Every action Sage can take and the wording she is given for it.
+        // The owner can reword one (table sage_tool_rules); admins read.
+        label: "Sage Rules",
+        href: "/sage-rules",
+        icon: ScrollText,
         roles: ["owner", "admin"],
       },
       {

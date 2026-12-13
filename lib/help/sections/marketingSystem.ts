@@ -852,6 +852,34 @@ The portal's **Channel** (WEB, GIFT, SALON/SPA, PHARMACY and so on, on sales ord
 - A different thing: "channel" on a storefront order or a product (d2c / wholesale) is the portal's own retail-or-wholesale flag, not this.`,
   },
 
+  /* ─────────────────────────── Sage Rules ─────────────────────────── */
+  {
+    path: "/sage-rules",
+    title: "Sage Rules",
+    section: "System",
+    summary: "Every action Sage can take, and the rules she is given for it.",
+    body: `## What it's for
+Sage can take about 46 actions, such as looking up data, drafting an email or creating a discount code. For each one she is given wording that says when to use it and what rules apply, for example "call this ONLY after the user says yes". This page shows that wording. Owner and admin only. Admins can read; only the owner can reword an action.
+
+## The page
+- A search box and a menu: **Every action** or **Reworded**.
+- The table: **Action** (a plain name, with Sage's internal name under it), **Used on** (the page it belongs to, or Every page), **Rules** (the start of the wording), **Size** (characters sent to Sage with every question) and **Wording** (**Original**, or **Reworded** with who and when).
+- Click an action to open it and read the full wording.
+
+## Reword an action (owner)
+1. Click the action to open it.
+2. Edit the text in the box.
+3. Click **Save wording**. Sage uses the new wording within a minute.
+
+To undo, open the action and click **Put the original back**. **See the original wording** shows what it said before.
+
+## Good to know
+- Rewording changes what Sage is told, not what an action can do. Confirm buttons, drafts that stay drafts, and automations that start switched off are built into the portal.
+- Two actions can't be reworded here because the app builds most of their text: **Look up data** (the list of data Sage can read) and **Build a report** (the report rules).
+- Shorter wording costs a little less, because the whole list is sent with every question.
+- Sage's general manners (one question per reply, never sending email) are not on this page; they are part of her main instructions.`,
+  },
+
   /* ─────────────────────────── Sage Usage ─────────────────────────── */
   {
     path: "/sage-usage",

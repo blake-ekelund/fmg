@@ -54,6 +54,21 @@ export function houseRulesText(): string {
   return HOUSE_RULES.map((r) => `- ${r.text}`).join("\n");
 }
 
+/**
+ * The same rules for Sage's tool list, where every character is sent on every
+ * question: the three presentation rules the app enforces become one line, and
+ * the two rules about the report's one period become one. Nothing is dropped.
+ */
+const MERGED_IN_PROMPT = new Set(["currency", "brand-colors", "period-labels", "time-periods", "kpi-compare"]);
+
+export function houseRulesPrompt(): string {
+  return [
+    "- The app formats money ($x,xxx, whole dollars, never cents or $12k), dates (Jan-26, 2026 Q1, 2026) and brand colours (FMG navy and gold, NI green, Sassy raspberry) itself. Never put formatting in titles or labels.",
+    "- ONE PERIOD: a report has one period (the period param, default month to date vs the same days last year). It replaces every widget's own date filters, picks the day/week/month grain and builds every KPI's comparison, so build trends on a date bucket (\"<date>:month\") and never hand-build compare queries unless asked. Right-now counts (stock, open orders) have no comparison.",
+    ...HOUSE_RULES.filter((r) => !MERGED_IN_PROMPT.has(r.id)).map((r) => `- ${r.text}`),
+  ].join("\n");
+}
+
 export type Lint = { widget: string; level: "error" | "warning"; rule: string; message: string };
 
 const DATE_LITERAL = /^\d{4}-\d{2}-\d{2}/;

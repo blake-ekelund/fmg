@@ -655,14 +655,15 @@ export function catalogForRole(role: UserRole): CatalogDataset[] {
   });
 }
 
-export function describeDatasets(names: string[]): string {
+/** `compact` leaves out the title, which the description already covers (Sage's tool list). */
+export function describeDatasets(names: string[], compact = false): string {
   return names
     .map((n) => {
       const d = DATASETS[n];
       const cols = Object.entries(d.columns)
         .map(([c, why]) => (why ? `${c} (${why})` : c))
         .join(", ");
-      return `- ${n} — ${d.title}. ${d.description}\n  Columns: ${cols}`;
+      return `- ${n} — ${compact ? "" : `${d.title}. `}${d.description}\n  Columns: ${cols}`;
     })
     .join("\n");
 }

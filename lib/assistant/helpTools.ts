@@ -32,7 +32,7 @@ import { describeSchedule } from "@/lib/reports/schedule";
 import { canEditCatalog } from "@/lib/catalogAccess";
 import { getAccessTokenForUser } from "@/lib/email/tokens";
 import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
-import { houseRulesText, lintWidgets } from "@/lib/reports/rules";
+import { houseRulesPrompt, lintWidgets } from "@/lib/reports/rules";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import type { UsageTally } from "./sageUsage";
 import { IMPORT_KINDS, adapterFor } from "@/lib/imports/adapters";
@@ -101,7 +101,7 @@ export type PublishConfirm = {
 
 type ToolResult = { result: unknown; action?: ToolAction };
 
-type HelpTool = {
+export type HelpTool = {
   def: Anthropic.Tool;
   /** Page the user must be able to open for this tool to be offered ("*" = any staff). */
   page: string;
@@ -1356,6 +1356,17 @@ function querySchema(datasets: string[], extra: Record<string, unknown> = {}): A
   };
 }
 
+/**
+ * The query definition is long, and Sage is sent every tool on every question.
+ * query_data carries it in full; the other tools point at it instead of
+ * repeating it. Every query is still validated when the tool runs.
+ */
+const QUERY_REF: Record<string, unknown> = {
+  type: "object",
+  description:
+    "A query with the same fields as query_data's input: dataset, columns, filters [{column, op, value}], group_by, metrics [{fn, column}], order_by, descending, limit.",
+};
+
 function readSpec(input: Record<string, unknown>): QuerySpec {
   return {
     dataset: str(input.dataset, 60),
@@ -1397,7 +1408,7 @@ function reportTools(role: UserRole): HelpTool[] {
         description: `Read any data this user can see in the portal and answer from it: list/filter rows, or summarize with group_by + metrics (sums, counts, averages). Use for questions about orders, customers, inventory, products, sales, tasks, emails, discounts, posts, reps — anything in the catalog. Returns up to 100 rows plus the total match count. Report numbers exactly as returned; say when results are truncated.
 
 Datasets:
-${describeDatasets(datasets)}`,
+${describeDatasets(datasets, true)}`,
         input_schema: querySchema(datasets),
       },
       async run(input) {
@@ -1423,7 +1434,7 @@ ${describeDatasets(datasets)}`,
                 type: "object",
                 properties: {
                   name: { type: "string", description: "Tab name (≤31 chars)." },
-                  query: querySchema(datasets),
+                  query: QUERY_REF,
                   table: {
                     type: "object",
                     properties: {
@@ -1471,7 +1482,9 @@ ${describeDatasets(datasets)}`,
 /* Custom reports (the Reports page — lib/reports)                    */
 /* ------------------------------------------------------------------ */
 
-export function widgetSchema(datasets: string[]): Anthropic.Tool.InputSchema {
+export function widgetSchema(datasets: string[], compact = false): Anthropic.Tool.InputSchema {
+  // compact: point at query_data's definition instead of repeating it twice per widget.
+  const query = compact ? QUERY_REF : querySchema(datasets);
   return {
     type: "object",
     properties: {
@@ -1484,8 +1497,10 @@ export function widgetSchema(datasets: string[]): Anthropic.Tool.InputSchema {
       },
       title: { type: "string", description: "Short, plain title, e.g. 'Revenue this month'." },
       note: { type: "string", description: "Optional one line under the title (what's included)." },
-      query: querySchema(datasets),
-      compare_query: { ...querySchema(datasets), description: "KPI only: same metric over the comparison period (e.g. last month) — shows ▲/▼ %." },
+      query,
+      compare_query: compact
+        ? { type: "object", description: "KPI only: a query (same fields as query_data) for the same metric over the comparison period (e.g. last month). Shows ▲/▼ %." }
+        : { ...querySchema(datasets), description: "KPI only: same metric over the comparison period (e.g. last month) — shows ▲/▼ %." },
       compare_label: { type: "string", description: "KPI only, e.g. 'vs last month'." },
       chart: { type: "string", enum: [...CHART_KINDS], description: "Chart only. line/area for trends over time, bar for comparing categories, stacked_bar for a total split by series, pie for share of a whole (≤8 slices)." },
       format: { type: "string", enum: [...FORMATS], description: "Value format; defaults to money for revenue-like metrics." },
@@ -1578,16 +1593,16 @@ function customReportTools(datasets: string[]): HelpTool[] {
       status: "Building the report…",
       def: {
         name: "create_report",
-        description: `Create a saved custom report on the Reports page — a live dashboard of KPI tiles, charts, pivot tables and tables that re-runs on every view — optionally emailed on a schedule (daily, weekdays, weekly, monthly at a set time) to FMG team members. Use when the user wants a report/dashboard they'll come back to or receive regularly (a one-off spreadsheet is export_report). Every widget is run first; if any errors or returns nothing, nothing is saved and you get the problems back to fix. ONE PERIOD: a report has one period (period param, default month to date vs the same days last year) that replaces every widget's own date filters, sets the chart grain and builds every KPI comparison — so don't name a period in titles, and don't hand-build compare queries unless asked. Typical shape: 2-4 KPIs on top, a trend chart (group_by "<date>:month" or ":week"), a breakdown (pivot or bar chart by brand / channel / product), then a detail table.
+        description: `Create a saved custom report on the Reports page — a live dashboard of KPI tiles, charts, pivot tables and tables that re-runs on every view — optionally emailed on a schedule (daily, weekdays, weekly, monthly at a set time) to FMG team members. Use when the user wants a report/dashboard they'll come back to or receive regularly (a one-off spreadsheet is export_report). Every widget is run first; if any errors or returns nothing, nothing is saved and you get the problems back to fix.
 
-REPORT RULES — set by the business; follow every one, even if the user asks otherwise (some are checked: breaking a checked rule blocks the save or comes back as a warning). The app formats every value and label and colours every chart itself, so never put formatting in titles or labels.
-${houseRulesText()}`,
+REPORT RULES — set by the business; follow every one, even if the user asks otherwise (some are checked: breaking a checked rule blocks the save or comes back as a warning).
+${houseRulesPrompt()}`,
         input_schema: {
           type: "object",
           properties: {
             title: { type: "string" },
             description: { type: "string", description: "One sentence: what it's for." },
-            widgets: { type: "array", items: widgetSchema(datasets) },
+            widgets: { type: "array", items: widgetSchema(datasets, true) },
             period: PERIOD_SCHEMA,
             schedule: SCHEDULE_SCHEMA as unknown as Record<string, unknown>,
           },
@@ -1638,9 +1653,13 @@ ${houseRulesText()}`,
             id: { type: "string" },
             title: { type: "string" },
             description: { type: "string" },
-            widgets: { type: "array", items: widgetSchema(datasets) },
-            period: PERIOD_SCHEMA,
-            schedule: SCHEDULE_SCHEMA as unknown as Record<string, unknown>,
+            widgets: {
+              type: "array",
+              items: { type: "object" },
+              description: "The FULL widget list. Each widget has the same shape as create_report's widgets (id, type, title, note, query, compare_query, compare_label, chart, format, size, labels).",
+            },
+            period: { type: "object", description: "Same shape as create_report's period: { preset, compare, from?, to? }." },
+            schedule: { type: ["object", "null"], description: "Same shape as create_report's schedule; null removes it." },
             schedule_enabled: { type: "boolean", description: "false pauses the emails, true resumes them." },
           },
           required: ["id"],
@@ -1991,7 +2010,7 @@ const investigateAmazonFishbowl: HelpTool = {
   def: {
     name: "investigate_amazon_fishbowl",
     description:
-      "Investigate why an Amazon settlement's journal entry and the Fishbowl sales order it was hand-keyed as disagree (wrong quantities, missing or extra SKUs, prices, order total). Each settlement is keyed in Fishbowl as one sales order for AMAZON - CUSTOMER: Customer PO = the period (e.g. 9/24-10/8/2026), one line per SKU at units × price (order total = the Sales column), location group Amazon Warehouse, so it also takes the units out of Amazon stock. Returns: the line-by-line comparison with rule-based explanations; Amazon's own order lines (order id, date, qty, amount) for the SKUs that differ, from the original file; the Fishbowl order read LIVE from Fishbowl (header incl. note and who created it, every line with qty, shipped, unit price, total); and the neighbouring Amazon orders' lines for those SKUs (to spot units keyed on the settlement before or after). Explain the most likely cause in plain words (e.g. units keyed on the wrong SKU, the same dollars so the total still tied), how Fishbowl inventory is affected, and exactly which lines to change on the Fishbowl order. Read-only — you cannot change Fishbowl; the user makes the fix. With no settlement_id, ask which period (or use the one the user is looking at).",
+      "Investigate why an Amazon settlement's journal entry and the Fishbowl sales order it was hand-keyed as disagree (quantities, missing or extra SKUs, prices, total). Each settlement is keyed in Fishbowl as one sales order for AMAZON - CUSTOMER: Customer PO = the period (e.g. 9/24-10/8/2026), one line per SKU at units × price, location group Amazon Warehouse, so it also takes the units out of Amazon stock. Returns the line-by-line comparison with rule-based explanations, Amazon's own order lines for the SKUs that differ, the Fishbowl order read LIVE, and the neighbouring Amazon orders' lines for those SKUs (units keyed on the settlement before or after). Explain the most likely cause in plain words, how Fishbowl inventory is affected, and exactly which lines to change on the Fishbowl order. Read-only — you cannot change Fishbowl; the user makes the fix. With no settlement_id, ask which period (or use the one the user is looking at).",
     input_schema: {
       type: "object",
       properties: {
@@ -2182,7 +2201,7 @@ const purchasingPlan: HelpTool = {
   def: {
     name: "purchasing_plan",
     description:
-      "The Purchasing page's ingredient plan, from Fishbowl recipes (BOMs), stock, open POs, Point B and the minimums/prices people set — the same numbers as the page. Without `family`: every product family ranked by urgency with what its order would cost (use for 'what do I need to order?', 'where do I start?'). With `family` (a product line like 'mini hand creme', 'lotion', 'fragrance mist', or a product name/part): that family's products to make (months left, make, can make now / after ordering), the order per vendor (urgency now/soon/later, total, lead weeks, items with qty, price, which products each covers, and how far under a vendor's run minimum), ingredients to check in Fishbowl first, and stock to send to Kapra. Urgency 'now' means the products would run out before the ingredient could arrive and be filled at Kapra.",
+      "The Purchasing page's ingredient plan — the same numbers as the page. Without family: every product family ranked by urgency with what its order would cost (use for 'what do I need to order?', 'where do I start?'). With family (a product line like 'mini hand creme', 'lotion', 'fragrance mist', or a product name/part): that family's products to make, the order per vendor (urgency, total, lead weeks, items, and how far under a vendor's run minimum), ingredients to check in Fishbowl first, and stock to send to Kapra. Urgency 'now' means the products would run out before the ingredient could arrive and be filled at Kapra.",
     input_schema: {
       type: "object",
       properties: {
@@ -3092,7 +3111,7 @@ const siteInventory: HelpTool = {
   def: {
     name: "site_inventory",
     description:
-      "The stock each SELLING SITE is showing right now, per SKU: Sassy and NI (the storefronts), Faire and MarketTime, read live. Use for 'what does Faire show for…', 'what's out of stock on the Sassy site?', 'is MarketTime showing the right stock?', 'compare inventory across the sites', or any request for a CSV / list of SKUs and on-hand amounts by site. This is what the sites display, which can differ from the warehouse count (get_inventory). On Sassy and NI a product reads sold out to retail at 18 or fewer on hand (wholesale under 18), or when its In stock switch is off, so qty can be above 0 with state out. Each cell has qty and state: in, out, or untracked (the site holds no quantity for it, so it sells freely; Faire and MarketTime only). A SKU with no cell for a site isn't listed there. Faire's qty is what buyers can order (on hand minus units committed to open Faire orders). The result has a tally per site, up to 40 matching rows, and the app shows a Download CSV button with every matching row (SKU, product, and each site's on-hand amount).",
+      "What each SELLING SITE shows in stock right now, per SKU: Sassy, NI, Faire and MarketTime, read live. Use for 'what does Faire show for…', 'what's out of stock on the Sassy site?', comparing the sites, or a CSV / list of SKUs and on-hand by site. This is what the sites display, not the warehouse count (get_inventory). Sassy and NI read sold out to retail at 18 or fewer on hand (wholesale under 18), or when the In stock switch is off, so qty can be above 0 with state out. State is in, out or untracked (Faire and MarketTime only: the site holds no quantity, so it sells freely). No cell for a site = not listed there. Faire's qty is on hand minus units committed to open Faire orders. Returns a tally per site, up to 40 rows, and a Download CSV button with every matching row.",
     input_schema: {
       type: "object",
       properties: {
@@ -3154,7 +3173,7 @@ const getSalesOrder: HelpTool = {
   def: {
     name: "get_sales_order",
     description:
-      "Every detail of ONE Fishbowl sales order: who it is billed and shipped to (full addresses), contact, PO, status, the created / issued / completed dates, sales rep, payment terms, carrier and ship service, custom fields, the order total, every line (part number, description, type, quantity ordered and fulfilled, price, cost) and every shipment with its tracking number. Use whenever someone asks to see, open, show or check a specific sales order, or asks what was on an order, where it shipped, or its tracking. Look it up by the SO number, or by the customer's PO number if that is what they gave you. If several orders match (a PO used twice, or a partial number), the result lists them so you can ask which one. To FIND orders (by customer, date, status…) use query_data on sales_orders first, then call this with the number.",
+      "Every detail of ONE Fishbowl sales order: bill-to and ship-to, contact, PO, status, dates, rep, terms, carrier, custom fields, total, every line and every shipment with its tracking number. Use whenever someone asks to see or check a specific sales order, what was on it, where it shipped, or its tracking. Look it up by SO number, or by the customer's PO number. If several orders match, the result lists them so you can ask which one. To FIND orders (by customer, date, status…) use query_data on sales_orders first, then call this with the number.",
     input_schema: {
       type: "object",
       properties: {

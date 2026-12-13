@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath, guideForRole, sitemapForRole, type GuideEntry } from "@/lib/help";
 import { runHelpTool, toolStatus, toolsForRole, type ToolAction, type ToolContext } from "./helpTools";
+import { withToolRules } from "./toolRules";
 import { listConversations } from "./sageMemory";
 
 /**
@@ -204,7 +205,8 @@ export async function* streamHelpAnswer(
 ): AsyncGenerator<HelpEvent> {
   if (!helpAssistantConfigured()) throw new Error("ANTHROPIC_API_KEY is not configured.");
 
-  const tools = toolsForRole(ctx.role);
+  // The owner's own wording for an action, where one is saved (the Sage Rules page).
+  const tools = await withToolRules(toolsForRole(ctx.role));
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
