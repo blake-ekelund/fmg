@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus,
+  Repeat,
   Search,
   Trash2,
   ChevronUp,
@@ -25,6 +26,7 @@ import { Num, wholeNumber } from "@/components/sales/cube/parts";
 
 import { supabase } from "@/lib/supabaseClient";
 import { AddTaskModal, type Task, type TaskStatus } from "@/components/tasks/AddTaskModal";
+import { RecurringTasksModal } from "@/components/tasks/RecurringTasksModal";
 import { DeleteTaskModal } from "@/components/tasks/DeleteTaskModal";
 import { TaskCalendar } from "@/components/tasks/TaskCalendar";
 import { daysUntil, saveTaskOrder, taskPreview } from "@/lib/taskText";
@@ -100,6 +102,7 @@ export default function TaskListPage() {
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [repeatingOpen, setRepeatingOpen] = useState(false);
   const [defaultStatus, setDefaultStatus] = useState<TaskStatus>("todo");
   const [defaultDueDate, setDefaultDueDate] = useState<string | undefined>(undefined);
   const [deleteTask, setDeleteTask] = useState<Task | null>(null);
@@ -378,6 +381,12 @@ export default function TaskListPage() {
             </button>
           </div>
 
+          {/* Repeating tasks: the rules that add a task on a schedule */}
+          <button type="button" onClick={() => setRepeatingOpen(true)} className="glass-btn">
+            <Repeat size={15} />
+            Repeating
+          </button>
+
           {/* New task */}
           <button type="button" onClick={() => openNewTask("todo")} className="glass-btn glass-btn-primary">
             <Plus size={16} className="icon-turn" />
@@ -435,6 +444,7 @@ export default function TaskListPage() {
       </div>
 
       {/* Modals */}
+      <RecurringTasksModal open={repeatingOpen} onClose={() => setRepeatingOpen(false)} />
       <AddTaskModal
         open={modalOpen}
         defaultStatus={defaultStatus}

@@ -6,6 +6,8 @@ import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
 import { AutoTextarea } from "@/components/tasks/TaskText";
 import { useTeamOwners } from "@/lib/team-owners";
+import { DEFAULT_REPEAT, NOT_SET_UP, RepeatFields, type RepeatValue } from "@/components/tasks/RecurringTasksModal";
+import { describeRule, nextOccurrence } from "@/lib/recurringTasks";
 
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "High" | "Medium" | "Low";
@@ -51,6 +53,8 @@ export function AddTaskModal({ open, defaultStatus, defaultDueDate, onClose, onS
   const [status, setStatus] = useState<TaskStatus>(defaultStatus ?? "todo");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [repeats, setRepeats] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatValue>(DEFAULT_REPEAT);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { owners } = useTeamOwners();
@@ -63,6 +67,8 @@ export function AddTaskModal({ open, defaultStatus, defaultDueDate, onClose, onS
     setStatus(defaultStatus ?? "todo");
     setDueDate(defaultDueDate ?? "");
     setNotes("");
+    setRepeats(false);
+    setRepeat(DEFAULT_REPEAT);
     setError(null);
   }, [defaultStatus, defaultDueDate, open]);
 
@@ -83,6 +89,32 @@ export function AddTaskModal({ open, defaultStatus, defaultDueDate, onClose, onS
       due_date: dueDate || null,
       completed: status === "done",
     };
+
+    // Repeating: save the rule first, so a task is never left without it.
+    // The rule starts tomorrow; this task is the first one.
+    if (repeats) {
+      const today = new Date().toLocaleDateString("en-CA");
+      const dueDays = dueDate ? Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000)) : 0;
+      const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+      const { error: ruleError } = await supabase.from("recurring_tasks").insert({
+        name: row.name,
+        description: row.description,
+        owner: row.owner,
+        priority,
+        ...repeat,
+        due_days: dueDays,
+        starts_on: tomorrow,
+      });
+      if (ruleError) {
+        setSaving(false);
+        setError(
+          /recurring_tasks|schema cache|does not exist/i.test(ruleError.message)
+            ? NOT_SET_UP + " Switch Repeats off to add this as a one-time task."
+            : "The repeat couldn't be saved, so nothing was created. Nothing you typed is lost: try again.",
+        );
+        return;
+      }
+    }
 
     const { error: insertError } = await supabase.from("tasks").insert(row);
     setSaving(false);
@@ -220,6 +252,32 @@ export function AddTaskModal({ open, defaultStatus, defaultDueDate, onClose, onS
               onChange={(e) => setDueDate(e.target.value)}
               className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-300"
             />
+          </div>
+
+          {/* Repeats */}
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                checked={repeats}
+                onChange={(e) => setRepeats(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              Repeats
+            </label>
+            {repeats && (
+              <div className="mt-2 space-y-1.5">
+                <RepeatFields value={repeat} onChange={setRepeat} />
+                <p className="text-xs text-gray-500">
+                  This task is added now. After it, one is added{" "}
+                  {describeRule({ ...repeat, due_days: 0, due_day: null }).replace(/^Every/, "every")}, starting{" "}
+                  {new Date(
+                    nextOccurrence({ ...repeat, due_days: 0, due_day: null }, new Date().toLocaleDateString("en-CA")) + "T12:00:00",
+                  ).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                  . Change or stop it under Repeating on the Task List.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Description */}

@@ -227,6 +227,7 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 - **Morning overdue email** — at 7 AM Central, Monday to Friday, each team member with overdue tasks (due date passed, not Done) gets one email listing them, with a button that opens the Task List on their overdue tasks. No overdue tasks, no email.
 - **New task email** — every three hours, anyone who had tasks added to their list by someone else (or by the system) gets one email listing the new ones, with who added each and a link to open it. Nothing new, no email. Tasks you add for yourself are not emailed to you.
 - **New task** button (top-right).
+- **Repeating** button beside it: the tasks that come round on a schedule (every week, month, quarter or year).
 - **Task table** with columns **Task**, **Status**, **Priority**, **Due Date** and **Owner**. Click a column header to sort by it; click again to reverse. Until you pick a column, tasks are sorted In Progress first, then To Do, then by priority (High first), then by due date.
 - Each row shows a checkbox, the name (and the start of the description underneath), a **Status** dropdown you can change in place, a priority badge, the due date ("Today", "Tomorrow", "Yesterday" or a date), the owner's initial, and a trash icon on hover.
 - Overdue tasks (due date passed and not Done) are tinted red with a warning icon.
@@ -237,6 +238,15 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 1. Click **New task** (or **Create task** if the list is empty).
 2. Enter a **Task Name** (required). Optionally set **Status**, **Owner**, **Priority** (defaults to Medium), **Due Date**, **Description** and **Notes**.
 3. Click **Create**.
+
+**Make a task repeat**
+1. Click **Repeating**, then **New repeating task**. (Or tick **Repeats** while creating a task: that task is added now and the repeat starts after it.)
+2. Enter the **Task name**. Type {month} or {last_month} to put the month in each task's name, for example "Upload the A/R report for {month}".
+3. Under **Repeats** choose how often and which day: a day of the week, or for a month the **first business day**, **last business day**, **last day** or a set day.
+4. Under **Due** choose **The day it appears**, **Some days later** or **By a day of that month**.
+5. Pick an **Owner** and **Priority**, add the steps under **Description**, and click **Save**.
+
+The task is added to the list early in the morning on its day, and its owner gets it in the new-task email. In the **Repeating** list, the pencil changes a repeating task, the pause button stops it for now, and the trash icon deletes it. Tasks already on the list stay. Business days are Monday to Friday; a holiday is not skipped. Two are set up already: the monthly A/R report upload and paying commissions, both on the first business day of the month.
 
 **Read or edit a task**
 1. Click anywhere on the task's row. It opens on its own page, with the full description (numbered steps, bullets and working links) and its own web address you can share with **Copy link**.

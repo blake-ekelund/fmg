@@ -33,6 +33,9 @@ import { canEditCatalog } from "@/lib/catalogAccess";
 import { getAccessTokenForUser } from "@/lib/email/tokens";
 import { canEdit, canView, createReport, getReport, listReports, resolveRecipients, updateReport, withPending, type ReportInput } from "@/lib/reports/store";
 import { houseRulesPrompt, lintWidgets } from "@/lib/reports/rules";
+import { describeRule, fillName, nextOccurrence, type RecurringRule } from "@/lib/recurringTasks";
+import { parseArAging } from "@/lib/arAging";
+import { parseDelimited } from "@/lib/imports/engine";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import type { UsageTally } from "./sageUsage";
 import { IMPORT_KINDS, adapterFor } from "@/lib/imports/adapters";
@@ -846,6 +849,14 @@ const updateEmailTemplate: HelpTool = {
   },
 };
 
+const TASK_REPEATS = ["weekly", "monthly_first_business_day", "monthly_last_business_day", "quarterly_first_business_day"] as const;
+const TASK_REPEAT_RULES: Record<string, Pick<RecurringRule, "frequency" | "weekday" | "day_rule" | "month">> = {
+  weekly: { frequency: "weekly", weekday: new Date().getDay(), day_rule: null, month: null },
+  monthly_first_business_day: { frequency: "monthly", weekday: null, day_rule: "first_business", month: null },
+  monthly_last_business_day: { frequency: "monthly", weekday: null, day_rule: "last_business", month: null },
+  quarterly_first_business_day: { frequency: "quarterly", weekday: null, day_rule: "first_business", month: null },
+};
+
 const createTask: HelpTool = {
   page: "/task-list",
   status: "Adding the task…",
@@ -861,6 +872,12 @@ const createTask: HelpTool = {
         owner: { type: "string", description: "Team member's first name, e.g. 'Julie'. Omit if not given." },
         priority: { type: "string", enum: ["High", "Medium", "Low"] },
         due_date: { type: "string", description: "YYYY-MM-DD. Resolve relative dates ('Friday') using today's date." },
+        repeats: {
+          type: "string",
+          enum: [...TASK_REPEATS],
+          description:
+            "Only when the user asks for a repeating task. This task is added now and one more on each later date. In the name, {month} or {last_month} is replaced with that month for each one.",
+        },
       },
       required: ["name"],
     },
@@ -882,9 +899,32 @@ const createTask: HelpTool = {
       if (!owner) return { result: { created: false, error: `No team member named "${wanted}".`, team: names } };
     }
     const due = str(input.due_date, 10);
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    // Repeating: save the rule first (it starts tomorrow; this task is the first one).
+    const chosen = TASK_REPEAT_RULES[pick(input.repeats, TASK_REPEATS, "" as never) as string];
+    // Weekly repeats on the weekday the task is added.
+    const repeat = chosen?.frequency === "weekly" ? { ...chosen, weekday: new Date(today + "T12:00:00Z").getUTCDay() } : chosen;
+    let repeatNote: string | null = null;
+    if (repeat) {
+      const rule = { ...repeat, due_days: 0, due_day: null };
+      const { error } = await supabaseServer.from("recurring_tasks").insert({
+        name,
+        description: str(input.description, 2000) || null,
+        owner,
+        priority: pick(input.priority, ["High", "Medium", "Low"] as const, "Medium"),
+        ...rule,
+        starts_on: addDays(today, 1),
+        created_by: ctx.userId,
+      });
+      if (error) {
+        return { result: { created: false, error: "Repeating tasks aren't set up in the database yet, so nothing was added. Offer to add it as a one-time task instead." } };
+      }
+      repeatNote = `${describeRule(rule)}; the next one is added on ${nextOccurrence(rule, today)}. It can be changed or stopped under Repeating on the Task List.`;
+    }
+    const taskName = repeat ? fillName(name, today) : name;
     // Recorded as added by the person who asked Sage, for the new-task email.
     const made = await insertTaskAs(ctx.userId, {
-      name,
+      name: taskName,
       description: str(input.description, 2000) || null,
       owner,
       priority: pick(input.priority, ["High", "Medium", "Low"] as const, "Medium"),
@@ -894,7 +934,10 @@ const createTask: HelpTool = {
       notes: null,
     });
     if (made.error || !made.id) throw new Error(made.error ?? "Couldn't add the task.");
-    return { result: { created: true, id: made.id, name, owner, link: `/task-list/${made.id}` }, action: { label: "Open the task", href: `/task-list/${made.id}` } };
+    return {
+      result: { created: true, id: made.id, name: taskName, owner, link: `/task-list/${made.id}`, ...(repeatNote ? { repeats: repeatNote } : {}) },
+      action: { label: "Open the task", href: `/task-list/${made.id}` },
+    };
   },
 };
 
@@ -2028,6 +2071,56 @@ const investigateAmazonFishbowl: HelpTool = {
       `/api/accounting/amazon-settlements?investigate=${encodeURIComponent(id)}`,
     );
     return { result: out, action: { label: "Open the journal entry", href: out.page ?? "/accounting/amazon-payments" } };
+  },
+};
+
+const importArAging: HelpTool = {
+  page: "/accounting/ar",
+  status: "Reading the A/R report…",
+  def: {
+    name: "import_ar_aging",
+    description:
+      "Save an attached QuickBooks A/R Aging Summary (the Excel export) to Accounting → A/R, where it replaces the report on show and feeds the reps' Open Balances. Use when the user attaches the A/R report and wants it uploaded or processed. Needs the date the report was run: ask for it if the user hasn't said, never guess. Report back the as-of date, how many customers, the total, and whether it matches the report's own TOTAL line.",
+    input_schema: {
+      type: "object",
+      properties: {
+        file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." },
+        as_of: { type: "string", description: "The date the report was run, YYYY-MM-DD." },
+      },
+      required: ["file_name", "as_of"],
+    },
+  },
+  async run(input, ctx) {
+    const files = ctx.attachments ?? [];
+    const wanted = str(input.file_name, 200);
+    const file = files.find((f) => f.name === wanted) ?? (files.length === 1 ? files[0] : undefined);
+    if (!file) {
+      return {
+        result: {
+          saved: false,
+          error: files.length ? `No attached file named "${wanted}".` : "No file is attached. Ask the user to attach the A/R Aging Summary with the paperclip.",
+          attached: files.map((f) => f.name),
+        },
+      };
+    }
+    const asOf = str(input.as_of, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return { result: { saved: false, error: "Ask the user what date the report was run." } };
+    // parseArAging throws a plain-words message when this isn't the A/R Aging Summary.
+    const { rows, reportTotal } = parseArAging(parseDelimited(file.text));
+    const total = Math.round(rows.reduce((n, r) => n + r.total, 0) * 100) / 100;
+    await callApi(ctx, "POST", "/api/accounting/ar", { asOf, fileName: file.name, rows });
+    return {
+      result: {
+        saved: true,
+        as_of: asOf,
+        customers: rows.length,
+        customers_with_a_balance: rows.filter((r) => r.total !== 0).length,
+        total,
+        report_total_line: reportTotal,
+        matches_report_total: reportTotal === null ? null : Math.abs(reportTotal - total) < 0.01,
+      },
+      action: { label: "Open A/R", href: "/accounting/ar" },
+    };
   },
 };
 
@@ -3323,6 +3416,7 @@ const STATIC_TOOLS: HelpTool[] = [
   recipeLookup,
   setOrderingRule,
   importAmazonSettlement,
+  importArAging,
   investigateAmazonFishbowl,
   recallConversations,
   readGuide,

@@ -28,6 +28,23 @@ describe("parseArAging", () => {
   });
 });
 
+describe("a spreadsheet attached to Sage", () => {
+  it("reads the report from the text the chat makes of it", async () => {
+    const { parseDelimited } = await import("@/lib/imports/engine");
+    const csv = [
+      ",Current,1 - 30,31 - 60,61 - 90,> 90,TOTAL",
+      '"BRICK ALLEY, THE","1,250.00",0.00,0.00,0.00,0.00,"1,250.00"',
+      "HONEYCOMB LOFT,0.00,310.50,0.00,0.00,(25.00),285.50",
+      'TOTAL,"1,250.00",310.50,0.00,0.00,(25.00),"1,535.50"',
+    ].join("\n");
+    const { rows, reportTotal } = parseArAging(parseDelimited(csv));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ name: "BRICK ALLEY, THE", current: 1250, total: 1250 });
+    expect(rows[1]).toMatchObject({ d1_30: 310.5, d90_plus: -25, total: 285.5 });
+    expect(reportTotal).toBe(1535.5);
+  });
+});
+
 describe("arNameKey", () => {
   it("ignores case, punctuation and a stray THE", () => {
     expect(arNameKey("BRICK ALLEY, THE")).toBe(arNameKey("The Brick Alley"));

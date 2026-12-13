@@ -23,11 +23,20 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-13-repeating-tasks",
+    date: "2026-12-13",
+    title: "Tasks can repeat",
+    body:
+      "The Task List has a Repeating button for tasks that come round every week, month, quarter or year, such as on the first business day of the month. Each one is added to the list on its day. Two are set up: uploading the A/R report and paying commissions. You can also attach the A/R report to Sage and ask her to add it to A/R.",
+    href: "/task-list",
+    linkLabel: "Open the Task List",
+  },
+  {
     id: "2026-12-13-sage-rules",
     date: "2026-12-13",
     title: "See and adjust Sage's rules",
     body:
-      "A new System page lists every action Sage can take and the rules she is given for each one, such as when she must ask before acting. Owners and admins can read them; the owner can reword one and put the original back at any time.",
+      "A new System page lists every action Sage can take and the rules she is given for each one, such as when she must ask before acting. Owners and admins can read them; the owner can reword one, and every save is kept as a numbered version (v1.1, v1.2…) that can be brought back.",
     href: "/sage-rules",
     linkLabel: "Open Sage Rules",
   },

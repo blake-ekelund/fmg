@@ -113,6 +113,7 @@ const TOOL_WORDS: Record<string, string> = {
   recall_conversations: "Looked through past chats",
   read_guide: "Read the guide",
   create_email_automation: "Built an automation",
+  import_ar_aging: "Added an A/R report",
 };
 
 function whatSageDid(r: Row): string {

@@ -20,6 +20,8 @@ type Rule = {
   edited: boolean;
   edited_by: string | null;
   edited_at: string | null;
+  /** v1.0 is the built-in wording; v1.1 the first change (see /api/help/rules). */
+  version: string;
   size: number;
   /** Set when the app builds most of this wording, so it can't be edited here. */
   fixed: string | null;
@@ -73,6 +75,7 @@ const NAMES: Record<string, string> = {
   preview_import_file: "Look inside an attached file",
   propose_import: "Prepare a mass import",
   show_import: "Bring back an import",
+  import_ar_aging: "Add an A/R report",
 };
 
 const nameOf = (tool: string) => NAMES[tool] ?? tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -85,12 +88,115 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+type Version = {
+  id: string;
+  label: string;
+  description: string;
+  is_original: boolean;
+  kind: string;
+  restored_from: string | null;
+  saved_by: string | null;
+  saved_at: string;
+};
+
+/** Every saved version of one action's wording, newest first, with a way back to each. */
+function VersionHistory({
+  tool,
+  current,
+  canEdit,
+  busy,
+  onRestore,
+}: {
+  tool: string;
+  current: string;
+  canEdit: boolean;
+  busy: boolean;
+  onRestore: (id: string) => void;
+}) {
+  const [versions, setVersions] = useState<Version[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/help/rules?history=" + encodeURIComponent(tool), { cache: "no-store", headers: await authHeaders() });
+        const json = (await res.json().catch(() => null)) as { versions?: Version[] } | null;
+        if (!live) return;
+        if (!res.ok || !json) throw new Error();
+        setVersions(json.versions ?? []);
+      } catch {
+        if (live) setFailed(true);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [tool, current]);
+
+  if (failed) return <p className="text-xs text-gray-500">The version history couldn&apos;t load. Close this action and open it again.</p>;
+  if (versions === null) return <div className="h-4 w-48 animate-pulse rounded bg-gray-200" />;
+  if (!versions.length) {
+    return <p className="text-xs text-gray-500">Version {current}: the built-in wording, never changed. Each save from here is kept as v1.1, v1.2 and so on.</p>;
+  }
+
+  const what = (v: Version) =>
+    v.kind === "restore" ? `Brought back ${v.restored_from ?? "an earlier version"}` : v.is_original ? "Built-in wording" : "Reworded";
+
+  return (
+    <div className="space-y-1.5">
+      <div className="text-xs font-medium text-gray-700">Version history</div>
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+        <table className="w-full text-xs">
+          <tbody>
+            {versions.map((v) => (
+              <Fragment key={v.id}>
+                <tr className="border-b border-gray-50 last:border-0">
+                  <td className="whitespace-nowrap px-3 py-2 font-semibold tabular-nums text-gray-900">
+                    {v.label}
+                    {v.label === current && <span className="ml-2 rounded-full bg-green-100 px-1.5 py-0.5 font-medium text-green-800">In use</span>}
+                  </td>
+                  <td className="px-3 py-2 text-gray-700">{what(v)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-500">
+                    {v.saved_by ?? ""}
+                    {v.saved_by && v.saved_by !== "Built in" ? `, ${when(v.saved_at)}` : ""}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
+                    <button type="button" onClick={() => setViewing(viewing === v.id ? null : v.id)} className="font-medium text-gray-700 hover:underline">
+                      {viewing === v.id ? "Hide" : "View"}
+                    </button>
+                    {canEdit && v.label !== current && (
+                      <button type="button" disabled={busy} onClick={() => onRestore(v.id)} className="ml-3 font-medium text-gray-900 hover:underline disabled:opacity-40">
+                        Bring back
+                      </button>
+                    )}
+                  </td>
+                </tr>
+                {viewing === v.id && (
+                  <tr className="border-b border-gray-50 last:border-0">
+                    <td colSpan={4} className="whitespace-pre-wrap bg-gray-50 px-3 py-2 text-sm leading-relaxed text-gray-800">
+                      {v.description}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-gray-500">Bringing a version back saves it as a new version, so nothing here is ever lost.</p>
+    </div>
+  );
+}
+
 type Show = "all" | "edited";
 
 export default function SageRulesPage() {
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [ready, setReady] = useState(true);
+  const [hasVersions, setHasVersions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
@@ -99,18 +205,21 @@ export default function SageRulesPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  async function load() {
+  async function load(): Promise<Rule[]> {
     try {
       const res = await fetch("/api/help/rules", { cache: "no-store", headers: await authHeaders() });
-      const json = (await res.json().catch(() => null)) as { ready?: boolean; canEdit?: boolean; tools?: Rule[]; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as { ready?: boolean; hasVersions?: boolean; canEdit?: boolean; tools?: Rule[]; error?: string } | null;
       if (!res.ok || !json) throw new Error(json?.error ?? "Sage's rules couldn't load. Refresh the page to try again.");
       setRules(json.tools ?? []);
       setCanEdit(json.canEdit === true);
       setReady(json.ready !== false);
+      setHasVersions(json.hasVersions !== false);
       setError(null);
+      return json.tools ?? [];
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sage's rules couldn't load. Refresh the page to try again.");
       setRules([]);
+      return [];
     }
   }
 
@@ -137,19 +246,21 @@ export default function SageRulesPage() {
     setDraft(r.description);
   }
 
-  async function save(tool: string, description: string | null) {
+  async function save(tool: string, description: string | null, restore?: string) {
     setSaving(true);
     setSaveError(null);
     try {
       const res = await fetch("/api/help/rules", {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ tool, description }),
+        body: JSON.stringify(restore ? { tool, restore } : { tool, description }),
       });
       const json = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) throw new Error(json?.error ?? "That didn't save. Please try again.");
-      await load();
-      setOpen(null);
+      const fresh = await load();
+      // Stay open after bringing a version back, so the history shows the result.
+      if (!restore) setOpen(null);
+      else setDraft(fresh.find((x) => x.tool === tool)?.description ?? "");
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "That didn't save. Please try again.");
     } finally {
@@ -248,6 +359,7 @@ export default function SageRulesPage() {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-600">{r.size.toLocaleString("en-US")}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">
+                      <span className="mr-2 font-mono text-xs font-semibold tabular-nums text-gray-700">{r.version}</span>
                       {r.edited ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
                           Reworded{r.edited_by ? ` by ${r.edited_by}` : ""}
@@ -299,11 +411,15 @@ export default function SageRulesPage() {
                               This changes what Sage is told, not what the action can do. Confirm buttons, drafts that stay
                               drafts and automations that start switched off are built into the portal and stay as they are.
                             </p>
-                            {r.edited && (
-                              <details className="text-sm text-gray-600">
-                                <summary className="cursor-pointer text-xs font-medium text-gray-700">See the original wording</summary>
-                                <div className="mt-1 whitespace-pre-wrap rounded-lg border border-gray-200 bg-white px-3 py-2">{r.original}</div>
-                              </details>
+                            {hasVersions ? (
+                              <VersionHistory tool={r.tool} current={r.version} canEdit busy={saving} onRestore={(id) => void save(r.tool, null, id)} />
+                            ) : (
+                              r.edited && (
+                                <details className="text-sm text-gray-600">
+                                  <summary className="cursor-pointer text-xs font-medium text-gray-700">See the original wording</summary>
+                                  <div className="mt-1 whitespace-pre-wrap rounded-lg border border-gray-200 bg-white px-3 py-2">{r.original}</div>
+                                </details>
+                              )
                             )}
                           </div>
                         ) : (
@@ -312,6 +428,9 @@ export default function SageRulesPage() {
                             <div className="max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800">
                               {r.description}
                             </div>
+                            {hasVersions && !r.fixed && (
+                              <VersionHistory tool={r.tool} current={r.version} canEdit={false} busy={false} onRestore={() => undefined} />
+                            )}
                           </div>
                         )}
                       </td>

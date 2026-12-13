@@ -863,7 +863,7 @@ Sage can take about 46 actions, such as looking up data, drafting an email or cr
 
 ## The page
 - A search box and a menu: **Every action** or **Reworded**.
-- The table: **Action** (a plain name, with Sage's internal name under it), **Used on** (the page it belongs to, or Every page), **Rules** (the start of the wording), **Size** (characters sent to Sage with every question) and **Wording** (**Original**, or **Reworded** with who and when).
+- The table: **Action** (a plain name, with Sage's internal name under it), **Used on** (the page it belongs to, or Every page), **Rules** (the start of the wording), **Size** (characters sent to Sage with every question) and **Wording** (the version number, then **Original**, or **Reworded** with who and when).
 - Click an action to open it and read the full wording.
 
 ## Reword an action (owner)
@@ -871,7 +871,13 @@ Sage can take about 46 actions, such as looking up data, drafting an email or cr
 2. Edit the text in the box.
 3. Click **Save wording**. Sage uses the new wording within a minute.
 
-To undo, open the action and click **Put the original back**. **See the original wording** shows what it said before.
+To undo, open the action and click **Put the original back**.
+
+## Versions
+Every save is kept as a numbered version. v1.0 is the built-in wording, v1.1 the first change, v1.2 the next. The first number goes up (v2.0) when the built-in wording itself is updated in the portal.
+1. Open an action. **Version history** lists every version, newest first, with who saved it and when. The one Sage is using is marked **In use**.
+2. Click **View** to read a version.
+3. Click **Bring back** to use it again (owner only). That is saved as a new version, so no version is ever lost.
 
 ## Good to know
 - Rewording changes what Sage is told, not what an action can do. Confirm buttons, drafts that stay drafts, and automations that start switched off are built into the portal.
