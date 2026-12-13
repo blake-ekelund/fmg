@@ -4,9 +4,11 @@
  * daily job (/api/cron/recurring-tasks, lib/recurringTasksStore.ts) adds one
  * task to the Task List on each of those days.
  *
- * "Business day" means Monday to Friday; bank holidays are not considered
- * (the same rule as lib/commissionReminder.ts).
+ * "Business day" means Monday to Friday, skipping US federal holidays
+ * (lib/usHolidays.ts; the same rule as lib/commissionReminder.ts).
  */
+
+import { isBusinessDay } from "@/lib/usHolidays";
 
 export const FREQUENCIES = ["weekly", "monthly", "quarterly", "yearly"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
@@ -24,7 +26,7 @@ export type RecurringRule = {
   month: number | null;
   /** Due this many days after the task appears (0 = the same day). Ignored when due_day is set. */
   due_days: number | null;
-  /** Due on this day of the month the task appears in, moved back to Friday when it is a weekend. */
+  /** Due on this day of the month the task appears in, moved back to the business day before when it is a weekend or holiday. */
   due_day: number | null;
 };
 
@@ -32,9 +34,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 const utc = (s: string) => new Date(s + "T00:00:00Z");
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
-const weekdayOf = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-const isWeekend = (y: number, m: number, d: number) => [0, 6].includes(weekdayOf(y, m, d));
+const dayOff = (y: number, m: number, d: number) => !isBusinessDay(y, m, d);
 
 export function addDays(date: string, n: number): string {
   const d = utc(date);
@@ -48,14 +49,14 @@ export function dayInMonth(dayRule: string | null, y: number, m: number): string
   if (dayRule === "last") return iso(y, m, last);
   if (dayRule === "last_business") {
     let d = last;
-    while (isWeekend(y, m, d)) d -= 1;
+    while (dayOff(y, m, d) && d > 1) d -= 1;
     return iso(y, m, d);
   }
   const n = Number(dayRule);
   if (Number.isInteger(n) && n >= 1 && n <= 31) return iso(y, m, Math.min(n, last));
   // first_business, and anything unreadable
   let d = 1;
-  while (isWeekend(y, m, d)) d += 1;
+  while (dayOff(y, m, d) && d < last) d += 1;
   return iso(y, m, d);
 }
 
@@ -118,7 +119,7 @@ export function dueDateFor(rule: RecurringRule, occurrence: string): string {
   if (rule.due_day && rule.due_day >= 1 && rule.due_day <= 31) {
     const [y, m] = occurrence.split("-").map(Number);
     let d = Math.min(rule.due_day, daysIn(y, m));
-    while (isWeekend(y, m, d) && d > 1) d -= 1;
+    while (dayOff(y, m, d) && d > 1) d -= 1;
     const due = iso(y, m, d);
     return due < occurrence ? occurrence : due;
   }

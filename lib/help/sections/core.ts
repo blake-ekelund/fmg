@@ -246,7 +246,7 @@ The Task List is the shared to-do list for the whole internal team. Every task h
 4. Under **Due** choose **The day it appears**, **Some days later** or **By a day of that month**.
 5. Pick an **Owner** and **Priority**, add the steps under **Description**, and click **Save**.
 
-The task is added to the list early in the morning on its day, and its owner gets it in the new-task email. In the **Repeating** list, the pencil changes a repeating task, the pause button stops it for now, and the trash icon deletes it. Tasks already on the list stay. Business days are Monday to Friday; a holiday is not skipped. Two are set up already: the monthly A/R report upload and paying commissions, both on the first business day of the month.
+The task is added to the list early in the morning on its day, and its owner gets it in the new-task email. In the **Repeating** list, the pencil changes a repeating task, the pause button stops it for now, and the trash icon deletes it. Tasks already on the list stay. Business days are Monday to Friday and skip the US federal holidays (New Year's Day, Martin Luther King Jr. Day, Presidents' Day, Memorial Day, Juneteenth, Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving and Christmas, on the day each is observed). So when the 1st is New Year's Day, the first business day is the next working day. Two are set up already: the monthly A/R report upload and paying commissions, both on the first business day of the month.
 
 **Read or edit a task**
 1. Click anywhere on the task's row. It opens on its own page, with the full description (numbered steps, bullets and working links) and its own web address you can share with **Copy link**.

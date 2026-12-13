@@ -27,7 +27,7 @@ describe("first business day of the month", () => {
   });
   it("moves to Monday when the 1st is a weekend", () => {
     expect(latestOccurrence(r, "2026-08-20")).toBe("2026-08-03"); // Aug 1 2026 is a Saturday
-    expect(nextOccurrence(r, "2026-12-13")).toBe("2027-01-01"); // Friday
+    expect(nextOccurrence(r, "2026-12-13")).toBe("2027-01-04"); // the 1st is New Year's Day
     expect(nextOccurrence(r, "2027-04-30")).toBe("2027-05-03"); // May 1 2027 is a Saturday
   });
   it("falls back to last month before this month's day arrives", () => {
@@ -50,7 +50,7 @@ describe("other day rules", () => {
     expect(nextOccurrence(r, "2026-12-14")).toBe("2026-12-21");
   });
   it("quarterly and yearly", () => {
-    expect(nextOccurrence(rule({ frequency: "quarterly" }), "2026-12-13")).toBe("2027-01-01");
+    expect(nextOccurrence(rule({ frequency: "quarterly" }), "2026-12-13")).toBe("2027-01-04");
     expect(latestOccurrence(rule({ frequency: "quarterly" }), "2026-12-13")).toBe("2026-10-01");
     expect(nextOccurrence(rule({ frequency: "yearly", month: 3, day_rule: "10" }), "2026-12-13")).toBe("2027-03-10");
   });
@@ -85,10 +85,12 @@ describe("what the daily job does", () => {
     expect(occurrenceToRun(r, "2026-12-20")).toBeNull();
   });
   it("adds the task on the day", () => {
-    expect(occurrenceToRun(r, "2027-01-01")).toBe("2027-01-01");
+    // New Year's Day is a holiday, so nothing on the 1st; the task comes on Monday the 4th.
+    expect(occurrenceToRun(r, "2027-01-01")).toBeNull();
+    expect(occurrenceToRun(r, "2027-01-04")).toBe("2027-01-04");
   });
   it("catches up after a missed day, once", () => {
-    expect(occurrenceToRun(r, "2027-01-04")).toBe("2027-01-01");
-    expect(occurrenceToRun({ ...r, last_run_on: "2027-01-01" }, "2027-01-04")).toBeNull();
+    expect(occurrenceToRun(r, "2027-01-06")).toBe("2027-01-04");
+    expect(occurrenceToRun({ ...r, last_run_on: "2027-01-04" }, "2027-01-06")).toBeNull();
   });
 });

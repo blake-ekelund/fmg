@@ -458,7 +458,7 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
                 </table>
               </div>
               <p className="text-xs text-gray-500">
-                Deleting or pausing one stops new tasks; tasks already on the list stay. Business days are Monday to Friday, so a holiday still counts.
+                Deleting or pausing one stops new tasks; tasks already on the list stay. Business days are Monday to Friday and skip US federal holidays.
               </p>
             </>
           )}

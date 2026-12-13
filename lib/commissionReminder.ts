@@ -5,25 +5,26 @@
  * Commissions for a month are paid the following month, by the 15th. The
  * reminder starts on the first business day of the paying month and is due on
  * the 15th, or the business day before it when the 15th is a weekend.
- * "Business day" means Monday–Friday; bank holidays are not considered.
+ * "Business day" means Monday–Friday, skipping US federal holidays
+ * (lib/usHolidays.ts).
  */
+
+import { isBusinessDay } from "@/lib/usHolidays";
 
 const iso = (y: number, m: number, d: number): string =>
   `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
-const weekday = (y: number, m: number, d: number): number => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-
-/** First Monday–Friday of a month (month is 1–12). */
+/** First business day of a month (month is 1–12). */
 export function firstBusinessDay(year: number, month: number): string {
   let d = 1;
-  while ([0, 6].includes(weekday(year, month, d))) d += 1;
+  while (!isBusinessDay(year, month, d) && d < 28) d += 1;
   return iso(year, month, d);
 }
 
-/** The 15th, or the Friday before it when the 15th is a Saturday or Sunday. */
+/** The 15th, or the business day before it when the 15th is a weekend or holiday. */
 export function commissionDueDate(year: number, month: number): string {
   let d = 15;
-  while ([0, 6].includes(weekday(year, month, d))) d -= 1;
+  while (!isBusinessDay(year, month, d) && d > 1) d -= 1;
   return iso(year, month, d);
 }
 
