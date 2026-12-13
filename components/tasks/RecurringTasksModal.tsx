@@ -1,16 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListOrdered, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { AutoTextarea } from "@/components/tasks/TaskText";
 import { useTeamOwners } from "@/lib/team-owners";
-import { describeDue, describeRule, fillName, nextOccurrence, type Frequency, type RecurringRule } from "@/lib/recurringTasks";
+import {
+  describeDue,
+  describeRule,
+  describeStepDue,
+  fillName,
+  nextOccurrence,
+  parseSteps,
+  stepDueDate,
+  type Frequency,
+  type RecurringRule,
+  type RuleStep,
+} from "@/lib/recurringTasks";
 
 /**
  * Repeating tasks (Task List → Repeating): the rules that add a task on a
  * schedule (table recurring_tasks; the daily job is /api/cron/recurring-tasks).
- * Any staff member can add, change, pause or delete one.
+ * Any staff member can add, change, pause or delete one. A rule can be split
+ * into steps, each with its own person and due day (column steps).
  */
 
 export type RuleRow = RecurringRule & {
@@ -22,12 +34,14 @@ export type RuleRow = RecurringRule & {
   active: boolean;
   starts_on: string;
   last_run_on: string | null;
+  steps?: unknown;
 };
 
 const COLUMNS = "id, name, description, owner, priority, frequency, weekday, day_rule, month, due_days, due_day, active, starts_on, last_run_on";
 
 export const NOT_SET_UP =
   "Repeating tasks need a database update before they can be saved. Ask Blake to apply the recurring tasks migration.";
+const STEPS_NOT_SET_UP = "Steps need a database update before they can be saved. Ask Blake to apply the recurring task steps migration.";
 const isMissing = (message: string) => /recurring_tasks|schema cache|does not exist/i.test(message);
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -119,6 +133,23 @@ export function RepeatFields({ value, onChange }: { value: RepeatValue; onChange
   );
 }
 
+type StepDraft = { name: string; owner: string; kind: "bd" | "day" | "eom" | "plus"; n: number; description: string | null };
+
+const stepFrom = (s: RuleStep): StepDraft => {
+  const [kind, raw] = s.due.split(":");
+  return { name: s.name, owner: s.owner ?? "", kind: kind as StepDraft["kind"], n: Number(raw) || (kind === "plus" ? 0 : 1), description: s.description ?? null };
+};
+const dueOf = (s: StepDraft) => (s.kind === "eom" ? "eom" : `${s.kind}:${s.n}`);
+const stepsOut = (steps: StepDraft[]): RuleStep[] =>
+  steps.filter((s) => s.name.trim()).map((s) => ({ name: s.name.trim(), owner: s.owner || null, due: dueOf(s), description: s.description }));
+const newStep = (after: StepDraft | undefined): StepDraft => ({
+  name: "",
+  owner: "",
+  kind: "bd",
+  n: after && after.kind === "bd" ? after.n + 2 : 1,
+  description: null,
+});
+
 type Draft = {
   id: string | null;
   name: string;
@@ -129,6 +160,7 @@ type Draft = {
   dueMode: "days" | "day";
   dueDays: number;
   dueDay: number;
+  steps: StepDraft[];
 };
 
 const blank = (): Draft => ({
@@ -141,6 +173,7 @@ const blank = (): Draft => ({
   dueMode: "days",
   dueDays: 0,
   dueDay: 15,
+  steps: [],
 });
 
 const fromRow = (r: RuleRow): Draft => ({
@@ -153,6 +186,7 @@ const fromRow = (r: RuleRow): Draft => ({
   dueMode: r.due_day ? "day" : "days",
   dueDays: r.due_days ?? 0,
   dueDay: r.due_day ?? 15,
+  steps: parseSteps(r.steps).map(stepFrom),
 });
 
 const toRule = (d: Draft): RecurringRule => ({
@@ -173,6 +207,8 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const { owners } = useTeamOwners();
+  // False until the steps column exists; single tasks work either way.
+  const [hasSteps, setHasSteps] = useState(true);
 
   // Bumped after every change, so the list is read again.
   const [version, setVersion] = useState(0);
@@ -181,15 +217,21 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const { data, error: loadError } = await supabase.from("recurring_tasks").select(COLUMNS).order("name");
+      let { data, error: loadError } = await supabase.from("recurring_tasks").select(COLUMNS + ", steps").order("name");
+      let withSteps = true;
+      if (loadError && /steps/i.test(loadError.message)) {
+        withSteps = false;
+        ({ data, error: loadError } = (await supabase.from("recurring_tasks").select(COLUMNS).order("name")) as never);
+      }
       if (!live) return;
+      setHasSteps(withSteps);
       if (loadError) {
         setError(isMissing(loadError.message) ? NOT_SET_UP : "The repeating tasks couldn't load. Close this and try again.");
         setRules([]);
         return;
       }
       setError(null);
-      setRules((data ?? []) as RuleRow[]);
+      setRules((data ?? []) as unknown as RuleRow[]);
     })();
     return () => {
       live = false;
@@ -198,6 +240,11 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!draft || !draft.name.trim() || saving) return;
+    const steps = stepsOut(draft.steps);
+    if (steps.length && !hasSteps) {
+      setError(STEPS_NOT_SET_UP);
+      return;
+    }
     setSaving(true);
     const row = {
       name: draft.name.trim(),
@@ -205,6 +252,7 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
       owner: draft.owner || null,
       priority: draft.priority,
       ...toRule(draft),
+      ...(hasSteps ? { steps: steps.length ? steps : null } : {}),
     };
     const { error: saveError } = draft.id
       ? await supabase.from("recurring_tasks").update(row).eq("id", draft.id)
@@ -233,6 +281,18 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
   }
 
   const t = today();
+  const setStep = (i: number, patch: Partial<StepDraft>) =>
+    draft && setDraft({ ...draft, steps: draft.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const moveStep = (i: number, by: number) => {
+    if (!draft) return;
+    const steps = [...draft.steps];
+    const j = i + by;
+    if (j < 0 || j >= steps.length) return;
+    [steps[i], steps[j]] = [steps[j], steps[i]];
+    setDraft({ ...draft, steps });
+  };
+  const stepped = !!draft && draft.steps.length > 0;
+  const nextDay = draft ? nextOccurrence(toRule(draft), t) : t;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -261,12 +321,12 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
               className="space-y-4"
             >
               <div>
-                <label className={label}>Task name</label>
+                <label className={label}>{stepped ? "Name of the whole job" : "Task name"}</label>
                 <input
                   autoFocus
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                  placeholder="Upload the A/R report for {month}"
+                  placeholder={stepped ? "Commissions for {last_month}" : "Upload the A/R report for {month}"}
                   className={field}
                 />
                 <p className="mt-1 text-xs text-gray-500">
@@ -279,6 +339,91 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
                 <RepeatFields value={draft.repeat} onChange={(repeat) => setDraft({ ...draft, repeat })} />
               </div>
               <div>
+                <label className={label}>Steps</label>
+                {stepped ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-gray-500">
+                      Each step becomes its own task for its own person, all added on {niceDate(nextDay)} and after. Type {"{month}"} or {"{last_month}"} in a step&apos;s name too.
+                    </p>
+                    {draft.steps.map((s, i) => (
+                      <div key={i} className="check-pop rounded-xl border border-gray-200 bg-gray-50/60 p-2.5">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-900 text-xs font-semibold text-white">{i + 1}</span>
+                          <input
+                            aria-label={`Step ${i + 1}: what is done`}
+                            value={s.name}
+                            onChange={(e) => setStep(i, { name: e.target.value })}
+                            placeholder={i === 0 ? "Upload the A/R report for {month}" : "What is done in this step"}
+                            className={field}
+                          />
+                          <span className="inline-flex shrink-0 items-center text-gray-400">
+                            <button type="button" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => moveStep(i, -1)} className="rounded p-1 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-30">
+                              <ArrowUp size={14} />
+                            </button>
+                            <button type="button" aria-label={`Move step ${i + 1} down`} disabled={i === draft.steps.length - 1} onClick={() => moveStep(i, 1)} className="rounded p-1 hover:bg-gray-100 hover:text-gray-800 disabled:opacity-30">
+                              <ArrowDown size={14} />
+                            </button>
+                            <button type="button" aria-label={`Remove step ${i + 1}`} onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })} className="rounded p-1 hover:bg-red-50 hover:text-red-700">
+                              <Trash2 size={14} />
+                            </button>
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 pl-8 text-sm text-gray-700">
+                          <select aria-label={`Step ${i + 1}: who does it`} value={s.owner} onChange={(e) => setStep(i, { owner: e.target.value })} className={field + " !w-auto"}>
+                            <option value="">No owner</option>
+                            {owners.map((o) => (
+                              <option key={o} value={o}>
+                                {o}
+                              </option>
+                            ))}
+                            {s.owner && !owners.includes(s.owner) && <option value={s.owner}>{s.owner}</option>}
+                          </select>
+                          <span>due</span>
+                          <select
+                            aria-label={`Step ${i + 1}: when it is due`}
+                            value={s.kind}
+                            onChange={(e) => setStep(i, { kind: e.target.value as StepDraft["kind"], n: e.target.value === "day" ? 15 : 1 })}
+                            className={field + " !w-auto"}
+                          >
+                            <option value="bd">by business day</option>
+                            <option value="day">by day of the month</option>
+                            <option value="eom">by the end of the month</option>
+                            <option value="plus">days after it appears</option>
+                          </select>
+                          {s.kind !== "eom" && (
+                            <input
+                              type="number"
+                              min={s.kind === "plus" ? 0 : 1}
+                              max={s.kind === "bd" ? 20 : s.kind === "day" ? 28 : 90}
+                              aria-label={`Step ${i + 1}: which day`}
+                              value={s.n}
+                              onChange={(e) => setStep(i, { n: Math.max(s.kind === "plus" ? 0 : 1, Math.min(s.kind === "bd" ? 20 : s.kind === "day" ? 28 : 90, Number(e.target.value) || 0)) })}
+                              className={field + " !w-20"}
+                            />
+                          )}
+                          <span className="text-xs text-gray-500">Next: {niceDate(stepDueDate(dueOf(s), nextDay))}</span>
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setDraft({ ...draft, steps: [...draft.steps, newStep(draft.steps[draft.steps.length - 1])] })}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                    >
+                      <Plus size={14} /> Add a step
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, steps: [{ ...newStep(undefined), owner: draft.owner }, newStep({ ...newStep(undefined), n: 1 })] })}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                  >
+                    <ListOrdered size={14} /> Split into steps, each with its own person and due day
+                  </button>
+                )}
+              </div>
+              <div className={stepped ? "hidden" : undefined}>
                 <label className={label}>Due</label>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
                   <select
@@ -329,7 +474,7 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className={stepped ? "hidden" : undefined}>
                   <label className={label}>Owner</label>
                   <select aria-label="Owner" value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} className={field}>
                     <option value="">No owner</option>
@@ -355,7 +500,7 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
                 <AutoTextarea
                   value={draft.description}
                   onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                  placeholder="The steps, and anything the owner needs to do it. Start lines with 1. or - for a list."
+                  placeholder={stepped ? "Anything every step should say. Each task already says which step it is and what comes before and after." : "The steps, and anything the owner needs to do it. Start lines with 1. or - for a list."}
                   minRows={4}
                   className={field + " resize-none overflow-hidden leading-6"}
                 />
@@ -414,12 +559,27 @@ function RecurringTasks({ onClose }: { onClose: () => void }) {
                     )}
                     {(rules ?? []).map((r) => (
                       <tr key={r.id} className={"border-b border-gray-50 align-top " + (r.active ? "" : "text-gray-400")}>
-                        <td className="px-3 py-2.5 font-medium text-gray-900">{r.name}</td>
+                        <td className="px-3 py-2.5 font-medium text-gray-900">
+                          {r.name}
+                          {parseSteps(r.steps).length > 0 && (
+                            <ol className="mt-1 space-y-0.5 text-xs font-normal text-gray-500">
+                              {parseSteps(r.steps).map((s, i) => (
+                                <li key={i}>
+                                  {i + 1}. {s.name} <span className="text-gray-400">· {s.owner ?? "no owner"}, {describeStepDue(s.due)}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5">
                           {describeRule(r)}
-                          <div className="text-xs text-gray-500">{describeDue(r)}</div>
+                          <div className="text-xs text-gray-500">{parseSteps(r.steps).length ? `${parseSteps(r.steps).length} steps` : describeDue(r)}</div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5">{r.owner ?? "No owner"}</td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          {parseSteps(r.steps).length
+                            ? [...new Set(parseSteps(r.steps).map((s) => s.owner ?? "No owner"))].join(", ")
+                            : (r.owner ?? "No owner")}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-2.5">{r.active ? niceDate(nextOccurrence(r, t)) : "Paused"}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right">
                           {confirmDelete === r.id ? (

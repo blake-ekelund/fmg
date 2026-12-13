@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import clsx from "clsx";
+import { FilterIcon } from "@/components/ui/filterIcon";
 
 export type GlassOption = {
   value: string;
@@ -104,7 +105,7 @@ export default function GlassMultiSelect({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {icon}
+        {icon ?? <FilterIcon words={label} />}
         <span>{summary}</span>
         <ChevronDown
           size={14}

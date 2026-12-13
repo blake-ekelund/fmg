@@ -23,6 +23,22 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-13-task-steps",
+    date: "2026-12-13",
+    title: "Repeating tasks can have steps",
+    body:
+      "A repeating task can now be split into steps, each with its own person and due day (by business day 3, by the 15th, by the end of the month). Every step shows up as its own task and says what comes before and after it. Commissions is set up this way: A/R upload, the commission report, paying the reps, then QuickBooks.",
+    href: "/task-list",
+    linkLabel: "Open the Task List",
+  },
+  {
+    id: "2026-12-13-filter-icons",
+    date: "2026-12-13",
+    title: "Icons on every filter",
+    body:
+      "Filters across FMG now carry an icon for what they filter (people, status, store, dates, money), and it moves when you point at it. The magnifier in a search box looks about while you type, and rows settle in when a list changes.",
+  },
+  {
     id: "2026-12-13-activity-log-groups",
     date: "2026-12-13",
     title: "Activity Log: one line for a batch",

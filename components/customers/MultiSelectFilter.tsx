@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import clsx from "clsx";
+import { FilterIcon } from "@/components/ui/filterIcon";
 
 type Option = { label: string; value: string };
 
@@ -31,7 +32,8 @@ export default function MultiSelectFilter({
   /** Adds a first row that ticks every choice at once, e.g. "Missing anything". */
   allLabel?: string;
   title?: string;
-  /** Shown before the label. Give it an icon-* class (app/globals.css) and it moves on hover. */
+  /** Shown before the label. Give it an icon-* class (app/globals.css) and it moves on hover.
+      Left out, the filter picks one from its own words (components/ui/filterIcon). */
   icon?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -87,9 +89,9 @@ export default function MultiSelectFilter({
         className="glass-btn w-full"
         title={title}
       >
-        {icon}
+        {icon ?? <FilterIcon words={`${placeholder} ${noun} ${title ?? ""} ${searchPlaceholder}`} />}
         <span className="truncate">{label}</span>
-        <ChevronDown size={14} className={clsx("ml-auto opacity-60", open && "rotate-180")} />
+        <ChevronDown size={14} className={clsx("ml-auto opacity-60 transition-transform duration-200", open && "rotate-180")} />
       </button>
 
       {open && (

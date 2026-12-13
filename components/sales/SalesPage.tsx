@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { ArrowUpRight, Search } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
-import { Segmented } from "@/components/listPage";
+import { Segmented, FilterSelect } from "@/components/listPage";
 import { Trailing12MonthMatrix } from "./TTMMatrix";
 import { CHANNEL_LABEL, type MatrixMode, type SalesChannel } from "./constants";
 import {
@@ -302,7 +302,7 @@ export default function SalesPage() {
         ) : (
           <>
         <span className="text-xs text-ink-muted">ending</span>
-        <select
+        <FilterSelect
           value={month}
           aria-label="End month"
           onChange={(e) => {
@@ -316,8 +316,8 @@ export default function SalesPage() {
               {new Date(2000, i, 1).toLocaleString("en-US", { month: "long" })}
             </option>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={year}
           aria-label="End year"
           onChange={(e) => {
@@ -331,17 +331,17 @@ export default function SalesPage() {
               {y}
             </option>
           ))}
-        </select>
+        </FilterSelect>
           </>
         )}
         <span className="text-xs text-ink-muted">compared with</span>
-        <select value={cmpKind} aria-label="Compared with" onChange={(e) => pickCompare(e.target.value as CompareKind)} className="glass-input px-3">
+        <FilterSelect value={cmpKind} aria-label="Compared with" onChange={(e) => pickCompare(e.target.value as CompareKind)} className="glass-input px-3">
           {(Object.keys(COMPARE_LABEL) as CompareKind[]).map((k) => (
             <option key={k} value={k}>
               {k === "year" && range !== "custom" ? "Same months last year" : COMPARE_LABEL[k]}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         {cmpKind === "custom" ? (
           <>
             <input type="date" value={cmpDates.from} max={today} aria-label="Comparison start date" onChange={(e) => changeCompareDate("from", e.target.value)} className="glass-input px-3" />

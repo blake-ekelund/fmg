@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { FilterSelect } from "@/components/listPage";
 
 /**
  * Sage Rules (/sage-rules, System): every action Sage can take, with the
@@ -287,10 +288,10 @@ export default function SageRulesPage() {
             className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
         </div>
-        <select value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label="Which actions" className={select}>
+        <FilterSelect value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label="Which actions" className={select}>
           <option value="all">Every action</option>
           <option value="edited">Reworded ({editedCount})</option>
-        </select>
+        </FilterSelect>
       </div>
 
       <p className="text-sm text-gray-600">

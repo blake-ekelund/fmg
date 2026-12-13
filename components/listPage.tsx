@@ -12,6 +12,7 @@
 
 import { Search, X } from "lucide-react";
 import clsx from "clsx";
+import { FilterIcon } from "@/components/ui/filterIcon";
 
 /** Page wrapper padding/spacing — same as /products. */
 export const listPageCls = "space-y-3 px-4 py-4 md:px-8 md:py-5";
@@ -85,7 +86,7 @@ export function SearchBox({
 }) {
   return (
     <div className="relative min-w-[200px] max-w-[420px] flex-1">
-      <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+      <Search size={13} className={clsx("pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 transition-colors", value ? "text-sky-600" : "text-gray-400")} />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -98,12 +99,48 @@ export function SearchBox({
           type="button"
           onClick={() => onChange("")}
           aria-label="Clear search"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"
+          className="check-pop absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700"
         >
           <X size={12} />
         </button>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A plain dropdown with an icon inside it, the same as the Activity Log's
+ * filters: the icon nods when you reach for it and pops when the filter is
+ * switched on. Use it in place of <select>; it keeps the look you give it.
+ * The icon comes from `icon`, or is picked from the aria-label's words.
+ * `on` says the filter is narrowing the list (it tints the icon).
+ */
+export function FilterSelect({
+  icon,
+  on,
+  wrapClassName,
+  className,
+  style,
+  children,
+  ...rest
+}: React.SelectHTMLAttributes<HTMLSelectElement> & {
+  icon?: React.ReactNode;
+  on?: boolean;
+  wrapClassName?: string;
+}) {
+  return (
+    <label className={clsx("act-filter", rest.disabled && "opacity-50", wrapClassName)} data-on={!!on}>
+      {icon ?? (
+        <FilterIcon
+          words={`${rest["aria-label"] ?? ""} ${rest.title ?? ""}`}
+          size={14}
+          className={on ? "text-brand-600" : "text-gray-400"}
+        />
+      )}
+      <select {...rest} className={clsx("appearance-none", className)} style={{ paddingLeft: "2rem", paddingRight: "1.75rem", ...style }}>
+        {children}
+      </select>
+    </label>
   );
 }
 

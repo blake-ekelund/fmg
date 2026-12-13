@@ -7,6 +7,7 @@ import SlideOver from "@/components/ui/SlideOver";
 import PageMeta from "@/components/PageMeta";
 import { groupChats, openingQuestion } from "@/lib/assistant/sageChats";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { FilterSelect } from "@/components/listPage";
 
 /**
  * Sage Usage (owner / admin): every question the team asked Sage, newest
@@ -616,28 +617,28 @@ export default function SageUsagePage() {
             className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
           />
         </div>
-        <select value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Who asked" className={select}>
+        <FilterSelect value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Who asked" className={select}>
           <option value="all">Everyone</option>
           {people.map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
-        </select>
-        <select value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label="Which questions" className={select}>
+        </FilterSelect>
+        <FilterSelect value={show} onChange={(e) => setShow(e.target.value as Show)} aria-label="Which questions" className={select}>
           {SHOW.map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
             </option>
           ))}
-        </select>
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className={select}>
+        </FilterSelect>
+        <FilterSelect value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className={select}>
           {PERIODS.map((p) => (
             <option key={p.days} value={p.days}>
               {p.label}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         {hasChats && (
           <div className="flex shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-white text-sm font-medium" role="group" aria-label="Show the log">
             {(["chats", "questions"] as View[]).map((v) => (

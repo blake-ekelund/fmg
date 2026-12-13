@@ -126,6 +126,107 @@ export function dueDateFor(rule: RecurringRule, occurrence: string): string {
   return addDays(occurrence, Math.max(0, rule.due_days ?? 0));
 }
 
+/**
+ * A repeating task can be made of steps, each done by its own person by its
+ * own day (commissions: Julie uploads A/R, Blake builds the report, Julie
+ * pays, Julie enters it in QuickBooks). Every step becomes its own task, all
+ * added on the day the rule lands on.
+ *
+ * `due` is one of:
+ *   "bd:3"   the 3rd business day of that month
+ *   "day:15" the 15th, or the business day before when that is a day off
+ *   "eom"    the last business day of that month
+ *   "plus:2" two days after the tasks appear ("plus:0" = the same day)
+ */
+export type RuleStep = { name: string; owner: string | null; due: string; description?: string | null };
+
+/** The steps as saved, cleaned: anything without a name is dropped. */
+export function parseSteps(raw: unknown): RuleStep[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RuleStep[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    const name = typeof o.name === "string" ? o.name.trim() : "";
+    if (!name) continue;
+    const due = typeof o.due === "string" && /^(bd:\d+|day:\d+|plus:\d+|eom)$/.test(o.due) ? o.due : "plus:0";
+    const owner = typeof o.owner === "string" && o.owner.trim() ? o.owner.trim() : null;
+    const description = typeof o.description === "string" && o.description.trim() ? o.description.trim() : null;
+    out.push({ name, owner, due, description });
+  }
+  return out;
+}
+
+/** The nth business day of a month (month 1–12); the last one when the month has fewer. */
+export function businessDayOfMonth(y: number, m: number, n: number): string {
+  const last = daysIn(y, m);
+  let seen = 0;
+  let found = 1;
+  for (let d = 1; d <= last; d++) {
+    if (dayOff(y, m, d)) continue;
+    seen += 1;
+    found = d;
+    if (seen >= n) break;
+  }
+  return iso(y, m, found);
+}
+
+/** When one step is due, for the day its rule landed on. Never before that day. */
+export function stepDueDate(due: string, occurrence: string): string {
+  const [y, m] = occurrence.split("-").map(Number);
+  const [kind, raw] = due.split(":");
+  const n = Math.max(0, Number(raw) || 0);
+  let day: string;
+  if (kind === "bd") day = businessDayOfMonth(y, m, Math.max(1, n));
+  else if (kind === "eom") day = dayInMonth("last_business", y, m);
+  else if (kind === "day") {
+    let d = Math.min(Math.max(1, n), daysIn(y, m));
+    while (dayOff(y, m, d) && d > 1) d -= 1;
+    day = iso(y, m, d);
+  } else day = addDays(occurrence, n);
+  return day < occurrence ? occurrence : day;
+}
+
+/** "by business day 3", "by the 15th", "by the end of the month", "the same day". */
+export function describeStepDue(due: string): string {
+  const [kind, raw] = due.split(":");
+  const n = Number(raw) || 0;
+  if (kind === "bd") return `by business day ${Math.max(1, n)}`;
+  if (kind === "eom") return "by the end of the month";
+  if (kind === "day") return `by the ${ordinal(Math.max(1, n))}`;
+  return n <= 0 ? "the same day" : `${n} day${n === 1 ? "" : "s"} later`;
+}
+
+export type StepTask = { step: number; of: number; name: string; owner: string | null; due_date: string; description: string };
+
+const shortDate = (d: string) => {
+  const [, m, day] = d.split("-").map(Number);
+  return `${MONTHS[m - 1].slice(0, 3)} ${day}`;
+};
+
+/**
+ * The tasks one occurrence of a stepped rule adds: one per step, named by the
+ * step, each saying where it sits in the whole job and what comes before it.
+ */
+export function stepTasks(ruleName: string, ruleDescription: string | null, steps: RuleStep[], occurrence: string): StepTask[] {
+  const job = fillName(ruleName, occurrence);
+  const made = steps.map((s) => ({ name: fillName(s.name, occurrence), owner: s.owner, due_date: stepDueDate(s.due, occurrence) }));
+  return steps.map((s, i) => {
+    const lines = [`Step ${i + 1} of ${steps.length}: ${job}.`];
+    if (i > 0) {
+      const prev = made[i - 1];
+      lines.push(`Comes after step ${i}: ${prev.name} (${prev.owner ?? "no owner"}, due ${shortDate(prev.due_date)}).`);
+    }
+    if (i < steps.length - 1) {
+      const next = made[i + 1];
+      lines.push(`Next is step ${i + 2}: ${next.name} (${next.owner ?? "no owner"}, due ${shortDate(next.due_date)}).`);
+    }
+    const own = s.description ? fillName(s.description, occurrence) : ruleDescription ? fillName(ruleDescription, occurrence) : "";
+    if (own) lines.push("", own);
+    return { step: i + 1, of: steps.length, ...made[i], description: lines.join("\n") };
+  });
+}
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

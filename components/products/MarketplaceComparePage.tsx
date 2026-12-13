@@ -14,6 +14,7 @@ import MarketplaceGrid, { SitePill, STATE_WORDS, off, show } from "@/components/
 import MarketplacePhotos from "@/components/products/MarketplacePhotos";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { CompareRow, SiteListing } from "@/lib/marketplaceCompare";
+import { FilterSelect } from "@/components/listPage";
 
 /**
  * Products > Marketplaces: every product with what FMG holds set beside its
@@ -371,15 +372,15 @@ export default function MarketplaceComparePage() {
             className="glass-input w-full pl-9 pr-3 placeholder:text-ink-subtle"
           />
         </div>
-        <select value={site} onChange={(e) => {
+        <FilterSelect value={site} onChange={(e) => {
             setSite(e.target.value as "both" | SiteKey);
             setLimit(100);
           }} aria-label="Which site" className={select}>
           <option value="both">Both sites</option>
           <option value="markettime">MarketTime</option>
           <option value="faire">Faire</option>
-        </select>
-        <select value={showing} onChange={(e) => {
+        </FilterSelect>
+        <FilterSelect value={showing} onChange={(e) => {
             setShowing(e.target.value as Show);
             setLimit(100);
           }} aria-label="Which products" className={select}>
@@ -388,7 +389,7 @@ export default function MarketplaceComparePage() {
               {s.label}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         <div className="ml-auto flex shrink-0 items-center gap-2.5">
           <button
             type="button"

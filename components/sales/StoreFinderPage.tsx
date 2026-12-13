@@ -7,7 +7,7 @@ import { Download, MapPin, PackageSearch, Search, X } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
 import { useBrand } from "@/components/BrandContext";
 import { useUser } from "@/components/UserContext";
-import { ErrorBar, Pager, SkeletonRows, TableMessage, listPageCls } from "@/components/listPage";
+import { ErrorBar, Pager, SkeletonRows, TableMessage, listPageCls, FilterSelect } from "@/components/listPage";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import type { FinderStore, StoreFinderData } from "@/lib/storeFinder";
 import { STATE_CODE, STATE_NAME } from "@/lib/usStates";
@@ -311,28 +311,28 @@ export default function StoreFinderPage() {
       <div className="flex flex-wrap items-center gap-2.5">
         {box(product, setProduct, "SKU, product or fragrance", PackageSearch, "min-w-[200px] max-w-[340px]")}
         {box(place, setPlace, "Zip code, city or state", MapPin, "min-w-[200px] max-w-[300px]")}
-        <select value={months} aria-label="Ordered in" onChange={(e) => setMonths(e.target.value as Months)} className="glass-input px-3">
+        <FilterSelect value={months} aria-label="Ordered in" onChange={(e) => setMonths(e.target.value as Months)} className="glass-input px-3">
           <option value="3">Ordered in the last 90 days</option>
           <option value="6">Ordered in the last 180 days</option>
           <option value="12">Ordered in the last 12 months</option>
           <option value="24">Ordered in the last 2 years</option>
-        </select>
+        </FilterSelect>
         {origin ? (
-          <select value={radius} aria-label="Distance from the zip code" onChange={(e) => setRadius(e.target.value as Radius)} className="glass-input px-3">
+          <FilterSelect value={radius} aria-label="Distance from the zip code" onChange={(e) => setRadius(e.target.value as Radius)} className="glass-input px-3">
             {RADII.map((r) => (
               <option key={r} value={r}>
                 Within {r} miles
               </option>
             ))}
-          </select>
+          </FilterSelect>
         ) : null}
-        <select value={sort} aria-label="Sort stores" onChange={(e) => setSort(e.target.value as Sort)} className="glass-input px-3">
+        <FilterSelect value={sort} aria-label="Sort stores" onChange={(e) => setSort(e.target.value as Sort)} className="glass-input px-3">
           {(Object.keys(SORT_LABEL) as Sort[]).filter((k) => k !== "near" || origin).map((k) => (
             <option key={k} value={k}>
               {SORT_LABEL[k]}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         <button type="button" onClick={download} disabled={!rows.length} className="glass-input ml-auto inline-flex items-center gap-1.5 px-3 text-xs font-medium text-ink-secondary disabled:opacity-50" title="Download every store in this list as a spreadsheet">
           <Download size={13} /> Download
         </button>

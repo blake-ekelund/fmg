@@ -21,6 +21,7 @@ import {
   type CurrentAccount,
   type ProposedAccount,
 } from "@/lib/coa";
+import { FilterSelect } from "@/components/listPage";
 
 /* Chart of accounts workspace for the QuickBooks Desktop → Online move: the
    current QBD chart (imported from QuickBooks' Account Listing export), the
@@ -467,8 +468,9 @@ export default function ChartOfAccountsPage() {
               />
             </div>
             {tab !== "current" && (
-              <select
+              <FilterSelect
                 id="coa-status"
+                aria-label="Status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
                 className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm"
@@ -480,7 +482,7 @@ export default function ChartOfAccountsPage() {
                     {STATUS_LABEL[s]} only
                   </option>
                 ))}
-              </select>
+              </FilterSelect>
             )}
             {tab === "proposed" && canEdit && (
               <div className="ml-auto flex items-center gap-2">

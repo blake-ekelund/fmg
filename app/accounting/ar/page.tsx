@@ -7,6 +7,7 @@ import PageMeta from "@/components/PageMeta";
 import { TableSkeleton } from "@/components/Skeletons";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { AR_BUCKETS, parseArAging, pastDue, sumBuckets, type ArBuckets, type ArParsedRow, type ArRow, type ArUpload } from "@/lib/arAging";
+import { FilterSelect } from "@/components/listPage";
 
 /* What each customer owes, by age, from QuickBooks' A/R Aging Summary. Fishbowl
    only knows card payments, so QuickBooks is the one place that knows who has
@@ -167,7 +168,7 @@ export default function ArPage() {
             className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-9 pr-3 text-sm focus:border-gray-400 focus:outline-none"
           />
         </div>
-        <select
+        <FilterSelect
           value={view}
           onChange={(e) => setView(e.target.value as View)}
           aria-label="Which balances to show"
@@ -178,7 +179,7 @@ export default function ArPage() {
               {v.label}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         <p className="mr-auto text-xs text-gray-500">
           {snap?.upload
             ? `QuickBooks report as of ${longDate(snap.upload.asOf)}${snap.upload.uploadedBy ? `, uploaded by ${snap.upload.uploadedBy}` : ""}.`

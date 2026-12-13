@@ -13,7 +13,7 @@ import {
 import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import PageMeta from "@/components/PageMeta";
-import { listPageCls, selectCls, toolbarBtnCls, SearchBox } from "@/components/listPage";
+import { listPageCls, selectCls, toolbarBtnCls, SearchBox, FilterSelect } from "@/components/listPage";
 import { ListSkeleton } from "@/components/Skeletons";
 
 /* ─── Server shapes ─── */
@@ -227,7 +227,7 @@ export default function CohortsPage() {
       {/* Single-row toolbar — same header as the Catalog pages */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={query} onChange={setQuery} placeholder="Search campaigns, batches, subjects…" />
-        <select
+        <FilterSelect
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           className={selectCls}
@@ -241,7 +241,7 @@ export default function CohortsPage() {
               {a.name}
             </option>
           ))}
-        </select>
+        </FilterSelect>
         {testCount > 0 && (
           <label className={clsx(toolbarBtnCls, "cursor-pointer")}>
             <input

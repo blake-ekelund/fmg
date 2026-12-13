@@ -17,6 +17,7 @@ import {
   authHeader,
   type StoreKey,
 } from "./shared";
+import { FilterSelect } from "@/components/listPage";
 
 export type ReviewStatus = "pending" | "approved" | "rejected";
 
@@ -215,12 +216,12 @@ export default function ProductReviewsView({
           searchPlaceholder="Type a store…"
           noun="stores"
         />
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary" aria-label="Sort">
+        <FilterSelect value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="glass-input shrink-0 cursor-pointer px-3 text-sm font-medium text-ink-secondary" aria-label="Sort">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
           <option value="lowest">Lowest rating</option>
           <option value="highest">Highest rating</option>
-        </select>
+        </FilterSelect>
         <div className="ml-auto shrink-0">
           <ReviewLinksButton />
         </div>
