@@ -897,7 +897,9 @@ A log of what people ask Sage: who asked, which page they were on, what Sage did
 
 ## The page
 - A search box, then three menus: **Everyone** (pick one person), **Every question** (pick which questions to show) and the period (**Last 7 days**, **Last 30 days**, **Last 90 days**, **Last 12 months**).
-- A one-sentence summary: how many questions, from how many people, how many Sage couldn't help with, and who asked the most.
+- A switch: **By chat** (one row for each chat) or **By question** (one row for each question). Your choice is remembered on that computer.
+- **By chat** rows show when the chat started, who, the page, the first question with the next two under it, how many questions it had, everything Sage did, the worst way any question ended, how many still need a look, the chat's total cost and its thumbs. A search or filter keeps a chat when any of its questions matches. Click a row to open the chat at the first question that needs a look.
+- A one-sentence summary: how many questions, in how many chats, from how many people, how many Sage couldn't help with, and who asked the most.
 - The table, newest first: **When**, **Who**, **Page**, **Question**, **What Sage did**, **How it ended** and **Rating**. Rows worth reading are tinted.
 - **Download** saves what's showing as a spreadsheet file.
 - **Workbooks:** when Sage made someone a spreadsheet, the file shows as a button under **What Sage did** and in the open chat. Click it to download the same workbook. It is built again when you click, so a sheet that looks data up shows today's numbers. Workbooks made before this was switched on can't be shown.

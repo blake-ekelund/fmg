@@ -40,6 +40,9 @@ const NO_FILES = /\bfiles\b/i;
 /** Added by migration 20261208010000; until it is pushed the log loads without costs. */
 const COST = ", cost_usd, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens";
 const NO_COST = /cost_usd|_tokens\b/i;
+/** The chat a question belongs to (migration 20261204070000); until it is pushed the log loads question by question only. */
+const CHAT = ", chat_id";
+const NO_CHAT = /chat_id/i;
 /** What the cost estimate is worked out from (lib/assistant/sageCostEstimate.ts). */
 const EST_COLUMNS = "id, created_at, role, question, turn, tool_count, answer_chars, duration_seconds";
 
@@ -118,6 +121,7 @@ export async function GET(request: Request) {
   let canResolve = true;
   let hasFiles = true;
   let hasCost = true;
+  let hasChats = true;
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
     // A stable order (time, then id) so paging can't skip or repeat rows.
     const page = (cols: string) =>
@@ -128,11 +132,12 @@ export async function GET(request: Request) {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + PAGE - 1);
-    const cols = () => COLUMNS + (canResolve ? RESOLVED : "") + (hasFiles ? FILES : "") + (hasCost ? COST : "");
+    const cols = () => COLUMNS + (canResolve ? RESOLVED : "") + (hasFiles ? FILES : "") + (hasCost ? COST : "") + (hasChats ? CHAT : "");
     let { data, error } = await page(cols());
     // A column whose migration isn't applied yet is dropped and the page read again.
-    for (let tries = 0; error && tries < 3; tries++) {
-      if (hasCost && NO_COST.test(error.message)) hasCost = false;
+    for (let tries = 0; error && tries < 4; tries++) {
+      if (hasChats && NO_CHAT.test(error.message)) hasChats = false;
+      else if (hasCost && NO_COST.test(error.message)) hasCost = false;
       else if (hasFiles && NO_FILES.test(error.message)) hasFiles = false;
       else if (canResolve && NO_RESOLVED.test(error.message)) canResolve = false;
       else break;
@@ -165,6 +170,7 @@ export async function GET(request: Request) {
     canResolve,
     hasFiles,
     hasCost,
+    hasChats,
     estimateCheckedAgainst: estimate.basedOn,
     truncated: rows.length >= MAX_ROWS,
   });

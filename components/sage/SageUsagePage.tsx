@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Check, Download, FileSpreadsheet, Loader2, Search, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import SlideOver from "@/components/ui/SlideOver";
 import PageMeta from "@/components/PageMeta";
+import { groupChats, openingQuestion } from "@/lib/assistant/sageChats";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 /**
@@ -30,6 +31,8 @@ export type Row = {
   page_title: string | null;
   question: string;
   turn: number;
+  /** The chat it was asked in (null before whole chats were kept). */
+  chat_id?: string | null;
   tools_used: string;
   tool_count: number;
   tool_error_count: number;
@@ -408,8 +411,11 @@ export function ChatPanel({ row, onClose, onResolve }: { row: Row; onClose: () =
   );
 }
 
-/** Questions per page of the log. */
+/** Questions (or chats) per page of the log. */
 const PAGE_SIZE = 50;
+
+type View = "chats" | "questions";
+const VIEW_KEY = "fmg.sageUsage.view";
 
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
@@ -426,6 +432,17 @@ export default function SageUsagePage() {
     const asked = new URLSearchParams(window.location.search).get("show");
     if (asked && SHOW.some((s) => s.value === asked)) setShow(asked as Show);
   }, []);
+  // One row per chat, or one per question. Remembered on this computer.
+  const [view, setView] = useState<View>("chats");
+  const [hasChats, setHasChats] = useState(true);
+  useEffect(() => {
+    const saved = window.localStorage.getItem(VIEW_KEY);
+    if (saved === "questions" || saved === "chats") setView(saved);
+  }, []);
+  const pickView = (v: View) => {
+    setView(v);
+    window.localStorage.setItem(VIEW_KEY, v);
+  };
   const [page, setPage] = useState(0);
   // The row whose chat is open; kept while the panel slides shut.
   const [openRow, setOpenRow] = useState<Row | null>(null);
@@ -464,13 +481,14 @@ export default function SageUsagePage() {
           cache: "no-store",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; hasFiles?: boolean; hasCost?: boolean; estimateCheckedAgainst?: number; error?: string } | null;
+        const json = (await res.json().catch(() => null)) as { ready?: boolean; rows?: Row[]; canResolve?: boolean; hasFiles?: boolean; hasCost?: boolean; hasChats?: boolean; estimateCheckedAgainst?: number; error?: string } | null;
         if (!live) return;
         if (!res.ok || !json) throw new Error(json?.error ?? "The usage log couldn't load. Refresh the page to try again.");
         setReady(json.ready !== false);
         setCanResolve(json.canResolve === true);
         setHasFiles(json.hasFiles !== false);
         setHasCost(json.hasCost !== false);
+        setHasChats(json.hasChats !== false);
         setEstChecked(Number(json.estimateCheckedAgainst) || 0);
         setRows(json.rows ?? []);
       } catch (e) {
@@ -485,7 +503,7 @@ export default function SageUsagePage() {
   }, [days]);
 
   // A new search or filter starts again at the first page.
-  useEffect(() => setPage(0), [query, person, show, days]);
+  useEffect(() => setPage(0), [query, person, show, days, view]);
 
   const all = useMemo(() => rows ?? [], [rows]);
   const people = useMemo(
@@ -508,6 +526,14 @@ export default function SageUsagePage() {
     });
   }, [all, query, person, show]);
 
+  // Chat by chat: a chat shows when any of its questions passes the filters.
+  const byChat = view === "chats" && hasChats;
+  const chats = useMemo(() => groupChats(all), [all]);
+  const filteredChats = useMemo(() => {
+    const keep = new Set(filtered.map((r) => r.id));
+    return chats.filter((c) => c.questions.some((r) => keep.has(r.id)));
+  }, [chats, filtered]);
+
   /* One sentence instead of a row of tiles: the same facts, read once. */
   const summary = useMemo(() => {
     if (!all.length) return null;
@@ -522,10 +548,10 @@ export default function SageUsagePage() {
     const spent = totalCost(all);
     const top = [...byPerson.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `${n} ${c}`);
     return {
-      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.${books ? ` Sage made ${books} ${books === 1 ? "workbook" : "workbooks"}.` : ""}${spent.counted ? ` Cost: ${spent.estimated > 0 ? "about " : ""}${money(spent.total)}${spent.estimated > 0 ? ` (${money(spent.estimated)} of it estimated)` : ""}, ${money(spent.total / spent.counted)} a question on average.` : ""}`,
+      line: `${all.length.toLocaleString()} ${all.length === 1 ? "question" : "questions"}${hasChats ? ` in ${chats.length.toLocaleString()} ${chats.length === 1 ? "chat" : "chats"}` : ""} from ${askers} ${askers === 1 ? "person" : "people"}. Sage couldn't help with ${missed}, ${broke} broke, ${down} marked not helpful and ${up} marked helpful.${books ? ` Sage made ${books} ${books === 1 ? "workbook" : "workbooks"}.` : ""}${spent.counted ? ` Cost: ${spent.estimated > 0 ? "about " : ""}${money(spent.total)}${spent.estimated > 0 ? ` (${money(spent.estimated)} of it estimated)` : ""}, ${money(spent.total / spent.counted)} a question on average.` : ""}`,
       who: top.join(" · "),
     };
-  }, [all]);
+  }, [all, chats, hasChats]);
 
   function download() {
     const head = ["When", "Who", "Role", "Page", "Question", "Follow-up", "What Sage did", "Workbooks", "How it ended", "Seconds", "Cost", "Cost is", "Rating", "Resolved"];
@@ -560,9 +586,11 @@ export default function SageUsagePage() {
 
   const loading = rows === null;
   // Marking questions resolved can shrink a filtered list, so never sit past its last page.
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const listed = byChat ? filteredChats.length : filtered.length;
+  const totalPages = Math.max(1, Math.ceil(listed / PAGE_SIZE));
   const current = Math.min(page, totalPages - 1);
-  const shown = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const shown = byChat ? [] : filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const shownChats = byChat ? filteredChats.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE) : [];
   const pageButton =
     "rounded-lg border border-gray-200 bg-white px-4 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-50 disabled:cursor-default disabled:opacity-30";
   const turnPage = (to: number) => {
@@ -610,6 +638,21 @@ export default function SageUsagePage() {
             </option>
           ))}
         </select>
+        {hasChats && (
+          <div className="flex shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-white text-sm font-medium" role="group" aria-label="Show the log">
+            {(["chats", "questions"] as View[]).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => pickView(v)}
+                className={clsx("px-3 py-1.5 transition", view === v ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-50")}
+              >
+                {v === "chats" ? "By chat" : "By question"}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <button
             type="button"
@@ -655,7 +698,7 @@ export default function SageUsagePage() {
               <th className="px-3 py-2.5 font-semibold">When</th>
               <th className="px-3 py-2.5 font-semibold">Who</th>
               <th className="px-3 py-2.5 font-semibold">Page</th>
-              <th className="px-3 py-2.5 font-semibold">Question</th>
+              <th className="px-3 py-2.5 font-semibold">{byChat ? "Chat" : "Question"}</th>
               <th className="px-3 py-2.5 font-semibold">What Sage did</th>
               <th className="px-3 py-2.5 font-semibold">How it ended</th>
               <th className="px-3 py-2.5 text-right font-semibold">Cost</th>
@@ -673,6 +716,96 @@ export default function SageUsagePage() {
                   ))}
                 </tr>
               ))}
+            {!loading &&
+              shownChats.map((c) => {
+                const first = c.questions[0];
+                const n = c.questions.length;
+                const did = [...new Set(c.questions.flatMap((r) => whatSageDid(r).split(", ")))];
+                const pages = [...new Set(c.questions.map((r) => r.page_title || r.pathname || "—"))];
+                const seconds = c.questions.reduce((t, r) => t + Number(r.duration_seconds || 0), 0);
+                return (
+                  <tr
+                    key={c.key}
+                    onClick={() => {
+                      setOpenRow(openingQuestion(c));
+                      setChatOpen(true);
+                    }}
+                    className={clsx(
+                      "cursor-pointer border-b border-gray-50 align-top transition hover:bg-gray-50",
+                      c.needsLook > 0 && "bg-amber-50/40 hover:bg-amber-50",
+                    )}
+                  >
+                    <td className="whitespace-nowrap px-3 py-2.5 text-gray-600">{when(c.startedAt)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div className="font-medium text-gray-900">{first.user_name || "Unknown"}</div>
+                      {first.role && <div className="text-xs capitalize text-gray-500">{first.role}</div>}
+                    </td>
+                    <td className="max-w-[180px] px-3 py-2.5 text-gray-600">
+                      <div className="truncate" title={pages.join(", ")}>
+                        {pages[0]}
+                      </div>
+                      {pages.length > 1 && <div className="text-xs text-gray-400">and {pages.length - 1} more</div>}
+                    </td>
+                    <td className="min-w-[280px] max-w-[520px] px-3 py-2.5 text-gray-900">
+                      <button type="button" className="line-clamp-2 whitespace-pre-wrap text-left" title="Open the full chat">
+                        {first.question}
+                      </button>
+                      {c.questions.slice(1, 3).map((r) => (
+                        <div key={r.id} className="mt-0.5 truncate text-xs text-gray-500">
+                          then: {r.question}
+                        </div>
+                      ))}
+                      <div className="mt-0.5 text-xs font-medium text-gray-500">
+                        {n === 1 ? "1 question" : `${n} questions`}
+                        {n > 3 ? ` (${n - 3} more not shown)` : ""}
+                      </div>
+                    </td>
+                    <td className="max-w-[240px] px-3 py-2.5 text-gray-600">
+                      {did.slice(0, 4).join(", ")}
+                      {did.length > 4 ? `, and ${did.length - 4} more` : ""}
+                      {c.workbooks > 0 && (
+                        <div className="mt-0.5 text-xs text-gray-500">{c.workbooks === 1 ? "1 workbook" : `${c.workbooks} workbooks`}</div>
+                      )}
+                      <div className="mt-0.5 text-xs text-gray-400">{Math.round(seconds)} sec in all</div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <OutcomePill outcome={c.outcome} />
+                      {c.fellShort > 0 && (
+                        <div className={clsx("mt-1 text-xs font-medium", c.needsLook > 0 ? "text-amber-700" : "text-emerald-700")}>
+                          {c.needsLook > 0
+                            ? `${c.needsLook} of ${n} ${c.needsLook === 1 ? "needs" : "need"} a look`
+                            : `${c.fellShort} fell short, resolved`}
+                        </div>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-gray-700">
+                      {c.costCounted > 0 ? (
+                        <span className={c.costEstimated > 0 ? "text-gray-500" : undefined} title={c.costEstimated > 0 ? EST_TITLE : undefined}>
+                          {c.costEstimated > 0 ? "~" : ""}
+                          {money(c.cost)}
+                        </span>
+                      ) : (
+                        <span className="text-gray-300">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-center">
+                      {c.up + c.down === 0 && <span className="text-gray-300">—</span>}
+                      {c.up > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-emerald-600">
+                          <ThumbsUp size={14} aria-label="Helpful" />
+                          {c.up > 1 && <span className="text-xs">{c.up}</span>}
+                        </span>
+                      )}
+                      {c.down > 0 && (
+                        <span className="ml-1 inline-flex items-center gap-0.5 text-red-600">
+                          <ThumbsDown size={14} aria-label="Not helpful" />
+                          {c.down > 1 && <span className="text-xs">{c.down}</span>}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             {!loading &&
               shown.map((r) => (
                 <tr
@@ -748,13 +881,13 @@ export default function SageUsagePage() {
           </tbody>
         </table>
 
-        {!loading && !filtered.length && (
+        {!loading && !listed && (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <div className="mb-3 rounded-full bg-gray-100 p-3">
               <Search size={18} className="text-gray-400" />
             </div>
             <p className="text-sm font-medium text-gray-900">
-              {all.length ? "No questions match those filters" : "No questions in this period yet"}
+              {all.length ? `No ${byChat ? "chats" : "questions"} match those filters` : "No questions in this period yet"}
             </p>
             <p className="mt-1 max-w-sm text-sm text-gray-500">
               {all.length
@@ -765,12 +898,18 @@ export default function SageUsagePage() {
         )}
       </div>
 
-      {!loading && filtered.length > 0 && (
+      {!loading && listed > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
           <span className="tabular-nums">
-            Showing {(current * PAGE_SIZE + 1).toLocaleString()}–{(current * PAGE_SIZE + shown.length).toLocaleString()} of{" "}
-            {filtered.length.toLocaleString()}
-            {filtered.length !== all.length ? ` (${all.length.toLocaleString()} in this period)` : ""}
+            Showing {(current * PAGE_SIZE + 1).toLocaleString()}–{(current * PAGE_SIZE + (byChat ? shownChats.length : shown.length)).toLocaleString()} of{" "}
+            {listed.toLocaleString()} {byChat ? (listed === 1 ? "chat" : "chats") : listed === 1 ? "question" : "questions"}
+            {byChat
+              ? filteredChats.length !== chats.length
+                ? ` (${chats.length.toLocaleString()} in this period)`
+                : ""
+              : filtered.length !== all.length
+                ? ` (${all.length.toLocaleString()} in this period)`
+                : ""}
           </span>
           {totalPages > 1 && (
             <div className="flex items-center gap-2">
@@ -790,7 +929,7 @@ export default function SageUsagePage() {
 
       <p className="text-xs text-gray-500">
         &ldquo;Couldn&apos;t help&rdquo; is judged from Sage&apos;s wording, so treat it as a pointer rather than an exact count.
-        Click a question to read the whole chat. Mark resolved takes a question off Needs a look and off the dashboard card. Answers are kept from December 4, 2026; earlier questions have none.
+        By chat shows one row for each chat, with its questions, total cost and whether any part fell short; By question shows every question on its own row. A filter keeps a chat when any of its questions matches. Click a row to read the whole chat. Mark resolved takes a question off Needs a look and off the dashboard card. Answers are kept from December 4, 2026; earlier questions have none.
         A workbook Sage made shows under what Sage did; click it to download. It is built again when you click, so a sheet
         that looks data up shows today&apos;s numbers. Workbooks made before this was switched on can&apos;t be shown.
         Cost is what Sage&apos;s own thinking and writing was billed for that question; open a chat to see its total. A
