@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import PageMeta from "@/components/PageMeta";
+import { FilterSelect } from "@/components/listPage";
 import { useUser, type UserRole } from "@/components/UserContext";
 import { getAllowedPaths } from "@/components/navConfig";
 import { WHATS_NEW, WHATS_NEW_SEEN_EVENT, WHATS_NEW_SEEN_KEY, type WhatsNewEntry } from "@/lib/whatsNew";
@@ -26,8 +27,8 @@ import { WHATS_NEW, WHATS_NEW_SEEN_EVENT, WHATS_NEW_SEEN_KEY, type WhatsNewEntry
 /**
  * What's new: the portal's release notes as a page (it used to be a small
  * dialog off the top-bar ? menu). Everything in lib/whatsNew.ts that this
- * role can open, newest first, grouped by month and day, with a search and an
- * area filter, `PAGE_SIZE` to a page. Entries added since this browser last opened the page are
+ * role can open, newest first, grouped by month and day, with a search, a
+ * When filter (the last so many days, or between two dates) and an area filter, `PAGE_SIZE` to a page. Entries added since this browser last opened the page are
  * marked New; opening the page clears the dot on the ? icon.
  */
 
@@ -64,6 +65,22 @@ function areaOf(e: WhatsNewEntry): Area {
   return AREA_BY_KEY.get(key)!;
 }
 
+/** The When filter: the last so many days (today counts as one), or two dates. */
+const WHEN = [
+  { key: "all", label: "Any time" },
+  { key: "1", label: "Today" },
+  { key: "7", label: "Last 7 days" },
+  { key: "30", label: "Last 30 days" },
+  { key: "90", label: "Last 90 days" },
+  { key: "custom", label: "Between two dates…" },
+];
+const ymdOf = (d: Date) => d.toLocaleDateString("en-CA");
+const daysBack = (today: string, n: number) => {
+  const d = new Date(`${today}T12:00:00`);
+  d.setDate(d.getDate() - (n - 1));
+  return ymdOf(d);
+};
+
 /** Updates to a page. */
 const PAGE_SIZE = 15;
 
@@ -89,6 +106,10 @@ export default function WhatsNewPage() {
 export function WhatsNewView({ role }: { role: UserRole | null }) {
   const [query, setQuery] = useState("");
   const [area, setArea] = useState("all");
+  const [when, setWhen] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [today] = useState(() => ymdOf(new Date()));
   // The page is remembered against the search + area it belongs to, so changing either starts again at page 1.
   const [pg, setPg] = useState<{ of: string; n: number }>({ of: "", n: 0 });
   // Ids that were added since this browser last opened What's new.
@@ -120,12 +141,22 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
     window.dispatchEvent(new Event(WHATS_NEW_SEEN_EVENT));
   }, [entries]);
 
+  // The dates the When filter keeps, as yyyy-mm-dd ("" = open on that side).
+  const [since, until] = when === "all" ? ["", ""] : when === "custom" ? (from && to && from > to ? [to, from] : [from, to]) : [daysBack(today, Number(when)), ""];
+  const inDates = (e: WhatsNewEntry) => (!since || e.date >= since) && (!until || e.date <= until);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return entries.filter((e) => (area === "all" || e.area.key === area) && (!q || `${e.title} ${e.body} ${e.area.label}`.toLowerCase().includes(q)));
-  }, [entries, query, area]);
+    return entries.filter(
+      (e) =>
+        (area === "all" || e.area.key === area) &&
+        (!since || e.date >= since) &&
+        (!until || e.date <= until) &&
+        (!q || `${e.title} ${e.body} ${e.area.label}`.toLowerCase().includes(q)),
+    );
+  }, [entries, query, area, since, until]);
 
-  const pageOf = `${area}|${query.trim().toLowerCase()}`;
+  const pageOf = `${area}|${since}|${until}|${query.trim().toLowerCase()}`;
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = pg.of === pageOf ? Math.min(pg.n, pageCount - 1) : 0;
   const onPage = useMemo(() => filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), [filtered, page]);
@@ -160,9 +191,13 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
 
   const areaCounts = useMemo(() => {
     const c = new Map<string, number>();
-    for (const e of entries) c.set(e.area.key, (c.get(e.area.key) ?? 0) + 1);
+    // Counts follow the When filter, so they say what a click would show.
+    const dated = entries.filter((e) => (!since || e.date >= since) && (!until || e.date <= until));
+    for (const e of entries) c.set(e.area.key, 0);
+    for (const e of dated) c.set(e.area.key, (c.get(e.area.key) ?? 0) + 1);
     return AREAS.filter((a) => c.has(a.key)).map((a) => ({ ...a, count: c.get(a.key)! }));
-  }, [entries]);
+  }, [entries, since, until]);
+  const datedTotal = entries.filter(inDates).length;
 
   const total = entries.length;
   const first = entries[entries.length - 1]?.date;
@@ -235,7 +270,8 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
                       onClick={() => {
                         setArea("all");
                         setQuery("");
-                        setPg({ of: "all|", n: 0 });
+                        setWhen("all");
+                        setPg({ of: "all|||", n: 0 });
                         setTimeout(() => jump(`wn-${e.id}`), 0);
                       }}
                       className="group flex w-full items-start gap-3 py-3 text-left"
@@ -266,8 +302,44 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
             />
           </div>
 
+          <div className="mt-3 space-y-2">
+            <FilterSelect
+              aria-label="When"
+              value={when}
+              on={when !== "all"}
+              onChange={(e) => setWhen(e.target.value)}
+              wrapClassName="!flex w-full"
+              className="w-full rounded-lg border border-line bg-surface py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand-200"
+            >
+              {WHEN.map((w) => (
+                <option key={w.key} value={w.key}>
+                  {w.label}
+                </option>
+              ))}
+            </FilterSelect>
+            {when === "custom" && (
+              <div className="check-pop grid grid-cols-2 gap-2">
+                {[
+                  { label: "From", value: from, set: setFrom },
+                  { label: "To", value: to, set: setTo },
+                ].map((d) => (
+                  <label key={d.label} className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-subtle">
+                    {d.label}
+                    <input
+                      type="date"
+                      value={d.value}
+                      max={today}
+                      onChange={(e) => d.set(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-sm font-normal normal-case tracking-normal text-ink focus:outline-none focus:ring-2 focus:ring-brand-200"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
           <nav aria-label="Filter by area" className="mt-5 flex gap-1.5 overflow-x-auto pb-1 md:block md:space-y-0.5 md:overflow-visible md:pb-0">
-            {[{ key: "all", label: "Everything", icon: null as LucideIcon | null, count: total }, ...areaCounts].map((a) => {
+            {[{ key: "all", label: "Everything", icon: null as LucideIcon | null, count: datedTotal }, ...areaCounts].map((a) => {
               const Icon = a.icon;
               const on = area === a.key;
               return (
@@ -314,11 +386,14 @@ export function WhatsNewView({ role }: { role: UserRole | null }) {
           {filtered.length === 0 && (
             <div className="rounded-2xl border border-dashed border-line-strong px-6 py-14 text-center">
               <p className="text-base font-medium text-ink">No updates match that</p>
-              <p className="mt-1 text-sm text-ink-muted">Clear the search or choose Everything to see the full list.</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                {when !== "all" && !query.trim() && area === "all" ? "Nothing was added in those dates. Pick a longer stretch or Any time." : "Clear the search, pick Any time or choose Everything to see the full list."}
+              </p>
               <button
                 type="button"
                 onClick={() => {
                   setQuery("");
+                  setWhen("all");
                   setArea("all");
                 }}
                 className="mt-4 rounded-lg bg-brand-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-800"
