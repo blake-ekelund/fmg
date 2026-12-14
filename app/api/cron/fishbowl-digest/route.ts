@@ -14,7 +14,7 @@ export const maxDuration = 60;
  *
  * Twice-daily internal digest: emails Blake the list of sales orders that
  * still need to be keyed into Fishbowl (fishbowl_entered_at IS NULL, not
- * cancelled). Sends from the first connected Outlook account via Graph —
+ * cancelled, not archived on the Orders page). Sends from the first connected Outlook account via Graph —
  * the same sender the automations cron falls back to.
  *
  * Scheduling: Vercel crons run in UTC, and Eastern shifts with DST, so
@@ -132,13 +132,17 @@ export async function GET(request: Request) {
     );
   }
 
-  const { data, error } = await admin
-    .from("orders")
-    .select(
-      "id, number, store, channel, business_name, contact_name, email, total, created_at, fishbowl_entered_at, status, payment_status",
-    )
-    .is("fishbowl_entered_at", null)
-    .order("created_at", { ascending: true });
+  const COLUMNS =
+    "id, number, store, channel, business_name, contact_name, email, total, created_at, fishbowl_entered_at, status, payment_status";
+  const read = (withArchive: boolean) => {
+    const q = admin.from("orders").select(COLUMNS).is("fishbowl_entered_at", null);
+    // An order someone archived on the Orders page is dealt with: nobody
+    // needs to be told about it again.
+    return (withArchive ? q.is("archived_at", null) : q).order("created_at", { ascending: true });
+  };
+  let { data, error } = await read(true);
+  // A database without the archive column yet has nothing archived.
+  if (error && /archived_at/i.test(error.message)) ({ data, error } = await read(false));
 
   if (error) {
     // Most likely the wholesale migration hasn't been run yet (no
@@ -151,7 +155,7 @@ export async function GET(request: Request) {
   // unpaid D2C row is an abandoned checkout — the estimate sweep never pushes
   // those, so they don't belong in the digest either. Filtering in JS keeps
   // null-status rows, which a PostgREST `neq` filter would wrongly drop.
-  const orders = ((data ?? []) as StorefrontOrder[]).filter(
+  const orders = ((data ?? []) as unknown as StorefrontOrder[]).filter(
     (o) =>
       o.status !== "cancelled" &&
       (o.channel === "wholesale" || o.payment_status === "paid"),
