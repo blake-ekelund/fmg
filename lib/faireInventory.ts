@@ -681,6 +681,23 @@ export async function patchFaireVariantPrices(variantId: string, prices: unknown
   if (bad) throw new Error(`Faire wouldn't take the price: ${bad.error_code ?? ""} ${bad.message ?? ""}`.trim());
 }
 
+/**
+ * DELETE /products/{id}, or one variant of it. Faire marks it DELETED and takes
+ * it off the site; nothing documented brings it back. A product's last variant
+ * can't be deleted on its own: delete the product. Already gone counts as done.
+ */
+export async function deleteFaireListing(productId: string, variantId?: string): Promise<void> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const path = `/products/${encodeURIComponent(productId)}${variantId ? `/variants/${encodeURIComponent(variantId)}` : ""}`;
+  const res = await fetch(`${BASE}${path}`, {
+    method: "DELETE",
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Faire DELETE product failed (${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`);
+}
+
 /** DELETE /products/{id}/images/{image_id}: take one image off a product. Returns the HTTP status. */
 export async function deleteFaireProductImage(productId: string, imageId: string): Promise<number> {
   const token = faireToken();

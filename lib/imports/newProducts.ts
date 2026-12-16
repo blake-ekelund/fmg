@@ -53,7 +53,8 @@ async function copyPhotos(from: string, to: string) {
   );
 }
 
-async function dropProduct(part: string) {
+/** Take a product, its copy and its photo links out of the portal. The photo files stay. */
+export async function dropProduct(part: string) {
   await must(supabaseServer.from("media_kit_assets").delete().eq("part", part));
   await must(supabaseServer.from("media_kit_products").delete().eq("part", part));
   await must(supabaseServer.from("inventory_products").delete().eq("part", part));

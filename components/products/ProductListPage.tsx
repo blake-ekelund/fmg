@@ -21,6 +21,7 @@ import {
   Loader2,
   RotateCcw,
   Copy,
+  Trash2,
   Download,
   ExternalLink,
   Globe,
@@ -38,9 +39,11 @@ import CreateProductModal from "./CreateProductModal";
 import CopyProductsModal from "./CopyProductsModal";
 import DuplicateProductModal from "./DuplicateProductModal";
 import PublishModal from "./PublishModal";
+import RemoveProductsModal, { type RemoveMode } from "./RemoveProductsModal";
 import { downloadProductSheet } from "./productApi";
 import { REQUIRED_PHOTO_TAGS } from "./photoTags";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
+import { useUser } from "@/components/UserContext";
 import { Pager } from "@/components/listPage";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
 import type { CompareRow, SiteListing } from "@/lib/marketplaceCompare";
@@ -150,6 +153,8 @@ export default function ProductListPage() {
   const router = useRouter();
   const { brand } = useBrand();
   const canEdit = useCanEditCatalog(); // customer care looks products up, never changes them
+  const { profile } = useUser();
+  const canDelete = profile?.access === "owner" || profile?.access === "admin";
 
   /* The file people fill in to add several products at once (Sage reads it back). */
   const [gettingTemplate, setGettingTemplate] = useState(false);
@@ -186,7 +191,7 @@ export default function ProductListPage() {
   const [copying, setCopying] = useState<Product[] | null>(null);
   const [duplicating, setDuplicating] = useState<Product | null>(null);
   const [publishing, setPublishing] = useState<Product[] | null>(null);
-  const [archiving, setArchiving] = useState<Product[] | null>(null);
+  const [removing, setRemoving] = useState<{ mode: RemoveMode; list: Product[] } | null>(null);
   const [working, setWorking] = useState(false);
   const [bulkNote, setBulkNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -440,24 +445,6 @@ export default function ProductListPage() {
     loadMedia();
   }, []);
 
-  /* ─── Toggle forecast ─── */
-
-  async function toggleForecast(part: string, value: boolean) {
-    if (!canEdit) return;
-    // Archiving also drops the product to Draft so it leaves the storefronts.
-    // (A DB trigger enforces the same rule for every other write path.)
-    const patch: Partial<Product> = value
-      ? { is_forecasted: true }
-      : { is_forecasted: false, storefront_channel: "off" };
-    setProducts((prev) =>
-      prev.map((p) => (p.part === part ? { ...p, ...patch } : p))
-    );
-    await supabase
-      .from("inventory_products")
-      .update(patch)
-      .eq("part", part);
-  }
-
   /* ─── Trend per product ─── */
 
   function getTrend(part: string): Trend {
@@ -665,30 +652,35 @@ export default function ProductListPage() {
     lastTick.current = part;
   }
 
-  async function setArchived(list: Product[], archived: boolean) {
+  async function restore(list: Product[]) {
+    if (!canEdit) return;
     setWorking(true);
     setBulkNote(null);
-    // The same change the Forecast column makes: archived also means off our stores.
-    const patch: Partial<Product> = archived ? { is_forecasted: false, storefront_channel: "off" } : { is_forecasted: true };
     const parts = list.map((p) => p.part);
     const saved: string[] = [];
     let failed: string | null = null;
     for (let i = 0; i < parts.length && !failed; i += 100) {
       const chunk = parts.slice(i, i + 100);
-      const { error } = await supabase.from("inventory_products").update(patch).in("part", chunk);
+      const { error } = await supabase.from("inventory_products").update({ is_forecasted: true }).in("part", chunk);
       if (error) failed = error.message;
       else saved.push(...chunk);
     }
-    setProducts((prev) => prev.map((p) => (saved.includes(p.part) ? { ...p, ...patch } : p)));
+    setProducts((prev) => prev.map((p) => (saved.includes(p.part) ? { ...p, is_forecasted: true } : p)));
     setWorking(false);
-    setArchiving(null);
     setSelected((cur) => new Set([...cur].filter((x) => !saved.includes(x))));
     const n = (x: number) => `${x} ${x === 1 ? "product" : "products"}`;
     setBulkNote(
       failed
-        ? { tone: "error", text: `${saved.length ? `${n(saved.length)} saved, but the rest weren't` : "Nothing was saved"}: ${failed}` }
-        : { tone: "ok", text: `${n(saved.length)} ${archived ? "archived" : "restored"}.` },
+        ? { tone: "error", text: `${saved.length ? `${n(saved.length)} restored, but the rest weren't` : "Nothing was restored"}: ${failed}` }
+        : { tone: "ok", text: `${n(saved.length)} restored. Faire gets the stock count back at the next sync. Use "Publish / take down" to put ${saved.length === 1 ? "it" : "them"} back on our stores and MarketTime.` },
     );
+  }
+
+  /** Products that were just archived or deleted. */
+  function removed(mode: RemoveMode, parts: string[]) {
+    const gone = new Set(parts);
+    setProducts((prev) => (mode === "delete" ? prev.filter((p) => !gone.has(p.part)) : prev.map((p) => (gone.has(p.part) ? { ...p, is_forecasted: false, storefront_channel: "off" } : p))));
+    setSelected((cur) => new Set([...cur].filter((x) => !gone.has(x))));
   }
 
   async function saveChannel(part: string, channel: NonNullable<Product["storefront_channel"]>) {
@@ -742,11 +734,16 @@ export default function ProductListPage() {
         : []),
       { key: "download", label: "Download details", icon: Download, run: () => void download(list.map((p) => p.part)) },
       ...(canEdit && current.length
-        ? [{ key: "archive", label: archived.length ? `Archive ${current.length}` : "Archive", icon: Archive, run: () => setArchiving(current) }]
+        ? [{ key: "archive", label: archived.length ? `Archive ${current.length}` : "Archive", icon: Archive, run: () => setRemoving({ mode: "archive", list: current }) }]
         : []),
       ...(canEdit && archived.length
-        ? [{ key: "restore", label: current.length ? `Restore ${archived.length}` : "Restore", icon: PackageCheck, run: () => void setArchived(archived, false) }]
+        ? [{ key: "restore", label: current.length ? `Restore ${archived.length}` : "Restore", icon: PackageCheck, run: () => void restore(archived) }]
         : []),
+      // Archived before archiving did this, or a site didn't take it at the time.
+      ...(canEdit && archived.length && !current.length
+        ? [{ key: "off", label: "Turn off on MarketTime / Faire", icon: Archive, run: () => setRemoving({ mode: "archive" as const, list: archived }) }]
+        : []),
+      ...(canDelete ? [{ key: "delete", label: "Delete…", icon: Trash2, run: atMost(50, "Delete", () => setRemoving({ mode: "delete", list })) }] : []),
     ];
   }
 
@@ -1100,7 +1097,7 @@ export default function ProductListPage() {
                     <button
                       disabled={!canEdit}
                       onClick={() =>
-                        toggleForecast(p.part, !p.is_forecasted)
+                        p.is_forecasted ? setRemoving({ mode: "archive", list: [p] }) : void restore([p])
                       }
                       className={clsx(
                         "inline-flex items-center justify-center rounded-md p-1 transition",
@@ -1110,8 +1107,8 @@ export default function ProductListPage() {
                       )}
                       title={
                         p.is_forecasted
-                          ? "Remove from forecast"
-                          : "Add to forecast"
+                          ? "Archive"
+                          : "Restore"
                       }
                     >
                       {p.is_forecasted ? (
@@ -1213,33 +1210,16 @@ export default function ProductListPage() {
           onChanged={() => setListingReads((n) => n + 1)}
         />
       ) : null}
-      {archiving ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-          <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={working ? undefined : () => setArchiving(null)} />
-          <div role="alertdialog" aria-modal="true" aria-labelledby="archive-title" className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
-            <h2 id="archive-title" className="text-base font-semibold text-gray-900">
-              Archive {archiving.length === 1 ? archiving[0].part : `${archiving.length} products`}?
-            </h2>
-            <p className="mt-2 text-sm text-gray-600">
-              This takes {archiving.length === 1 ? "it" : "them"} off the Sassy and Natural Inspirations stores and out of the forecast. You can restore later, but you&apos;ll
-              need to publish again. MarketTime and Faire listings stay up: take those down with &ldquo;Publish / take down&rdquo;.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setArchiving(null)} disabled={working} className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void setArchived(archiving, true)}
-                disabled={working}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-40"
-              >
-                {working ? <Loader2 size={13} className="animate-spin" /> : <Archive size={13} />}
-                Archive
-              </button>
-            </div>
-          </div>
-        </div>
+      {removing ? (
+        <RemoveProductsModal
+          mode={removing.mode}
+          products={removing.list.map((p) => ({ part: p.part, name: nameOf(p), archived: !p.is_forecasted }))}
+          onClose={() => {
+            setRemoving(null);
+            setListingReads((n) => n + 1);
+          }}
+          onDone={(parts) => removed(removing.mode, parts)}
+        />
       ) : null}
     </div>
   );

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-16-delete-products",
+    date: "2026-12-16",
+    title: "Delete products, and archive them everywhere",
+    body:
+      "Archiving a product now also makes it unavailable on MarketTime and out of stock on Faire. Owners and admins can delete products for good, which deletes their MarketTime and Faire listings too. Right-click a product, or tick several.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-16-where-its-live",
     date: "2026-12-16",
     title: "Copy, publish and archive many products at once",

@@ -4,8 +4,9 @@
  * existing listing SAYS stays in lib/marketplacePush.ts.
  *
  * Everything here is one person's click on the Marketplaces tab. Like a push:
- * logged before the site is touched, read back after. Nothing is ever deleted.
- * Taking a listing down hides it, and it can go back up with its reviews.
+ * logged before the site is touched, read back after. Taking a listing down
+ * hides it, and it can go back up with its reviews. Listings are only deleted
+ * by deleteListings, when the product itself is deleted (lib/productRemoval.ts).
  *
  * A new listing goes: create hidden → read back → add photos → switch on. If
  * anything before the last step isn't clean, it stays hidden and says why.
@@ -15,12 +16,15 @@ import { markettimeIdentity } from "@/lib/markettime";
 import { faireHitsBySku, forgetMarketplaceCompare, loadFmg, plainText } from "@/lib/marketplaceCompare";
 import {
   createFaireProduct,
+  deleteFaireListing,
   faireInventoryConfigured,
   getFaireProductRaw,
   levelsForSkus,
   listFaireProductsRaw,
   loadPointBStock,
   patchFaireProduct,
+  pushInventoryByVariantIds,
+  readFaireInventoryByVariantIds,
 } from "@/lib/faireInventory";
 import {
   createMarketTimeItem,
@@ -220,8 +224,8 @@ function newListingPlan(site: PushSite, sku: string, read: Read, catalog: Catalo
 
 const WORD: Record<ListingState, string> = { none: "Not listed", hidden: "Hidden", live: "Live", ended: "Discontinued" };
 /** A log line for a listing as a whole. It isn't a field, so it can't be undone like one: the checklist is its undo. */
-const listingChange = (label: string, from: ListingState, to: ListingState): LoggedChange =>
-  ({ field: "listing", label, kind: "text", from: WORD[from], to: WORD[to] }) as unknown as LoggedChange;
+const listingChange = (label: string, from: ListingState, to: ListingState | "Out of stock" | "Deleted"): LoggedChange =>
+  ({ field: "listing", label, kind: "text", from: WORD[from], to: to in WORD ? WORD[to as ListingState] : to }) as unknown as LoggedChange;
 
 const logRow = (site: PushSite, sku: string, title: string, ref: ListingRef | Rec, change: LoggedChange, user: Who): Rec => ({
   user_id: user.id,
@@ -376,4 +380,151 @@ export async function setListing(input: {
   } finally {
     forgetMarketplaceCompare();
   }
+}
+
+/* ── When the product itself is archived or deleted ───────────────────── */
+
+/** One listing of a product. A SKU can have more than one (a Faire refill beside the original). */
+type Holding = { site: PushSite; sku: string; title: string; state: ListingState; item?: MtItem; product?: Rec; variant?: Rec };
+export type ListedOn = { site: PushSite; title: string; state: ListingState };
+export type SiteReads = Partial<Record<PushSite, Read>>;
+const BOTH: PushSite[] = ["markettime", "faire"];
+
+/** Both sites, read once. A site that can't be read is reported, never taken as "not listed". */
+export async function readSites(): Promise<{ reads: SiteReads; errors: Partial<Record<PushSite, string>> }> {
+  const reads: SiteReads = {};
+  const errors: Partial<Record<PushSite, string>> = {};
+  await Promise.all(
+    BOTH.map(async (site) => {
+      try {
+        reads[site] = await readSite(site);
+      } catch (e) {
+        errors[site] = `${SITE_NAME[site]} couldn't be read: ${message(e)}`;
+      }
+    }),
+  );
+  return { reads, errors };
+}
+
+function holdings(reads: SiteReads, sku: string): Holding[] {
+  const key = upper(sku);
+  const mt = (reads.markettime?.markettime ?? [])
+    .filter((i) => upper(i.itemNumber) === key && markettimeState(i) !== "none")
+    .map((item): Holding => ({ site: "markettime", sku, title: String(item.name ?? ""), state: markettimeState(item), item }));
+  const faire = (reads.faire ? (faireHitsBySku(reads.faire.faire).get(key) ?? []) : [])
+    .filter((h) => h.variant.lifecycle_state !== "DELETED")
+    .map((h): Holding => ({ site: "faire", sku, title: String(h.product.name ?? ""), state: faireState(h.product), product: h.product, variant: h.variant }));
+  return [...mt, ...faire];
+}
+
+export const listedOn = (reads: SiteReads, sku: string): ListedOn[] => holdings(reads, sku).map(({ site, title, state }) => ({ site, title, state }));
+
+/** Try `check` a few times: both sites can take a moment to show a change. */
+async function until(check: () => Promise<boolean>): Promise<boolean> {
+  for (let i = 0; ; i++) {
+    if (await check()) return true;
+    if (i >= 5) return false;
+    await sleep(2000);
+  }
+}
+
+/** Run one logged change on each listing. Returns what went wrong; empty = all done. */
+async function each(list: Holding[], label: "Archived" | "Deleted", user: Who, act: (h: Holding) => Promise<string | null>): Promise<string[]> {
+  const problems: string[] = [];
+  for (const h of list) {
+    const ref: ListingRef = h.item ? { recordID: h.item.recordID } : { productId: String(h.product!.id), variantId: String(h.variant!.id) };
+    const to = label === "Deleted" ? "Deleted" : h.site === "faire" ? "Out of stock" : "hidden";
+    try {
+      const logId = await startLog(logRow(h.site, h.sku, h.title, ref, listingChange(label, h.state, to), user));
+      try {
+        const problem = await act(h);
+        await finishLog(logId, { status: problem ? "check" : "ok", detail: problem });
+        if (problem) problems.push(problem);
+      } catch (e) {
+        await finishLog(logId, { status: "failed", detail: message(e) });
+        throw e;
+      }
+    } catch (e) {
+      problems.push(`${SITE_NAME[h.site]} didn't take it: ${message(e)}`);
+    }
+  }
+  if (list.length) forgetMarketplaceCompare();
+  return problems;
+}
+
+/**
+ * Stop an archived product selling. MarketTime: not available, not shown.
+ * Faire: out of stock, because its on/off state is read-only in its API and a
+ * listing with none left reads "sales paused" (24 of 24, 2026-12-16). Faire
+ * goes by variant, so other products on a shared listing keep selling. The
+ * stock sync keeps it at nothing while the product is archived (archivedOffFaire).
+ */
+export function archiveListings(reads: SiteReads, sku: string, user: Who): Promise<string[]> {
+  return each(holdings(reads, sku).filter((h) => h.state === "live"), "Archived", user, async (h) => {
+    if (h.item) {
+      const item = await getMarketTimeItem(h.item.recordID);
+      if (!item) return null;
+      await putMarketTimeItem(item, markettimeSwitch(item, false));
+      return (await until(async () => markettimeState(await getMarketTimeItem(item.recordID)) !== "live")) ? null : "MarketTime took the change but still shows it as live.";
+    }
+    const id = String(h.variant!.id);
+    const stock = async () => (await readFaireInventoryByVariantIds([id])).get(id);
+    const committed = Math.max(0, (await stock())?.committed ?? 0);
+    await pushInventoryByVariantIds([{ product_variant_id: id, on_hand_quantity: committed }], { confirm: true });
+    const out = await until(async () => {
+      const left = (await stock())?.available;
+      return typeof left === "number" && left <= 0;
+    });
+    return out ? null : "Faire took the change but still shows stock for it.";
+  });
+}
+
+/** Delete every listing of a product, hidden and discontinued ones too. This can't be undone from here. */
+export function deleteListings(reads: SiteReads, sku: string, user: Who): Promise<string[]> {
+  return each(holdings(reads, sku), "Deleted", user, async (h) => {
+    if (h.item) {
+      const item = await getMarketTimeItem(h.item.recordID);
+      if (!item || markettimeState(item) === "none") return null;
+      // Switched off in the same change, so it stops selling even if the delete isn't taken.
+      await putMarketTimeItem(item, { ...markettimeSwitch(item, false), recordDeleted: true });
+      return (await until(async () => markettimeState(await getMarketTimeItem(item.recordID)) === "none")) ? null : "MarketTime still shows it after the delete.";
+    }
+    const productId = String(h.product!.id);
+    const fresh = await getFaireProductRaw(productId);
+    if (faireState(fresh) === "none") return null;
+    const variantId = String(h.variant!.id);
+    const left = variantsOf(fresh).filter((v) => v.lifecycle_state !== "DELETED");
+    if (!left.some((v) => v.id === variantId)) return null;
+    // Other products on the same listing keep it.
+    await deleteFaireListing(productId, left.length > 1 ? variantId : undefined);
+    const gone = await until(async () => {
+      const now = await getFaireProductRaw(productId).catch((e) => {
+        if (/\(404\)/.test(message(e))) return null;
+        throw e;
+      });
+      return faireState(now) === "none" || !variantsOf(now!).some((v) => v.id === variantId && v.lifecycle_state !== "DELETED");
+    });
+    return gone ? null : "Faire still shows it after the delete.";
+  });
+}
+
+/** SKUs that archiving took off Faire and that are still archived. The stock sync leaves these with none to sell. */
+export async function archivedOffFaire(): Promise<Set<string>> {
+  const { data: log, error } = await supabaseServer
+    .from("marketplace_push_log")
+    .select("sku")
+    .eq("site", "faire")
+    .neq("status", "failed")
+    .contains("changes", JSON.stringify([{ field: "listing", label: "Archived" }]))
+    .limit(1000);
+  if (error) throw new Error(`Couldn't read which products are off Faire: ${error.message}`);
+  const skus = [...new Set((log ?? []).map((r) => String((r as { sku: string }).sku)))];
+  if (!skus.length) return new Set();
+  const out = new Set<string>();
+  for (let i = 0; i < skus.length; i += 100) {
+    const { data, error: e2 } = await supabaseServer.from("inventory_products").select("part").eq("is_forecasted", false).in("part", skus.slice(i, i + 100));
+    if (e2) throw new Error(`Couldn't read archived products: ${e2.message}`);
+    for (const r of data ?? []) out.add(upper((r as { part: string }).part));
+  }
+  return out;
 }

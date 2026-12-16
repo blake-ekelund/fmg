@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { wholesalePortalAdmin } from "@/lib/wholesalePortal";
+import { archivedOffFaire } from "@/lib/marketplaceListing";
 import {
   faireInventoryConfigured,
   faireSkuUniverse,
@@ -161,6 +162,14 @@ export async function GET(request: Request) {
         product_variant_id: d.targetVariantId as string,
         on_hand_quantity: qtyBySku.get(d.sku) as number,
       }));
+
+    // A product taken off Faire by archiving stays out of stock until it is
+    // restored: only the units Faire has already promised, so none are left to sell.
+    const off = await archivedOffFaire();
+    for (const l of levels) if (off.has(l.sku.toUpperCase())) l.on_hand_quantity = faireCommitted.get(l.sku) ?? 0;
+    for (const [i, d] of resolved.filter((d) => qtyBySku.has(d.sku)).entries()) {
+      if (off.has(d.sku.toUpperCase())) variantLevels[i].on_hand_quantity = faireCommitted.get(d.sku) ?? 0;
+    }
 
     const coverage = universe.skus.length ? levels.length / universe.skus.length : 0;
     if (coverage < MIN_COVERAGE) {

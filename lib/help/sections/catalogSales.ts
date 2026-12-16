@@ -23,7 +23,7 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 - **Needs media dropdown** — tick the kinds of media a product must be *missing*: **Copy**, **Front**, **Benefits**, **Lifestyle**, **Ingredients / Back**, **Fragrance**, **Other**, or **Missing anything** to tick them all. **Clear** turns the filter off.
 - **Excel template** button (top right): downloads the file to fill in when you're adding several products.
 - **New product** button (top right): adds one product by hand.
-- **Checkboxes** on each row: tick products to act on several at once (Shift-click ticks a range; the box in the header ticks the page). A bar appears with **Copy…**, **Publish / take down…**, **Download details**, **Archive** and **Restore**. Right-click a row for the same actions.
+- **Checkboxes** on each row: tick products to act on several at once (Shift-click ticks a range; the box in the header ticks the page). A bar appears with **Copy…**, **Publish / take down…**, **Download details**, **Archive**, **Restore** and **Delete…**. Right-click a row for the same actions.
 - **Table columns**: SKU, Name, Brand, Fragrance, Size, Type, Trend, Media, Forecast. Click any column header to sort; click again to reverse.
 - The counts in every dropdown reflect your other active filters, so they tell you how many rows you'd see if you picked that option.
 - The brand switch in the top bar (**All / NI / Sassy**) also filters this list.
@@ -51,7 +51,7 @@ Good to know: a blank cell never erases what's on file. It can change UPC, weigh
 3. To look at a new listing on the site before shops can, tick **Create new listings hidden**.
 4. Click **Make N changes** and keep the window open until it finishes.
 
-Good to know: only owners and admins can change MarketTime and Faire. Taking a listing down hides it; nothing is deleted. A product with a new SKU gets a new listing, and on Faire that listing starts with no reviews. Archiving a product does not take it off MarketTime or Faire.
+Good to know: only owners and admins can change MarketTime and Faire. Taking a listing down hides it; nothing is deleted. A product with a new SKU gets a new listing, and on Faire that listing starts with no reviews.
 
 ### Download every detail of some products
 Tick them and click **Download details**, or ask Sage, e.g. "a sheet with all the details for 100-00 and 102-00". The file has every field, including descriptions, benefits, ingredients and how to use. Edit the text, UPC or weight and attach it to Sage to update the products. Prices and stock settings in it are for reference only.
@@ -85,8 +85,18 @@ Good to know: a copy never brings the UPC, stock, cost, demand or reviews. Photo
 2. The list shows products missing *any* of the ticked items. The **Media** column shows **Complete**, **Missing**, or what's lacking (e.g. "Copy + Photos"); hover it to see which photo types are missing.
 
 ### Archive or restore a product
-1. In the **Forecast** column, click the icon on that row (a green box = in forecast; a grey archive box = archived).
-2. The change saves immediately. Archiving also unpublishes the product from the storefronts (it goes back to draft). Restoring does **not** republish it — you re-publish on the product page.
+1. Right-click the product (or tick several) and choose **Archive**, or click the icon in its **Forecast** column (a green box = in forecast; a grey archive box = archived).
+2. Check where it's listed and click **Archive**. It comes off our stores and out of the forecast, becomes unavailable on MarketTime, and goes out of stock on Faire. If a site doesn't take it, the line says so and you can try again.
+3. To bring it back, choose **Restore**. Faire gets its stock count back at the next sync (displays and kits have no count, so set those in Faire). To put it back on our stores and MarketTime, use **Publish / take down…**.
+
+For a product archived earlier that is still selling somewhere, right-click it and choose **Turn off on MarketTime / Faire**.
+
+### Delete a product
+Archive is the safer choice, because it can be restored. To delete for good (owners and admins only):
+1. Right-click the product, or tick up to 50, and choose **Delete…**. There is also a **Delete** box at the bottom of the product's own page.
+2. Check the listings shown, type DELETE and confirm. Its MarketTime and Faire listings go first, with their reviews, then the product. If a listing can't be deleted, the product stays so you can try again.
+
+A product used in a bundle can't be deleted until you take it out of the bundle. Fishbowl, past orders, sales history and the photo files are not touched.
 
 ## Good to know
 - **Trend** compares units sold in the last 90 days with the 90 days before: Growing = up 10% or more, Declining = down 10% or more, Stable = in between, New = sales only in the last ~6 months. A dash means no recent sales. Sales figures come from Fishbowl.

@@ -45,6 +45,8 @@ import BomSection from "./BomSection";
 import DuplicateProductModal from "./DuplicateProductModal";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
 import WhereLive from "./WhereLive";
+import RemoveProductsModal, { type RemoveMode } from "./RemoveProductsModal";
+import { useUser } from "@/components/UserContext";
 import { MarketplaceStatusProvider } from "./MarketplaceFieldStatus";
 import MarketplacePhotos from "./MarketplacePhotos";
 import { fetchPointBRows, normPart, resolveOnHand, type OnHandSource } from "@/lib/inventoryOnHand";
@@ -115,8 +117,10 @@ export default function ProductDetailPage({
   // Marketplaces, phase 5: what the last save sent to (or held back from) the live listings.
   const [liveNote, setLiveNote] = useState<{ tone: "ok" | "held"; text: string } | null>(null);
   const [liveTick, setLiveTick] = useState(0);
-  const [deleting, setDeleting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removing, setRemoving] = useState<RemoveMode | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const { profile } = useUser();
+  const canDelete = profile?.access === "owner" || profile?.access === "admin";
   const [duplicating, setDuplicating] = useState(false);
   // Bumped when a marketplace listing goes up or down, so the comparison is read again.
   const [listingReads, setListingReads] = useState(0);
@@ -613,13 +617,6 @@ export default function ProductDetailPage({
     },
   };
 
-  async function handleDelete() {
-    if (!canEdit) return;
-    setDeleting(true);
-    await supabase.from("inventory_products").delete().eq("part", part);
-    router.push("/products");
-  }
-
   /* ─── Derived data ─── */
 
 
@@ -1044,14 +1041,14 @@ export default function ProductDetailPage({
                   <label className="flex shrink-0 items-center gap-2.5">
                     <span className="text-right">
                       <span className="block text-sm font-medium text-gray-900">Include in Forecast</span>
-                      <span className="block text-xs text-gray-500">Off also takes it off the storefronts</span>
+                      <span className="block text-xs text-gray-500">Off archives it: off our stores, MarketTime and Faire</span>
                     </span>
                     <Toggle
                       checked={form.is_forecasted}
                       onChange={(v) => {
-                        update("is_forecasted", v);
-                        // Archiving pulls the product off the storefronts (Draft).
-                        if (!v) update("storefront_channel", "off");
+                        // Archiving also switches off its listings, so it asks first.
+                        if (v) update("is_forecasted", true);
+                        else setRemoving("archive");
                       }}
                     />
                   </label>
@@ -1302,31 +1299,41 @@ export default function ProductDetailPage({
           )}
 
           {/* Danger Zone */}
-          <div className={clsx("glass-card ring-1 ring-red-200", !canEdit && "hidden")}>
+          <div className={clsx("glass-card ring-1 ring-red-200", !canDelete && "hidden")}>
             <div className="px-5 py-4 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-gray-900">Delete this product</p>
-                <p className="text-xs text-gray-500 mt-0.5">This action cannot be undone.</p>
+                <p className="text-xs text-gray-500 mt-0.5">Deletes its MarketTime and Faire listings too. This can&apos;t be undone.</p>
               </div>
-              {!confirmDelete ? (
-                <button onClick={() => setConfirmDelete(true)}
-                  className="flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 transition">
-                  <Trash2 size={14} /> Delete
-                </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setConfirmDelete(false)} className="rounded-lg px-3 py-1.5 text-sm text-gray-500 hover:bg-gray-100 transition">Cancel</button>
-                  <button onClick={handleDelete} disabled={deleting}
-                    className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 transition disabled:opacity-50">
-                    {deleting ? "Deleting..." : "Confirm Delete"}
-                  </button>
-                </div>
-              )}
+              <button
+                onClick={() => setRemoving("delete")}
+                className="flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 transition"
+              >
+                <Trash2 size={14} /> Delete
+              </button>
             </div>
           </div>
         </div>
 
       </div>
+
+      {removing && (
+        <RemoveProductsModal
+          mode={removing}
+          products={[{ part, name: form.display_name }]}
+          onClose={() => {
+            setRemoving(null);
+            if (deleted) router.push("/products");
+          }}
+          onDone={() => {
+            if (removing === "delete") return setDeleted(true);
+            update("is_forecasted", false);
+            update("storefront_channel", "off");
+            requestSave();
+            setListingReads((n) => n + 1);
+          }}
+        />
+      )}
 
       {/* Sticky Save Bar — new products only; everything else autosaves */}
       {canEdit && isNewProduct && hasChanges && (
