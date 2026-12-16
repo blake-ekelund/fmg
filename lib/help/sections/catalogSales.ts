@@ -21,7 +21,8 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 - **Status dropdown** — **Current**, **Archived** or **All**, each with a count. "Current" means the product is included in the forecast; "Archived" means it isn't.
 - **Trend dropdown** ("All trends") — tick one or more of **Growing**, **New**, **Stable**, **Declining**. Leaving all unticked shows every trend.
 - **Needs media dropdown** — tick the kinds of media a product must be *missing*: **Copy**, **Front**, **Benefits**, **Lifestyle**, **Ingredients / Back**, **Fragrance**, **Other**, or **Missing anything** to tick them all. **Clear** turns the filter off.
-- **New product** button (top right).
+- **Excel template** button (top right): downloads the file to fill in when you're adding several products.
+- **New product** button (top right): adds one product by hand.
 - **Table columns**: SKU, Name, Brand, Fragrance, Size, Type, Trend, Media, Forecast. Click any column header to sort; click again to reverse.
 - The counts in every dropdown reflect your other active filters, so they tell you how many rows you'd see if you picked that option.
 - The brand switch in the top bar (**All / NI / Sassy**) also filters this list.
@@ -36,12 +37,24 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 5. Click **Apply N changes**. Nothing changes before that click.
 6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it. If Undo isn't enough, **Restore from backup** puts every record from that import back exactly as it was, including anything edited since.
 
-Good to know: a blank cell never erases what's on file. It can change UPC, weight, subtitle, category, country of origin, HS code and the storefront copy (descriptions, benefits, ingredients, how to use). It cannot change prices, stock or costs, and it cannot add new products. Customer care can view products but not import changes. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
+Good to know: a blank cell never erases what's on file. It can change UPC, weight, subtitle, category, country of origin, HS code and the storefront copy (descriptions, benefits, ingredients, how to use). It cannot change prices, stock or costs. To add products, use the new product template below. Customer care can view products but not import changes. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
 
 ### Find a product
 1. Type part of the SKU, name or fragrance in the search box.
 2. Narrow further with the Status, Trend or Needs media dropdowns.
 3. Click the row to open the product page.
+
+### Add several products from Excel
+1. Click **Excel template**, or ask Sage for "the new product template".
+2. Fill one row per product. **Part number** is always needed. Then either put a product in **Copy from**, or fill in **Brand** and **Form / format** (and **Product name** for Sassy). Anything you leave blank on a row with Copy from comes from that product.
+3. Open **Ask Sage**, attach the file and say "add these products".
+4. Check the card: how many will be added, and any line that can't be done and why (a part number or UPC already in use, a mistyped UPC). **Review file** shows every value.
+5. Click **Apply**. The new products start unpublished; set **Published on** on each product page when it's ready.
+
+### Copy old product codes to new ones
+Tell Sage the pairs, e.g. "copy 100-00-02 to 102-00-02 and 100-00-04 to 102-00-04, the UPCs are …". Codes that don't exist yet are added, unpublished. Codes that do exist have their blank details filled in; say "replace" if the copy should overwrite what's there. Sage names any line it can't do and goes ahead with the rest. Nothing is saved until you click **Apply** on the card.
+
+Good to know: a copy never brings the UPC, stock, cost, demand or reviews. Photos come only if you ask. If the new product is a different scent, its collection and fragrance notes are left out, and you should check the descriptions. **Undo** removes the products it added, except any you've since edited or put on sale. Products are added in the portal only; Fishbowl and GS1 are still set up separately.
 
 ### Add a new product
 1. Click **New product**.
@@ -94,6 +107,12 @@ Changes **save automatically** when you finish an input: leave a text field (or 
 - **Shipping & customs**: Weight (oz), Country of origin, HS code.
 
 ## How to…
+### Make a new product from this one
+1. Click **Duplicate** under the product's name.
+2. Type the **New part number**, and the **UPC** if you have it. Everything else is filled in from this product; change what's different.
+3. Tick **Copy the photos too** if the packaging is the same.
+4. Click **Create product**. The new product opens, unpublished.
+
 ### Edit a product description
 1. Open the product, stay on **Details**.
 2. Scroll to **Marketing copy** and edit **Short description** or **Long description**.

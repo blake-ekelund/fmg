@@ -17,6 +17,8 @@ import {
   TrendingUp,
   Image as ImageIcon,
   ArrowLeftRight,
+  FileSpreadsheet,
+  Loader2,
   RotateCcw,
 } from "lucide-react";
 import clsx from "clsx";
@@ -139,6 +141,30 @@ export default function ProductListPage() {
   const router = useRouter();
   const { brand } = useBrand();
   const canEdit = useCanEditCatalog(); // customer care looks products up, never changes them
+
+  /* The file people fill in to add several products at once (Sage reads it back). */
+  const [gettingTemplate, setGettingTemplate] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
+  async function downloadTemplate() {
+    setGettingTemplate(true);
+    setTemplateError(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      const res = await fetch("/api/products/template", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!res.ok) throw new Error();
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "new-products-template.xlsx";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      setTemplateError("The template couldn't be downloaded. Please try again.");
+    } finally {
+      setGettingTemplate(false);
+    }
+  }
   const { byBrand } = useBrandSettings();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -721,6 +747,16 @@ export default function ProductListPage() {
           {canEdit ? null : <ViewOnlyBadge />}
           <button
             hidden={!canEdit}
+            onClick={downloadTemplate}
+            disabled={gettingTemplate}
+            title="An Excel file to fill in, one row per product. Attach it to Sage to add them."
+            className="glass-btn"
+          >
+            {gettingTemplate ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
+            Excel template
+          </button>
+          <button
+            hidden={!canEdit}
             onClick={() => setCreateOpen(true)}
             className="glass-btn glass-btn-primary"
           >
@@ -730,6 +766,9 @@ export default function ProductListPage() {
         </div>
       </div>
 
+      {templateError ? (
+        <div role="alert" className="rounded-xl border border-warning/20 bg-warning-soft px-4 py-2.5 text-sm text-warning">{templateError}</div>
+      ) : null}
       {sync.error ? (
         <div className="rounded-xl border border-warning/20 bg-warning-soft px-4 py-2.5 text-sm text-warning">{sync.error}</div>
       ) : null}

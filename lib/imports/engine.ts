@@ -11,10 +11,10 @@
  *  - Only the fields an import type lists can change.
  */
 
-export type ImportKind = "reps" | "products" | "accounts" | "key_dates";
+export type ImportKind = "reps" | "products" | "accounts" | "key_dates" | "new_products";
 
-/** monthday = a day of the year, kept as "Jan 12". yesno = "yes" / "no". */
-export type FieldType = "text" | "number" | "state" | "zip" | "email" | "monthday" | "yesno";
+/** monthday = a day of the year, kept as "Jan 12". yesno = "yes" / "no". longtext keeps its line breaks. */
+export type FieldType = "text" | "longtext" | "number" | "state" | "zip" | "email" | "monthday" | "yesno";
 
 export type FieldDef = {
   key: string;
@@ -25,8 +25,12 @@ export type FieldDef = {
   type?: FieldType;
   /** The only values allowed; a cell is matched to one ignoring case. */
   options?: readonly string[];
+  /** Other ways people write an option, letters and digits only: naturalinspirations → NI. */
+  synonyms?: Record<string, string>;
   /** Used to find the record, never written (a product's part number, its name). */
   matchOnly?: true;
+  /** Says how to make the record ("Copy from"); not a detail of the record itself. */
+  control?: true;
 };
 
 /** A record already in the app. */
@@ -194,6 +198,8 @@ export function cleanValue(raw: string, field: FieldDef): { value: string; note?
   const v = tidy(raw);
   if (v === "" || v === "?") return { value: "" };
   if (field.options) {
+    const known = field.synonyms?.[squash(v)];
+    if (known) return { value: known };
     const hit = field.options.find((o) => squash(o) === squash(v)) ?? field.options.find((o) => squash(o) === squash(v).replace(/s$/, ""));
     return hit ? { value: hit } : { skip: `${field.label} "${v}" isn't one of ${field.options.join(", ")}, so it was left alone.` };
   }
@@ -226,6 +232,8 @@ export function cleanValue(raw: string, field: FieldDef): { value: string; note?
     }
     case "email":
       return /^\S+@\S+\.\S+$/.test(v) ? { value: v.toLowerCase() } : { value: v.toLowerCase(), note: `"${v}" doesn't look like an email address.` };
+    case "longtext":
+      return { value: raw.replace(/\r\n?/g, "\n").trim() };
     default:
       return { value: v };
   }
@@ -282,6 +290,12 @@ const matchKey = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * A type's own checks on one line, after its record was found (null = new):
+ * turn the line down with a reason, or say what the values should be.
+ */
+export type Refine = (given: Record<string, string>, rec: ExistingRecord | null) => { refuse: string } | { refuse?: undefined; values: Record<string, string>; notes: string[] };
+
 export type PlanInput = {
   table: ParsedTable;
   /** column → field key, COL_ID or COL_APPLY. */
@@ -300,6 +314,9 @@ export type PlanInput = {
    * the matched record (null for a new one); may set a field to "".
    */
   implied?: (given: Record<string, string>, rec: ExistingRecord | null) => Record<string, string>;
+  refine?: Refine;
+  /** Match on the key only: a line it doesn't find is new, never "maybe this one". */
+  exactOnly?: boolean;
   decisions?: Decision[];
   /** A word for the record in notes: "rep", "product". */
   noun: string;
@@ -330,7 +347,7 @@ export function planImport(input: PlanInput): { rows: ImportRow[]; counts: Count
   table.rows.forEach((cells, i) => {
     const rowNo = i + 1;
     const notes: string[] = [];
-    const given: Record<string, string> = {};
+    let given: Record<string, string> = {};
     let idCell = "";
     let applyCell = "";
     for (const [col, target] of Object.entries(mapping)) {
@@ -383,7 +400,17 @@ export function planImport(input: PlanInput): { rows: ImportRow[]; counts: Count
         }
       }
     }
-    if (!rec && !candidates.length && !forceNew) candidates = nearMisses(given, matchBy, createNeeds, existing);
+    if (!rec && !candidates.length && !forceNew && !input.exactOnly) candidates = nearMisses(given, matchBy, createNeeds, existing);
+
+    if (input.refine && !candidates.length) {
+      const out = input.refine(given, rec);
+      if (out.refuse !== undefined) {
+        rows.push({ row: rowNo, status: "unmatched", id: null, label: rec?.sub ?? nameFor(), changes: {}, notes: [...notes, out.refuse] });
+        return;
+      }
+      given = out.values;
+      notes.push(...out.notes);
+    }
 
     if (!rec) {
       if (candidates.length) {

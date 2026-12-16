@@ -13,6 +13,7 @@ import {
   Package,
   AlertTriangle,
   CheckCircle,
+  Copy,
 } from "lucide-react";
 import clsx from "clsx";
 
@@ -41,6 +42,7 @@ import type { Section as MediaSection } from "@/components/marketing/media-kit/c
 import ProductPhotos from "./ProductPhotos";
 import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
+import DuplicateProductModal from "./DuplicateProductModal";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
 import { MarketplaceStatusProvider } from "./MarketplaceFieldStatus";
 import MarketplacePhotos from "./MarketplacePhotos";
@@ -114,6 +116,7 @@ export default function ProductDetailPage({
   const [liveTick, setLiveTick] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const isNewProduct = part.startsWith("NEW-");
 
   // ?tab=marketplaces opens that tab (the Marketplaces list links here). Read
@@ -863,6 +866,16 @@ export default function ProductDetailPage({
                   {trendCfg.label}
                 </span>
               )}
+              {canEdit && !isNewProduct && (
+                <button
+                  type="button"
+                  onClick={() => setDuplicating(true)}
+                  title="Make a new product from this one"
+                  className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-600 transition hover:border-gray-300 hover:text-gray-900"
+                >
+                  <Copy size={12} /> Duplicate
+                </button>
+              )}
             </div>
           </div>
 
@@ -1316,6 +1329,8 @@ export default function ProductDetailPage({
           </div>
         </div>
       )}
+
+      {duplicating && <DuplicateProductModal from={form.part} fromName={form.display_name || ""} onClose={() => setDuplicating(false)} />}
 
       {(saving || saved) && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-medium text-white shadow-lg">

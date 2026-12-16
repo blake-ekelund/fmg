@@ -4,7 +4,9 @@ import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { KEY_DATE_SECTIONS, LEAD_UNITS, fmgToday, type KeyDateRule } from "@/lib/keyDates";
 import { deleteRule, listKeyDates, loadKeyDates, saveRule } from "@/lib/keyDatesStore";
-import { monthDayText, parseMonthDay, type ExistingRecord, type FieldDef, type ImportKind, type RecordBackup } from "./engine";
+import { monthDayText, parseMonthDay, type ExistingRecord, type FieldDef, type ImportKind, type RecordBackup, type Refine } from "./engine";
+import { newProducts } from "./newProducts";
+import { backupOf, pageAll, text } from "./rows";
 
 /**
  * What can be mass-imported, and for each: which fields may change, how a
@@ -33,6 +35,10 @@ export type ImportAdapter = {
   createRequires?: string[];
   /** Changes that follow from what the file says (see PlanInput.implied). */
   implied?: (given: Record<string, string>, rec: ExistingRecord | null) => Record<string, string>;
+  /** The type's own checks, made fresh for each file (see Refine). */
+  refiner?: (existing: ExistingRecord[], opts: { replace?: boolean }) => Refine;
+  /** See PlanInput.exactOnly. */
+  exactOnly?: boolean;
   /** One line for Sage about what this type is and isn't. */
   about: string;
   load: () => Promise<ExistingRecord[]>;
@@ -44,27 +50,6 @@ export type ImportAdapter = {
   create?: (values: Record<string, string>) => Promise<string>;
   remove?: (id: string) => Promise<void>;
 };
-
-const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
-
-/** Whole rows (every column) of one table, added to `into` under each record's id. */
-async function backupRows(into: Map<string, RecordBackup>, table: string, key: string, ids: string[]): Promise<void> {
-  // In chunks: a long list of ids in one request overruns the URL length.
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await supabaseServer.from(table).select("*").in(key, ids.slice(i, i + 100));
-    if (error) throw new Error(error.message);
-    for (const row of (data ?? []) as Record<string, unknown>[]) {
-      const id = text(row[key]);
-      into.set(id, { ...(into.get(id) ?? {}), [table]: row });
-    }
-  }
-}
-
-async function backupOf(ids: string[], tables: [table: string, key: string][]): Promise<Map<string, RecordBackup>> {
-  const out = new Map<string, RecordBackup>();
-  for (const [table, key] of tables) await backupRows(out, table, key, ids);
-  return out;
-}
 
 /* ------------------------------------------------------------------ */
 /* Sales reps                                                         */
@@ -144,21 +129,9 @@ const reps: ImportAdapter = {
 const PRODUCT_COLS = ["subtitle", "infused_with", "barcode", "weight_oz", "country_of_origin", "hs_code", "category_path"] as const;
 const COPY_COLS = ["short_description", "long_description", "benefits", "ingredients_text", "how_to_use"] as const;
 
-async function pageAll(table: string, cols: string): Promise<Record<string, unknown>[]> {
-  const out: Record<string, unknown>[] = [];
-  // A stable order is required: paging without one silently drops rows.
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabaseServer.from(table).select(cols).order("part").range(from, from + 999);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as unknown as Record<string, unknown>[];
-    out.push(...rows);
-    if (rows.length < 1000) return out;
-  }
-}
-
 const products: ImportAdapter = {
   kind: "products",
-  about: "Product details and storefront copy. No prices, stock or costs; can't add products.",
+  about: "Changes to products that already exist: details and storefront copy. No prices, stock or costs; can't add products (that is new_products).",
   noun: "product",
   home: "Products",
   href: (id) => `/products/${encodeURIComponent(id)}`,
@@ -174,11 +147,11 @@ const products: ImportAdapter = {
     { key: "category_path", label: "Category", aliases: ["category path", "product category"] },
     { key: "country_of_origin", label: "Country of origin", aliases: ["origin", "country", "made in"] },
     { key: "hs_code", label: "HS code", aliases: ["hs", "tariff code", "hts", "hts code", "harmonized code"] },
-    { key: "short_description", label: "Short description", aliases: ["short desc", "summary", "short copy"] },
-    { key: "long_description", label: "Long description", aliases: ["description", "long desc", "product description", "copy"] },
-    { key: "benefits", label: "Benefits", aliases: ["key benefits", "features"] },
-    { key: "ingredients_text", label: "Ingredients", aliases: ["ingredient list", "inci"] },
-    { key: "how_to_use", label: "How to use", aliases: ["directions", "usage", "instructions", "how to"] },
+    { key: "short_description", label: "Short description", aliases: ["short desc", "summary", "short copy"], type: "longtext" },
+    { key: "long_description", label: "Long description", aliases: ["description", "long desc", "product description", "copy"], type: "longtext" },
+    { key: "benefits", label: "Benefits", aliases: ["key benefits", "features"], type: "longtext" },
+    { key: "ingredients_text", label: "Ingredients", aliases: ["ingredient list", "inci"], type: "longtext" },
+    { key: "how_to_use", label: "How to use", aliases: ["directions", "usage", "instructions", "how to"], type: "longtext" },
   ],
   matchBy: ["part", "barcode", "display_name"],
   async load() {
@@ -400,7 +373,7 @@ const keyDates: ImportAdapter = {
   },
 };
 
-export const IMPORT_ADAPTERS: Record<ImportKind, ImportAdapter> = { reps, products, accounts, key_dates: keyDates };
+export const IMPORT_ADAPTERS: Record<ImportKind, ImportAdapter> = { reps, products, new_products: newProducts, accounts, key_dates: keyDates };
 
 export const IMPORT_KINDS = Object.keys(IMPORT_ADAPTERS) as ImportKind[];
 

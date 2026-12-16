@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-16-add-products",
+    date: "2026-12-16",
+    title: "Add products with Sage, Excel or Duplicate",
+    body:
+      "Download the Excel template on Products, fill one row per product and attach it to Sage to add them all. Or give Sage a list of old and new part numbers and it copies the details across. On a product page, Duplicate makes a new product from that one and lets you change anything first. New products start unpublished, and UPCs are never copied.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-13-task-steps",
     date: "2026-12-13",
     title: "Repeating tasks can have steps",

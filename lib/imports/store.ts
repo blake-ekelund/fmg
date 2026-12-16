@@ -204,13 +204,18 @@ export async function undoBatch(batch: ImportBatch): Promise<ImportBatch> {
   let restored = 0;
   let removed = 0;
   let kept = 0;
+  const stayed: string[] = [];
   for (const r of batch.rows) {
     if (!r.applied) continue;
     try {
       if (r.applied.created_id) {
         if (adapter.remove && existing.has(r.applied.created_id)) {
-          await adapter.remove(r.applied.created_id);
-          removed++;
+          try {
+            await adapter.remove(r.applied.created_id);
+            removed++;
+          } catch (e) {
+            stayed.push(`${r.label} (${e instanceof Error ? e.message : "couldn't be removed"})`);
+          }
         }
       } else if (r.id) {
         const rec = existing.get(r.id);
@@ -233,6 +238,7 @@ export async function undoBatch(batch: ImportBatch): Promise<ImportBatch> {
   const parts = [`${restored} put back`];
   if (removed) parts.push(`${removed} added ${adapter.noun}${removed === 1 ? "" : "s"} removed`);
   if (kept) parts.push(`${kept} value${kept === 1 ? "" : "s"} left alone because someone changed ${kept === 1 ? "it" : "them"} after the import`);
+  if (stayed.length) parts.push(`${stayed.length} added ${adapter.noun}${stayed.length === 1 ? "" : "s"} left in place: ${stayed.slice(0, 5).join("; ")}${stayed.length > 5 ? "…" : ""}`);
   const { data, error } = await supabaseServer
     .from("import_batches")
     .update({ status: "undone", undone_at: new Date().toISOString(), result: `Undone: ${parts.join(", ")}` })

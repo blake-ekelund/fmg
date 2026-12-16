@@ -26,6 +26,7 @@ import { readFromName } from "@/lib/imports/readFrom";
 type ChatAction =
   | { label: string; href: string }
   | { label: string; download: { spec: unknown; filename: string } }
+  | { label: string; file: { url: string; filename: string } }
   | { label: string; confirm: PublishConfirm }
   | { label: string; import: ImportCard };
 
@@ -531,15 +532,18 @@ export default function HelpAssistant() {
   /* Report buttons: the export route re-runs the query under the user's own
      permissions and returns a CSV, saved via a temporary object URL. */
   const [downloading, setDownloading] = useState<string | null>(null);
-  async function download(a: Extract<ChatAction, { download: unknown }>) {
+  async function download(a: Extract<ChatAction, { download: unknown } | { file: unknown }>) {
     setDownloading(a.label);
     setError(null);
     try {
-      const res = await fetch("/api/help/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify(a.download),
-      });
+      const res =
+        "file" in a
+          ? await fetch(a.file.url, { headers: await authHeader() })
+          : await fetch("/api/help/export", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(await authHeader()) },
+              body: JSON.stringify(a.download),
+            });
       if (!res.ok) {
         const j = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(j?.error ?? "Couldn't build that report.");
@@ -547,7 +551,7 @@ export default function HelpAssistant() {
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = a.download.filename;
+      link.download = "file" in a ? a.file.filename : a.download.filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {
@@ -645,6 +649,7 @@ export default function HelpAssistant() {
               if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
             }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
+            else if ("file" in ev) actions.push({ label: ev.label, file: ev.file });
             else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
             else if ("import" in ev) {
               // A re-proposal (after the user settles a line) replaces the card before it.
@@ -693,7 +698,15 @@ export default function HelpAssistant() {
           // Each sheet with something on it becomes its own attachment.
           const XLSX = await import("xlsx");
           const book = XLSX.read(await f.arrayBuffer(), { type: "array" });
-          const sheets = book.SheetNames.map((n) => ({ n, csv: XLSX.utils.sheet_to_csv(book.Sheets[n], { blankrows: false }) })).filter((s) => s.csv.trim());
+          for (const n of book.SheetNames) {
+            for (const cell of Object.values(book.Sheets[n]) as { t?: string; v?: unknown; w?: string }[]) {
+              // A UPC typed as a number shows as 8.16E+11; read all of its digits.
+              if (cell?.t === "n" && typeof cell.v === "number" && /E\+/i.test(cell.w ?? "") && Number.isSafeInteger(cell.v)) cell.w = String(cell.v);
+            }
+          }
+          // Hidden sheets only feed drop-downs (the new product template has one).
+          const visible = book.SheetNames.filter((_, i) => !book.Workbook?.Sheets?.[i]?.Hidden);
+          const sheets = (visible.length ? visible : book.SheetNames).map((n) => ({ n, csv: XLSX.utils.sheet_to_csv(book.Sheets[n], { blankrows: false }) })).filter((s) => s.csv.trim());
           if (!sheets.length) setError(`${f.name} is empty.`);
           for (const s of sheets.slice(0, 3)) out.push({ name: sheets.length > 1 ? `${f.name} [${s.n}]` : f.name, text: s.csv.slice(0, MAX_FILE_BYTES) });
         } else if (f.type.startsWith("image/") || f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
@@ -1060,10 +1073,10 @@ export default function HelpAssistant() {
                       <button
                         key={j}
                         onClick={() => ("href" in a ? go(a.href) : download(a))}
-                        disabled={"download" in a && downloading === a.label}
+                        disabled={!("href" in a) && downloading === a.label}
                         className="inline-flex max-w-[92%] items-center gap-1.5 rounded-xl border border-brand-700/20 bg-brand-50 px-3 py-2 text-left text-sm font-medium text-brand-700 transition hover:bg-brand-100 disabled:opacity-60"
                       >
-                        {"download" in a &&
+                        {!("href" in a) &&
                           (downloading === a.label ? (
                             <Loader2 size={14} className="shrink-0 animate-spin" />
                           ) : (
@@ -1316,7 +1329,7 @@ function ImportCardView({
   ].filter(Boolean);
   const waiting = [
     c.counts.unsure ? `${c.counts.unsure} need your decision` : "",
-    c.counts.unmatched ? `${c.counts.unmatched} not matched` : "",
+    c.counts.unmatched ? `${c.counts.unmatched} ${c.kind === "new_products" ? "can't be done" : "not matched"}` : "",
   ].filter(Boolean);
   const btn = "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-ink-secondary transition hover:bg-surface-muted disabled:opacity-60";
   return (
@@ -1325,14 +1338,14 @@ function ImportCardView({
         <FileSpreadsheet size={16} className="mt-0.5 shrink-0 text-brand-700" />
         <div className="min-w-0">
           <div className="font-medium text-ink">
-            {c.status !== "proposed" ? `${plural(c.counts.change + c.counts.create)} imported from a file` : lines.length ? lines.join(", ") : "Nothing to change"}
+            {c.status !== "proposed" ? `${plural(c.counts.change + c.counts.create)} ${c.kind === "new_products" ? "added or filled in" : "imported from a file"}` : lines.length ? lines.join(", ") : "Nothing to change"}
           </div>
           <div className="truncate text-xs text-ink-muted">
             From {c.file}
             {c.fields.length ? ` · changes ${c.fields.slice(0, 4).join(", ")}${c.fields.length > 4 ? ` +${c.fields.length - 4} more` : ""}` : ""}
           </div>
           {waiting.length > 0 && c.status === "proposed" && !c.cancelled && (
-            <div className="mt-1 text-xs text-amber-700">{waiting.join(", ")}. Those lines are left out unless you tell Sage what they are.</div>
+            <div className="mt-1 text-xs text-amber-700">{waiting.join(", ")}. {c.kind === "new_products" ? "Those lines are left out; the Review file says why." : "Those lines are left out unless you tell Sage what they are."}</div>
           )}
           {c.fromImage && c.status === "proposed" && !c.cancelled && (
             <div className="mt-1 text-xs text-amber-700">Read from a photo or PDF. Please check the review file before applying.</div>

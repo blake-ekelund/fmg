@@ -38,8 +38,9 @@ import { parseArAging } from "@/lib/arAging";
 import { parseDelimited } from "@/lib/imports/engine";
 import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import type { UsageTally } from "./sageUsage";
-import { IMPORT_KINDS, adapterFor } from "@/lib/imports/adapters";
-import { COL_APPLY, COL_ID, autoMap, describeCounts, parseTable, planImport, type Decision } from "@/lib/imports/engine";
+import { IMPORT_KINDS, adapterFor, type ImportAdapter } from "@/lib/imports/adapters";
+import { COL_APPLY, COL_ID, autoMap, describeCounts, parseTable, planImport, type Decision, type ParsedTable } from "@/lib/imports/engine";
+import { NEW_PRODUCT_FIELDS } from "@/lib/imports/newProductRules";
 import { READ_FROM } from "@/lib/imports/readFrom";
 import { cardFor, recentBatches, saveProposal, type ImportCard } from "@/lib/imports/store";
 import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/lib/reports/types";
@@ -83,6 +84,8 @@ export type ToolAction =
   | { label: string; href: string }
   /** A report: the widget posts `spec` to /api/help/export and saves the file. */
   | { label: string; download: { spec: ExportSpec; filename: string } }
+  /** A ready-made file from one of our own routes. */
+  | { label: string; file: { url: string; filename: string } }
   /** Schedule / publish — runs only when the user clicks "Yes, …" on the card. */
   | { label: string; confirm: PublishConfirm }
   /** A mass import waiting for the user: review file, Apply, Undo. */
@@ -2972,7 +2975,7 @@ const previewImportFile: HelpTool = {
   def: {
     name: "preview_import_file",
     description:
-      "Look inside an attached file before importing it: its column headings, how many lines, the first few lines, and for each kind of import (reps, products, storefront accounts, key dates) which columns were recognised and which fields exist. Call this first whenever the user attaches a file and wants its contents put into the app (\"update the reps from this\", \"here are the new weights\", \"import this\"). Changes nothing.",
+      "Look inside an attached file before importing it: its column headings, how many lines, the first few lines, and for each kind of import (reps, products, new products, storefront accounts, key dates) which columns were recognised and which fields exist. Call this first whenever the user attaches a file and wants its contents put into the app (\"update the reps from this\", \"here are the new weights\", \"import this\"). Changes nothing.",
     input_schema: {
       type: "object",
       properties: { file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." } },
@@ -3008,11 +3011,73 @@ const previewImportFile: HelpTool = {
         lines: table.rows.length,
         first_lines: table.rows.slice(0, 5).map((r) => Object.fromEntries(table.columns.map((c, i) => [c, r[i]]).filter(([, v]) => v !== ""))),
         kinds,
-        not_importable: "Prices, stock counts and costs can't be imported (prices are changed on the product page; stock and cost come from Fishbowl and Point B). Fishbowl customers can't be changed from the portal either.",
+        not_importable: "Stock counts and costs can't be imported (they come from Fishbowl and Point B). Prices only go in with a NEW product (new_products); an existing product's prices are changed on its page. Fishbowl customers can't be changed from the portal either.",
       },
     };
   },
 };
+
+/** Work out what a table would change, save it as a proposal and hand back its card. Changes nothing. */
+async function propose(
+  ctx: ToolContext,
+  adapter: ImportAdapter,
+  from: { table: ParsedTable; mapping: Record<string, string>; decisions?: Decision[]; fileName: string; unmapped: string[]; replace?: boolean },
+): Promise<ToolResult> {
+  const { table, mapping, decisions, unmapped } = from;
+  const existing = await adapter.load();
+  const { rows, counts } = planImport({
+    table,
+    mapping,
+    fields: adapter.fields,
+    existing,
+    matchBy: adapter.matchBy,
+    createNeeds: adapter.createNeeds,
+    createRequires: adapter.createRequires,
+    implied: adapter.implied,
+    refine: adapter.refiner?.(existing, { replace: from.replace }),
+    exactOnly: adapter.exactOnly,
+    decisions,
+    noun: adapter.noun,
+  });
+  const fromImage = READ_FROM.test(from.fileName);
+  const batch = await saveProposal({ userId: ctx.userId, kind: adapter.kind, fileName: from.fileName.replace(READ_FROM, ""), fromImage, mapping, rows });
+  const label = (key: string) => adapter.fields.find((f) => f.key === key)?.label ?? key;
+  const clip = (s: string) => (s.length > 80 ? s.slice(0, 80) + "…" : s);
+  const nothing = counts.change + counts.create === 0;
+  return {
+    result: {
+      proposed: true,
+      nothing_changes_until_the_user_clicks_apply: true,
+      summary: describeCounts(counts, adapter.noun),
+      counts: {
+        will_change: counts.change,
+        will_be_added_as_new: counts.create,
+        already_the_same: counts.same,
+        need_the_users_decision: counts.unsure,
+        not_matched: counts.unmatched,
+        skipped: counts.skip,
+      },
+      columns_read_as: Object.fromEntries(Object.entries(mapping).filter(([, f]) => f !== COL_ID && f !== COL_APPLY).map(([c, f]) => [c, label(f)])),
+      columns_left_out: unmapped.filter((c) => !(c in mapping)),
+      examples: rows
+        .filter((r) => r.status === "change")
+        .slice(0, 8)
+        .map((r) => `${r.label}: ${Object.entries(r.changes).map(([k, c]) => `${label(k)} "${clip(c.from) || "(blank)"}" → "${clip(c.to)}"`).join("; ")}`),
+      new_records: rows.filter((r) => r.status === "create").slice(0, 15).map((r) => ({ row: r.row, name: r.label, values: Object.fromEntries(Object.entries(r.values ?? {}).slice(0, 14).map(([k, v]) => [label(k), clip(v)])) })),
+      need_decision: rows
+        .filter((r) => r.status === "unsure")
+        .slice(0, 25)
+        .map((r) => ({ row: r.row, in_file: r.label, could_be: r.candidates?.map((c) => ({ record_id: c.id, name: c.label, detail: c.sub })), can_be_added_as_new: !!adapter.createNeeds })),
+      not_matched: rows.filter((r) => r.status === "unmatched").slice(0, 25).map((r) => ({ row: r.row, in_file: r.label, why: r.notes.join(" ") })),
+      lines_with_notes: rows.filter((r) => r.notes.length && r.status !== "unsure" && r.status !== "unmatched").slice(0, 25).map((r) => ({ row: r.row, name: r.label, notes: r.notes })),
+      ...(fromImage ? { read_from_a_photo_or_pdf: "Reading a picture is less sure than a spreadsheet. Tell the user to check the review file line by line before applying." } : {}),
+      tell_the_user: nothing
+        ? "Nothing would change. Say why (everything already matches, or nothing matched) and what they can do."
+        : "A card is showing with Download review file, Apply and Cancel. Say the counts in one or two sentences, list the lines that need their decision (ask about each), and tell them nothing changes until they click Apply, and that they can Undo after.",
+    },
+    action: { label: `Import: ${describeCounts(counts, adapter.noun)}`, import: cardFor(batch, adapter) },
+  };
+}
 
 const proposeImport: HelpTool = {
   page: "*",
@@ -3025,7 +3090,8 @@ const proposeImport: HelpTool = {
       type: "object",
       properties: {
         file_name: { type: "string", description: "Name of the attached file, exactly as listed in the chat." },
-        kind: { type: "string", enum: IMPORT_KINDS, description: "What the file holds." },
+        kind: { type: "string", enum: IMPORT_KINDS, description: "What the file holds. new_products = part numbers to add, or a Copy from column; products = changes to products that exist." },
+        replace_existing: { type: "boolean", description: "new_products only: let a copy overwrite details already filled in on a product that exists. Only when the user asked for that." },
         column_map: {
           type: "object",
           description: "File column heading → field key from the preview (e.g. {\"Addr\": \"address\", \"Internal notes\": \"ignore\"}).",
@@ -3087,55 +3153,97 @@ const proposeImport: HelpTool = {
       .filter((d) => d && Number.isFinite(Number(d.row)))
       .map((d): Decision => ({ row: Number(d.row), record_id: str(d.record_id, 120) || undefined, action: d.action === "new" || d.action === "skip" ? d.action : undefined }));
 
-    const existing = await adapter.load();
-    const { rows, counts } = planImport({
-      table,
-      mapping,
-      fields: adapter.fields,
-      existing,
-      matchBy: adapter.matchBy,
-      createNeeds: adapter.createNeeds,
-      createRequires: adapter.createRequires,
-      implied: adapter.implied,
-      decisions,
-      noun: adapter.noun,
+    return propose(ctx, adapter, { table, mapping, decisions, fileName: file.name, unmapped, replace: input.replace_existing === true });
+  },
+};
+
+const proposeProducts: HelpTool = {
+  page: "/products",
+  status: "Checking the part numbers…",
+  changesCatalog: true,
+  def: {
+    name: "propose_products",
+    description:
+      "Add products, or copy details from one product to another, from what the user typed in chat (for an attached file use propose_import with kind new_products). One line per product, up to 200: part is the product to add or fill in, copy_from the product to copy. Send ALL of them in one call, including ones that may not exist yet: a part number that doesn't exist is created, unpublished; one that exists has its blanks filled; a line that can't be done is named with the reason and the rest go ahead. Don't look the products up first. The UPC is never copied: pass each one's own if the user gave it. Other details go in set, and win over the copy. THIS CHANGES NOTHING: it shows a card and only the user's click on Apply saves.",
+    input_schema: {
+      type: "object",
+      properties: {
+        products: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              part: { type: "string", description: "The part number to add or fill in, e.g. 102-00-02." },
+              copy_from: { type: "string", description: "The product to copy, e.g. 100-00-02." },
+              upc: { type: "string", description: "This product's own 12-digit UPC." },
+              set: {
+                type: "object",
+                description: `Details to set, field → value. Fields: ${NEW_PRODUCT_FIELDS.filter((f) => !f.control && f.key !== "part" && f.key !== "barcode").map((f) => f.key).join(", ")}. A new product without copy_from needs brand (NI or Sassy) and product_form, and product_name for Sassy.`,
+                additionalProperties: { type: "string" },
+              },
+            },
+            required: ["part"],
+          },
+        },
+        copy_photos: { type: "boolean", description: "Bring the copied product's own photos onto NEW products. Only if the user asked: new codes often mean new packaging." },
+        replace_existing: { type: "boolean", description: "Let the copy overwrite details already filled in. Only if the user asked to replace." },
+      },
+      required: ["products"],
+    },
+  },
+  async run(input, ctx) {
+    const fail = (error: string) => ({ result: { proposed: false, error } });
+    const adapter = adapterFor("new_products")!;
+    if (!adapter.canUse(ctx.role)) return fail(adapter.denied);
+    const lines = (Array.isArray(input.products) ? input.products : []).filter((p): p is Record<string, unknown> => !!p && typeof p === "object");
+    if (!lines.length) return fail("Which products? Ask for the new part numbers, and the product each one copies.");
+    if (lines.length > 200) return fail("That's more than 200 products. Offer the Excel template instead (new_product_template).");
+
+    const fields = new Map(adapter.fields.map((f) => [f.key, f]));
+    const unknown = new Set<string>();
+    const filled = lines.map((p) => {
+      const set = (p.set && typeof p.set === "object" ? p.set : {}) as Record<string, unknown>;
+      const row: Record<string, string> = {};
+      for (const [k, v] of Object.entries(set)) {
+        if (!fields.has(k) || fields.get(k)!.control || k === "part") unknown.add(k);
+        else if (v !== null && v !== undefined) row[k] = String(v);
+      }
+      row.part = str(p.part, 80);
+      if (str(p.copy_from, 80)) row.copy_from = str(p.copy_from, 80);
+      if (str(p.upc, 40)) row.barcode = str(p.upc, 40);
+      if (input.copy_photos === true && row.copy_from) row.copy_photos = "yes";
+      return row;
     });
-    const fromImage = READ_FROM.test(file.name);
-    const batch = await saveProposal({ userId: ctx.userId, kind: adapter.kind, fileName: file.name.replace(READ_FROM, ""), fromImage, mapping, rows });
-    const label = (key: string) => adapter.fields.find((f) => f.key === key)?.label ?? key;
-    const nothing = counts.change + counts.create === 0;
+    if (unknown.size) return fail(`Not a field I can set: ${[...unknown].join(", ")}. Fields: ${[...fields.keys()].join(", ")}.`);
+    const used = adapter.fields.filter((f) => filled.some((row) => row[f.key]));
+    return propose(ctx, adapter, {
+      table: { columns: used.map((f) => f.label), rows: filled.map((row) => used.map((f) => row[f.key] ?? "")) },
+      mapping: Object.fromEntries(used.map((f) => [f.label, f.key])),
+      fileName: "your message",
+      unmapped: [],
+      replace: input.replace_existing === true,
+    });
+  },
+};
+
+const newProductTemplate: HelpTool = {
+  page: "/products",
+  status: "Getting the template…",
+  changesCatalog: true,
+  def: {
+    name: "new_product_template",
+    description:
+      "Give the user the blank Excel template for adding products: one row per product, with drop-downs and a Copy from column. Use when they want to add several products and haven't given the details. They fill it in and attach it back here; then propose_import with kind new_products.",
+    input_schema: { type: "object", properties: {} },
+  },
+  async run() {
     return {
       result: {
-        proposed: true,
-        nothing_changes_until_the_user_clicks_apply: true,
-        summary: describeCounts(counts, adapter.noun),
-        counts: {
-          will_change: counts.change,
-          will_be_added_as_new: counts.create,
-          already_the_same: counts.same,
-          need_the_users_decision: counts.unsure,
-          not_matched: counts.unmatched,
-          skipped: counts.skip,
-        },
-        columns_read_as: Object.fromEntries(Object.entries(mapping).filter(([, f]) => f !== COL_ID && f !== COL_APPLY).map(([c, f]) => [c, label(f)])),
-        columns_left_out: unmapped.filter((c) => !(c in mapping)),
-        examples: rows
-          .filter((r) => r.status === "change")
-          .slice(0, 8)
-          .map((r) => `${r.label}: ${Object.entries(r.changes).map(([k, c]) => `${label(k)} "${c.from || "(blank)"}" → "${c.to}"`).join("; ")}`),
-        new_records: rows.filter((r) => r.status === "create").slice(0, 15).map((r) => ({ row: r.row, name: r.label })),
-        need_decision: rows
-          .filter((r) => r.status === "unsure")
-          .slice(0, 25)
-          .map((r) => ({ row: r.row, in_file: r.label, could_be: r.candidates?.map((c) => ({ record_id: c.id, name: c.label, detail: c.sub })), can_be_added_as_new: !!adapter.createNeeds })),
-        not_matched: rows.filter((r) => r.status === "unmatched").slice(0, 25).map((r) => ({ row: r.row, in_file: r.label })),
-        lines_with_notes: rows.filter((r) => r.notes.length && r.status !== "unsure" && r.status !== "unmatched").slice(0, 10).map((r) => ({ row: r.row, name: r.label, notes: r.notes })),
-        ...(fromImage ? { read_from_a_photo_or_pdf: "Reading a picture is less sure than a spreadsheet. Tell the user to check the review file line by line before applying." } : {}),
-        tell_the_user: nothing
-          ? "Nothing would change. Say why (everything already matches, or nothing matched) and what they can do."
-          : "A card is showing with Download review file, Apply and Cancel. Say the counts in one or two sentences, list the lines that need their decision (ask about each), and tell them nothing changes until they click Apply, and that they can Undo after.",
+        ready: true,
+        tell_the_user:
+          "The download button is showing. One row per product: only the part number is always needed, plus either Copy from, or brand and form. Attach the filled file here; they'll see a card to check before anything is saved. New products start unpublished.",
       },
-      action: { label: `Import: ${describeCounts(counts, adapter.noun)}`, import: cardFor(batch, adapter) },
+      action: { label: "Download the new product template", file: { url: "/api/products/template", filename: "new-products-template.xlsx" } },
     };
   },
 };
@@ -3409,6 +3517,8 @@ const STATIC_TOOLS: HelpTool[] = [
   updateSalesRep,
   previewImportFile,
   proposeImport,
+  proposeProducts,
+  newProductTemplate,
   showImport,
   reportProblem,
   inventoryJournal,

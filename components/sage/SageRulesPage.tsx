@@ -76,6 +76,8 @@ const NAMES: Record<string, string> = {
   preview_import_file: "Look inside an attached file",
   propose_import: "Prepare a mass import",
   show_import: "Bring back an import",
+  propose_products: "Add or copy products",
+  new_product_template: "Give the new product template",
   import_ar_aging: "Add an A/R report",
 };
 

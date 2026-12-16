@@ -40,13 +40,14 @@ const PHASES: { n: number; title: string; status: Status; target: string; body: 
   {
     n: 2,
     title: "Template and Sage review (drafts only)",
-    status: "planned",
-    target: "Needs: Phase 1 signed off",
+    status: "in-progress",
+    target: "Built Dec 16. Left: Sage working out the part number, which needs Phase 1 signed off",
     body: (
       <>
         Download an Excel template from Products, fill one row per product, attach it to Sage. Sage
-        works out each part number, refuses one that already exists, and shows a review card.
-        Applying it saves drafts. Nothing goes to Fishbowl or GS1 yet.
+        refuses a part number or UPC already in use and shows a review card. Applying it adds the
+        products, unpublished. Sage can also copy old codes to new ones, and product pages have a
+        Duplicate button. You type the part numbers for now. Nothing goes to Fishbowl or GS1 yet.
       </>
     ),
   },
