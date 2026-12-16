@@ -46,7 +46,7 @@ export function markettimeInventoryConfigured(): boolean {
   return markettimeIdentity() !== null;
 }
 
-async function call(method: "GET" | "PUT", path: string, body?: unknown): Promise<Record<string, unknown>> {
+async function call(method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
   const id = markettimeIdentity();
   if (!id) throw new Error("MarketTime isn't configured (API key or manufacturer id missing).");
   const res = await fetch(`${BASE}/mtpublic/api/v1/${encodeURIComponent(id.who)}${path}`, {
@@ -125,6 +125,20 @@ export async function putMarketTimeItem(item: MtItem, changes: Record<string, un
   const body: Record<string, unknown> = { ...item, ...changes };
   for (const k of READ_ONLY) delete body[k];
   await call("PUT", `/items/${item.recordID}`, body);
+}
+
+/**
+ * POST /items: a new item. Returns its record id, found by item number when
+ * the answer doesn't carry it. Only lib/marketplaceListing.ts calls this.
+ */
+export async function createMarketTimeItem(body: Record<string, unknown>): Promise<number> {
+  const json = await call("POST", "/items", body);
+  const r = Array.isArray(json.response) ? json.response[0] : json.response;
+  if (isItem(r)) return r.recordID;
+  const key = String(body.itemNumber ?? "").trim().toUpperCase();
+  const made = (await listAllMarketTimeItems()).find((i) => i.itemNumber.trim().toUpperCase() === key && i.recordDeleted !== true);
+  if (!made) throw new Error("MarketTime said yes but the new item isn't on the account yet. Check MarketTime before trying again.");
+  return made.recordID;
 }
 
 /** Set one item's available quantity, sending the rest of its record back unchanged. */

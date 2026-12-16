@@ -23,6 +23,7 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 - **Needs media dropdown** — tick the kinds of media a product must be *missing*: **Copy**, **Front**, **Benefits**, **Lifestyle**, **Ingredients / Back**, **Fragrance**, **Other**, or **Missing anything** to tick them all. **Clear** turns the filter off.
 - **Excel template** button (top right): downloads the file to fill in when you're adding several products.
 - **New product** button (top right): adds one product by hand.
+- **Checkboxes** on each row: tick products to act on several at once (Shift-click ticks a range; the box in the header ticks the page). A bar appears with **Copy…**, **Publish / take down…**, **Download details**, **Archive** and **Restore**. Right-click a row for the same actions.
 - **Table columns**: SKU, Name, Brand, Fragrance, Size, Type, Trend, Media, Forecast. Click any column header to sort; click again to reverse.
 - The counts in every dropdown reflect your other active filters, so they tell you how many rows you'd see if you picked that option.
 - The brand switch in the top bar (**All / NI / Sassy**) also filters this list.
@@ -38,6 +39,22 @@ Products is the catalog: one row per SKU for both brands (Natural Inspirations a
 6. Changed your mind? Click **Undo this import** on the card, or ask Sage to "undo my last import". Undo leaves alone anything someone edited after the import. Before anything changes, Sage saves a full copy of every record the import will touch; click **Backup from before** on the card to download it. If Undo isn't enough, **Restore from backup** puts every record from that import back exactly as it was, including anything edited since.
 
 Good to know: a blank cell never erases what's on file. It can change UPC, weight, subtitle, category, country of origin, HS code and the storefront copy (descriptions, benefits, ingredients, how to use). It cannot change prices, stock or costs. To add products, use the new product template below. Customer care can view products but not import changes. Lists read from a photo or PDF are less sure than a spreadsheet, so check the review file first.
+
+### Copy products to new SKUs
+1. Right-click a product and choose **Copy…**, or tick several and click **Copy…** in the bar.
+2. Type the **New SKU** and **New UPC** for each. For a whole line, use **Change the start of each SKU from … to …** and click **Fill in**. You can also paste a column from Excel.
+3. Tick **Copy the photos too** if the packaging is the same, then click **Create**. Any line that can't be done says why, and the rest go ahead. Copies start unpublished.
+
+### Put products on your store, MarketTime or Faire
+1. Tick the products (up to 50) and click **Publish / take down…**, or open one product's **Marketplaces** tab and use **Where it's live**.
+2. Choose the places and click **Review**. You see what each site will get. Anything missing is in red and that line is skipped; fix it on the product page and come back.
+3. To look at a new listing on the site before shops can, tick **Create new listings hidden**.
+4. Click **Make N changes** and keep the window open until it finishes.
+
+Good to know: only owners and admins can change MarketTime and Faire. Taking a listing down hides it; nothing is deleted. A product with a new SKU gets a new listing, and on Faire that listing starts with no reviews. Archiving a product does not take it off MarketTime or Faire.
+
+### Download every detail of some products
+Tick them and click **Download details**, or ask Sage, e.g. "a sheet with all the details for 100-00 and 102-00". The file has every field, including descriptions, benefits, ingredients and how to use. Edit the text, UPC or weight and attach it to Sage to update the products. Prices and stock settings in it are for reference only.
 
 ### Find a product
 1. Type part of the SKU, name or fragrance in the search box.

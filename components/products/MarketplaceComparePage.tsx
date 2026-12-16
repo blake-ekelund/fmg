@@ -129,13 +129,24 @@ function SiteSection({ site, listing }: { site: SiteKey; listing: SiteListing | 
  * the list's side panel shows it too, for site listings that have no FMG product. `start` is the list's copy (text cut short), shown
  * until the full one arrives.
  */
-export function ProductMarketplaces({ sku, start, photos = true }: { sku: string; start?: CompareRow; photos?: boolean }) {
+export function ProductMarketplaces({
+  sku,
+  start,
+  photos = true,
+  reads = 0,
+}: {
+  sku: string;
+  start?: CompareRow;
+  photos?: boolean;
+  /** Above 0: read the sites again rather than use the remembered copy. */
+  reads?: number;
+}) {
   const [full, setFull] = useState<CompareRow | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Bumped after a push or an undo, so the comparison is read from the sites again.
-  const [pushes, setPushes] = useState(0);
+  const [pushes, setPushes] = useState(reads);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
 

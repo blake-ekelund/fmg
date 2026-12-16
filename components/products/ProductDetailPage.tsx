@@ -44,6 +44,7 @@ import { DetailsSection } from "./DetailsSection";
 import BomSection from "./BomSection";
 import DuplicateProductModal from "./DuplicateProductModal";
 import { ProductMarketplaces } from "./MarketplaceComparePage";
+import WhereLive from "./WhereLive";
 import { MarketplaceStatusProvider } from "./MarketplaceFieldStatus";
 import MarketplacePhotos from "./MarketplacePhotos";
 import { fetchPointBRows, normPart, resolveOnHand, type OnHandSource } from "@/lib/inventoryOnHand";
@@ -117,6 +118,8 @@ export default function ProductDetailPage({
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  // Bumped when a marketplace listing goes up or down, so the comparison is read again.
+  const [listingReads, setListingReads] = useState(0);
   const isNewProduct = part.startsWith("NEW-");
 
   // ?tab=marketplaces opens that tab (the Marketplaces list links here). Read
@@ -1188,8 +1191,17 @@ export default function ProductDetailPage({
 
           {/* ─── MARKETPLACES (MarketTime and Faire: compare, push, photos) ─── */}
           {section === "marketplaces" && (
-            <div className="glass-card p-5">
-              <ProductMarketplaces sku={form.part} photos={false} />
+            <div className="glass-card space-y-6 p-5">
+              <WhereLive
+                product={{ part: form.part, name: form.display_name, brand: form.brand, channel: form.storefront_channel ?? "off", archived: form.is_forecasted === false }}
+                canEdit={canEdit}
+                onChannel={(c) => {
+                  update("storefront_channel", c);
+                  requestSave();
+                }}
+                onChanged={() => setListingReads((n) => n + 1)}
+              />
+              <ProductMarketplaces key={listingReads} reads={listingReads} sku={form.part} photos={false} />
             </div>
           )}
 

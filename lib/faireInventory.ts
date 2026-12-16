@@ -589,6 +589,23 @@ export async function getFaireProductRaw(productId: string): Promise<Record<stri
   return (await res.json()) as Record<string, unknown>;
 }
 
+/** POST /products: a new product, in the lifecycle_state given. Only lib/marketplaceListing.ts calls this. */
+export async function createFaireProduct(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const token = faireToken();
+  if (!token) throw new Error("No Faire access token configured.");
+  const res = await fetch(`${BASE}/products`, {
+    method: "POST",
+    headers: { "X-FAIRE-ACCESS-TOKEN": token, Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Error(`Faire POST /products failed (${res.status}): ${text.slice(0, 400)}`);
+  const made = JSON.parse(text) as Record<string, unknown>;
+  if (typeof made.id !== "string") throw new Error("Faire said yes but didn't say which product it made. Check Faire before trying again.");
+  return made;
+}
+
 /**
  * PATCH /products/{id}: change only the fields sent (name, description,
  * short_description …). The first use is scripts/marketplace-write-test.ts,

@@ -78,6 +78,7 @@ const NAMES: Record<string, string> = {
   show_import: "Bring back an import",
   propose_products: "Add or copy products",
   new_product_template: "Give the new product template",
+  product_details_sheet: "Download every product detail",
   import_ar_aging: "Add an A/R report",
 };
 

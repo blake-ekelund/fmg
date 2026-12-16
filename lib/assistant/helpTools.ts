@@ -40,6 +40,7 @@ import { COMPARE_MODES, PERIOD_PRESETS } from "@/lib/reports/reportPeriod";
 import type { UsageTally } from "./sageUsage";
 import { IMPORT_KINDS, adapterFor, type ImportAdapter } from "@/lib/imports/adapters";
 import { COL_APPLY, COL_ID, autoMap, describeCounts, parseTable, planImport, type Decision, type ParsedTable } from "@/lib/imports/engine";
+import { productRows } from "@/lib/imports/productSheet";
 import { NEW_PRODUCT_FIELDS } from "@/lib/imports/newProductRules";
 import { READ_FROM } from "@/lib/imports/readFrom";
 import { cardFor, recentBatches, saveProposal, type ImportCard } from "@/lib/imports/store";
@@ -3248,6 +3249,44 @@ const newProductTemplate: HelpTool = {
   },
 };
 
+const productDetailsSheet: HelpTool = {
+  page: "/products",
+  status: "Making the product sheet…",
+  def: {
+    name: "product_details_sheet",
+    description:
+      "Give the user an Excel file with EVERY detail of the products they name: names, fragrance, size, prices, case pack, UPC, weight, notes, and all the shop text (short and long description, benefits, ingredients, how to use, retailer notes), one row per product on one tab. Use this, never export_report, whenever they want product details, product copy or a sheet to edit products in. They can edit the text and attach it back (propose_import, kind products).",
+    input_schema: {
+      type: "object",
+      properties: {
+        prefixes: { type: "array", items: { type: "string" }, description: "Starts of part numbers, for whole lines: [\"100-00\", \"102-00\"]." },
+        parts: { type: "array", items: { type: "string" }, description: "Exact part numbers." },
+      },
+    },
+  },
+  async run(input) {
+    const list = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => str(x, 80)).filter(Boolean);
+    const want = { prefixes: list(input.prefixes), parts: list(input.parts) };
+    if (!want.prefixes.length && !want.parts.length) return { result: { error: "Which products? Ask for part numbers or the start of them, like 100-00." } };
+    if (want.parts.length > 200) return { result: { error: "That's a lot of part numbers for one request. Use prefixes, or have them select the products on the Products page and click Download details." } };
+    const rows = await productRows(want);
+    if (!rows.length) return { result: { error: "No products match those part numbers. Look them up with query_data (dataset products)." } };
+    const query = new URLSearchParams({ ...(want.prefixes.length ? { prefixes: want.prefixes.join(",") } : {}), ...(want.parts.length ? { parts: want.parts.join(",") } : {}) });
+    const name = [...want.prefixes, ...want.parts].slice(0, 3).join(" ").replace(/[^A-Za-z0-9 _-]+/g, "");
+    return {
+      result: {
+        ready: true,
+        products: rows.length,
+        by_prefix: Object.fromEntries(want.prefixes.map((p) => [p, rows.filter((r) => r.part.toUpperCase().startsWith(p.toUpperCase())).length])),
+        without_a_long_description: rows.filter((r) => !r.long_description).map((r) => r.part),
+        tell_the_user:
+          "The download button is showing: every detail, shop text included. They can edit the text, UPC, weight and the like and attach the file back here; they'll see every change on a card before anything is saved. Prices and stock settings in it are for reference: an import doesn't change those on existing products.",
+      },
+      action: { label: `Download product details (${name})`, file: { url: `/api/products/export?${query}`, filename: `product-details-${name.replace(/ /g, "_")}.xlsx` } },
+    };
+  },
+};
+
 const showImport: HelpTool = {
   page: "*",
   status: "Finding your imports…",
@@ -3519,6 +3558,7 @@ const STATIC_TOOLS: HelpTool[] = [
   proposeImport,
   proposeProducts,
   newProductTemplate,
+  productDetailsSheet,
   showImport,
   reportProblem,
   inventoryJournal,

@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-16-where-its-live",
+    date: "2026-12-16",
+    title: "Copy, publish and archive many products at once",
+    body:
+      "On Products, tick rows or right-click one to copy it to a new SKU and UPC, publish it, download its details, or archive it. Each product's Marketplaces tab now starts with a checklist of where it's live: your store, MarketTime and Faire. Products that aren't on MarketTime or Faire yet can be listed from there. Sage's product sheet now has every field, shop text included.",
+    href: "/products",
+    linkLabel: "Open Products",
+  },
+  {
     id: "2026-12-16-add-products",
     date: "2026-12-16",
     title: "Add products with Sage, Excel or Duplicate",

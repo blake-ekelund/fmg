@@ -365,6 +365,8 @@ export default function MarketplaceGrid({ row, onPushed }: { row: CompareRow; on
                 ) : (
                   canPush &&
                   !r.undo_of &&
+                  // Listings go up and down from the checklist above.
+                  !r.changes.some((c) => (c.field as string) === "listing") &&
                   (r.status === "ok" || r.status === "check") && (
                     <button
                       type="button"

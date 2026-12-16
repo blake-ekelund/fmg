@@ -427,6 +427,10 @@ export async function undoPush(logId: string, user: { id: string; name: string }
   const row = data as unknown as PushLogRow & { listing_ref: ListingRef };
   if (row.undone_at) throw new Error("That push was already undone.");
   if (row.status === "failed") throw new Error("That push never reached the site, so there is nothing to undo.");
+  // Creating, hiding or showing a listing (lib/marketplaceListing.ts) is reversed with the checklist.
+  if ((row.changes as { field?: string }[]).some((c) => c.field === "listing")) {
+    throw new Error("Use the Where it's live checklist to put this listing up or take it down.");
+  }
   // A photo push is undone its own way (lib/marketplaceImagePush.ts).
   if ((row.changes as { kind?: string }[]).some((c) => c.kind === "image")) {
     const { undoImagePush } = await import("@/lib/marketplaceImagePush");
