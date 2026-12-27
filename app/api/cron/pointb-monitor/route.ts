@@ -10,7 +10,7 @@ import {
   getRecentShippedOrders,
   getOrderFeesMany,
 } from "@/lib/pointb";
-import { KNOWN_FEE_CODES } from "@/lib/pointbFieldMap";
+import { collectFeeCodes } from "@/lib/pointbFieldMap";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -87,10 +87,16 @@ export async function GET(request: Request) {
   const feesMap = shipped.length
     ? await getOrderFeesMany(shipped.map((s) => s.orderid)).catch(() => new Map())
     : new Map();
-  const seen = new Map<number, string>();
-  for (const f of feesMap.values()) for (const d of f.detail) if (!seen.has(d.code)) seen.set(d.code, d.description);
-  for (const [code, desc] of seen) {
-    if (!(code in KNOWN_FEE_CODES)) drift.push(`New Point B charge code ${code} "${desc}" — freight math may be affected.`);
+  const withFees = shipped.flatMap((s) => {
+    const fees = feesMap.get(s.orderid);
+    return fees ? [{ po: s.po, fees }] : [];
+  });
+  for (const { code, description, known, orders } of collectFeeCodes(withFees)) {
+    if (known) continue;
+    const more = orders.length > 10 ? ` and ${orders.length - 10} more` : "";
+    drift.push(
+      `New Point B charge code ${code} "${description}" on ${orders.slice(0, 10).join(", ")}${more} — freight math may be affected.`,
+    );
   }
 
   // 3. Fishbowl side for those SO#s (one session)

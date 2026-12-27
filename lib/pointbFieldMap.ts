@@ -105,11 +105,43 @@ export const PUSH_LABEL: Record<PushOwner, string> = {
 /**
  * The Point B `order/fees` charge codes we know about. If a live order returns a
  * code NOT in this set, Point B added a new fee type — which changes the freight
- * math — and the drift check flags it. Codes/descriptions verified 2026-08-05.
+ * math — and the drift check flags it. Codes/descriptions verified 2026-08-05;
+ * the second group was seen on live orders 2026-12-26 (names are Point B's, the
+ * meanings in the comments are inferred, not confirmed by Point B).
  */
 export const KNOWN_FEE_CODES: Record<number, string> = {
   1019: "FRCHARGES",
   1014: "PICK - EACH",
   1006: "PICK - CASE",
   1011: "BaseOrderCharge",
+
+  1051: "Cust Pickup", // flat $5, orders with no freight or tracking
+  1056: "PICK - PACK", // inner-pack picks
+  1071: "AMAZ", // $35 or $10, mostly Amazon shipments
+  3002: "Ord CHG/CXL", // $10, order changed or cancelled
 };
+
+export type SeenFeeCode = {
+  code: number;
+  description: string; // as Point B currently sends it
+  known: boolean;
+  orders: string[]; // SO/PO numbers billed this code
+};
+
+/** Every charge code across a set of orders' fees, with the orders it came from. */
+export function collectFeeCodes(
+  orders: Array<{ po: string; fees: { detail: Array<{ code: number; description: string }> } }>,
+): SeenFeeCode[] {
+  const seen = new Map<number, SeenFeeCode>();
+  for (const { po, fees } of orders) {
+    for (const d of fees.detail) {
+      let entry = seen.get(d.code);
+      if (!entry) {
+        entry = { code: d.code, description: d.description, known: d.code in KNOWN_FEE_CODES, orders: [] };
+        seen.set(d.code, entry);
+      }
+      if (po && !entry.orders.includes(po)) entry.orders.push(po);
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.code - b.code);
+}

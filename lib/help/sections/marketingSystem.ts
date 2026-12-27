@@ -774,7 +774,7 @@ A technical, read-only view of how Point B order data maps to Fishbowl. Owner an
 3. **Charges** lists Point B's fees, the total, and the total × 1.25 that becomes the Fishbowl shipping line.
 
 ## Good to know
-A banner at the top says whether Point B's charge types all match the contract, or flags new charge types to review. "Isn't in Point B yet" means the order may not have shipped.`,
+A banner at the top says whether Point B's charge types all match the contract, or flags new charge types and the orders they came from. "Isn't in Point B yet" means the order may not have shipped.`,
   },
 
   /* ─────────────────────────── Activity Log ─────────────────────────── */

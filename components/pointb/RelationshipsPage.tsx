@@ -36,7 +36,7 @@ type RecentOrder = { num: string; channel: string; status: string; issued: strin
 type FieldCheck = {
   connected: boolean;
   sampled?: number;
-  feeCodes?: Array<{ code: number; description: string; known: boolean }>;
+  feeCodes?: Array<{ code: number; description: string; known: boolean; orders: string[] }>;
   unknownCount?: number;
 };
 
@@ -152,12 +152,30 @@ export default function RelationshipsPage() {
               <XCircle size={15} className="shrink-0" />
               {fieldCheck.unknownCount} new Point B charge type(s) — review the freight mapping.
             </div>
-            <div className="text-xs mt-1 font-mono">
+            <ul className="text-xs mt-1 space-y-0.5">
               {fieldCheck.feeCodes
                 ?.filter((f) => !f.known)
-                .map((f) => `${f.code} ${f.description}`)
-                .join(", ")}
-            </div>
+                .map((f) => (
+                  <li key={f.code} className="flex flex-wrap items-center gap-x-1.5">
+                    <span className="font-mono">
+                      {f.code} {f.description}
+                    </span>
+                    <span>from</span>
+                    {f.orders.map((po) =>
+                      // Hand-named shipments (e.g. "DEC TESTERS") aren't Fishbowl SO numbers.
+                      /^\d+(-\d+)?$/.test(po) ? (
+                        <button key={po} type="button" onClick={() => load(po)} className="font-medium underline">
+                          SO {po}
+                        </button>
+                      ) : (
+                        <span key={po} className="font-medium">
+                          {po}
+                        </span>
+                      ),
+                    )}
+                  </li>
+                ))}
+            </ul>
           </div>
         ))}
 

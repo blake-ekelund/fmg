@@ -181,7 +181,8 @@ verified live it carries everything we need per order:
 **Fees (freight + pick/pack charges)** → `GET /api/order/fees?customerId=1590&
 orderId=<synapse orderid>` on the **Integration API** (`integrations.pointbsolutions.com`,
 Bearer via `POST /api/token`). Returns `totalAmount` (= `FRCHARGES` freight +
-`PICK - EACH` + `PICK - CASE` + `BaseOrderCharge`) plus a `detail[]` breakdown.
+`PICK - EACH` + `PICK - CASE` + `BaseOrderCharge`, plus occasional extras such as
+`Cust Pickup` or `AMAZ`; full list in `KNOWN_FEE_CODES`) and a `detail[]` breakdown.
 **Credentials:** the `fishbowl_api` login found in LilyPad's config (`<ShipFee>`
 block) — store in env, never commit. Not namespaced. **Snapshot `totalAmount` at
 write-time** (fees accrue after — see Q3).

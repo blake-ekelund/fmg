@@ -23,6 +23,15 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2026-12-26-pointb-charge-orders",
+    date: "2026-12-26",
+    title: "See which orders a new Point B charge came from",
+    body:
+      "When Point B bills a charge type we haven't seen before, Point B Fields and the daily Point B email now name the orders it was on. Customer pickup, pick pack, Amazon and order change charges are now recognized.",
+    href: "/pointb-relationships",
+    linkLabel: "Open Point B Fields",
+  },
+  {
     id: "2026-12-16-delete-products",
     date: "2026-12-16",
     title: "Delete products, and archive them everywhere",

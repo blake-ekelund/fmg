@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
-import { synapseConfigured, feesConfigured, getRecentShippedOrders, getOrderFees } from "@/lib/pointb";
-import { KNOWN_FEE_CODES } from "@/lib/pointbFieldMap";
+import { synapseConfigured, feesConfigured, getRecentShippedOrders, getOrderFees, type OrderFees } from "@/lib/pointb";
+import { collectFeeCodes } from "@/lib/pointbFieldMap";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -12,7 +12,8 @@ export const maxDuration = 60;
  * Drift detection for the daily field-map review: sample a few recent Point B
  * orders, collect the charge codes their `order/fees` returns, and flag any code
  * NOT in the known contract (KNOWN_FEE_CODES) — i.e. Point B added a new fee type
- * that would change the freight math. Read-only, admin-gated, always JSON.
+ * that would change the freight math. Each code lists the orders it came from.
+ * Read-only, admin-gated, always JSON.
  */
 export async function GET(request: Request) {
   try {
@@ -24,23 +25,18 @@ export async function GET(request: Request) {
     }
 
     const ships = (await getRecentShippedOrders(30)).slice(0, 5);
-    const seen = new Map<number, string>(); // code → description (as Point B currently sends it)
-    let sampled = 0;
+    const sampled: Array<{ po: string; fees: OrderFees }> = [];
 
     for (const s of ships) {
       const fees = await getOrderFees(s.orderid).catch(() => null);
-      if (!fees) continue;
-      sampled++;
-      for (const d of fees.detail) if (!seen.has(d.code)) seen.set(d.code, d.description);
+      if (fees) sampled.push({ po: s.po, fees });
     }
 
-    const feeCodes = Array.from(seen.entries())
-      .map(([code, description]) => ({ code, description, known: code in KNOWN_FEE_CODES }))
-      .sort((a, b) => a.code - b.code);
+    const feeCodes = collectFeeCodes(sampled);
 
     return NextResponse.json({
       connected: true,
-      sampled,
+      sampled: sampled.length,
       feeCodes,
       unknownCount: feeCodes.filter((f) => !f.known).length,
     });
