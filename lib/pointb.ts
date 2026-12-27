@@ -169,9 +169,13 @@ export type ShipSummary = {
 /**
  * All Synapse shipments in the last `days` — ONE call, for batch reconciliation
  * (match to Fishbowl orders by `po` = Fishbowl SO num). Returns [] on any error
- * so the batch view degrades to Fishbowl-only rather than failing.
+ * so the batch view degrades to Fishbowl-only rather than failing; pass
+ * `strict` to throw instead, when "none" and "couldn't read them" must differ.
  */
-export async function getRecentShippedOrders(days = 60): Promise<ShipSummary[]> {
+export async function getRecentShippedOrders(
+  days = 60,
+  { strict = false }: { strict?: boolean } = {},
+): Promise<ShipSummary[]> {
   const pad = (n: number) => String(n).padStart(2, "0");
   const fmt = (d: Date, tail: string) =>
     `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()} ${tail}`;
@@ -184,7 +188,13 @@ export async function getRecentShippedOrders(days = 60): Promise<ShipSummary[]> 
     begin_date: fmt(begin, "00:00:00"),
     end_date: fmt(end, "23:59:59"),
     custid: CUST_ID(),
-  }).catch(() => ({}) as Record<string, unknown>);
+  }).catch((e): Record<string, unknown> => {
+    // Synapse answers an empty date range with a 400 (API-00080), not an empty list.
+    const none = e instanceof Error && /no orders found/i.test(e.message);
+    if (strict && !none) throw e;
+    return { orders: [] };
+  });
+  if (strict && !Array.isArray(data.orders)) throw new Error("Synapse sent no order list.");
 
   const orders = (data.orders as Array<Record<string, unknown>>) || [];
   return orders.map((o) => ({
@@ -422,13 +432,20 @@ export async function getOrderFees(synapseOrderId: number): Promise<OrderFees | 
   return fetchFeesWithToken(await feesToken(), synapseOrderId);
 }
 
-/** Fees for many orders, reusing ONE token — for batch monitoring. */
-export async function getOrderFeesMany(orderIds: number[]): Promise<Map<number, OrderFees>> {
+/** Fees for many orders, reusing ONE token — `concurrency` requests at a time. */
+export async function getOrderFeesMany(
+  orderIds: number[],
+  concurrency = 1,
+): Promise<Map<number, OrderFees>> {
   const token = await feesToken();
   const out = new Map<number, OrderFees>();
-  for (const id of orderIds) {
-    const f = await fetchFeesWithToken(token, id).catch(() => null);
-    if (f) out.set(id, f);
+  for (let i = 0; i < orderIds.length; i += concurrency) {
+    await Promise.all(
+      orderIds.slice(i, i + concurrency).map(async (id) => {
+        const f = await fetchFeesWithToken(token, id).catch(() => null);
+        if (f) out.set(id, f);
+      }),
+    );
   }
   return out;
 }

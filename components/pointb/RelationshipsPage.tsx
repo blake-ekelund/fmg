@@ -35,6 +35,7 @@ type Rel = {
 type RecentOrder = { num: string; channel: string; status: string; issued: string };
 type FieldCheck = {
   connected: boolean;
+  requested?: number;
   sampled?: number;
   feeCodes?: Array<{ code: number; description: string; known: boolean; orders: string[] }>;
   unknownCount?: number;
@@ -74,6 +75,8 @@ function PushChip({ owner }: { owner: PushOwner }) {
   );
 }
 
+const CHECK_FAILED = "Couldn't check Point B's charges. Reload the page to try again.";
+
 export default function RelationshipsPage() {
   const [so, setSo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -82,6 +85,7 @@ export default function RelationshipsPage() {
   const [recent, setRecent] = useState<RecentOrder[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [fieldCheck, setFieldCheck] = useState<FieldCheck | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -100,8 +104,9 @@ export default function RelationshipsPage() {
         const r = await fetch("/api/pointb/field-check", { headers: await authHeader() });
         const json = await readJson(r);
         if (r.ok) setFieldCheck(json as unknown as FieldCheck);
+        else setCheckError((json.error as string) || CHECK_FAILED);
       } catch {
-        /* non-fatal */
+        setCheckError(CHECK_FAILED);
       }
     })();
   }, []);
@@ -139,12 +144,22 @@ export default function RelationshipsPage() {
       />
 
       {/* Charge-drift banner */}
+      {checkError && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <XCircle size={15} className="shrink-0" />
+          {checkError}
+        </div>
+      )}
       {fieldCheck?.connected &&
-        (fieldCheck.unknownCount === 0 ? (
+        (fieldCheck.requested === 0 ? (
+          <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">
+            Point B hasn&apos;t shipped any orders in the last 30 days, so there are no charges to check.
+          </div>
+        ) : fieldCheck.unknownCount === 0 ? (
           <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-sm text-emerald-800">
             <CheckCircle2 size={15} className="shrink-0" />
             Point B&apos;s charges match the contract — {fieldCheck.feeCodes?.length ?? 0} types, all recognized
-            (checked {fieldCheck.sampled} recent orders).
+            (checked {fieldCheck.sampled} of the {fieldCheck.requested} newest shipped orders).
           </div>
         ) : (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

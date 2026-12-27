@@ -20,6 +20,7 @@ export const maxDuration = 300;
  *
  * Daily Point B health check. Cross-checks the last few days of Point B
  * shipments against Fishbowl and emails Blake ONLY when something's off:
+ *  - Point B's order list can't be read (so nothing was checked),
  *  - a Point B charge code we don't recognize (freight math may drift),
  *  - an order shipped at Point B but not found in Fishbowl,
  *  - tracking that shipped at Point B but isn't on the Fishbowl order,
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
   // 1. Point B shipments in the window
   let shipped: Awaited<ReturnType<typeof getRecentShippedOrders>> = [];
   try {
-    shipped = await getRecentShippedOrders(LOOKBACK_DAYS);
+    shipped = await getRecentShippedOrders(LOOKBACK_DAYS, { strict: true });
   } catch (e) {
     issues.push(`Couldn't reach Point B (Synapse): ${e instanceof Error ? e.message : String(e)}`);
   }
