@@ -2,11 +2,17 @@ import { describe, it, expect } from "vitest";
 import { safeHref, safeImage, sanitizeRichHtml, type PageBlock } from "../site/pageBlocks";
 import { SITE_PAGES, defaultBlocks, normalizePage } from "../site/pageDefaults";
 import { NI_SITE_PAGES, niDefaultBlocks, normalizeNiPage } from "../site/pageDefaultsNi";
+import { liveSiteBlocks, normalizeSitePage, siteDefaults } from "../site/registry";
+import { diffPage } from "@/components/storefronts/site/PublishReview";
 import { THEME_TOKENS, blockStyle, embedSrc, newBlockFor, parseInline, resolveWidgetRefs, themeCss } from "../site/pageBlocks";
+
+/** A default as normalizing returns it: only a CTA's optional line is filled in, as blank. */
+const asSaved = (blocks: PageBlock[]) =>
+  JSON.parse(JSON.stringify(blocks.map((b) => (b.type === "cta" ? { body: "", ...b } : b))));
 
 describe("normalizePage", () => {
   it.each(SITE_PAGES.map((p) => p.slug))("keeps the %s default unchanged", (slug) => {
-    expect(normalizePage(slug, defaultBlocks(slug))).toEqual(JSON.parse(JSON.stringify(defaultBlocks(slug))));
+    expect(normalizePage(slug, defaultBlocks(slug))).toEqual(asSaved(defaultBlocks(slug)));
   });
 
   it("returns null for unknown pages and non-arrays", () => {
@@ -87,13 +93,32 @@ describe("sanitizeRichHtml", () => {
 
 describe("NI pages", () => {
   it.each(NI_SITE_PAGES.map((p) => p.slug))("keeps the NI %s default unchanged", (slug) => {
-    expect(normalizeNiPage(slug, niDefaultBlocks(slug))).toEqual(JSON.parse(JSON.stringify(niDefaultBlocks(slug))));
+    expect(normalizeNiPage(slug, niDefaultBlocks(slug))).toEqual(asSaved(niDefaultBlocks(slug)));
   });
 
   it("collection hero stays first and can't be dropped", () => {
     const out = normalizeNiPage("home", [{ id: "n", type: "newsletter" }])!;
     expect(out[0].type).toBe("living_hero");
     expect(out.map((b) => b.type)).toContain("collection_showcase");
+  });
+});
+
+describe("changes not live", () => {
+  const pages = [
+    ...SITE_PAGES.map((p) => ["Sassy", p.slug] as const),
+    ...NI_SITE_PAGES.map((p) => ["NI", p.slug] as const),
+  ];
+
+  it.each(pages)("%s %s: a saved but unedited page shows no changes", (brand, slug) => {
+    const draft = normalizeSitePage(brand, slug, siteDefaults(brand, slug))!;
+    expect(diffPage(liveSiteBlocks(brand, slug, null), draft, (b) => b.type)).toEqual([]);
+  });
+
+  it("still shows a real edit to a page that was never published", () => {
+    const draft = normalizeSitePage("Sassy", "story", siteDefaults("Sassy", "story"))!.map((b) =>
+      b.type === "cta" ? { ...b, body: "A new line." } : b,
+    );
+    expect(diffPage(liveSiteBlocks("Sassy", "story", null), draft, (b) => b.type)).toMatchObject([{ kind: "edited", label: "cta" }]);
   });
 });
 
@@ -243,7 +268,7 @@ describe("own product / collection pages", () => {
   });
 
   it("gives an own page its template's rules under its own slug", async () => {
-    const { sitePageFor, normalizeSitePage } = await import("../site/registry");
+    const { sitePageFor } = await import("../site/registry");
     const def = sitePageFor("NI", "collection~agave-pear");
     expect(def?.slug).toBe("collection~agave-pear");
     expect(def?.path).toBe("/collections/agave-pear");

@@ -56,6 +56,16 @@ export function siteDefaults(brand: SiteBrand, slug: string): PageBlock[] {
   return sitePageFor(brand, slug)?.defaults ?? [];
 }
 
+/**
+ * What the site shows now, to compare a draft with: the published blocks, or
+ * the original page. The original is normalized like every saved draft is, so
+ * a blank optional field or a different key order doesn't read as an edit.
+ */
+export function liveSiteBlocks(brand: SiteBrand, slug: string, published: PageBlock[] | null | undefined): PageBlock[] {
+  const defaults = siteDefaults(brand, slug);
+  return published ?? normalizeSitePage(brand, slug, defaults) ?? defaults;
+}
+
 export function newSiteBlock(brand: SiteBrand, type: PageBlockType, id: string): PageBlock {
   return newBlockFor(type, id, sitePagesFor(brand));
 }

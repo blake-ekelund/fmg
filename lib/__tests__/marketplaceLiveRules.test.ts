@@ -70,7 +70,7 @@ describe("live updates", () => {
   });
 
   it("ignores a live field the site has no line for", () => {
-    const faire = planLines("faire", fmg({ upc: "816141017385" }), site());
-    expect(decideLive("Faire", faire, [{ field: "upc", lastValue: "816141017384" }])).toEqual({ send: [], holds: [], settled: [] });
+    const noUpc = lines({ upc: "816141018732" }).filter((l) => l.field !== "upc");
+    expect(decideLive("MarketTime", noUpc, [{ field: "upc", lastValue: "816141017384" }])).toEqual({ send: [], holds: [], settled: [] });
   });
 });

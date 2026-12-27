@@ -55,6 +55,7 @@ import {
   SITE_BRANDS,
   isSiteBrand,
   newSiteBlock,
+  liveSiteBlocks,
   normalizeSitePage,
   sitePageFor,
   sitePagesFor,
@@ -1078,8 +1079,8 @@ function PageEditor({
       if (!wd || JSON.stringify(wd.draft) === JSON.stringify(wd.published)) return [];
       return [{ name: wd.name, otherPages: wd.usedOn.filter((u) => u.slug !== slug).map((u) => u.label) }];
     });
-    return diffPage(page.published ?? def.defaults, blocks, labelFor, savedEdits);
-  }, [page, blocks, widgetById, def.defaults, slug]);
+    return diffPage(liveSiteBlocks(brand, slug, page.published), blocks, labelFor, savedEdits);
+  }, [page, blocks, widgetById, brand, slug]);
 
   const partParam = !own && perItem && previewPart ? `&part=${encodeURIComponent(previewPart)}` : "";
   const previewSrc = page?.previewUrl ? `${page.previewUrl}&bare=1&edit=1${partParam}&v=${frameKey}` : null;
