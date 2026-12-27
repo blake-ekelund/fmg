@@ -27,7 +27,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     date: "2026-12-27",
     title: "A fuller Point B charge check",
     body:
-      "Point B Fields now checks the charges on the 50 newest shipped orders instead of five. If Point B doesn't respond, the page and the daily Point B email say so instead of looking all clear.",
+      "Point B Fields now checks the charges on the 50 newest shipped orders instead of five. If Point B doesn't respond, the page and the daily Point B email say so instead of looking all clear. The email also names orders whose charge and freight checks had to be skipped.",
     href: "/pointb-relationships",
     linkLabel: "Open Point B Fields",
   },

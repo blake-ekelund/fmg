@@ -21,6 +21,8 @@ export const maxDuration = 300;
  * Daily Point B health check. Cross-checks the last few days of Point B
  * shipments against Fishbowl and emails Blake ONLY when something's off:
  *  - Point B's order list can't be read (so nothing was checked),
+ *  - an order's Point B charges can't be read (so its charge-code and freight
+ *    checks were skipped),
  *  - a Point B charge code we don't recognize (freight math may drift),
  *  - an order shipped at Point B but not found in Fishbowl,
  *  - tracking that shipped at Point B but isn't on the Fishbowl order,
@@ -45,6 +47,9 @@ const split = (s: unknown) =>
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
+
+const nameOrders = (pos: string[]) =>
+  pos.slice(0, 10).join(", ") + (pos.length > 10 ? ` and ${pos.length - 10} more` : "");
 
 function hourInTz(tz: string): number {
   const h = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false }).format(
@@ -85,18 +90,31 @@ export async function GET(request: Request) {
   }
 
   // 2. Their fees (one token) → drift on charge codes
-  const feesMap = shipped.length
-    ? await getOrderFeesMany(shipped.map((s) => s.orderid)).catch(() => new Map())
-    : new Map();
+  let feesMap: Awaited<ReturnType<typeof getOrderFeesMany>> = new Map();
+  let feesError = "";
+  if (shipped.length) {
+    try {
+      feesMap = await getOrderFeesMany(shipped.map((s) => s.orderid));
+    } catch (e) {
+      feesError = ` (${e instanceof Error ? e.message : String(e)})`;
+    }
+  }
+  const noFees = shipped.filter((s) => !feesMap.has(s.orderid)).map((s) => s.po);
+  if (noFees.length) {
+    const which =
+      noFees.length === shipped.length
+        ? `any of the ${shipped.length} recent shipments${feesError}`
+        : nameOrders(noFees);
+    issues.push(`Couldn't read Point B's charges for ${which}, so the charge code and freight checks were skipped.`);
+  }
   const withFees = shipped.flatMap((s) => {
     const fees = feesMap.get(s.orderid);
     return fees ? [{ po: s.po, fees }] : [];
   });
   for (const { code, description, known, orders } of collectFeeCodes(withFees)) {
     if (known) continue;
-    const more = orders.length > 10 ? ` and ${orders.length - 10} more` : "";
     drift.push(
-      `New Point B charge code ${code} "${description}" on ${orders.slice(0, 10).join(", ")}${more} — freight math may be affected.`,
+      `New Point B charge code ${code} "${description}" on ${nameOrders(orders)} — freight math may be affected.`,
     );
   }
 
