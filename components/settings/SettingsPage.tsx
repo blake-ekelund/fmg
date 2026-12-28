@@ -31,6 +31,7 @@ import PageMeta from "@/components/PageMeta";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { uploadEmailImage } from "@/components/templates/uploadEmailImage";
 
+import SecurityCenter from "@/components/settings/SecurityCenter";
 import TeamSection from "@/components/company/team/TeamSection";
 import PlatformsSection from "@/components/company/platform/PlatformsSection";
 
@@ -39,6 +40,7 @@ type SectionKey =
   | "email-signature"
   | "email-connection"
   | "change-password"
+  | "security"
   | "notifications"
   | "team"
   | "system-sender"
@@ -112,6 +114,13 @@ const SECTIONS: SectionDef[] = [
         <TwoStepCard />
       </div>
     ),
+  },
+  {
+    key: "security",
+    label: "Security plan",
+    group: "personal",
+    icon: <Shield size={14} />,
+    render: () => <SecurityCenter />,
   },
   {
     key: "team",
@@ -564,7 +573,9 @@ function Banner({
 
 function ProfileCard() {
   const { profile, reload } = useUser();
-  const [firstName, setFirstName] = useState(profile?.first_name ?? "");
+  const [nameEdit, setNameEdit] = useState<{ id: string; original: string; value: string } | null>(null);
+  const firstName = nameEdit && nameEdit.id === profile?.id && nameEdit.original === profile.first_name
+    ? nameEdit.value : profile?.first_name ?? "";
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -573,11 +584,7 @@ function ProfileCard() {
     text: string;
   } | null>(null);
 
-  useEffect(() => {
-    setFirstName(profile?.first_name ?? "");
-  }, [profile?.first_name]);
-
-  const dirty = firstName.trim() !== (profile?.first_name ?? "").trim();
+  const dirty = !!firstName.trim() && firstName.trim() !== (profile?.first_name ?? "").trim();
 
   async function setAvatar(url: string | null) {
     if (!profile) return;
@@ -695,7 +702,7 @@ function ProfileCard() {
         <Field label="Display name">
           <input
             value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
+            onChange={(e) => profile && setNameEdit({ id: profile.id, original: profile.first_name, value: e.target.value })}
             placeholder="Your first name"
             className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
           />
@@ -1392,7 +1399,7 @@ function TwoStepCard() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [enforced, setEnforced] = useState(false);
+  const [enforced, setEnforced] = useState(true);
 
   const read = useCallback(() => {
     void twoStepState().then(setState);

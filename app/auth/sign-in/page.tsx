@@ -15,6 +15,7 @@ export default function SignInPage() {
   const supabase = supabaseBrowser();
   const router = useRouter();
 
+  const [renewed, setRenewed] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -22,6 +23,11 @@ export default function SignInPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("renewed")) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRenewed(true);
+      window.history.replaceState({}, "", "/auth/sign-in");
+    }
     document.title = "Sign in · FMG Portal";
   }, []);
 
@@ -109,7 +115,7 @@ export default function SignInPage() {
                 Welcome back
               </h1>
               <p className="mt-2.5 text-base text-ink-muted">
-                Sign in to continue to your dashboard.
+                {renewed ? "Password saved. Sign in with your new password and authenticator code." : "Sign in to continue to your dashboard."}
               </p>
               </div>
             </div>

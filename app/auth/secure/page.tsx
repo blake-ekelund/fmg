@@ -8,7 +8,7 @@ import { getDefaultRoute } from "@/components/navConfig";
 import { useUser } from "@/components/UserContext";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { AuthRoot } from "@/components/auth/AuthFragrance";
-import { PasswordForm, TwoStepChallenge, TwoStepSetup, securityCall, twoStepState, type PasswordStanding } from "@/components/auth/SecurityForms";
+import { PasswordForm, TwoStepChallenge, TwoStepSetup, securityCall, securityStep, type PasswordStanding } from "@/components/auth/SecurityForms";
 
 /**
  * /auth/secure: what stands between the password and the app. One step at a
@@ -19,9 +19,10 @@ import { PasswordForm, TwoStepChallenge, TwoStepSetup, securityCall, twoStepStat
  * LayoutShell sends people here (components/LayoutShell.tsx); with nothing left
  * to do it sends them on to the app.
  */
-type Step = "loading" | "code" | "setup" | "password" | "done";
+type Step = "error" | "loading" | "code" | "setup" | "password" | "done";
 
 const HEAD: Record<Exclude<Step, "loading" | "done">, { title: string; sub: string }> = {
+  error: { title: "Couldn’t verify sign-in", sub: "Please retry. If your session has ended, sign out and back in." },
   code: { title: "Enter your code", sub: "Your password was right. One more step to sign in." },
   setup: { title: "Set up two-step sign-in", sub: "FMG now asks for a code from your phone as well as your password. It takes about a minute, once." },
   password: { title: "Choose a new password", sub: "Your password has to meet FMG's current rules, and it is changed once a year." },
@@ -33,11 +34,12 @@ export default function SecurePage() {
   const [step, setStep] = useState<Step>("loading");
 
   const work = useCallback(async () => {
-    const [two, standing] = await Promise.all([twoStepState(), securityCall<PasswordStanding>("GET").catch(() => null)]);
-    if (two.has && !two.passed) return setStep("code");
-    if (standing?.enforced && !two.has) return setStep("setup");
-    if (standing?.mustChange) return setStep("password");
-    setStep("done");
+    try {
+      const status = await securityCall<PasswordStanding>("GET");
+      setStep(securityStep(status));
+    } catch {
+      setStep("error");
+    }
   }, []);
 
   useEffect(() => {
@@ -73,13 +75,17 @@ export default function SecurePage() {
                 </div>
                 <h1 className="font-display text-[2.4rem] leading-none text-ink">{head.title}</h1>
                 <p className="mb-6 mt-2.5 text-sm text-ink-muted">{head.sub}</p>
+                {step === "error" && <button type="button" className="glass-btn" onClick={() => void work()}>Try again</button>}
                 {step === "code" && <TwoStepChallenge onDone={() => void work()} />}
                 {step === "setup" && <TwoStepSetup onDone={() => void work()} />}
                 {step === "password" && (
                   <PasswordForm
                     person={{ firstName: realProfile?.first_name, email: realProfile?.email }}
-                    submitLabel="Save and continue"
-                    onDone={() => void work()}
+                    submitLabel="Save and sign in again"
+                    onDone={async () => {
+                      await supabaseBrowser().auth.signOut({ scope: "local" }).catch(() => {});
+                      window.location.replace("/auth/sign-in?renewed=1");
+                    }}
                   />
                 )}
                 <button

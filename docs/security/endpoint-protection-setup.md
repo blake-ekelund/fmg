@@ -1,5 +1,7 @@
 # Protecting the computers that reach Amazon Information
 
+> Historical working draft from December 6. See the [portal rollout guide](portal-rollout.md) and Settings → Security plan for the current controls and approval status. Verify every claim again before submission.
+
 **Fragrance Marketing Group (FMG)** · Setup guide, 2026-12-06 · Not yet done
 
 Decision (Blake, 2026-12-06): the computers used by people who can reach Amazon

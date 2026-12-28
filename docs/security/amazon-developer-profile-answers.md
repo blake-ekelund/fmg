@@ -1,5 +1,7 @@
 # Amazon SP-API Developer Profile: draft answers
 
+> Historical working draft from December 6. See the [portal rollout guide](portal-rollout.md) and Settings → Security plan for the current controls and approval status. Verify every claim again before submission.
+
 **Fragrance Marketing Group (FMG)** · Draft of 2026-12-06 · Not yet submitted
 
 Amazon rejected FMG's Developer Profile on five questions. This is a draft

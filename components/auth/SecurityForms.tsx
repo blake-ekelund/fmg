@@ -21,7 +21,15 @@ const primary = "rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-medium text-wh
 const Problem = ({ text }: { text: string | null }) => (text ? <p role="alert" className="rounded-lg bg-critical-soft px-3 py-2 text-sm text-critical">{text}</p> : null);
 
 /** What the server said about the password after a change (lib/staffSecurity.ts PasswordStatus). */
-export type PasswordStanding = { ready: boolean; enforced: boolean; changedAt: string | null; daysLeft: number | null; expired: boolean; mustChange: boolean; maxAgeDays: number };
+export type PasswordStanding = { hasFactor: boolean; passed: boolean; ready: boolean; enforced: boolean; changedAt: string | null; daysLeft: number | null; expired: boolean; mustChange: boolean; maxAgeDays: number };
+
+export function securityStep(s: PasswordStanding): "code" | "setup" | "password" | "done" | "error" {
+  if (!s.ready || typeof s.hasFactor !== "boolean" || typeof s.passed !== "boolean") return "error";
+  if (s.hasFactor && !s.passed) return "code";
+  if (s.enforced && !s.hasFactor) return "setup";
+  if (s.mustChange) return "password";
+  return "done";
+}
 
 export async function securityCall<T>(method: "GET" | "POST", body?: unknown): Promise<T> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -123,12 +131,18 @@ export function TwoStepSetup({ onDone }: { onDone: () => void }) {
       const mfa = supabaseBrowser().auth.mfa;
       // A setup that was started and never finished would block a new one.
       const listed = await mfa.listFactors();
-      for (const f of listed.data?.all ?? []) if (f.status !== "verified") await mfa.unenroll({ factorId: f.id });
+      if (!live) return;
+      if (listed.error || listed.data.totp.length) {
+        setError("Check your sign-in again before adding an authenticator. Reload this page.");
+        return;
+      }
+      for (const f of listed.data.all) if (live && f.status !== "verified" && f.factor_type === "totp") await mfa.unenroll({ factorId: f.id });
+      if (!live) return;
       const { data, error: failed } = await mfa.enroll({ factorType: "totp", friendlyName: `Authenticator ${new Date().toISOString().slice(0, 10)}` });
       if (!live) return;
       if (failed || !data) setError(failed?.message ?? "Two-step sign-in couldn't be started. Reload the page and try again.");
       else setFactor({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
-    })();
+    })().catch(() => { if (live) setError("Could not reach the sign-in service. Reload to retry."); });
     return () => {
       live = false;
     };
@@ -152,6 +166,7 @@ export function TwoStepSetup({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={confirm} className="space-y-3">
       <Problem text={error} />
+      <p className="text-xs text-ink-muted">Keep the QR code and setup key private. FMG will never ask you to send them.</p>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-secondary">
         <li>Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, Authy).</li>
         <li>Add an account and scan this code.</li>

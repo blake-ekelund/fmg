@@ -1,5 +1,7 @@
 # Access Management Policy
 
+> Historical working draft from December 6. See the [portal rollout guide](portal-rollout.md) and Settings → Security plan for the current controls and approval status. Verify every claim again before submission.
+
 **Fragrance Marketing Group (FMG)**
 
 | | |

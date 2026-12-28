@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthProfile } from "@/lib/email/server-auth";
+import { requireInternalUser } from "@/lib/email/server-auth";
 import { resolveSystemSenderUserId } from "@/lib/email/systemSender";
 import { getAccessTokenForUser } from "@/lib/email/tokens";
 import { dispatchEmail } from "@/lib/email/dispatch";
@@ -36,7 +36,7 @@ type Person = { name: string; emails: string[] };
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!(secret && request.headers.get("authorization") === `Bearer ${secret}`)) {
-    const user = await getAuthProfile(request);
+    const user = await requireInternalUser(request);
     if (user?.access !== "owner" && user?.access !== "admin") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const params = new URL(request.url).searchParams;

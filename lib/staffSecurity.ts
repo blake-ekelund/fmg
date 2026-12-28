@@ -8,16 +8,9 @@
  * The password itself is set with the service role and lives only in Supabase
  * Auth.
  *
- * ENFORCEMENT is a switch, env STAFF_SECURITY_ENFORCE=1. Off (the default):
- * the rules apply to anyone who changes a password, two-step sign-in is asked
- * of anyone who has set it up, and nobody is forced. On: every staff member
- * must have two-step sign-in and a password set under these rules that hasn't
- * expired, and internal API routes refuse a session without the second step
- * (lib/email/server-auth.ts).
- *
- * Known limit: Supabase Auth itself will still accept a password change sent
- * straight to it by a signed-in user, because shoppers share the project and
- * must keep their own looser rule. FMG's own screens never do that.
+ * Access requires a verified authenticator and a current password record.
+ * The database marks out-of-band password changes for renewal without
+ * dropping the history. Setup and recovery have their own narrow routes.
  */
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { supabaseServer } from "@/lib/supabaseServer";
@@ -33,10 +26,21 @@ import {
 
 const TABLE = "staff_password_state";
 
-export const securityEnforced = (): boolean => process.env.STAFF_SECURITY_ENFORCE === "1";
+export function currentStaffPassword(row: { changed_at?: string; requires_reset?: boolean } | null): boolean {
+  const at = Date.parse(row?.changed_at ?? "");
+  return row?.requires_reset === false && Number.isFinite(at) && at <= Date.now() + 60_000 &&
+    (passwordDaysLeft(row.changed_at) ?? 0) > 0;
+}
+
+/** Internal requests never need to retrieve the password history. */
+export async function staffSessionReady(user: { id: string; aal?: string | null; verifiedFactor?: boolean }): Promise<boolean> {
+  if (user.aal !== "aal2" || !user.verifiedFactor) return false;
+  const { data, error } = await supabaseServer.from(TABLE).select("changed_at, requires_reset").eq("user_id", user.id).maybeSingle();
+  return !error && currentStaffPassword(data);
+}
 
 type Fingerprint = { salt: string; hash: string };
-type State = { changed_at: string; history: Fingerprint[] };
+type State = { changed_at: string; requires_reset: boolean; history: Fingerprint[] };
 
 const fingerprint = (password: string, salt = randomBytes(16).toString("hex")): Fingerprint => ({
   salt,
@@ -55,14 +59,14 @@ const matches = (password: string, f: Fingerprint): boolean => {
 
 /** `ready` false = the table isn't there yet (migration 20261206000000 not applied). */
 async function readState(userId: string): Promise<{ ready: boolean; state: State | null }> {
-  const { data, error } = await supabaseServer.from(TABLE).select("changed_at, history").eq("user_id", userId).maybeSingle();
+  const { data, error } = await supabaseServer.from(TABLE).select("changed_at, requires_reset, history").eq("user_id", userId).maybeSingle();
   if (error) return { ready: false, state: null };
-  const row = data as { changed_at: string; history: unknown } | null;
-  return { ready: true, state: row ? { changed_at: row.changed_at, history: Array.isArray(row.history) ? (row.history as Fingerprint[]) : [] } : null };
+  const row = data as { changed_at: string; requires_reset: boolean; history: unknown } | null;
+  return { ready: true, state: row ? { changed_at: row.changed_at, requires_reset: row.requires_reset, history: Array.isArray(row.history) ? (row.history as Fingerprint[]) : [] } : null };
 }
 
 export type PasswordStatus = {
-  /** False until the migration is applied: changes still work, without history or expiry. */
+  /** False when the history store can't be checked. Renewal is blocked until it returns. */
   ready: boolean;
   enforced: boolean;
   /** When the password was last set through FMG; null = never (it predates these rules). */
@@ -74,19 +78,18 @@ export type PasswordStatus = {
   maxAgeDays: number;
 };
 
-export async function passwordStatus(userId: string): Promise<PasswordStatus> {
+export async function passwordStatus(userId: string, enforced = true): Promise<PasswordStatus> {
   const { ready, state } = await readState(userId);
   const daysLeft = passwordDaysLeft(state?.changed_at ?? null);
   const expired = daysLeft !== null && daysLeft <= 0;
-  const enforced = securityEnforced();
+
   return {
     ready,
     enforced,
     changedAt: state?.changed_at ?? null,
     daysLeft,
     expired,
-    // Never set under these rules, or run out. Not asked for while the table is missing.
-    mustChange: enforced && ready && (!state || expired),
+    mustChange: enforced && (!ready || !currentStaffPassword(state)),
     maxAgeDays: PASSWORD_MAX_AGE_DAYS,
   };
 }
@@ -99,8 +102,9 @@ export class PasswordRefused extends Error {}
  * password-reset email, so the one-day wait doesn't apply (they may have
  * forgotten a password set this morning).
  */
-export async function changePassword(input: { userId: string; password: string; recovering?: boolean }): Promise<PasswordStatus> {
-  const { data: profile } = await supabaseServer.from("profiles").select("*").eq("id", input.userId).maybeSingle();
+export async function changePassword(input: { userId: string; password: string; recovering?: boolean; enforced?: boolean }): Promise<PasswordStatus> {
+  const { data: profile, error: profileError } = await supabaseServer.from("profiles").select("*").eq("id", input.userId).maybeSingle();
+  if (profileError || !profile) throw new PasswordRefused("Your profile could not be checked. Try again.");
   const p = (profile ?? {}) as { first_name?: string | null; last_name?: string | null; email?: string | null };
   const person: PasswordPerson = { firstName: p.first_name, lastName: p.last_name, email: p.email };
 
@@ -108,6 +112,7 @@ export async function changePassword(input: { userId: string; password: string; 
   if (problems.length) throw new PasswordRefused(`That password doesn't meet the rules. ${problems.join(" ")}`);
 
   const { ready, state } = await readState(input.userId);
+  if (!ready) throw new PasswordRefused("Password history is unavailable. Try again before changing your password.");
   if (state && !input.recovering && passwordTooNew(state.changed_at)) {
     throw new PasswordRefused("You changed your password less than a day ago. It can be changed again tomorrow. If you've forgotten it, sign out and use Forgot? on the sign-in page.");
   }
@@ -124,12 +129,10 @@ export async function changePassword(input: { userId: string; password: string; 
   // A new password (this is how "Forgot?" ends) lifts a sign-in lock.
   await clearSignInLock(p.email).catch(() => {});
 
-  if (ready) {
-    const history = [fingerprint(input.password), ...(state?.history ?? [])].slice(0, PASSWORD_HISTORY);
-    const saved = await supabaseServer.from(TABLE).upsert({ user_id: input.userId, changed_at: new Date().toISOString(), history });
-    if (saved.error) console.error("[security] password changed but its date and history weren't saved", input.userId, saved.error.message);
-  }
-  return passwordStatus(input.userId);
+  const history = [fingerprint(input.password), ...(state?.history ?? [])].slice(0, PASSWORD_HISTORY);
+  const saved = await supabaseServer.from(TABLE).upsert({ user_id: input.userId, changed_at: new Date().toISOString(), history, requires_reset: false });
+  if (saved.error) throw new PasswordRefused("The password changed, but FMG could not record it. Sign in with the new password and complete setup again.");
+  return passwordStatus(input.userId, input.enforced);
 }
 
 /** Take two-step sign-in off an account, so its owner can set it up again (a lost or replaced phone). */

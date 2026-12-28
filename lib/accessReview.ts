@@ -126,8 +126,8 @@ export async function accessRoster(): Promise<AccessPerson[]> {
   const ids = team.map((p) => p.id);
   const pw = new Map<string, string>();
   if (ids.length) {
-    const state = await supabaseServer.from("staff_password_state").select("user_id, changed_at").in("user_id", ids);
-    for (const r of (state.data ?? []) as { user_id: string; changed_at: string }[]) pw.set(r.user_id, r.changed_at);
+    const state = await supabaseServer.from("staff_password_state").select("user_id, changed_at, requires_reset").in("user_id", ids);
+    for (const r of (state.data ?? []) as { user_id: string; changed_at: string; requires_reset: boolean }[]) if (r.requires_reset === false) pw.set(r.user_id, r.changed_at);
   }
 
   // One read per person: shoppers share the sign-in system, so listing every user would be thousands.
@@ -137,7 +137,7 @@ export async function accessRoster(): Promise<AccessPerson[]> {
       const u = found?.user;
       return {
         lastSignInAt: u?.last_sign_in_at ?? null,
-        twoStep: (u?.factors ?? []).some((f) => f.status === "verified"),
+        twoStep: (u?.factors ?? []).some((f) => f.status === "verified" && f.factor_type === "totp"),
       };
     }),
   );

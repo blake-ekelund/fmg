@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { staffSessionReady } from "@/lib/staffSecurity";
 import { isStaffProfile } from "@/lib/staff";
 import { canEditCatalog, CATALOG_READ_ONLY_MESSAGE } from "@/lib/catalogAccess";
 import { openActor } from "@/lib/actorContext";
@@ -14,7 +15,7 @@ import { openActor } from "@/lib/actorContext";
  */
 export async function getAuthUser(
   request: Request,
-): Promise<{ id: string; email: string | null; aal: string | null; recovering: boolean } | null> {
+): Promise<{ id: string; email: string | null; aal: string | null; recovering: boolean; verifiedFactor: boolean } | null> {
   const header = request.headers.get("authorization") ?? request.headers.get("Authorization");
   if (!header) return null;
   const match = header.match(/^Bearer\s+(.+)$/i);
@@ -38,6 +39,7 @@ export async function getAuthUser(
     id: data.user.id,
     email: data.user.email ?? null,
     aal: typeof claims.aal === "string" ? claims.aal : null,
+    verifiedFactor: !!data.user.factors?.some((factor) => factor.status === "verified" && factor.factor_type === "totp"),
     recovering: methods.includes("recovery"),
   };
 }
@@ -60,6 +62,7 @@ export type AuthProfile = {
   aal?: string | null;
   /** The session began from a password-reset email. */
   recovering?: boolean;
+  verifiedFactor?: boolean;
 };
 
 /**
@@ -108,6 +111,7 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
     rep_agency_code: row.rep_agency_code ?? null,
     aal: user.aal,
     recovering: user.recovering,
+    verifiedFactor: user.verifiedFactor,
   };
 }
 
@@ -117,14 +121,12 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
  * External reps must never reach internal endpoints, which run with the
  * service-role key and would otherwise expose all-agency data.
  *
- * With STAFF_SECURITY_ENFORCE=1 (lib/staffSecurity.ts) the session must also
- * have passed two-step sign-in. The app sends anyone who hasn't to /auth/secure
- * before they get this far; this is what makes it more than a redirect.
+ * Enforce both steps and password age independently of the client.
  */
 export async function requireInternalUser(request: Request): Promise<AuthProfile | null> {
   const profile = await requireStaffAnyStep(request);
   if (!profile) return null;
-  if (process.env.STAFF_SECURITY_ENFORCE === "1" && profile.aal !== "aal2") return null;
+  if (!(await staffSessionReady(profile))) return null;
   return profile;
 }
 
@@ -225,6 +227,7 @@ export async function resolvePortalAgency(
 
   if (profile.access !== "owner" && profile.access !== "admin") return null;
 
+  if (!(await staffSessionReady(profile))) return null;
   const raw = new URL(request.url).searchParams.get("agencyCode");
   const code = Number(raw);
   if (!raw || !Number.isInteger(code)) return null;

@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/ui/Logo";
 import { Lock } from "lucide-react";
 import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { AuthArt, AuthRoot } from "@/components/auth/AuthFragrance";
-import { securityCall } from "@/components/auth/SecurityForms";
+import { securityCall, TwoStepChallenge, type PasswordStanding } from "@/components/auth/SecurityForms";
 import { passwordProblems, passwordRules } from "@/lib/passwordPolicy";
 
 export default function ResetPasswordPage() {
@@ -18,6 +18,7 @@ export default function ResetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [challenge, setChallenge] = useState(false);
   const [success, setSuccess] = useState(false);
   /** Exchanging the token_hash for a session — the form stays locked until this
    *  finishes, so a fast submit can't fire updateUser() before we have a
@@ -82,6 +83,11 @@ export default function ResetPasswordPage() {
 
     setLoading(true);
     try {
+      const status = await securityCall<PasswordStanding>("GET");
+      if (status.hasFactor && !status.passed) {
+        setChallenge(true);
+        return;
+      }
       await securityCall("POST", { action: "password", password });
       setSuccess(true);
       setTimeout(() => router.push("/auth/sign-in"), 1500);
@@ -140,7 +146,9 @@ export default function ResetPasswordPage() {
             </div>
 
             <div className="space-y-5 px-10 pb-10 pt-8">
-              {success ? (
+              {challenge ? (
+                <TwoStepChallenge onDone={() => { setChallenge(false); void updatePassword(); }} />
+              ) : success ? (
                 <div className="space-y-2 rounded-xl border border-line bg-surface-muted p-4 text-center">
                   <p className="text-sm font-medium text-ink">
                     {invited ? "Your account is ready." : "Your password has been updated."}

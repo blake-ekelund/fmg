@@ -12,7 +12,7 @@ import FragranceTheme from "@/components/FragranceTheme";
 import PageMain from "@/components/PageMain";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
-import { securityCall, twoStepState, type PasswordStanding } from "@/components/auth/SecurityForms";
+import { securityCall, securityStep, type PasswordStanding } from "@/components/auth/SecurityForms";
 import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
 import UploadDetailsHost from "@/components/image-library/UploadDetailsHost";
@@ -49,18 +49,16 @@ export default function LayoutShell({
       if (secured && !loading) setSecured(null);
       return;
     }
-    if (isAuthRoute || isPublicRoute || isPortalRoute) return;
+    if (isAuthRoute || isPublicRoute || isPortalRoute) {
+      if (secured) setSecured(null);
+      return;
+    }
     if (secured?.id === staffId) return;
     let live = true;
     void (async () => {
-      // If the check itself fails, nobody is locked out by it: the server still decides.
-      const [two, standing] = await Promise.all([
-        twoStepState().catch(() => ({ has: false, passed: false })),
-        securityCall<PasswordStanding>("GET").catch(() => null),
-      ]);
+      const standing = await securityCall<PasswordStanding>("GET").catch(() => null);
       if (!live) return;
-      const todo = (two.has && !two.passed) || (!!standing?.enforced && !two.has) || !!standing?.mustChange;
-      if (todo) router.replace("/auth/secure");
+      if (!standing || securityStep(standing) !== "done") router.replace("/auth/secure");
       else setSecured({ id: staffId, ok: true });
     })();
     return () => {
@@ -82,7 +80,7 @@ export default function LayoutShell({
     if (!isAllowed && (isKnownPath(pathname) || profile.access === "rep")) {
       router.replace(getDefaultRoute(profile.access));
     }
-  }, [pathname, profile, loading, isAuthRoute, router]);
+  }, [pathname, profile, loading, isAuthRoute, isPublicRoute, router]);
 
   if (isAuthRoute || isPublicRoute || isPortalRoute) {
     return <>{children}</>;

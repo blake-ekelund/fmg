@@ -1,3 +1,4 @@
+import { securityReminders } from "@/lib/amazonSecurityStore";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { KIND_LABEL, canDecideResolutions, listPendingResolutions } from "@/lib/supportResolutions";
 import { isOverstock, isUnderstock, COVERAGE_MONTHS, OVERSTOCK_MIN_MONTHS } from "@/lib/inventoryHealth";
@@ -492,6 +493,7 @@ export async function getNotifications(userId: string): Promise<NotificationsPay
     prefs.reviews ? safe("reviews", () => reviewItems(since)) : Promise.resolve([]),
     safe("support", () => supportItems()),
     safe("resolutions", () => resolutionItems(userId)),
+    safe("security plan", () => securityReminders(userId)),
     safe("access review", () => accessReviewItems(userId)),
     safe("offboarding", () => offboardingItems(userId)),
   ]);
