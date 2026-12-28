@@ -6,12 +6,14 @@ import {
   monthsAfter,
   notificationDue,
   staffPlan,
+  planForEditor,
   PLAN,
   type Entry,
 } from "../amazonSecurity";
 
 const valid = {
   ...blankPlan,
+  lead: "Incident lead",
   phone: "2125550001",
   email: "lead@example.com",
   backup: "Duty manager",
@@ -33,12 +35,63 @@ describe("Amazon approval records", () => {
     expect(draft.kind).toBe("draft");
     expect(() => actionRecord({ ...approved, fields: blankPlan }, [], "owner", true)).toThrow();
     expect(() => actionRecord({ ...approved, confirmed: false }, [], "owner", true)).toThrow();
-    expect(() =>
-      actionRecord({ ...approved, fields: { ...valid, backup: valid.lead } }, [], "owner", true),
-    ).toThrow();
-    expect(() =>
-      actionRecord({ ...approved, fields: { ...valid, backupPhone: valid.phone } }, [], "owner", true),
-    ).toThrow();
+  });
+  it("requires only a named contact and monitored email with the owner's confirmation", () => {
+    const contact = { lead: "Jamie Smith", email: "reports@example.com" };
+    const approve = (fields: unknown) => actionRecord({ ...approved, fields }, [], "owner", true);
+    const record = approve(contact);
+    expect(record.payload.contacts).toEqual({ ...blankPlan, ...contact });
+    expect(staffPlan({ ...active, ...record })?.contacts).toMatchObject({ ...contact, backup: "" });
+    for (const fields of [
+      null,
+      [],
+      {},
+      { lead: contact.lead },
+      { email: contact.email },
+      { ...contact, lead: "  " },
+      { ...contact, lead: "TBD" },
+      { ...contact, email: "invalid" },
+      { ...contact, backupEmail: "not-an-email" },
+      { ...contact, email: true },
+    ])
+      expect(() => approve(fields)).toThrow();
+    expect(approve({ ...contact, review: "OK" }).kind).toBe("approved");
+    expect(
+      actionRecord({ action: "draft", fields: { lead: contact.lead }, previous: null }, [], "owner", true)
+        .payload.contacts,
+    ).toEqual({ ...blankPlan, lead: contact.lead });
+  });
+  it("suggests the owner's contact only before the first save", () => {
+    const owner = { name: "Jamie Smith", email: "jamie@example.com" };
+    expect(planForEditor(undefined, owner)).toEqual({ ...blankPlan, lead: owner.name, email: owner.email });
+    expect(planForEditor(undefined, { name: owner.email, email: owner.email }).lead).toBe("");
+    expect(planForEditor(undefined)).toEqual(blankPlan);
+    expect(planForEditor({ ...active, kind: "draft" }, owner)).toEqual(valid);
+    expect(planForEditor(active, owner)).toEqual({ ...valid, review: "" });
+  });
+  it("keeps optional records when omitted without silently reapproving old contact details", () => {
+    const update = (fields: object) =>
+      actionRecord({ ...approved, previous: active.id, fields }, [active], "owner", true);
+    const changes = { lead: "New lead", email: "new@example.com" };
+    expect(update(changes).payload.contacts).toEqual({ ...valid, ...changes, review: "" });
+    expect(update({ ...changes, phone: "" }).payload.contacts).toMatchObject({ phone: "" });
+    expect(() => update({})).toThrow();
+    const legacy = { ...active, payload: { contacts: valid, text: [["Previous plan", "As approved"]] } };
+    expect(staffPlan(legacy)?.text).toEqual(legacy.payload.text);
+    expect(planForEditor(legacy).review).toBe("");
+    expect(legacy.payload.contacts.review).toBe(valid.review);
+  });
+  it("retains reporting, escalation and review even when no backup is listed", () => {
+    const plan = PLAN.flat().join(" ");
+    for (const required of [
+      "security@amazon.com within 24 hours of detection",
+      "owner or administrator",
+      "every six months",
+      "after major changes",
+      "investigates",
+      "evidence",
+    ])
+      expect(plan).toContain(required);
   });
   it("attributes immutable plan text and approval to the session", () => {
     expect(

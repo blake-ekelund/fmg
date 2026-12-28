@@ -5,7 +5,7 @@ import { passwordDaysLeft } from "@/lib/passwordPolicy";
 import {
   actionRecord,
   blankControls,
-  blankPlan,
+  planForEditor,
   day,
   fields,
   monthsAfter,
@@ -47,7 +47,10 @@ export async function securityOverview(me: Actor): Promise<SecurityData> {
   const controls = rows.find((r) => r.kind === "controls");
   const transport = process.env.FISHBOWL_API_URL?.split(":")[0]?.toLowerCase();
   result.private = {
-    plan: latest ? fields(latest.payload.contacts, blankPlan) : blankPlan,
+    plan: planForEditor(
+      latest,
+      staff.find((p) => p.id === me.id),
+    ),
     planId: latest?.id ?? null,
     controls: controls ? fields(controls.payload, blankControls) : blankControls,
     controlsId: controls?.id ?? null,
@@ -67,7 +70,9 @@ export async function securityOverview(me: Actor): Promise<SecurityData> {
       .map((r) => {
         const summary = {
           draft: "Private draft",
-          approved: "Plan approved · " + (r.payload.contacts as { review?: string })?.review,
+          approved: ["Plan approved", (r.payload.contacts as { review?: string })?.review]
+            .filter(Boolean)
+            .join(" · "),
           ack: "Staff acknowledgment",
           controls: "Evidence updated",
           incident: "Incident logged · " + String(r.payload.reference),
