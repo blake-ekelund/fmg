@@ -9,8 +9,7 @@
  *               switch: 66 items say false and are still available to order.
  *   Faire       lifecycle_state PUBLISHED. DRAFT and UNPUBLISHED are hidden.
  *
- * A new listing is always created hidden, read back, given its photos, and
- * only then switched on.
+ * Create hidden first. Faire drafts are published from the Faire brand portal.
  */
 import {
   DESCRIPTION_MAX,
@@ -24,11 +23,17 @@ import {
 
 type Rec = Record<string, unknown>;
 
-/** none: no listing. ended: a MarketTime item marked discontinued. */
-export type ListingState = "none" | "hidden" | "live" | "ended";
+/** A deleted MarketTime item still reserves its number. Only "none" allows a POST. */
+export type ListingState = "none" | "hidden" | "live" | "ended" | "deleted" | "pending";
+
+export const LISTING_LABEL: Record<ListingState, string> = {
+  none: "Not listed", hidden: "Hidden", live: "Live", ended: "Discontinued",
+  deleted: "Deleted · restore existing item", pending: "Verification pending",
+};
 
 export function markettimeState(item: Rec | null | undefined): ListingState {
-  if (!item || item.recordDeleted === true) return "none";
+  if (!item) return "none";
+  if ([true, 1, "1", "true"].includes(item.recordDeleted as string | number | boolean)) return "deleted";
   if (item.discontinued === true) return "ended";
   return item.isAvailable !== false && item.showOnWebsite !== false ? "live" : "hidden";
 }

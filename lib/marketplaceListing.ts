@@ -8,10 +8,11 @@
  * hides it, and it can go back up with its reviews. Listings are only deleted
  * by deleteListings, when the product itself is deleted (lib/productRemoval.ts).
  *
- * A new listing goes: create hidden → read back → add photos → switch on. If
- * anything before the last step isn't clean, it stays hidden and says why.
+ * MarketTime is staged hidden. Faire defaults to a draft unless the reviewer
+ * explicitly chooses to let Faire publish during creation.
  */
 import { supabaseServer } from "@/lib/supabaseServer";
+import { createClaim, duplicateResponse, previousCreates, previousProductId, refusedCreate } from "@/lib/marketplaceListingAttempts";
 import { markettimeIdentity } from "@/lib/markettime";
 import { faireHitsBySku, forgetMarketplaceCompare, loadFmg, plainText } from "@/lib/marketplaceCompare";
 import {
@@ -22,7 +23,6 @@ import {
   levelsForSkus,
   listFaireProductsRaw,
   loadPointBStock,
-  patchFaireProduct,
   pushInventoryByVariantIds,
   readFaireInventoryByVariantIds,
 } from "@/lib/faireInventory";
@@ -43,6 +43,7 @@ import { SITE_NAME, descriptionFor, landed, type PushField, type PushSite } from
 import {
   faireBody,
   faireState,
+  LISTING_LABEL,
   listingProblems,
   listingWarnings,
   markettimeBody,
@@ -60,7 +61,7 @@ type Rec = Record<string, unknown>;
 type Who = { id: string; name: string };
 
 /** One product on one site: where it stands, and if it isn't there, what a new listing would say. */
-export type ListingRow = { sku: string; state: ListingState; title: string; blocked: string | null; plan: NewListingPlan | null };
+export type ListingRow = { sku: string; state: ListingState; title: string; blocked: string | null; plan: NewListingPlan | null; target: string | null; instruction?: string; untracked?: boolean };
 export type NewListingPlan = {
   name: string;
   problems: string[];
@@ -78,7 +79,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const upper = (s: unknown) => String(s ?? "").trim().toUpperCase();
 const variantsOf = (p: Rec): Rec[] => (Array.isArray(p.variants) ? (p.variants as Rec[]) : []);
-const skusOn = (p: Rec) => variantsOf(p).filter((v) => typeof v.sku === "string" && v.sku.trim() && v.lifecycle_state !== "DELETED");
 
 /* ── Reading ──────────────────────────────────────────────────────────── */
 
@@ -94,30 +94,80 @@ async function readSite(site: PushSite): Promise<Read> {
   return { faire: await listFaireProductsRaw(), markettime: [] };
 }
 
+const targetId = (ref: ListingRef) => "recordID" in ref ? String(ref.recordID) : `${ref.productId}/${ref.variantId}`;
+const changed = "The listing changed since review. Refresh and review the current record before trying again.";
+
 function findListing(site: PushSite, read: Read, sku: string): Listed | null {
   const key = upper(sku);
   if (site === "markettime") {
-    const mine = read.markettime
-      .filter((i) => upper(i.itemNumber) === key && markettimeState(i) !== "none")
-      .sort((a, b) => Number(markettimeState(a) === "ended") - Number(markettimeState(b) === "ended"))[0];
+    const matches = read.markettime.filter((i) => upper(i.itemNumber) === key);
+    const active = matches.filter((i) => markettimeState(i) !== "deleted");
+    const candidates = active.length ? active : matches;
+    const mine = candidates[0];
     if (!mine) return null;
     const state = markettimeState(mine);
     return {
-      ref: { recordID: mine.recordID },
-      state,
-      title: String(mine.name ?? ""),
-      blocked: state === "ended" ? "MarketTime has it marked discontinued. Change that in MarketTime first." : null,
+      ref: { recordID: mine.recordID }, state, title: String(mine.name ?? ""),
+      blocked: candidates.length > 1 ? "Several MarketTime items match this number. Resolve them in MarketTime first."
+        : mine.discontinued === true ? "MarketTime has it marked discontinued. Change that in MarketTime first." : null,
     };
   }
-  const hit = faireHitsBySku(read.faire).get(key)?.[0];
+  // The comparison view ranks refills, but a write must have exactly one target.
+  const hits = read.faire.flatMap((product) => variantsOf(product)
+    .filter((v) => upper(v.sku) === key).map((variant) => ({ product, variant })));
+  const active = hits.filter((h) => faireState(h.product) !== "none" && h.variant.lifecycle_state !== "DELETED");
+  const hit = active[0] ?? hits[0];
   if (!hit) return null;
-  const shared = skusOn(hit.product).length;
+  const shared = variantsOf(hit.product).filter((v) => v.lifecycle_state !== "DELETED").length;
   return {
     ref: { productId: String(hit.product.id), variantId: String(hit.variant.id) },
-    state: faireState(hit.product),
+    state: active.length ? faireState(hit.product) : "pending",
     title: String(hit.product.name ?? ""),
-    blocked: shared > 1 ? `This Faire listing holds ${shared} products, so switching it here would switch them all. Do it in Faire.` : null,
+    blocked: !active.length ? "Faire has a deleted match. Check the original listing in Faire before reusing this SKU."
+      : active.length > 1 ? "Several Faire listings match this SKU. Check the original and any refills in Faire."
+      : shared > 1 ? "This Faire listing shares photos across variants. Manage it in Faire."
+      : !hit.product.id || !hit.variant.id ? "Faire hasn't returned both listing IDs. Refresh before continuing."
+      : hit.product.lifecycle_state === "PUBLISHED" ? "Live. Manage visibility in Faire."
+      : !["DRAFT", "UNPUBLISHED"].includes(String(hit.product.lifecycle_state)) ? "Check the product status in Faire." : null,
   };
+}
+
+type Lookup = { listed?: Listed; pending?: string; rejectedId?: string };
+
+/** Never mistake a delayed catalog page for a missing listing. The only fallback
+ * is the original record by ID. A stale ID can stop a write, never redirect it. */
+async function lookup(site: PushSite, read: Read, skus: string[]): Promise<Map<string, Lookup>> {
+  const found = new Map<string, Lookup>();
+  for (const sku of skus) {
+    const listed = findListing(site, read, sku);
+    if (listed) found.set(sku, { listed });
+  }
+  const missing = skus.filter((s) => !found.has(s));
+  const attempts = await previousCreates(site, missing);
+  for (const sku of missing) {
+    const a = attempts.get(upper(sku));
+    const productId = a && previousProductId(a);
+    const recordID = a?.listing_ref.recordID;
+    if (!a || (!recordID && !productId && a.status === "failed" && refusedCreate(a.detail ?? ""))) {
+      found.set(sku, { rejectedId: a?.id });
+      continue;
+    }
+    const remoteId = site === "faire" ? productId : recordID;
+    let listed: Listed | null = null;
+    if (site === "faire" && productId) {
+      const product = await getFaireProductRaw(productId).catch(() => null);
+      if (product?.id === productId) listed = findListing(site, { faire: [product], markettime: [] }, sku);
+      if (listed && "variantId" in listed.ref && a.listing_ref.variantId && a.listing_ref.variantId !== listed.ref.variantId) listed = null;
+    } else if (site === "markettime" && recordID) {
+      const item = await getMarketTimeItem(recordID).catch(() => null);
+      if (item?.recordID === recordID) listed = findListing(site, { faire: [], markettime: [item] }, sku);
+    }
+    const why = duplicateResponse(a.detail ?? "") ? "reported a duplicate" : "has an earlier creation request";
+    found.set(sku, listed ? { listed } : {
+      pending: `${SITE_NAME[site]} ${why}${remoteId ? " for " + remoteId : ""}. Refresh or check the original on the site. No new listing will be sent.`,
+    });
+  }
+  return found;
 }
 
 async function stockFor(skus: string[]): Promise<Map<string, number>> {
@@ -183,14 +233,30 @@ function prepare(site: PushSite, sku: string, read: Read, { fmg, stock }: Catalo
 /** Where these products stand on a site, and what a new listing would say for the ones not there. One read of the site for all of them; changes nothing. */
 export async function planListings(site: PushSite, skus: string[]): Promise<ListingRow[]> {
   const read = await readSite(site);
-  const found = new Map(skus.map((s) => [s, findListing(site, read, s)]));
-  const missing = skus.filter((s) => !found.get(s));
-  const catalog = missing.length ? await loadCatalog(missing) : null;
-  return skus.map((sku) => {
-    const mine = found.get(sku);
-    if (mine) return { sku, state: mine.state, title: mine.title, blocked: mine.blocked, plan: null };
-    if (!catalog!.fmg.has(upper(sku))) return { sku, state: "none", title: "", blocked: "Only finished goods can be listed.", plan: null };
-    return { sku, state: "none", title: "", blocked: null, plan: newListingPlan(site, sku, read, catalog!) };
+  const found = await lookup(site, read, skus);
+  const needed = skus.filter((sku) => {
+    const { listed, pending } = found.get(sku)!;
+    return !pending && !listed?.blocked && listed?.state !== "live";
+  });
+  const catalog = needed.length ? await loadCatalog(needed) : null;
+  return skus.map((sku): ListingRow => {
+    const { listed, pending } = found.get(sku)!;
+    const row: ListingRow = { sku, state: listed?.state ?? (pending ? "pending" : "none"), title: listed?.title ?? "",
+      blocked: pending ?? listed?.blocked ?? null, plan: null, target: listed ? targetId(listed.ref) : null };
+    if (row.blocked || row.state === "live") return row;
+    const product = catalog?.fmg.get(upper(sku));
+    if (!product || product.archived) return { ...row, blocked: product ? "Restore this archived product in FMG first." : "Only finished goods can be listed." };
+    row.untracked = !catalog!.stock.has(upper(sku));
+    if (listed) {
+      row.instruction = site === "faire"
+        ? "Reuse this Faire draft or hidden listing. Add FMG photos only if empty, then finish publishing in Faire."
+        : row.state === "deleted"
+          ? "Restore this exact item as hidden. Keep its details and existing photos. Review again to put it live."
+          : "Reuse this item. FMG fills an empty photo set and checks prices before publishing.";
+    } else {
+      row.plan = newListingPlan(site, sku, read, catalog!);
+    }
+    return row;
   });
 }
 
@@ -222,7 +288,7 @@ function newListingPlan(site: PushSite, sku: string, read: Read, catalog: Catalo
 
 /* ── Writing ──────────────────────────────────────────────────────────── */
 
-const WORD: Record<ListingState, string> = { none: "Not listed", hidden: "Hidden", live: "Live", ended: "Discontinued" };
+const WORD = LISTING_LABEL;
 /** A log line for a listing as a whole. It isn't a field, so it can't be undone like one: the checklist is its undo. */
 const listingChange = (label: string, from: ListingState, to: ListingState | "Out of stock" | "Deleted"): LoggedChange =>
   ({ field: "listing", label, kind: "text", from: WORD[from], to: to in WORD ? WORD[to as ListingState] : to }) as unknown as LoggedChange;
@@ -238,145 +304,242 @@ const logRow = (site: PushSite, sku: string, title: string, ref: ListingRef | Re
   changes: [change],
 });
 
-async function stateOf(site: PushSite, ref: ListingRef): Promise<ListingState> {
-  if ("recordID" in ref) return markettimeState(await getMarketTimeItem(ref.recordID));
-  return faireState(await getFaireProductRaw(ref.productId));
+/** Verify the original ID and SKU again before changing visibility or adding photos. */
+async function exactMarketTime(recordID: number, sku: string): Promise<MtItem> {
+  const item = await getMarketTimeItem(recordID);
+  if (!item || item.recordID !== recordID || upper(item.itemNumber) !== upper(sku) || item.discontinued === true) throw new Error(changed);
+  return item;
 }
 
-/** Switch an existing listing on or off and wait for the site to show it. */
-async function switchListing(site: PushSite, sku: string, listed: Listed, live: boolean, user: Who): Promise<ListingOutcome> {
-  const want: ListingState = live ? "live" : "hidden";
-  const logId = await startLog(logRow(site, sku, listed.title, listed.ref, listingChange(live ? "Put live" : "Taken down", listed.state, want), user));
-  try {
-    if ("recordID" in listed.ref) {
-      const item = await getMarketTimeItem(listed.ref.recordID);
-      if (!item) throw new Error("that item is no longer there.");
-      await putMarketTimeItem(item, markettimeSwitch(item, live));
-    } else {
-      await patchFaireProduct(listed.ref.productId, { lifecycle_state: live ? "PUBLISHED" : "UNPUBLISHED" });
+type Verified = {
+  ref: ListingRef; state: ListingState; description: string; wholesale: number; retail: number;
+  upc: string; photos: boolean; warnings: string[];
+};
+
+async function verify(ref: ListingRef, sku: string): Promise<Verified> {
+  if ("recordID" in ref) {
+    const item = await exactMarketTime(ref.recordID, sku);
+    return { ref, state: markettimeState(item), description: String(item.description ?? ""),
+      wholesale: Number(item.unitPrice), retail: Number(item.retailPrice), upc: String(item.upc1 ?? ""),
+      photos: !!item.primaryImageUrl || String(item.hasImage) === "1" || item.hasImage === true, warnings: [] };
+  }
+  const product = await getFaireProductRaw(ref.productId);
+  const variants = variantsOf(product).filter((v) => v.lifecycle_state !== "DELETED");
+  const variant = variants[0];
+  if (product.id !== ref.productId || !["DRAFT", "UNPUBLISHED", "PUBLISHED"].includes(String(product.lifecycle_state))
+    || variants.length !== 1 || !variant.id || upper(variant.sku) !== upper(sku)
+    || (ref.variantId && ref.variantId !== variant.id)) throw new Error(changed);
+  const prices = Array.isArray(variant.prices) ? variant.prices as Rec[] : [];
+  const price = prices.find((v) => (v.geo_constraint as Rec)?.country === "USA") ?? prices[0];
+  const cents = (v: unknown) => Number((v as Rec | undefined)?.amount_minor) / 100;
+  const warnings = Array.isArray(product.publication_warnings) ? product.publication_warnings : [];
+  return {
+    ref: { productId: ref.productId, variantId: String(variant.id) }, state: faireState(product),
+    description: String(product.description ?? ""), wholesale: cents(price?.wholesale_price), retail: cents(price?.retail_price),
+    upc: String(variant.gtin ?? ""), photos: Array.isArray(product.images) && product.images.length > 0,
+    warnings: warnings.map((w) => "Faire: " + (typeof w === "string" ? w : String(w?.message ?? w?.code ?? "Check publication warnings on the draft."))),
+  };
+}
+
+/** Only reads are retried. A newly created Faire draft can briefly return 404. */
+async function verifyCreated(ref: ListingRef, sku: string): Promise<Verified> {
+  for (let i = 0; ; i++) {
+    try {
+      return await verify(ref, sku);
+    } catch (e) {
+      if (i >= 4 || !/\b404\b/.test(message(e))) throw e;
+      await sleep(750 * 2 ** i);
     }
-    let now = await stateOf(site, listed.ref);
+  }
+}
+
+function checkBarcode(p: ListingSource, got: Verified) {
+  const digits = (v: string) => v.replace(/\D/g, "").replace(/^0+/, "");
+  if (p.upc && got.upc && digits(p.upc) !== digits(got.upc)) throw new Error("This listing has a different barcode. Confirm its identity on the site first.");
+}
+
+/** Fill only a completely empty set. Photo writers recheck both ID and emptiness
+ * immediately before their own writes. Never replace a merchant's existing photos. */
+async function fillPhotos(got: Verified, sku: string, user: Who): Promise<string[]> {
+  if (got.photos || got.state !== "hidden") return [];
+  try {
+    const use = (await loadFmgPhotos(sku)).map((p) => p.id);
+    if (!use.length) return ["No photos on file. Add photos in FMG, then review this listing again."];
+    const ref = got.ref;
+    const result = "recordID" in ref
+      ? await setMarketTimePhotos({ sku, use: use.slice(0, MARKETTIME_EXTRA_IMAGES + 1), user, emptyRecord: ref.recordID })
+      : await setFairePhotos({ sku, use, keep: [], user, emptyDraft: ref });
+    return result.status === "ok" ? [] : [result.detail ?? "Check the photos on the listing."];
+  } catch (e) {
+    return [`Check the photos on the existing listing. ${message(e)}`];
+  }
+}
+
+function verifyContent(site: PushSite, p: ListingSource, got: Verified): string[] {
+  const notes = [...got.warnings];
+  if (!landed({ kind: "text" }, descriptionFor(site, plainText(p.description)), got.description)) notes.push("Check the description against FMG.");
+  if (!landed({ kind: "money" }, p.wholesale, got.wholesale) || !landed({ kind: "money" }, p.retail, got.retail)) notes.push("Check the wholesale and retail prices against FMG.");
+  if (p.upc && !got.upc) notes.push("Check the missing barcode on the listing.");
+  return notes;
+}
+
+async function changeMarketTime(sku: string, ref: { recordID: number }, from: ListingState, title: string, live: boolean, user: Who): Promise<ListingOutcome> {
+  const restoring = from === "deleted";
+  const want = live ? "live" : "hidden";
+  const change = listingChange(restoring ? "Restored hidden" : live ? "Put live" : "Taken down", from, want);
+  const item = await exactMarketTime(ref.recordID, sku);
+  if (markettimeState(item) !== from || (restoring && live)) throw new Error(changed);
+  const logId = await startLog(logRow("markettime", sku, title, ref, change, user));
+  try {
+    await putMarketTimeItem(item, { ...markettimeSwitch(item, live), ...(restoring ? { recordDeleted: false } : {}) });
+    let now = markettimeState(await exactMarketTime(ref.recordID, sku));
     for (let i = 0; i < 8 && now !== want; i++) {
       await sleep(2500);
-      now = await stateOf(site, listed.ref);
+      now = markettimeState(await exactMarketTime(ref.recordID, sku));
     }
-    const notes = now === want ? [] : [`${SITE_NAME[site]} took the change but still shows it as ${WORD[now].toLowerCase()}. Check it on ${SITE_NAME[site]}.`];
+    const notes = now === want ? [] : [`MarketTime item ${ref.recordID} still shows “${WORD[now]}”. Check it in MarketTime before continuing.`];
     await finishLog(logId, { status: notes.length ? "check" : "ok", detail: notes.join(" ") || null });
     return { state: now, notes };
   } catch (e) {
-    await finishLog(logId, { status: "failed", detail: message(e) });
-    throw new Error(`${SITE_NAME[site]} didn't take it: ${message(e)}`);
+    const detail = `Check MarketTime item ${ref.recordID}${restoring ? " or ask MarketTime to restore that number" : ""}. No new item was requested. ${message(e)}`;
+    await finishLog(logId, { status: "check", detail });
+    throw new Error(detail);
   }
 }
 
-/** The site may take a few seconds to list what was just created. */
-async function addPhotos(site: PushSite, sku: string, user: Who): Promise<string[]> {
-  const all = (await loadFmgPhotos(sku)).map((p) => p.id);
-  const use = site === "markettime" ? all.slice(0, MARKETTIME_EXTRA_IMAGES + 1) : all;
-  for (let i = 0; ; i++) {
-    try {
-      const r = site === "markettime" ? await setMarketTimePhotos({ sku, use, user }) : await setFairePhotos({ sku, use, keep: [], user });
-      return r.status === "ok" ? [] : [r.detail ?? "The photos need a look."];
-    } catch (e) {
-      if (i < 5 && /isn't listed on/.test(message(e))) {
-        await sleep(4000);
-        continue;
-      }
-      return [`The photos didn't go on: ${message(e)}`];
-    }
+const finishInFaire = "Open the existing listing in Faire to check stock and finish publishing. Refresh FMG afterward.";
+
+/** A recovery never issues a create, rewrites product copy or replaces an image. */
+async function resumeListing(site: PushSite, listed: Listed, p: ListingSource, user: Who, allowUntracked: boolean): Promise<ListingOutcome> {
+  const { ref, title } = listed;
+  let got = await verify(ref, p.sku);
+  if (got.state !== listed.state) throw new Error(changed);
+  checkBarcode(p, got);
+  const restored = got.state === "deleted";
+  if (restored && "recordID" in ref) {
+    const result = await changeMarketTime(p.sku, ref, "deleted", title, false, user);
+    if (result.state !== "hidden") return result;
+    got = await verify(ref, p.sku);
+    checkBarcode(p, got);
   }
+  if (got.state !== "hidden") throw new Error(changed);
+  const notes = verifyContent(site, p, got);
+  notes.push(...await fillPhotos(got, p.sku, user));
+  if ("productId" in ref) return { state: "hidden", notes: [...notes, finishInFaire] };
+  if (restored) return { state: "hidden", notes: [...notes, `Restored item ${ref.recordID}. Review again to put it live.`] };
+  if (p.stock === null && !allowUntracked) notes.push("Confirm the missing stock count before publishing.");
+  if (notes.length) return { state: "hidden", notes };
+  return changeMarketTime(p.sku, ref, "hidden", title, true, user);
 }
 
-async function createListing(site: PushSite, sku: string, read: Read, choice: ListingChoice, goLive: boolean, user: Who): Promise<ListingOutcome> {
-  const { source: p, reference, types } = prepare(site, sku, read, await loadCatalog([sku]));
+async function createListing(site: PushSite, read: Read, catalog: Catalog, input: ListingRequest, rejectedId?: string): Promise<ListingOutcome> {
+  const { sku, choice, user } = input;
+  if (!choice) throw new Error("Review the new listing first.");
+  const { source: p, reference, types } = prepare(site, sku, read, catalog);
   const problem = nameProblem(site, choice.name) ?? listingProblems(site, p)[0];
   if (problem) throw new Error(problem);
   if (site === "faire" && !types.has(choice.typeId ?? "")) throw new Error("Choose a Faire product type.");
 
+  // Direct Faire publication is available only on the original POST, with
+  // explicit consent, known stock, and all photos included. Default to draft.
+  const direct = site === "faire" && input.live && input.publishOnCreate === true;
+  if (direct && (p.stock === null || p.stock <= 0)) throw new Error("Review the stock count or save a Faire draft first.");
+  const photos = direct ? await loadFmgPhotos(p.sku) : [];
+  if (direct && (!photos.length || photos.length !== p.photos)) throw new Error("The photos changed. Review the product again.");
   const title = choice.name.trim();
-  const logId = await startLog(logRow(site, p.sku, title, {}, listingChange("Listing created", "none", "hidden"), user));
-  let ref: ListingRef | null = null;
+  const claim = createClaim(site, p.sku, rejectedId);
+  const logId = await startLog({ id: claim, ...logRow(site, p.sku, title, {}, listingChange("Listing created", "none", direct ? "live" : "hidden"), user) });
+  let ref: ListingRef | undefined;
+  let got: Verified;
   const notes: string[] = [];
   try {
-    let got: { sku: string; description: string; wholesale: number; retail: number };
     if (site === "markettime") {
       const who = markettimeIdentity()?.who ?? "";
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-      const recordID = await createMarketTimeItem(markettimeBody(p, choice, who, today));
-      ref = { recordID };
-      await finishLog(logId, { listing_ref: ref });
-      const item = await getMarketTimeItem(recordID);
-      if (!item) throw new Error("it was created but couldn't be read back.");
-      got = { sku: item.itemNumber, description: String(item.description ?? ""), wholesale: Number(item.unitPrice), retail: Number(item.retailPrice) };
+      ref = { recordID: await createMarketTimeItem(markettimeBody(p, choice, who, today)) };
     } else {
-      // One token per product per day: a repeated click can't make two.
-      const made = await createFaireProduct(faireBody(p, choice, reference, `fmg-${p.sku}-${new Date().toISOString().slice(0, 10)}`));
-      const product = await getFaireProductRaw(String(made.id));
-      const variant = variantsOf(product)[0];
-      ref = { productId: String(made.id), variantId: String(variant?.id ?? "") };
-      await finishLog(logId, { listing_ref: ref });
-      if (!variant) throw new Error("it was created without its product option.");
-      const price = (Array.isArray(variant.prices) ? (variant.prices as Rec[])[0] : undefined) ?? {};
-      const cents = (v: unknown) => Number((v as Rec | undefined)?.amount_minor) / 100;
-      got = { sku: String(variant.sku ?? ""), description: String(product.description ?? ""), wholesale: cents(price.wholesale_price), retail: cents(price.retail_price) };
+      const body = faireBody(p, choice, reference, `fmg-${claim}`);
+      if (direct) {
+        delete body.lifecycle_state;
+        body.images = photos.map(({ url }, sequence) => ({ url, sequence, tags: [sequence ? "Product" : "Hero"] }));
+      }
+      const made = await createFaireProduct(body);
+      ref = { productId: String(made.id), variantId: String(variantsOf(made)[0]?.id ?? "") };
     }
-    if (upper(got.sku) !== upper(p.sku)) notes.push("It came back with a different part number.");
-    if (!landed({ kind: "text" }, descriptionFor(site, plainText(p.description)), got.description)) notes.push("Its description didn't come back as sent.");
-    if (!landed({ kind: "money" }, p.wholesale, got.wholesale) || !landed({ kind: "money" }, p.retail, got.retail)) notes.push("Its prices didn't come back as sent.");
-    if ((await stateOf(site, ref)) === "live") notes.push(`${SITE_NAME[site]} made it live straight away, though we asked for it hidden.`);
+    // Commit the reference *before* any GET, including the very first one.
+    if (!await finishLog(logId, { listing_ref: ref })) throw new Error("Couldn't save the listing ID.");
+    got = await verifyCreated(ref, p.sku);
+    ref = got.ref;
+    checkBarcode(p, got);
+    if (got.state !== "hidden" && got.state !== "live") throw new Error(changed);
   } catch (e) {
-    await finishLog(logId, { status: "failed", detail: message(e) });
-    throw new Error(
-      ref
-        ? `${SITE_NAME[site]} made the listing, but ${message(e)} Look at it on ${SITE_NAME[site]} before trying again.`
-        : `${SITE_NAME[site]} didn't take it: ${message(e)}`,
-    );
+    const why = message(e);
+    if (!ref && refusedCreate(why)) {
+      await finishLog(logId, { status: "failed", detail: why });
+      throw new Error(why);
+    }
+    // Duplicate or unknown result: reconcile, never retry the POST.
+    if (!ref && duplicateResponse(why)) {
+      const fresh = await readSite(site).catch(() => null);
+      const match = fresh && findListing(site, fresh, p.sku);
+      if (match && !match.blocked) ref = match.ref;
+    }
+    const detail = `${SITE_NAME[site]} ${ref ? "record " + targetId(ref) : "creation request"} needs verification. Refresh to recover the original. No second listing was sent. ${why}`;
+    await finishLog(logId, { status: "check", detail, ...(ref ? { listing_ref: ref } : {}) });
+    return { state: "pending", notes: [detail] };
   }
-  await finishLog(logId, { status: notes.length ? "check" : "ok", detail: notes.join(" ") || null });
-
-  // FMG put these values there, so later saves keep them in step, like any push.
-  const sent: { field: PushField; value: string | number | null }[] = [
-    { field: "description", value: descriptionFor(site, plainText(p.description)) },
-    { field: "wholesale", value: p.wholesale },
-    { field: "retail", value: p.retail },
-    ...(p.upc ? [{ field: "upc" as const, value: p.upc }] : []),
-  ];
-  if (!notes.length) await markSent(site, p.sku, sent, user.name, true).catch(() => notes.push("Later edits won't be sent on their own until you push once."));
-
-  notes.push(...(await addPhotos(site, p.sku, user)));
-  const state = await stateOf(site, ref);
-  if (!goLive || state === "live") return { state, notes };
-  if (notes.length) return { state, notes: [...notes, "It's still hidden. Fix this, then tick the box again to put it live."] };
-  return switchListing(site, p.sku, { ref, state, title, blocked: null }, true, user);
+  notes.push(...verifyContent(site, p, got));
+  if (got.state === "live" && !direct) notes.push("The site made this listing live immediately. Check it on the site.");
+  if (direct && !got.photos) notes.push("Faire hasn't confirmed the photos. Check them before continuing.");
+  if (!notes.length) {
+    const sent: { field: PushField; value: string | number | null }[] = [
+      { field: "description", value: descriptionFor(site, plainText(p.description)) },
+      { field: "wholesale", value: p.wholesale },
+      { field: "retail", value: p.retail },
+      ...(p.upc ? [{ field: "upc" as const, value: p.upc }] : []),
+    ];
+    await markSent(site, p.sku, sent, user.name, true).catch(() => notes.push("Later edits need a manual push."));
+  }
+  if (!direct) notes.push(...await fillPhotos(got, p.sku, user));
+  if (site === "faire" && got.state !== "live") notes.push(finishInFaire);
+  if (site === "markettime" && input.live && p.stock === null && !input.allowUntracked) notes.push("Review the missing stock count before putting this item live.");
+  await finishLog(logId, { listing_ref: ref, status: notes.length ? "check" : "ok", detail: notes.join(" ") || null,
+    changes: [listingChange("Listing created", "none", got.state)] });
+  if ("recordID" in ref && input.live && got.state === "hidden" && !notes.length) {
+    return changeMarketTime(p.sku, ref, "hidden", title, true, user);
+  }
+  return { state: got.state, notes };
 }
 
-/**
- * Make the product live on a site, or not. Creates the listing when there is
- * none. `seen` is the state the person was shown; if it has moved, nothing is
- * sent.
- */
-export async function setListing(input: {
-  site: PushSite;
-  sku: string;
-  live: boolean;
-  seen: ListingState;
-  /** For a new listing: its name and Faire type, and whether to leave it hidden. */
-  choice?: ListingChoice;
-  user: Who;
-}): Promise<ListingOutcome> {
-  const { site, live, user } = input;
-  const read = await readSite(site);
-  const mine = findListing(site, read, input.sku);
-  const now = mine?.state ?? "none";
-  if (now !== input.seen) throw new Error(`${SITE_NAME[site]} has changed since this page read it (it's now ${WORD[now].toLowerCase()}). Nothing was sent. Try again.`);
+type ListingRequest = {
+  site: PushSite; sku: string; live: boolean; seen: ListingState; user: Who;
+  target?: string | null; choice?: ListingChoice; allowUntracked?: boolean; publishOnCreate?: boolean;
+};
+
+export async function setListing(input: ListingRequest): Promise<ListingOutcome> {
+  const { site, sku, live, user } = input;
   try {
-    if (mine) {
-      if (mine.blocked) throw new Error(mine.blocked);
-      if (now === (live ? "live" : "hidden")) return { state: now, notes: [] };
-      return await switchListing(site, input.sku, mine, live, user);
+    const read = await readSite(site);
+    const { listed, pending, rejectedId } = (await lookup(site, read, [sku])).get(sku)!;
+    if (pending) throw new Error(pending);
+    if ((listed?.state ?? "none") !== input.seen || (listed ? targetId(listed.ref) : null) !== (input.target ?? null)) throw new Error(changed);
+    if (listed) {
+      if (listed.blocked) throw new Error(listed.blocked);
+      if (!live) {
+        if (listed.state !== "live") return { state: listed.state, notes: [] };
+        if (!("recordID" in listed.ref)) throw new Error("Manage visibility in Faire.");
+        return await changeMarketTime(sku, listed.ref, listed.state, listed.title, false, user);
+      }
+      if (listed.state === "live") return { state: "live", notes: [] };
     }
-    if (!input.choice) throw new Error("Review the new listing first.");
-    return await createListing(site, input.sku, read, input.choice, live, user);
+    const catalog = await loadCatalog([sku]);
+    const product = catalog.fmg.get(upper(sku));
+    if (!product || product.archived) throw new Error("Only current finished goods can be published.");
+    if (listed) {
+      const { source } = prepare(site, sku, read, catalog);
+      return await resumeListing(site, listed, source, user, input.allowUntracked === true);
+    }
+    return await createListing(site, read, catalog, input, rejectedId);
   } finally {
     forgetMarketplaceCompare();
   }
@@ -409,7 +572,7 @@ export async function readSites(): Promise<{ reads: SiteReads; errors: Partial<R
 function holdings(reads: SiteReads, sku: string): Holding[] {
   const key = upper(sku);
   const mt = (reads.markettime?.markettime ?? [])
-    .filter((i) => upper(i.itemNumber) === key && markettimeState(i) !== "none")
+    .filter((i) => upper(i.itemNumber) === key && markettimeState(i) !== "deleted")
     .map((item): Holding => ({ site: "markettime", sku, title: String(item.name ?? ""), state: markettimeState(item), item }));
   const faire = (reads.faire ? (faireHitsBySku(reads.faire.faire).get(key) ?? []) : [])
     .filter((h) => h.variant.lifecycle_state !== "DELETED")
@@ -484,10 +647,10 @@ export function deleteListings(reads: SiteReads, sku: string, user: Who): Promis
   return each(holdings(reads, sku), "Deleted", user, async (h) => {
     if (h.item) {
       const item = await getMarketTimeItem(h.item.recordID);
-      if (!item || markettimeState(item) === "none") return null;
+      if (!item || markettimeState(item) === "deleted") return null;
       // Switched off in the same change, so it stops selling even if the delete isn't taken.
       await putMarketTimeItem(item, { ...markettimeSwitch(item, false), recordDeleted: true });
-      return (await until(async () => markettimeState(await getMarketTimeItem(item.recordID)) === "none")) ? null : "MarketTime still shows it after the delete.";
+      return (await until(async () => ["none", "deleted"].includes(markettimeState(await getMarketTimeItem(item.recordID))))) ? null : "MarketTime still shows it after the delete.";
     }
     const productId = String(h.product!.id);
     const fresh = await getFaireProductRaw(productId);

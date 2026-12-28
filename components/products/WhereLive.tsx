@@ -8,12 +8,12 @@ import clsx from "clsx";
 
 import type { StorefrontChannel } from "@/components/inventory/types";
 import type { ListingRow } from "@/lib/marketplaceListing";
+import { LISTING_LABEL } from "@/lib/marketplaceListingRules";
 import { SITE_NAME, type PushSite } from "@/lib/marketplacePushRules";
 import PublishModal, { type Place, type PublishProduct, type Wants } from "./PublishModal";
 import { callJson, onShoppers, onWholesale, STORE_NAME } from "./productApi";
 
 const SITES: PushSite[] = ["markettime", "faire"];
-const LINE = { none: "Not listed yet", hidden: "Listed but hidden", live: "Live", ended: "Discontinued there" } as const;
 type Read = { row?: ListingRow; error?: string };
 
 export default function WhereLive({
@@ -55,7 +55,9 @@ export default function WhereLive({
     const r = read[site];
     if (!r) return `Reading ${SITE_NAME[site]}…`;
     if (r.error) return `Couldn't be read: ${r.error}`;
-    return r.row?.blocked ?? LINE[r.row?.state ?? "none"];
+    if (r.row?.blocked) return r.row.blocked;
+    if (site === "faire" && r.row?.state === "hidden") return "Draft or hidden · review existing listing";
+    return LISTING_LABEL[r.row?.state ?? "none"];
   };
   const shoppers = onShoppers(product.channel);
   const wholesale = onWholesale(product.channel);
@@ -114,7 +116,7 @@ export default function WhereLive({
                 <span className="block text-sm font-medium text-gray-900">{p.label}</span>
                 <span className={clsx("block text-xs", p.line === "Live" ? "text-emerald-700" : "text-gray-500")}>
                   {p.line}
-                  {changed ? ` → ${wants[p.key] ? "live" : "off"}` : ""}
+                  {changed ? ` → ${!wants[p.key] ? "off" : p.key === "faire" ? "review" : p.key === "markettime" && read.markettime?.row?.state === "deleted" ? "restore hidden" : "live"}` : ""}
                 </span>
               </span>
             </label>

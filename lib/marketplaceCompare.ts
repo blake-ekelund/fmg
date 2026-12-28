@@ -134,6 +134,7 @@ const finish = (title: string, status: string, checks: FieldCheck[], alsoOn?: st
 
 export type Fmg = {
   part: string;
+  archived: boolean;
   name: string;
   brand: string | null;
   msrp: number | null;
@@ -171,7 +172,8 @@ export async function loadFmg(): Promise<Map<string, Fmg>> {
       wholesale_price: number | null;
       case_pack: number | null;
       barcode: string | null;
-    }>("inventory_products", "part, display_name, fragrance, size, brand, msrp, wholesale_price, case_pack, barcode", "part", true),
+      is_forecasted: boolean;
+    }>("inventory_products", "part, display_name, fragrance, size, brand, msrp, wholesale_price, case_pack, barcode, is_forecasted", "part", true),
     page<{ part: string; short_description: string | null; long_description: string | null }>(
       "media_kit_products",
       "part, short_description, long_description",
@@ -189,6 +191,7 @@ export async function loadFmg(): Promise<Map<string, Fmg>> {
     const has = (v: string | null) => !!v && base.toLowerCase().includes(v.toLowerCase());
     out.set(p.part.trim().toUpperCase(), {
       part: p.part.trim(),
+      archived: !p.is_forecasted,
       name: [base, p.size && !has(p.size) ? p.size : "", p.fragrance && !has(p.fragrance) ? "- " + p.fragrance : ""].filter(Boolean).join(" "),
       brand: p.brand,
       msrp: numOrNull(p.msrp),

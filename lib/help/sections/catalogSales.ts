@@ -48,10 +48,11 @@ Good to know: a blank cell never erases what's on file. It can change UPC, weigh
 ### Put products on your store, MarketTime or Faire
 1. Tick the products (up to 50) and click **Publish / take down…**, or open one product's **Marketplaces** tab and use **Where it's live**.
 2. Choose the places and click **Review**. You see what each site will get. Anything missing is in red and that line is skipped; fix it on the product page and come back.
-3. To look at a new listing on the site before shops can, tick **Create new listings hidden**.
-4. Click **Make N changes** and keep the window open until it finishes.
+3. To stage new MarketTime items, tick **Create new listings hidden**. A deleted item is restored with its existing number and stays hidden for another review. Confirm any missing stock count before making an item available without a limit.
+4. Faire saves a draft by default. For a new listing with stock, you can allow Faire to publish immediately during creation. For an existing draft, review the ID and use the same listing. FMG fills an empty set of photos. Finish publishing or change visibility in Faire.
+5. Click **Make N changes** and keep the window open until it finishes. If verification is pending, refresh the review to find the original listing. Do not make another copy.
 
-Good to know: only owners and admins can change MarketTime and Faire. Taking a listing down hides it; nothing is deleted. A product with a new SKU gets a new listing, and on Faire that listing starts with no reviews.
+Only owners and admins can change marketplace listings. Taking a MarketTime listing down hides it. A new Faire listing starts without reviews.
 
 ### Download every detail of some products
 Tick them and click **Download details**, or ask Sage, e.g. "a sheet with all the details for 100-00 and 102-00". The file has every field, including descriptions, benefits, ingredients and how to use. Edit the text, UPC or weight and attach it to Sage to update the products. Prices and stock settings in it are for reference only.

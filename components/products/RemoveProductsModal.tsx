@@ -14,7 +14,7 @@ import { callJson } from "./productApi";
 
 export type RemoveMode = "archive" | "delete";
 const AT_ONCE = 5;
-const STATE = { none: "", live: "live", hidden: "hidden", ended: "discontinued" } as const;
+const STATE = { none: "", live: "live", hidden: "hidden", ended: "discontinued", deleted: "deleted", pending: "verification pending" } as const;
 
 export default function RemoveProductsModal({
   mode,

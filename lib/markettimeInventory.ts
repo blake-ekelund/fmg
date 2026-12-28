@@ -149,16 +149,25 @@ export async function setMarketTimeQty(item: MtItem, qty: number): Promise<void>
 /** Every item, deleted and discontinued ones included (the write test picks a discontinued one). */
 export async function listAllMarketTimeItems(): Promise<MtItem[]> {
   const out: MtItem[] = [];
+  const seen = new Set<number>();
   for (let offset = 0; offset < 20_000; ) {
     const json = await call("GET", `/items?offset=${offset}&recordSize=${PAGE}&sort=itemNumber&sortType=1`);
-    const rows = Array.isArray(json.response) ? json.response : [];
-    if (!rows.length) break;
-    out.push(...rows.filter(isItem));
-    offset += rows.length;
     const total = Number(json.total);
-    if (Number.isFinite(total) && offset >= total) break;
+    const rows = json.response;
+    if (!Array.isArray(rows) || !rows.every(isItem) || (!rows.length && total > offset)) {
+      throw new Error("MarketTime returned an incomplete catalog. Refresh before publishing.");
+    }
+    if (!rows.length) return out;
+    for (const item of rows) {
+      if (seen.has(item.recordID)) throw new Error("MarketTime repeated a page. Refresh before publishing.");
+      seen.add(item.recordID);
+      out.push(item);
+    }
+    offset += rows.length;
+    if (total > 0 && offset === total) return out;
+    if (total > 0 && offset > total) throw new Error("MarketTime's catalog changed while reading. Refresh before publishing.");
   }
-  return out;
+  throw new Error("MarketTime's catalog is too large to check for duplicates.");
 }
 
 /**

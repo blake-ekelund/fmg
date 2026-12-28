@@ -320,6 +320,7 @@ export async function readPushLog(opts: { sku?: string; limit?: number } = {}): 
 
 export async function startLog(row: Rec): Promise<string> {
   const { data, error } = await supabaseServer.from(LOG).insert(row).select("id").single();
+  if (error?.code === "23505" && row.id) throw new Error("Another request already started this listing. Refresh to check it. No second listing was sent.");
   if (error || !data) {
     throw new Error("The push log isn't set up yet, so nothing was sent. (Migration 20261204100000_marketplace_push_log.sql needs to be applied.)");
   }

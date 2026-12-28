@@ -16,7 +16,7 @@ import clsx from "clsx";
 
 import type { StorefrontChannel } from "@/components/inventory/types";
 import type { ListingOutcome, ListingRow } from "@/lib/marketplaceListing";
-import { nameProblem, NAME_MAX } from "@/lib/marketplaceListingRules";
+import { LISTING_LABEL, nameProblem, NAME_MAX } from "@/lib/marketplaceListingRules";
 import { SITE_NAME, type PushSite } from "@/lib/marketplacePushRules";
 import { callJson, channelOf, onShoppers, onWholesale, STORE_NAME } from "./productApi";
 
@@ -37,7 +37,6 @@ const FIELD = "w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 t
 type Edit = { name: string; typeId: string };
 type Result = { tone: "ok" | "check" | "error"; text: string };
 const id = (site: string, part: string) => `${site}|${part}`;
-const STATE_WORD = { none: "Not listed", hidden: "Hidden", live: "Live", ended: "Discontinued" } as const;
 
 export default function PublishModal({
   products: given,
@@ -64,6 +63,7 @@ export default function PublishModal({
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [keepHidden, setKeepHidden] = useState(false);
+  const [confirmed, setConfirmed] = useState<Record<string, boolean>>({});
   const [results, setResults] = useState<Record<string, Result>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
@@ -109,6 +109,7 @@ export default function PublishModal({
   const stop = (site: PushSite, r: ListingRow): { same?: true; why: string[] } | null => {
     const live = wants![site]!;
     const p = products.find((x) => x.part === r.sku)!;
+    if (r.state === "pending") return { why: [r.blocked ?? "Refresh to verify the earlier request."] };
     if (live && r.state === "live") return { same: true, why: ["Already live."] };
     if (!live && r.state !== "live") return { same: true, why: [r.state === "none" ? "Not listed there." : "Already off."] };
     if (r.blocked) return { why: [r.blocked] };
@@ -125,7 +126,7 @@ export default function PublishModal({
   const storeGo = storeJobs.filter((p) => !storeStop(p) && !skip.has(id("store", p.part)));
   const reading = sites.some((s) => !rows[s] && !errors[s]);
   const total = (canList ? jobs.length : 0) + storeGo.length;
-  const anyNew = canList && jobs.some((j) => j.r.plan);
+  const anyNew = canList && jobs.some((j) => j.site === "markettime" && j.r.plan);
 
   async function go() {
     const note = (key: string, r: Result) => setResults((cur) => ({ ...cur, [key]: r }));
@@ -148,9 +149,13 @@ export default function PublishModal({
           sku: r.sku,
           live: wants![site]! && !(r.plan && keepHidden),
           seen: r.state,
+          target: r.target,
+          allowUntracked: site === "markettime" && !!r.untracked && !!confirmed[key],
+          publishOnCreate: site === "faire" && !!r.plan && !!confirmed[key] && !keepHidden,
           ...(r.plan ? { name: edits[key].name, typeId: edits[key].typeId || null } : {}),
         });
-        const word = out.state === "live" ? "Live." : r.plan ? "Created, hidden." : "Taken down.";
+        const word = out.state === "hidden" && site === "faire" ? "Saved in Faire, still hidden."
+          : out.state === "hidden" && r.plan ? "Created, hidden." : LISTING_LABEL[out.state] + ".";
         note(key, { tone: out.notes.length ? "check" : "ok", text: [word, ...out.notes].join(" ") });
       } catch (e) {
         note(key, { tone: "error", text: e instanceof Error ? e.message : "It didn't go through." });
@@ -286,7 +291,7 @@ export default function PublishModal({
               {sites.map((site) => (
                 <section key={site}>
                   <h3 className="text-sm font-semibold text-gray-900">
-                    {SITE_NAME[site]} <span className="font-normal text-gray-500">· {wants[site] ? "put live" : "take down"}</span>
+                    {SITE_NAME[site]} <span className="font-normal text-gray-500">· {wants[site] ? "review publishing" : "take down"}</span>
                   </h3>
                   {errors[site] && <p className="mt-1 text-sm text-red-700">{errors[site]}</p>}
                   {!rows[site] && !errors[site] && (
@@ -302,14 +307,30 @@ export default function PublishModal({
                       const edit = edits[key];
                       const max = NAME_MAX[site];
                       const done = !!results[key];
+                      const direct = site === "faire" && r.plan && !r.untracked && r.plan.sends.find((v) => v.label === "Stock")?.value !== "0";
+                      const untracked = site === "markettime" && r.untracked && r.state !== "deleted";
                       return (
                         <li key={key} className="flex items-start gap-2.5 py-2.5">
                           {!held && canList && tick(key, `${r.sku} on ${SITE_NAME[site]}`)}
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-x-2">
                               {who(r.sku, p.name)}
-                              {!done && <span className="text-xs text-gray-500">{r.plan && wants[site] ? "New listing" : STATE_WORD[r.state]}</span>}
+                              {!done && <span className="text-xs text-gray-500">{r.plan && wants[site] ? "New listing" : LISTING_LABEL[r.state]}</span>}
                             </div>
+                            {r.target && <p className="break-all font-mono text-xs text-gray-500">{r.target} · {r.title}</p>}
+                            {!done && wants[site] && r.instruction && <p className="text-xs text-gray-700">{r.instruction}</p>}
+                            {!done && wants[site] && !r.plan && r.untracked && <p className="text-xs text-amber-800">No stock count. Verify availability before putting this listing live.</p>}
+                            {!done && wants[site] && site === "faire" && r.plan && (
+                              <p className="text-xs text-gray-700">FMG saves a draft with photos by default. Finish publishing drafts in Faire.</p>
+                            )}
+                            {!held && !done && wants[site] && (direct || untracked) && !(keepHidden && r.plan) && (
+                              <label className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                <input type="checkbox" className="mt-0.5" disabled={locked} checked={!!confirmed[key]}
+                                  onChange={(e) => setConfirmed((prev) => ({ ...prev, [key]: e.target.checked }))} />
+                                {direct ? "Allow Faire to publish immediately on creation if accepted, before FMG verifies the result."
+                                  : "Allow this item to go live without a stock count. Leave unchecked to keep it hidden."}
+                              </label>
+                            )}
                             {held && !done && (
                               <ul className={clsx("text-xs", held.same ? "text-gray-500" : "text-red-700")}>
                                 {held.why.map((w) => (

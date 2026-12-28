@@ -23,6 +23,7 @@
  */
 import { supabaseServer } from "@/lib/supabaseServer";
 import { forgetMarketplaceCompare } from "@/lib/marketplaceCompare";
+import { markettimeState } from "@/lib/marketplaceListingRules";
 import {
   getMarketTimeItem,
   getMarketTimeItemImages,
@@ -123,6 +124,8 @@ async function arrange(item: MtItem, start: Held[], wanted: (Wanted | null)[]): 
 
 export async function setMarketTimePhotos(input: {
   sku: string;
+  /** Listing setup may only fill an empty hidden record on this exact item. */
+  emptyRecord?: number;
   /** FMG photo ids, in the order wanted: the first is the main image. */
   use: string[];
   user: { id: string; name: string };
@@ -132,7 +135,8 @@ export async function setMarketTimePhotos(input: {
   if (!markettimeInventoryConfigured()) throw new Error("MarketTime isn't connected.");
   const t = input.testTarget;
   const key = input.sku.trim().toUpperCase();
-  const item = t ? await getMarketTimeItem(t.recordID) : (await listMarketTimeItems()).find((i) => i.itemNumber.trim().toUpperCase() === key);
+  const recordID = input.emptyRecord ?? t?.recordID;
+  const item = recordID !== undefined ? await getMarketTimeItem(recordID) : (await listMarketTimeItems()).find((i) => i.itemNumber.trim().toUpperCase() === key);
   if (!item) throw new Error(`${input.sku} isn't listed on MarketTime. This only updates listings that already exist.`);
 
   let urls: string[];
@@ -155,6 +159,10 @@ export async function setMarketTimePhotos(input: {
   );
 
   const start = await held(item);
+  if (input.emptyRecord !== undefined && (item.recordID !== input.emptyRecord || item.itemNumber.trim().toUpperCase() !== key
+    || markettimeState(item) !== "hidden" || start.some((p) => p.url) || String(item.hasImage) === "1" || item.hasImage === true)) {
+    throw new Error("The item changed or has photos. Review them in MarketTime.");
+  }
   const same = (n: number) => !!start[n] && start[n].hash === wanted[n]?.hash;
   if (start.length === wanted.length && wanted.every((_, n) => same(n))) throw new Error("MarketTime already shows exactly these photos in this order.");
 

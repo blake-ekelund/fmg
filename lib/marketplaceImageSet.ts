@@ -208,6 +208,8 @@ export async function setFairePhotos(input: {
    * order they are in now, and each is saved onto the product (see the top).
    */
   keep: string[];
+  /** Listing setup may only fill an empty draft on the reviewed product and option. */
+  emptyDraft?: { productId: string; variantId: string };
   user: { id: string; name: string };
   /** scripts/marketplace-image-set-test.ts only: a listing by its site id, and photo URLs standing in for FMG's. */
   testTarget?: { ref: ListingRef; photoUrls: string[] };
@@ -218,7 +220,8 @@ export async function setFairePhotos(input: {
 
   let productId: string;
   let variantId: string;
-  if (t && "productId" in t.ref) ({ productId, variantId } = t.ref);
+  if (input.emptyDraft) ({ productId, variantId } = input.emptyDraft);
+  else if (t && "productId" in t.ref) ({ productId, variantId } = t.ref);
   else {
     const hit = faireHitsBySku(await listFaireProductsRaw()).get(sku.toUpperCase())?.[0];
     if (!hit) throw new Error(`${sku} isn't listed on Faire. This only updates listings that already exist.`);
@@ -230,6 +233,14 @@ export async function setFairePhotos(input: {
   if (shared > 1) throw new Error(`This Faire listing holds ${shared} products that share one set of photos, so its photos aren't set from one product here.`);
 
   const before = faireImages(product);
+  if (input.emptyDraft) {
+    const active = (product.variants as Rec[]).filter((v) => v.lifecycle_state !== "DELETED");
+    if (product.id !== productId || !["DRAFT", "UNPUBLISHED"].includes(String(product.lifecycle_state))
+      || active.length !== 1 || active[0].id !== variantId || String(active[0].sku).trim().toUpperCase() !== sku.toUpperCase()
+      || !Array.isArray(product.images) || product.images.length || (Array.isArray(active[0].images) && active[0].images.length)) {
+      throw new Error("The draft changed or has photos. Review them in Faire.");
+    }
+  }
   const onListing = new Set(before.map((i) => i.id));
   const fmgUrls = t ? t.photoUrls : (await loadFmgPhotos(sku)).filter((p) => input.use.includes(p.id)).map((p) => p.url);
   const known = await knownFaireMatches(sku);

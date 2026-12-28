@@ -32,7 +32,7 @@ describe("what counts as live", () => {
     expect(markettimeState({ isAvailable: false, showOnWebsite: true })).toBe("hidden");
     expect(markettimeState({ isAvailable: true, showOnWebsite: false })).toBe("hidden");
     expect(markettimeState({ isAvailable: true, discontinued: true })).toBe("ended");
-    expect(markettimeState({ recordDeleted: true })).toBe("none");
+    for (const recordDeleted of [true, "true", 1, "1"]) expect(markettimeState({ recordDeleted })).toBe("deleted");
     expect(markettimeState(null)).toBe("none");
   });
   it("Faire: published only", () => {

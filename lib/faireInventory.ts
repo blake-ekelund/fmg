@@ -570,11 +570,14 @@ export async function listFaireProductsRaw(): Promise<Record<string, unknown>[]>
     });
     if (!res.ok) throw new Error(`Faire GET /products failed (${res.status}).`);
     const data = (await res.json()) as { products?: Record<string, unknown>[]; cursor?: string };
-    out.push(...(data.products ?? []));
-    if (!data.cursor || (data.products ?? []).length === 0) break;
+    if (!Array.isArray(data.products) || (data.cursor && !data.products.length)) {
+      throw new Error("Faire returned an incomplete catalog. Refresh before publishing.");
+    }
+    out.push(...data.products);
+    if (!data.cursor) return out;
     params = `limit=50&cursor=${encodeURIComponent(data.cursor)}`;
   }
-  return out;
+  throw new Error("Faire's catalog is too large to check for duplicates.");
 }
 
 /** One Faire product, as Faire returns it. */
