@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { authRouteDecision } from "@/lib/authRoutes";
 import type { UserRole } from "./UserContext";
 import { getDefaultRoute } from "./navConfig";
 
@@ -18,24 +19,20 @@ export default function AuthGate({
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
+    let active = true;
     async function checkAuth() {
       const {
         data: { session },
       } = await supabase.auth.getSession();
 
-      const isAuthRoute = pathname.startsWith("/auth");
-      // Customer-facing forms — anyone with the link can open these, no
-      // portal sign-in required. Add new paths here as needed.
-      const isPublicRoute = pathname.startsWith("/quarterly-check-in");
-
-      // Not signed in → must be on auth pages or a public route
-      if (!session && !isAuthRoute && !isPublicRoute) {
+      if (!active) return;
+      const decision = authRouteDecision(pathname, !!session);
+      if (decision === "sign-in") {
         router.replace("/auth/sign-in");
         return;
       }
 
-      // Signed in → should not be on auth pages
-      if (session && isAuthRoute) {
+      if (session && decision === "home") {
         // Fetch role to determine correct landing page
         const { data: profile } = await supabase
           .from("profiles")
@@ -43,6 +40,7 @@ export default function AuthGate({
           .eq("id", session.user.id)
           .single();
 
+        if (!active) return;
         const row = profile as { access: string } | null;
         const role = (row?.access ?? "user") as UserRole;
         router.replace(getDefaultRoute(role));
@@ -52,7 +50,8 @@ export default function AuthGate({
       setChecked(true);
     }
 
-    checkAuth();
+    void checkAuth();
+    return () => { active = false; };
   }, [pathname, router, supabase]);
 
   // Block render until auth is resolved

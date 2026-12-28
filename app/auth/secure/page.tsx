@@ -44,21 +44,20 @@ export default function SecurePage() {
 
   useEffect(() => {
     document.title = "Sign-in security · FMG Portal";
-    if (loading) return;
-    if (!realProfile) {
-      router.replace("/auth/sign-in");
-      return;
-    }
+    // AuthGate handles signed-out visits. A cached session with a missing
+    // profile must stay here with a way out instead of bouncing to sign-in.
+    if (loading || !realProfile) return;
     // Fetching, then setting the step from the answer.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void work();
-  }, [loading, realProfile, router, work]);
+  }, [loading, realProfile, work]);
 
   useEffect(() => {
     if (step === "done" && realProfile) router.replace(getDefaultRoute(realProfile.access));
   }, [step, realProfile, router]);
 
-  const head = step === "loading" || step === "done" ? null : HEAD[step];
+  const missingProfile = !loading && !realProfile;
+  const head = missingProfile ? HEAD.error : step === "loading" || step === "done" ? null : HEAD[step];
 
   return (
     <AuthRoot>
@@ -75,10 +74,10 @@ export default function SecurePage() {
                 </div>
                 <h1 className="font-display text-[2.4rem] leading-none text-ink">{head.title}</h1>
                 <p className="mb-6 mt-2.5 text-sm text-ink-muted">{head.sub}</p>
-                {step === "error" && <button type="button" className="glass-btn" onClick={() => void work()}>Try again</button>}
-                {step === "code" && <TwoStepChallenge onDone={() => void work()} />}
-                {step === "setup" && <TwoStepSetup onDone={() => void work()} />}
-                {step === "password" && (
+                {(missingProfile || step === "error") && <button type="button" className="glass-btn" onClick={() => missingProfile ? window.location.reload() : void work()}>Try again</button>}
+                {!missingProfile && step === "code" && <TwoStepChallenge onDone={() => void work()} />}
+                {!missingProfile && step === "setup" && <TwoStepSetup onDone={() => void work()} />}
+                {!missingProfile && step === "password" && (
                   <PasswordForm
                     person={{ firstName: realProfile?.first_name, email: realProfile?.email }}
                     submitLabel="Save and sign in again"
