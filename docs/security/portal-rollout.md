@@ -17,6 +17,53 @@ Read each approved version in [Settings → Security plan](https://app.fragrance
 5. For suspected Amazon exposure, email security@amazon.com within 24 hours of detection. Do not wait for confirmation. Record a case reference and detection time, send the message separately, and then record the sent message reference and time. The notification bell and dates support follow-up. They do not monitor for breaches or send mail.
 6. Check all five answers against the [current policy](https://sellercentral.amazon.com/solution-provider/policy?policyType=DPP&locale=en_US) and your evidence before opening a new [Developer Profile case](https://sellercentral.amazon.com/developer/register). Do not reopen the rejected case. The previous draft answers are historical. Only request data needed for the integration. Inventory stays under Amazon control.
 
+## Amazon Developer Profile for FMG's own products
+
+Use a **private seller application** and request **Product Listing** alone on the
+[Developer Profile](https://sellercentral.amazon.com/developer/register). Select
+the same single role for the application after approval. Check both screens
+separately. Changing the portal does not change Amazon's role grants.
+
+Suggested description of intended use
+
+> Fragrance Marketing Group will use an internal application to match our own
+> existing Amazon listings by seller SKU and maintain product titles, bullet
+> points, descriptions and product photos. Amazon manages inventory. We do
+> not request pricing, fulfillment, orders, buyer information or financial
+> reports through this integration.
+
+The read-only connection check requests listing summaries and compares SKUs
+when FMG product numbers are available. No raw payload logging, marketplace
+writes or report downloads. The Product Listing role covers more operations
+than this check uses. Keep any future publishing limited to approved content
+fields on an existing listing. Manual settlement uploads remain a separate
+accounting workflow with their existing controls.
+
+Before opening the new case, verify the five items from the denial.
+
+1. Verify the designated lead can notify security@amazon.com within 24 hours
+   of detection. Keep a record of notices.
+2. Keep evidence of network firewalls, web protection, intrusion detection
+   and prevention or equivalent protection, segmentation, and malware
+   protection. Include managed, encrypted computers with restricted removable
+   storage, controlled administrator access and a lock within 15 minutes.
+3. Verify actual MFA and password rules across the systems in use, plus
+   account lockout, monitoring and credential rotation.
+4. Record approved staff, duties, annual security training, quarterly access
+   reviews and removal of unneeded access within 24 hours. Keep access
+   blocked for anyone whose setup or training is incomplete.
+5. Confirm the approved incident procedures and assigned responsibilities
+   match current practice. Review every six months and after major changes.
+
+Also verify the general policy for the actual data flow, including management's
+annual risk review, data origin, retention and deletion, protected credentials
+and encrypted transport. Keep Amazon information out of unverified connections.
+Use a **new case** with accurate answers. The earlier draft is historical.
+
+[Amazon role mappings](https://developer-docs.amazon.com/sp-api/docs/role-mappings)
+ · [Listing summaries](https://developer-docs.amazon.com/sp-api/reference/searchlistingsitems)
+ · [Data Protection Policy](https://sellercentral.amazon.com/mws/static/policy?documentType=DPP&locale=en_US)
+
 ## Implementation notes
 
 The staff setup check runs when FMG loads. Already-open tabs can require a refresh when an API refuses a pending setup. The session guard requires a verified TOTP factor, MFA session, and current portal password. Outside reps and shoppers do not use this staff enrollment gate. A password change outside FMG invalidates the staff password record until renewal. The sign-in lock covers the FMG sign-in endpoint. Verify upstream identity-provider controls separately.

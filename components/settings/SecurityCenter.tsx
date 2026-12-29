@@ -427,10 +427,25 @@ export default function SecurityCenter() {
               </div>
             </details>
           </Card>
+          <Card title="Amazon API scope">
+            <p>
+              Request only <strong className="text-ink">Product Listing</strong> for FMG’s own product photos
+              and copy. Select this role in the{" "}
+              <a className={link} href="https://sellercentral.amazon.com/developer/register" target="_blank" rel="noopener noreferrer">
+                Amazon Developer Profile
+              </a>{" "}
+              and again when registering the app.
+            </p>
+            <p>
+              {admin.credentialsConfigured ? "Credentials configured. Amazon access unverified." : "Awaiting credentials."}{" "}
+              The connection check reads listing summaries only. Publishing is off. Inventory stays in Amazon.
+              Pricing, orders, customer data and payments are excluded from the API connection.
+            </p>
+          </Card>
           <Card title="Staff sign-in and Amazon access" collapsed>
             <p>
               {ready} of {admin.staff.length} staff have an authenticator and a current FMG password. The
-              Payments column shows who can use Amazon Payments after secure sign-in. Catalog access is separate.
+              Payments column applies to manually imported settlement files, separate from the listing API.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -467,11 +482,6 @@ export default function SecurityCenter() {
                 Review team access
               </Link>{" "}
               · {admin.reviewDue ? "Next review by " + date(admin.reviewDue) : "Review due now"}
-            </p>
-            <p>
-              SP-API credentials{" "}
-              {admin.credentialsConfigured ? "configured, connection unverified" : "incomplete"}. Amazon
-              inventory remains separate.
             </p>
             {admin.transport !== "https" && (
               <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-amber-900">

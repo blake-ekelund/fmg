@@ -1,95 +1,46 @@
 /**
- * Phase 1 of the Amazon listings project: is the connection working, and how do
- * Amazon's listings line up with FMG's products? READ-ONLY: nothing is written
- * to Amazon or to FMG.
- *
- *   npx tsx scripts/amazon-probe.ts                 sign in, read listings, match to FMG, list settlements
- *   npx tsx scripts/amazon-probe.ts --max 20        only the first listings (quick check)
- *   npx tsx scripts/amazon-probe.ts --raw           also print the first listing in full (to see Amazon's field names)
- *   npx tsx scripts/amazon-probe.ts --settlement    also download the newest settlement and run it through our parser
- *
- * Keys come from .env.local and are never printed.
+ * Check Product Listing access without publishing or printing listing data.
+ *   npx tsx scripts/amazon-probe.ts             first 20 listings
+ *   npx tsx scripts/amazon-probe.ts --max 5     smaller sample
+ * With FMG database credentials, also count matching finished-good SKUs locally.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-
-for (const line of readFileSync(path.join(process.cwd(), ".env.local"), "utf8").split(/\r?\n/)) {
-  const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
-  if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
-}
-
-const args = process.argv.slice(2);
-const flag = (name: string) => args.includes(`--${name}`);
-const max = args.includes("--max") ? Number(args[args.indexOf("--max") + 1]) : undefined;
+import { listAmazonListings } from "../lib/amazonSpApi";
 
 async function main() {
-  const amazon = await import("../lib/amazonSpApi");
-  const missing = amazon.amazonMissingEnv();
-  if (missing.length) {
-    console.log(`Amazon isn't connected yet. Add to .env.local (and Vercel):\n  ${missing.join("\n  ")}`);
-    process.exit(1);
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 2 || args[0] !== "--max" || !/^[1-9]\d*$/.test(args[1]))) {
+    throw new Error("Usage: npx tsx scripts/amazon-probe.ts [--max positive-integer]");
   }
 
-  /* Listings */
-  console.log("Reading Amazon listings…");
-  const { items, reported } = await amazon.listAmazonListings({ max });
-  console.log(`  ${items.length} listings read (Amazon reports ${reported ?? "?"} in total).`);
-  if (flag("raw") && items[0]) console.log(JSON.stringify(items[0], null, 2));
-
-  const attrNames = new Map<string, number>();
-  const types = new Map<string, number>();
-  let active = 0;
-  for (const it of items) {
-    for (const k of Object.keys(it.attributes ?? {})) attrNames.set(k, (attrNames.get(k) ?? 0) + 1);
-    const s = it.summaries?.[0];
-    types.set(s?.productType ?? "(none)", (types.get(s?.productType ?? "(none)") ?? 0) + 1);
-    if (s?.status?.includes("BUYABLE")) active++;
-  }
-  console.log(`  ${active} buyable, ${items.length - active} not.`);
-  console.log(`  Product types: ${[...types].map(([k, n]) => `${k} ×${n}`).join(", ")}`);
-  console.log(`  Attributes seen: ${[...attrNames].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}(${n})`).join(" ")}`);
-
-  /* Match to FMG: seller SKU = part number first, then UPC. */
-  const { loadFmg } = await import("../lib/marketplaceCompare");
-  const fmg = await loadFmg();
-  const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "").replace(/^0+/, "");
-  const byUpc = new Map<string, string>();
-  for (const f of fmg.values()) if (digits(f.upc)) byUpc.set(digits(f.upc), f.part);
-
-  let bySku = 0;
-  let byCode = 0;
-  const unmatched: string[] = [];
-  for (const it of items) {
-    if (fmg.has(it.sku.trim().toUpperCase())) {
-      bySku++;
-      continue;
+  const file = path.join(process.cwd(), ".env.local");
+  if (existsSync(file)) {
+    for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
     }
-    const codes = (it.attributes?.externally_assigned_product_identifier ?? []).map((a) => digits(a.value));
-    const hit = codes.map((c) => byUpc.get(c)).find(Boolean);
-    if (hit) byCode++;
-    else unmatched.push(`${it.sku}  ${it.summaries?.[0]?.asin ?? ""}  ${it.summaries?.[0]?.itemName ?? ""}`.slice(0, 110));
   }
-  console.log(`\nMatched to FMG: ${bySku} by SKU = part number, ${byCode} more by UPC. Unmatched: ${unmatched.length}.`);
-  for (const u of unmatched.slice(0, 40)) console.log(`  ${u}`);
-  if (unmatched.length > 40) console.log(`  … and ${unmatched.length - 40} more`);
 
-  /* Settlements */
-  console.log("\nReading settlement reports (last 90 days)…");
-  try {
-    const reports = await amazon.listSettlementReports();
-    console.log(`  ${reports.length} found.`);
-    for (const r of reports) console.log(`  ${r.dataStartTime?.slice(0, 10)} → ${r.dataEndTime?.slice(0, 10)}  report ${r.reportId}`);
-    if (flag("settlement") && reports[0]?.reportDocumentId) {
-      const { parseSettlementReport } = await import("../lib/amazonSettlement");
-      const je = parseSettlementReport(await amazon.downloadAmazonReport(reports[0].reportDocumentId));
-      console.log(`  Newest parsed: settlement ${je.settlementId}, ${je.startDate} → ${je.endDate}, total ${je.total}, reconciles: ${je.reconciles}`);
-    }
-  } catch (e) {
-    console.log(`  Couldn't read them: ${e instanceof Error ? e.message : e}`);
+  const { items, reported } = await listAmazonListings({ max: args.length ? Number(args[1]) : 20 });
+  console.log("Listing summaries read:", items.length, "Total reported:", reported ?? "unknown");
+  console.log("With a title:", items.filter((i) => i.summaries?.some((s) => s.itemName)).length);
+  console.log("With a main image:", items.filter((i) => i.summaries?.some((s) => s.mainImage?.link)).length);
+
+  if (!items.length || !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  const { supabaseServer } = await import("../lib/supabaseServer");
+  const parts = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabaseServer.from("inventory_products")
+      .select("part").eq("product_type", "FG").order("part").range(from, from + 999);
+    if (error || !data) throw new Error("Could not read FMG product numbers.");
+    for (const row of data) if (row.part) parts.add(row.part.trim().toUpperCase());
+    if (data.length < 1000) break;
   }
+  console.log("SKUs matching FMG part numbers:", items.filter((i) => parts.has(i.sku.trim().toUpperCase())).length);
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
+  console.error(e instanceof Error ? e.message : "Listing check failed.");
+  process.exitCode = 1;
 });
