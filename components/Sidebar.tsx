@@ -9,7 +9,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import clsx from "clsx";
-import { useRef, useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { getNavForRole, isNavItemActive, type NavSection } from "./navConfig";
 import Logo from "./ui/Logo";
 import { useUser } from "./UserContext";
@@ -25,6 +25,7 @@ const MAX_WIDTH = 340;
 const COLLAPSED_WIDTH = 68;
 
 type Props = {
+  payments: boolean;
   collapsed: boolean;
   onToggle: () => void;
   width: number;
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export default function Sidebar({
+  payments,
   collapsed,
   onToggle,
   width,
@@ -51,8 +53,8 @@ export default function Sidebar({
     setViewAs(person === myPerson ? null : person);
     router.push("/dashboard");
   }
-  const sections = getNavForRole(profile?.access ?? null);
-  const dragRef = useRef<boolean>(false);
+  const sections = useMemo(() => getNavForRole(profile?.access ?? null, payments), [profile?.access, payments]);
+  const [dragging, setDragging] = useState(false);
   const startXRef = useRef(0);
   const startWidthRef = useRef(0);
 
@@ -69,22 +71,17 @@ export default function Sidebar({
      first load shows a clean stack of section headers instead of the whole tree. */
   const [openSections, setOpenSections] = useState<Set<string>>(new Set());
 
-  // Always open the section containing the active page, so the user can see
-  // where they are even though everything else starts collapsed.
-  useEffect(() => {
-    for (const section of sections) {
-      if (!section.label) continue;
-      const hasActive = section.items.some((item) => isActive(item.href));
-      if (hasActive) {
-        setOpenSections((prev) => {
-          if (prev.has(section.label)) return prev;
-          const next = new Set(prev);
-          next.add(section.label);
-          return next;
-        });
-      }
+  // Expand the active section on navigation or a permission change. The user can
+  // still collapse it afterwards without an effect reopening it.
+  const activeSection = sections.find((s) => s.label && sectionHasActive(s))?.label;
+  const locationKey = JSON.stringify([pathname, activeSection]);
+  const [lastLocation, setLastLocation] = useState("");
+  if (lastLocation !== locationKey) {
+    setLastLocation(locationKey);
+    if (activeSection && !openSections.has(activeSection)) {
+      setOpenSections(new Set(openSections).add(activeSection));
     }
-  }, [pathname, sections.length]);
+  }
 
   function toggleSection(label: string) {
     setOpenSections((prev) => {
@@ -103,16 +100,16 @@ export default function Sidebar({
   /* ---- Drag-to-resize ---- */
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
-      if (!dragRef.current) return;
+      if (!dragging) return;
       const delta = e.clientX - startXRef.current;
       const next = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidthRef.current + delta));
       onWidthChange(next);
     },
-    [onWidthChange]
+    [dragging, onWidthChange]
   );
 
   const handleMouseUp = useCallback(() => {
-    dragRef.current = false;
+    setDragging(false);
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
   }, []);
@@ -128,7 +125,7 @@ export default function Sidebar({
 
   function startDrag(e: React.MouseEvent) {
     e.preventDefault();
-    dragRef.current = true;
+    setDragging(true);
     startXRef.current = e.clientX;
     startWidthRef.current = width;
     document.body.style.cursor = "col-resize";
@@ -144,7 +141,7 @@ export default function Sidebar({
       style={{
         // Follows the UI scale in globals.css, like every stylesheet size.
         width: `calc(${sidebarWidth}px * var(--ui-scale, 1))`,
-        transition: dragRef.current ? "none" : "width 200ms ease",
+        transition: dragging ? "none" : "width 200ms ease",
       }}
     >
       {/* Header */}

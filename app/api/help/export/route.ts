@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { spec?: unknown; filename?: unknown };
   try {
     const spec = readExportSpec(body.spec);
-    const { body: file, contentType } = await buildExport(spec, user.access as UserRole);
+    const { body: file, contentType } = await buildExport(spec, user.access as UserRole, user.id);
     const ext = spec.format;
     const filename =
       typeof body.filename === "string" && SAFE_FILENAME.test(body.filename) && body.filename.endsWith(`.${ext}`)

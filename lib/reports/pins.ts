@@ -79,7 +79,7 @@ export async function pinnedTiles(viewer: Viewer & { role: UserRole }): Promise<
       if (!report || report.is_draft || !canView(report, viewer)) return;
       const widgets = rows.map((r) => report.widgets.find((w) => w.id === r.widget_id)).filter((w): w is Widget => !!w);
       if (!widgets.length) return;
-      const run = await runReportForPeriod(widgets, report.period ?? null, viewer.role);
+      const run = await runReportForPeriod(widgets, report.period ?? null, viewer.role, undefined, viewer.id);
       rows.forEach((r) => {
         const i = widgets.findIndex((w) => w.id === r.widget_id);
         if (i < 0) return;

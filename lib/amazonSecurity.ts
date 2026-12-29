@@ -98,6 +98,7 @@ export type SecurityData = {
     staff: {
       name: string;
       access: string;
+      payments: boolean;
       mfa: boolean;
       password: boolean;
       acknowledged: boolean;

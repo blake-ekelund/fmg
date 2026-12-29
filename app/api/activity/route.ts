@@ -1,3 +1,4 @@
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
@@ -44,6 +45,8 @@ export async function GET(request: Request) {
     .gte("at", new Date(Date.now() - days * 86_400_000).toISOString())
     .order("id", { ascending: false })
     .limit(PAGE + 1);
+  // A settlement's activity snapshot can include its amounts and line items.
+  if (!canUseAmazonPayments(user.id, user.access)) q = q.neq("table_name", "amazon_settlements");
   const who = person.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 20);
   if (who.length) q = q.in("actor_id", who);
   if (table && /^[a-z0-9_]+$/.test(table)) {

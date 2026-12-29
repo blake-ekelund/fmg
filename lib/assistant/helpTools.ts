@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { UserRole } from "@/components/UserContext";
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { insertTaskAs } from "@/lib/taskInsert";
@@ -1443,8 +1444,8 @@ function compact(rows: Record<string, unknown>[]) {
   );
 }
 
-function reportTools(role: UserRole): HelpTool[] {
-  const datasets = datasetsForRole(role);
+function reportTools(role: UserRole, viewerId?: string): HelpTool[] {
+  const datasets = datasetsForRole(role, viewerId);
   if (!datasets.length) return [];
   return [
     {
@@ -1459,7 +1460,7 @@ ${describeDatasets(datasets, true)}`,
         input_schema: querySchema(datasets),
       },
       async run(input) {
-        const r = await runQuery(readSpec(input), role, { maxRows: 100 });
+        const r = await runQuery(readSpec(input), role, { maxRows: 100, viewerId });
         return { result: { ...r, rows: compact(r.rows) } };
       },
     },
@@ -1501,7 +1502,7 @@ ${describeDatasets(datasets, true)}`,
       async run(input) {
         const spec = readExportSpec(input, str(input.title, 80) || "Report");
         // Validate (and count) every sheet now so a bad or empty one fails in the chat, not on click.
-        const sheets = await probeExport(spec, role);
+        const sheets = await probeExport(spec, role, viewerId);
         const empty = sheets.filter((s) => s.rows === 0).map((s) => s.sheet);
         const kind = spec.format === "csv" ? "CSV" : "Excel";
         return {
@@ -1590,8 +1591,8 @@ const SCHEDULE_SCHEMA = {
 } as const;
 
 /** Run each widget once so a bad filter or empty result surfaces in the chat, not on the page. */
-async function probeWidgets(widgets: Widget[], role: UserRole) {
-  const results = await runReport(widgets, role, 5);
+async function probeWidgets(widgets: Widget[], role: UserRole, viewerId: string) {
+  const results = await runReport(widgets, role, 5, viewerId);
   return widgets.map((w, i) => {
     const r = results[i];
     if (!r.ok) return { id: w.id, title: w.title, error: r.error };
@@ -1607,9 +1608,9 @@ async function probeWidgets(widgets: Widget[], role: UserRole) {
  * Probe + the report rules (lib/reports/rules.ts). Rule errors and failing
  * widgets block the save; rule warnings go back to Sage to fix or justify.
  */
-async function checkWidgets(widgets: Widget[], role: UserRole) {
+async function checkWidgets(widgets: Widget[], role: UserRole, viewerId: string) {
   const lint = lintWidgets(widgets);
-  const probe = await probeWidgets(widgets, role);
+  const probe = await probeWidgets(widgets, role, viewerId);
   const problems = [
     ...probe.filter((p) => "error" in p),
     ...lint.filter((l) => l.level === "error").map((l) => ({ title: l.widget, error: `[${l.rule}] ${l.message}` })),
@@ -1658,7 +1659,7 @@ ${houseRulesPrompt()}`,
       },
       async run(input, ctx) {
         const widgets = normalizeWidgets(input.widgets);
-        const { probe, problems, warnings } = await checkWidgets(widgets, ctx.role);
+        const { probe, problems, warnings } = await checkWidgets(widgets, ctx.role, ctx.userId);
         if (problems.length) return { result: { saved: false, problems, hint: "Fix these widgets and call create_report again." } };
         const report = await createReport(ctx.userId, {
           title: input.title,
@@ -1727,7 +1728,7 @@ ${houseRulesPrompt()}`,
         let warnings: string[] = [];
         if (input.widgets !== undefined) {
           const widgets = normalizeWidgets(input.widgets);
-          const checked = await checkWidgets(widgets, ctx.role);
+          const checked = await checkWidgets(widgets, ctx.role, ctx.userId);
           if (checked.problems.length) {
             return { result: { updated: false, problems: checked.problems, hint: "Fix these widgets and call update_report again." } };
           }
@@ -3591,11 +3592,11 @@ const STATIC_TOOLS: HelpTool[] = [
 ];
 
 /** The tools this role may use — each needs access to its page ("*" = any signed-in staff). */
-export function toolsForRole(role: UserRole): HelpTool[] {
+export function toolsForRole(role: UserRole, viewerId?: string): HelpTool[] {
   // Same rule as the page guard: the most specific page decides.
   const ok = (t: HelpTool) =>
-    (t.page === "*" || canOpenPath(role, t.page)) && (!t.changesCatalog || canEditCatalog(role));
-  return [...reportTools(role).filter(ok), ...STATIC_TOOLS.filter(ok)];
+    (t.page === "*" || canOpenPath(role, t.page, canUseAmazonPayments(viewerId, role))) && (!t.changesCatalog || canEditCatalog(role));
+  return [...reportTools(role, viewerId).filter(ok), ...STATIC_TOOLS.filter(ok)];
 }
 
 /** Run a tool; errors come back as a result Claude can explain, never a throw. */

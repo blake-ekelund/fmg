@@ -429,14 +429,14 @@ export default function SecurityCenter() {
           </Card>
           <Card title="Staff sign-in and Amazon access" collapsed>
             <p>
-              {ready} of {admin.staff.length} staff have an authenticator and a current FMG password. Amazon
-              Payments is limited to owners and admins.
+              {ready} of {admin.staff.length} staff have an authenticator and a current FMG password. The
+              Payments column shows who can use Amazon Payments after secure sign-in. Catalog access is separate.
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="text-ink-muted">
                   <tr>
-                    {["Staff", "Role", "MFA", "Password", "Plan read"].map((x) => (
+                    {["Staff", "Role", "Payments", "MFA", "Password", "Plan read"].map((x) => (
                       <th key={x} className="whitespace-nowrap py-2 pr-4 font-medium">
                         {x}
                       </th>
@@ -451,6 +451,7 @@ export default function SecurityCenter() {
                         {p.inactive && <p className="text-amber-800">No sign-in in 90 days</p>}
                       </td>
                       <td className="pr-3 capitalize">{p.access}</td>
+                      <td className="pr-3">{p.payments ? "Allowed" : "No"}</td>
                       {[p.mfa, p.password, p.acknowledged].map((ok, n) => (
                         <td key={n} className={ok ? "pr-3 text-emerald-700" : "pr-3 text-amber-800"}>
                           {ok ? "Yes" : "Pending"}

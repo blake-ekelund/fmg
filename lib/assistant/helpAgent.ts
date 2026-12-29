@@ -208,7 +208,7 @@ export async function* streamHelpAnswer(
   if (!helpAssistantConfigured()) throw new Error("ANTHROPIC_API_KEY is not configured.");
 
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
-  const tools = await withToolRules(toolsForRole(ctx.role));
+  const tools = await withToolRules(toolsForRole(ctx.role, ctx.userId));
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -293,7 +293,10 @@ export async function* streamHelpAnswer(
       yield { t: "status", v: toolStatus(tools, block.name) };
       const out = await runHelpTool(tools, block.name, (block.input ?? {}) as Record<string, unknown>, ctx);
       if (ctx.usage) {
-        ctx.usage.tools.push(block.name);
+        // Keep a durable marker for settlement queries, including generated reports
+        // and exports, so a whole financial conversation stays restricted in the team log.
+        const payments = JSON.stringify(block.input ?? {}).includes('"amazon_settlements"');
+        ctx.usage.tools.push(payments ? block.name + ":amazon_settlements" : block.name);
         const r = out.result as { error?: unknown } | null;
         if (r && typeof r === "object" && r.error) ctx.usage.toolErrors++;
         if (out.action) ctx.usage.actions++;

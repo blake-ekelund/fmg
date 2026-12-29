@@ -46,6 +46,7 @@ export type AccountingFaire = {
 
 export type DashboardAccounting = {
   amazon: AccountingAmazonItem[];
+  payments: boolean;
   commissions: AccountingCommissionItem[];
   faire: AccountingFaire | null;
 };
@@ -213,12 +214,13 @@ export async function markCommissionPaid(taskId: string): Promise<boolean> {
 
 export async function getDashboardAccounting(
   safe: <T>(label: string, fallback: T, fn: () => Promise<T>) => Promise<T>,
+  payments: boolean,
 ): Promise<DashboardAccounting> {
   const today = centralToday();
   const [amazon, commissions, faire] = await Promise.all([
-    safe("Amazon payouts", [] as AccountingAmazonItem[], () => loadAmazon(today)),
+    payments ? safe("Amazon payouts", [] as AccountingAmazonItem[], () => loadAmazon(today)) : [],
     safe("commissions", [] as AccountingCommissionItem[], () => loadCommissions(today)),
     safe("Faire payouts", null as AccountingFaire | null, () => loadFaire(today)),
   ]);
-  return { amazon, commissions, faire };
+  return { amazon, commissions, faire, payments };
 }

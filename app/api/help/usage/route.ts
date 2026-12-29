@@ -1,3 +1,4 @@
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { supabaseServer } from "@/lib/supabaseServer";
@@ -98,6 +99,7 @@ function fileNames(row: Record<string, unknown>): Record<string, unknown> {
     })),
   };
 }
+type UsageSource = "sage_usage_events" | "sage_usage_nonfinancial";
 const PAGE = 1000;
 const MAX_ROWS = 5000;
 
@@ -108,10 +110,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Only an owner or admin can see how the team uses Sage." }, { status: 403 });
   }
 
+  const source: UsageSource = canUseAmazonPayments(user.id, user.access) ? "sage_usage_events" : "sage_usage_nonfinancial";
   const chatOf = new URL(request.url).searchParams.get("chat");
-  if (chatOf) return chat(chatOf);
+  if (chatOf) return chat(chatOf, source);
   const fileOf = new URL(request.url).searchParams.get("file");
-  if (fileOf) return file(fileOf, Number(new URL(request.url).searchParams.get("n") ?? 0), user.access as UserRole);
+  if (fileOf) return file(fileOf, Number(new URL(request.url).searchParams.get("n") ?? 0), user.access as UserRole, user.id, source);
 
   const asked = Number(new URL(request.url).searchParams.get("days"));
   const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
@@ -126,7 +129,7 @@ export async function GET(request: Request) {
     // A stable order (time, then id) so paging can't skip or repeat rows.
     const page = (cols: string) =>
       supabaseServer
-        .from("sage_usage_events")
+        .from(source)
         .select(cols)
         .gte("created_at", since)
         .order("created_at", { ascending: false })
@@ -187,6 +190,10 @@ export async function PATCH(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || typeof body?.resolved !== "boolean") {
     return NextResponse.json({ error: "That didn't save. Refresh the page and try again." }, { status: 400 });
   }
+  if (!canUseAmazonPayments(user.id, user.access)) {
+    const { data: visible } = await supabaseServer.from("sage_usage_nonfinancial").select("id").eq("id", id).maybeSingle();
+    if (!visible) return NextResponse.json({ error: "Question unavailable." }, { status: 404 });
+  }
   const resolved_at = body.resolved ? new Date().toISOString() : null;
   const { data, error } = await supabaseServer
     .from("sage_usage_events")
@@ -205,10 +212,10 @@ export async function PATCH(request: Request) {
   return NextResponse.json({ ok: true, resolved_at });
 }
 
-async function chat(rowId: string) {
+async function chat(rowId: string, source: UsageSource) {
   if (!/^[0-9a-f-]{36}$/i.test(rowId)) return NextResponse.json({ error: "Unknown question." }, { status: 400 });
   const { data: row, error } = await supabaseServer
-    .from("sage_usage_events")
+    .from(source)
     .select("id, user_id, chat_id")
     .eq("id", rowId)
     .maybeSingle();
@@ -218,7 +225,7 @@ async function chat(rowId: string) {
 
   const r = row as { id: string; user_id: string | null; chat_id: string | null };
   const turns = (cols: string) => {
-    let q = supabaseServer.from("sage_usage_events").select(cols);
+    let q = supabaseServer.from(source).select(cols);
     // (resolved_at is left out here: the panel takes it from the row that was clicked.)
     // A chat is one person's: the key alone never pulls in someone else's rows.
     if (r.chat_id && r.user_id) q = q.eq("chat_id", r.chat_id).eq("user_id", r.user_id);
@@ -252,18 +259,18 @@ async function chat(rowId: string) {
 }
 
 /** One workbook from an answer, rebuilt now under the caller's role. */
-async function file(rowId: string, n: number, role: UserRole) {
+async function file(rowId: string, n: number, role: UserRole, viewerId: string, source: UsageSource) {
   if (!/^[0-9a-f-]{36}$/i.test(rowId) || !Number.isInteger(n) || n < 0) {
     return NextResponse.json({ error: "Unknown workbook." }, { status: 400 });
   }
-  const { data, error } = await supabaseServer.from("sage_usage_events").select("files").eq("id", rowId).maybeSingle();
+  const { data, error } = await supabaseServer.from(source).select("files").eq("id", rowId).maybeSingle();
   if (error) return NextResponse.json({ error: "Workbooks aren't being kept yet. Blake needs to run the database update first." }, { status: 409 });
   const list = Array.isArray((data as { files?: unknown } | null)?.files) ? ((data as { files: SavedFile[] }).files) : [];
   const saved = list[n];
   if (!saved) return NextResponse.json({ error: "That workbook wasn't kept with this question." }, { status: 404 });
   try {
     const spec = readExportSpec(saved.spec);
-    const { body, contentType } = await buildExport(spec, role);
+    const { body, contentType } = await buildExport(spec, role, viewerId);
     const filename =
       typeof saved.filename === "string" && SAFE_FILENAME.test(saved.filename) && saved.filename.endsWith("." + spec.format)
         ? saved.filename

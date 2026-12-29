@@ -30,7 +30,7 @@ export async function GET(request: Request, ctx: Ctx) {
     const report = withPending(stored, auth.user);
     const picked = new URL(request.url).searchParams.get("period");
     const [run, team, pinned] = await Promise.all([
-      runReportForPeriod(report.widgets, picked ? JSON.parse(picked) : report.period, auth.user.role),
+      runReportForPeriod(report.widgets, picked ? JSON.parse(picked) : report.period, auth.user.role, undefined, auth.user.id),
       teamMembers(),
       pinnedWidgetIds(auth.user.id, report.id),
     ]);

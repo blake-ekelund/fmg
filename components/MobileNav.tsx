@@ -41,7 +41,7 @@ type SearchHit = { item: NavItem; sectionLabel: string };
 const ROW =
   "flex items-center gap-3 rounded-lg px-3 py-3 text-[15px] font-medium transition-colors";
 
-export default function MobileNav() {
+export default function MobileNav({ payments }: { payments: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [openSections, setOpenSections] = useState<Set<string>>(new Set());
@@ -52,7 +52,7 @@ export default function MobileNav() {
   const title = meta.title ?? navTitle;
   const { profile } = useUser();
   const { brand, setBrand } = useBrand();
-  const navSections = getNavForRole(profile?.access ?? null);
+  const navSections = useMemo(() => getNavForRole(profile?.access ?? null, payments), [profile?.access, payments]);
   const isAdmin = profile?.access === "owner" || profile?.access === "admin";
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -72,14 +72,15 @@ export default function MobileNav() {
   /* Every time the menu opens, start clean: search cleared and only the
      section holding the current page expanded. Reaching for the menu is
      almost always the start of a new errand, not a resumption of the last. */
-  useEffect(() => {
-    if (!open) return;
+  function toggleMenu() {
+    setOpen(!open);
+    if (open) return;
     setQuery("");
     const active = activeSectionLabel(navSections, pathname);
     setOpenSections(new Set(active ? [active] : []));
     // Deliberately not autofocusing the search field — on a phone that throws
     // up the keyboard and buries the very list the user came to look at.
-  }, [open, pathname]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -166,7 +167,7 @@ export default function MobileNav() {
         <button
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={toggleMenu}
           className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition"
         >
           {open ? <X size={20} /> : <Menu size={20} />}

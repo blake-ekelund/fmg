@@ -13,7 +13,7 @@ import PageMain from "@/components/PageMain";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { securityCall, securityStep, type PasswordStanding } from "@/components/auth/SecurityForms";
-import { canOpenPath, getDefaultRoute, isKnownPath } from "@/components/navConfig";
+import { canOpenPath, getDefaultRoute, isKnownPath, isAmazonPaymentPath } from "@/components/navConfig";
 import AppShellSkeleton from "@/components/AppShellSkeleton";
 import UploadDetailsHost from "@/components/image-library/UploadDetailsHost";
 
@@ -34,14 +34,14 @@ export default function LayoutShell({
   const isPublicRoute = pathname.startsWith("/quarterly-check-in");
   // External sales-rep portal — its own isolated shell, never the admin chrome.
   const isPortalRoute = pathname.startsWith("/portal");
-  const { profile, realProfile, storeAccount, loading } = useUser();
+  const { profile, realProfile, storeAccount, loading, viewingAs } = useUser();
 
   /* ---- Sign-in security: the second step, and (when enforced) the password rules ----
      null = still checking. Anyone with something left to do goes to /auth/secure,
      which sends them back when it's done. Internal API routes refuse an
      unfinished session themselves when enforcement is on (lib/email/server-auth.ts). */
   const staffId = realProfile && realProfile.access !== "rep" ? realProfile.id : null;
-  const [secured, setSecured] = useState<{ id: string; ok: boolean } | null>(null);
+  const [secured, setSecured] = useState<{ id: string; payments: boolean } | null>(null);
   useEffect(() => {
     if (!staffId) {
       // Signed out: the next sign-in is checked afresh, even for the same person.
@@ -56,10 +56,10 @@ export default function LayoutShell({
     if (secured?.id === staffId) return;
     let live = true;
     void (async () => {
-      const standing = await securityCall<PasswordStanding>("GET").catch(() => null);
+      const standing = await securityCall<PasswordStanding & { amazonPayments?: boolean }>("GET").catch(() => null);
       if (!live) return;
       if (!standing || securityStep(standing) !== "done") router.replace("/auth/secure");
-      else setSecured({ id: staffId, ok: true });
+      else setSecured({ id: staffId, payments: standing.amazonPayments === true });
     })();
     return () => {
       live = false;
@@ -69,18 +69,23 @@ export default function LayoutShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_WIDTH);
 
+  // Never grant access via the dashboard preview. The API independently checks the real account.
+  const payments = secured?.id === staffId && secured.payments &&
+    (!viewingAs || viewingAs === "blake" || viewingAs === "julie");
+  const checking = !!staffId && secured?.id !== staffId;
+
   /* ---- Route guard: redirect restricted roles to their allowed pages ---- */
   useEffect(() => {
-    if (isAuthRoute || isPublicRoute || loading || !profile) return;
+    if (isAuthRoute || isPublicRoute || loading || checking || !profile) return;
 
-    const isAllowed = canOpenPath(profile.access, pathname);
+    const isAllowed = canOpenPath(profile.access, pathname, payments);
 
     // A page that doesn't exist shows the 404; only a real page this role
     // can't open sends them home. Reps are kept inside /portal regardless.
     if (!isAllowed && (isKnownPath(pathname) || profile.access === "rep")) {
       router.replace(getDefaultRoute(profile.access));
     }
-  }, [pathname, profile, loading, isAuthRoute, isPublicRoute, router]);
+  }, [pathname, profile, loading, checking, payments, isAuthRoute, isPublicRoute, router]);
 
   if (isAuthRoute || isPublicRoute || isPortalRoute) {
     return <>{children}</>;
@@ -88,7 +93,7 @@ export default function LayoutShell({
 
   /* Block render until profile is loaded — prevents nav flash. The skeleton
      has the app's shape, so the wait reads as the page arriving. */
-  if (loading || (staffId && secured?.id !== staffId)) return <AppShellSkeleton />;
+  if (loading || checking || (profile && isAmazonPaymentPath(pathname) && !payments)) return <AppShellSkeleton />;
 
   /* Signed in but no profile row (deleted user's stale session, or a profile
      that was removed) — an infinite spinner here once locked Blake out of the
@@ -132,6 +137,7 @@ export default function LayoutShell({
       <UploadDetailsHost />
       {/* Desktop sidebar */}
       <Sidebar
+        payments={payments}
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed((v) => !v)}
         width={sidebarWidth}
@@ -154,7 +160,7 @@ export default function LayoutShell({
           } as React.CSSProperties
         }
       >
-        <MobileNav />
+        <MobileNav payments={payments} />
         <TopBar />
 
         {/* The footer below keeps the floating "Ask Sage" launcher (fixed bottom-right) off

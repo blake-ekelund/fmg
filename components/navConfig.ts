@@ -481,13 +481,13 @@ export const navSections: readonly NavSection[] = [
 ];
 
 /** Filter nav sections for a given role */
-export function getNavForRole(role: UserRole | null): NavSection[] {
+export function getNavForRole(role: UserRole | null, payments = false): NavSection[] {
   if (!role) return [];
 
   return navSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => !item.roles || item.roles.includes(role)),
+      items: section.items.filter((item) => (payments || !isAmazonPaymentPath(item.href)) && (!item.roles || item.roles.includes(role))),
     }))
     .filter((section) => section.items.length > 0);
 }
@@ -581,8 +581,14 @@ const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/amazon-payments", roles: ["owner", "admin"] }, // legacy alias → redirects to /accounting/amazon-payments
 ];
 
+/** The browser receives a permission flag, never the account list. */
+export function isAmazonPaymentPath(pathname: string): boolean {
+  const path = pathname.split(/[?#]/, 1)[0];
+  return ["/accounting/amazon-payments", "/amazon-payments"].some((root) => path === root || path.startsWith(root + "/"));
+}
+
 /** Get all allowed href paths for a role (used for route guarding) */
-export function getAllowedPaths(role: UserRole | null): string[] {
+export function getAllowedPaths(role: UserRole | null, payments = false): string[] {
   if (!role) return [];
   // External reps live entirely inside the isolated /portal surface and must
   // never reach any internal page. The portal supplies its own nav/chrome.
@@ -594,7 +600,7 @@ export function getAllowedPaths(role: UserRole | null): string[] {
   const extraAllowed = EXTRA_ALLOWED
     .filter((e) => !e.roles || e.roles.includes(role))
     .map((e) => e.href);
-  return [...navAllowed, ...extraAllowed];
+  return [...navAllowed, ...extraAllowed].filter((href) => payments || !isAmazonPaymentPath(href));
 }
 
 /** A page FMG knows about for some role. A path that isn't one is a typo or a
@@ -609,7 +615,8 @@ export function isKnownPath(pathname: string): boolean {
 /** Whether a role may open a path. The most specific page entry that matches
  *  decides, so a page under one the role can open (/inventory/purchasing
  *  under /inventory) still follows its own rule. Reps never leave /portal. */
-export function canOpenPath(role: UserRole | null, pathname: string): boolean {
+export function canOpenPath(role: UserRole | null, pathname: string, payments = false): boolean {
+  if (!payments && isAmazonPaymentPath(pathname)) return false;
   if (!role) return false;
   if (role === "rep") return pathname === "/portal" || pathname.startsWith("/portal/");
   const matches = [...navSections.flatMap((s) => s.items), ...EXTRA_ALLOWED].filter(

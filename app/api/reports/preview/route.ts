@@ -19,10 +19,10 @@ export async function POST(request: Request) {
   try {
     const widgets = normalizeWidgets(body.widgets ?? []);
     if (body.period) {
-      const run = await runReportForPeriod(widgets, body.period, auth.user.role);
+      const run = await runReportForPeriod(widgets, body.period, auth.user.role, undefined, auth.user.id);
       return NextResponse.json({ widgets, effective: run.widgets, results: run.results });
     }
-    return NextResponse.json({ widgets, effective: widgets, results: await runReport(widgets, auth.user.role) });
+    return NextResponse.json({ widgets, effective: widgets, results: await runReport(widgets, auth.user.role, undefined, auth.user.id) });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't run the report." }, { status: 400 });
   }

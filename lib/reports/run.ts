@@ -85,16 +85,16 @@ function firstMetric(rows: Record<string, unknown>[], q: QuerySpec): number | nu
   return typeof v === "number" ? v : v == null ? null : Number(v);
 }
 
-export async function runWidget(w: Widget, role: UserRole, maxTableRows = TABLE_ROWS): Promise<WidgetResult> {
+export async function runWidget(w: Widget, role: UserRole, maxTableRows = TABLE_ROWS, viewerId?: string): Promise<WidgetResult> {
   try {
     const grouped = !!(w.query.group_by?.length || w.query.metrics?.length);
     const max = grouped ? GROUP_ROWS : maxTableRows;
-    const r = await runQuery({ ...w.query, limit: Math.min(w.query.limit ?? max, max) }, role, { maxRows: max, scanLimit: 200_000 });
+    const r = await runQuery({ ...w.query, limit: Math.min(w.query.limit ?? max, max) }, role, { maxRows: max, scanLimit: 200_000, viewerId });
     const out: WidgetResult = { id: w.id, ok: true, columns: r.columns, rows: r.rows, total: r.total, truncated: r.truncated };
     if (w.type === "kpi") {
       out.value = firstMetric(r.rows, w.query);
       if (w.compare_query) {
-        const c = await runQuery({ ...w.compare_query, limit: 1 }, role, { maxRows: 1, scanLimit: 200_000 });
+        const c = await runQuery({ ...w.compare_query, limit: 1 }, role, { maxRows: 1, scanLimit: 200_000, viewerId });
         out.compare = firstMetric(c.rows, w.compare_query);
       }
       out.rows = [];
@@ -121,11 +121,11 @@ const DAILY_MISSING = /sales_by_product_day_channel/;
  * picked). Until the daily sales view exists, sales widgets fall back to whole
  * months and say so.
  */
-export async function runReportForPeriod(widgets: Widget[], rawPeriod: unknown, role: UserRole, maxTableRows = TABLE_ROWS): Promise<PeriodRun> {
+export async function runReportForPeriod(widgets: Widget[], rawPeriod: unknown, role: UserRole, maxTableRows = TABLE_ROWS, viewerId?: string): Promise<PeriodRun> {
   const period = resolvePeriod(rawPeriod);
   const opts = { dateColumnOf: datasetDateColumn, dailyAvailable: true };
   let effective = widgets.map((w) => applyPeriod(w, period, opts));
-  let results = await runReport(effective, role, maxTableRows);
+  let results = await runReport(effective, role, maxTableRows, viewerId);
   let note: string | null = null;
   if (results.some((r) => !r.ok && DAILY_MISSING.test(r.error))) {
     const monthly = { ...opts, dailyAvailable: false };
@@ -133,21 +133,21 @@ export async function runReportForPeriod(widgets: Widget[], rawPeriod: unknown, 
       const r = results[i];
       return !r.ok && DAILY_MISSING.test(r.error) ? applyPeriod(widgets[i], period, monthly) : w;
     });
-    results = await runReport(effective, role, maxTableRows);
+    results = await runReport(effective, role, maxTableRows, viewerId);
     note = "Sales figures show whole months — single-day sales need a database update (migration 20261102000000).";
   }
   return { period, widgets: effective, results, note };
 }
 
 /** Run every widget (in parallel, a few at a time). */
-export async function runReport(widgets: Widget[], role: UserRole, maxTableRows = TABLE_ROWS): Promise<WidgetResult[]> {
+export async function runReport(widgets: Widget[], role: UserRole, maxTableRows = TABLE_ROWS, viewerId?: string): Promise<WidgetResult[]> {
   const out: WidgetResult[] = new Array(widgets.length);
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(4, widgets.length) }, async () => {
       while (next < widgets.length) {
         const i = next++;
-        out[i] = await runWidget(widgets[i], role, maxTableRows);
+        out[i] = await runWidget(widgets[i], role, maxTableRows, viewerId);
       }
     }),
   );

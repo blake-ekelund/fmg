@@ -1,3 +1,4 @@
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { getDashboardOverview } from "@/lib/dashboardOverview";
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
     .select("access")
     .eq("id", user.id)
     .maybeSingle();
+  let payments = canUseAmazonPayments(user.id, user.access);
   let access = (profile as { access: string | null } | null)?.access ?? "";
 
   // ?as=<person>: Blake viewing someone else's dashboard sees it with their
@@ -44,18 +46,19 @@ export async function GET(request: Request) {
     const person = PEOPLE.find((p) => p.key === as)!;
     const { data: theirs } = await supabaseServer
       .from("profiles")
-      .select("access")
+      .select("id, access")
       .ilike("first_name", person.name)
       .neq("access", "rep")
       .limit(1)
       .maybeSingle();
     access = (theirs as { access: string | null } | null)?.access ?? person.access;
+    payments = payments && canUseAmazonPayments(theirs?.id, access);
   }
   const includeAccounting = access === "owner" || access === "admin";
 
   try {
     return NextResponse.json(
-      await getDashboardOverview({ brand, from, to, includeAccounting, isOwner: access === "owner" }),
+      await getDashboardOverview({ brand, from, to, includeAccounting, payments, isOwner: access === "owner" }),
     );
   } catch (e) {
     return NextResponse.json(

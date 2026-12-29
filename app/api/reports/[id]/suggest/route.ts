@@ -25,6 +25,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   try {
     return NextResponse.json(
       await suggestWidgets(report, auth.user.role, {
+        viewerId: auth.user.id,
         question: typeof body.question === "string" ? body.question : undefined,
         period: body.period,
       }),

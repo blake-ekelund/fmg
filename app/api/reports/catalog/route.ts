@@ -12,5 +12,5 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const auth = await requireReportsUser(request);
   if ("res" in auth) return auth.res;
-  return NextResponse.json({ datasets: catalogForRole(auth.user.role) });
+  return NextResponse.json({ datasets: catalogForRole(auth.user.role, auth.user.id) });
 }

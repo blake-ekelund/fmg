@@ -483,7 +483,7 @@ export function AccountingPanel({
       title="Accounting"
       count={dueCount > 0 ? `${dueCount} to do` : undefined}
       countTone="amber"
-      href="/accounting/amazon-payments"
+      href={accounting?.payments ? "/accounting/amazon-payments" : "/accounting/faire-payouts"}
       linkLabel="Accounting"
       loading={loading}
     >

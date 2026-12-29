@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { accessReviewStatus, accessRoster } from "@/lib/accessReview";
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { amazonConfigured } from "@/lib/amazonSpApi";
 import { passwordDaysLeft } from "@/lib/passwordPolicy";
 import {
@@ -60,6 +61,7 @@ export async function securityOverview(me: Actor): Promise<SecurityData> {
     staff: staff.map((p) => ({
       name: p.name,
       access: p.access,
+      payments: canUseAmazonPayments(p.id, p.access),
       mfa: p.twoStep,
       password: (passwordDaysLeft(p.passwordChangedAt) ?? 0) > 0,
       inactive: !p.lastSignInAt || Date.parse(p.lastSignInAt) < Date.now() - 90 * day,

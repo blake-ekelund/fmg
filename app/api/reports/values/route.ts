@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const r = await runQuery(
       { dataset, group_by: [column], metrics: [{ fn: "count" }], limit: 100 },
       auth.user.role,
-      { maxRows: 100, scanLimit: 50_000 },
+      { maxRows: 100, scanLimit: 50_000, viewerId: auth.user.id },
     );
     const values = r.rows
       .filter((row) => row[column] !== null && row[column] !== "")

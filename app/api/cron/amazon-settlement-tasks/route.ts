@@ -1,3 +1,4 @@
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { ensureSettlementTasks } from "@/lib/amazonSettlementStore";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
  * Daily in vercel.json: when an Amazon settlement's deposit date arrives and
  * the settlement hasn't been uploaded to Accounting → Amazon Payments, adds a
  * task for Julie (once per period; see ensureSettlementTasks). Uploading the
- * settlement ticks the task off. Staff can also trigger it by hand.
+ * settlement ticks the task off. Authorized settlement users can also trigger it by hand.
  */
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
@@ -20,6 +21,9 @@ export async function GET(request: Request) {
     const user = await requireInternalUser(request);
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!canUseAmazonPayments(user.id, user.access)) {
+      return NextResponse.json({ error: "Not allowed" }, { status: 403 });
     }
   }
 

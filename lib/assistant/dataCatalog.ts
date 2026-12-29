@@ -1,4 +1,5 @@
 import type { UserRole } from "@/components/UserContext";
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { canOpenPath } from "@/components/navConfig";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { bucketDate, parseGroupKey, resolveRelativeDate } from "@/lib/reports/dates";
@@ -585,9 +586,10 @@ const DATASETS: Record<string, Dataset> = {
 /* Access                                                             */
 /* ------------------------------------------------------------------ */
 
-export function datasetsForRole(role: UserRole): string[] {
+export function datasetsForRole(role: UserRole, viewerId?: string): string[] {
+  const payments = canUseAmazonPayments(viewerId, role);
   return Object.entries(DATASETS)
-    .filter(([, d]) => canOpenPath(role, d.page))
+    .filter(([, d]) => canOpenPath(role, d.page, payments))
     .map(([name]) => name);
 }
 
@@ -642,8 +644,8 @@ export type CatalogColumn = { name: string; note: string; kind: ColumnKind };
 export type CatalogDataset = { name: string; title: string; description: string; dateColumn: string | null; columns: CatalogColumn[] };
 
 /** The datasets a role can build report tiles on, with every column's kind. */
-export function catalogForRole(role: UserRole): CatalogDataset[] {
-  return datasetsForRole(role).map((name) => {
+export function catalogForRole(role: UserRole, viewerId?: string): CatalogDataset[] {
+  return datasetsForRole(role, viewerId).map((name) => {
     const d = DATASETS[name];
     return {
       name,
@@ -729,10 +731,10 @@ async function onSource<T>(
 }
 
 /** Validate a spec against the catalog and the role. Throws a readable error. */
-function check(spec: QuerySpec, role: UserRole): Dataset {
+function check(spec: QuerySpec, role: UserRole, viewerId?: string): Dataset {
   const d = DATASETS[spec.dataset];
   if (!d) throw new Error(`Unknown dataset "${spec.dataset}".`);
-  if (!datasetsForRole(role).includes(spec.dataset)) throw new Error(`Your account doesn't have access to ${d.title}.`);
+  if (!datasetsForRole(role, viewerId).includes(spec.dataset)) throw new Error(`Your account doesn't have access to ${d.title}.`);
   const known = (c: string) => {
     if (!(c in d.columns)) throw new Error(`"${c}" isn't a column of ${spec.dataset}. Columns: ${Object.keys(d.columns).join(", ")}`);
   };
@@ -819,9 +821,11 @@ async function fetchPages(
 export async function runQuery(
   spec: QuerySpec,
   role: UserRole,
-  opts: { maxRows: number; scanLimit?: number },
+  opts: { maxRows: number; scanLimit?: number; viewerId?: string },
 ): Promise<QueryResult> {
-  const d = check(spec, role);
+  const dataset = check(spec, role, opts.viewerId);
+  const d = spec.dataset === "sage_usage" && !canUseAmazonPayments(opts.viewerId, role)
+    ? { ...dataset, source: "sage_usage_nonfinancial" } : dataset;
   const snapshotId = d.latestInventorySnapshot ? await latestSnapshotId() : null;
   const grouped = !!(spec.group_by?.length || spec.metrics?.length);
 

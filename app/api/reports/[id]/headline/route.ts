@@ -32,7 +32,7 @@ export async function GET(request: Request, ctx: Ctx) {
     const picked = [kpi, trend].filter((w): w is NonNullable<typeof w> => !!w);
     if (!picked.length) return NextResponse.json({ kpi: null, spark: [], periodLabel: null });
 
-    const run = await runReportForPeriod(picked, report.period, auth.user.role);
+    const run = await runReportForPeriod(picked, report.period, auth.user.role, undefined, auth.user.id);
     const resultOf = (w: (typeof picked)[number] | null) => (w ? run.results[picked.indexOf(w)] : undefined);
 
     const k = resultOf(kpi);

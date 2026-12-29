@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireInternalUser } from "@/lib/email/server-auth";
-import { getAllowedPaths } from "@/components/navConfig";
-import type { UserRole } from "@/components/UserContext";
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { SettlementParseError } from "@/lib/amazonSettlement";
 import {
-  AMAZON_PAYMENTS_PATH,
   deleteSettlement,
   getSettlement,
   getSettlementFile,
@@ -47,7 +45,7 @@ const MAX_FILE_CHARS = 4_000_000;
 async function authorize(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return null;
-  return getAllowedPaths(user.access as UserRole).includes(AMAZON_PAYMENTS_PATH) ? user : null;
+  return canUseAmazonPayments(user.id, user.access) ? user : null;
 }
 
 export async function GET(request: Request) {

@@ -32,7 +32,6 @@ import {
  * applied yet; callers still get the parsed entry back, just not saved.
  */
 
-export const AMAZON_PAYMENTS_PATH = "/accounting/amazon-payments";
 
 const tableMissing = (msg?: string) => !!msg && /amazon_settlements|schema cache|does not exist/i.test(msg);
 

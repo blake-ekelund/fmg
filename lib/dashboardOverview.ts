@@ -510,6 +510,7 @@ export async function getDashboardOverview(opts: {
   /** The viewer is an owner or admin: load the Accounting card, and they
    *  may approve posts. */
   includeAccounting: boolean;
+  payments: boolean;
   /** The viewer is an owner: they may decide chat resolutions. */
   isOwner?: boolean;
 }): Promise<DashboardOverview> {
@@ -533,7 +534,7 @@ export async function getDashboardOverview(opts: {
 
   // Started first so the commission task, when it has just been created, is
   // there for the calendar's task read below.
-  const accounting = includeAccounting ? await getDashboardAccounting(safe) : null;
+  const accounting = includeAccounting ? await getDashboardAccounting(safe, opts.payments) : null;
 
   const [ordersRes, tickets, approvals, reviewsRes, failedPosts, pending, resolutions, keyDates, ...eventGroups] = await Promise.all([
     safe("orders", { orders: [] as OverviewOrder[], newCount: 0 }, () => loadOrders()),

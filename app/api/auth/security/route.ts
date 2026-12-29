@@ -1,3 +1,4 @@
+import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { NextResponse } from "next/server";
 import { getAuthProfile, requireInternalUser } from "@/lib/email/server-auth";
 import { PasswordRefused, changePassword, passwordStatus, resetTwoStep } from "@/lib/staffSecurity";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   if (!me?.access) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   const status = await passwordStatus(me.id, me.access !== "rep");
   if (!status.ready) return NextResponse.json({ error: "Cannot check your password status. Please retry." }, { status: 503 });
-  return NextResponse.json({ ...status, hasFactor: !!me.verifiedFactor, passed: me.aal === "aal2" }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ ...status, amazonPayments: me.aal === "aal2" && !!me.verifiedFactor && !status.mustChange && canUseAmazonPayments(me.id, me.access), hasFactor: !!me.verifiedFactor, passed: me.aal === "aal2" }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request) {

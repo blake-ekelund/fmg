@@ -246,11 +246,11 @@ function sharedFilters(widgets: Widget[], dataset: string): NonNullable<QuerySpe
   return lists[0].filter((f) => lists.every((l) => l.some((g) => key(g) === key(f))));
 }
 
-async function pullRows(dataset: string, filters: NonNullable<QuerySpec["filters"]>, range: DateRange | null, role: UserRole) {
+async function pullRows(dataset: string, filters: NonNullable<QuerySpec["filters"]>, range: DateRange | null, role: UserRole, viewerId?: string) {
   const date = datasetDateColumn(dataset);
   const f = [...filters];
   if (range && date) f.push({ column: date, op: "gte", value: range.from }, { column: date, op: "lt", value: range.to });
-  return runQuery({ dataset, filters: f }, role, { maxRows: DATA_ROW_CAP });
+  return runQuery({ dataset, filters: f }, role, { maxRows: DATA_ROW_CAP, viewerId });
 }
 
 async function buildDataTab(
@@ -260,13 +260,14 @@ async function buildDataTab(
   widgets: Widget[],
   run: PeriodRun,
   role: UserRole,
+  viewerId?: string,
 ): Promise<DataTab | null> {
   const info = datasetInfo(dataset);
   if (!info) return null;
   const date = datasetDateColumn(dataset);
   const filters = sharedFilters(widgets, dataset);
-  const current = await pullRows(dataset, filters, date ? run.period.range : null, role);
-  const compare = date && run.period.compare ? await pullRows(dataset, filters, run.period.compare, role) : null;
+  const current = await pullRows(dataset, filters, date ? run.period.range : null, role, viewerId);
+  const compare = date && run.period.compare ? await pullRows(dataset, filters, run.period.compare, role, viewerId) : null;
 
   const name = tabName(`Data – ${DATA_TAB_NAMES[dataset] ?? shortLabel(info.title)}`, used);
   const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: TABLE_TOP }] });
@@ -658,7 +659,7 @@ function summaryTab(ws: ExcelJS.Worksheet, kpis: Widget[], byId: Map<string, Wid
 
 /* ── The workbook ──────────────────────────────────────────────────────── */
 
-export async function buildReportWorkbook(report: Report, run: PeriodRun, role: UserRole): Promise<Uint8Array> {
+export async function buildReportWorkbook(report: Report, run: PeriodRun, role: UserRole, viewerId?: string): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "FMG Portal — Reports";
   wb.created = new Date();
@@ -686,7 +687,7 @@ export async function buildReportWorkbook(report: Report, run: PeriodRun, role: 
   const datasets = [...new Set(widgets.map((w) => w.query.dataset))];
   const dataTabs: DataTab[] = [];
   for (const ds of datasets) {
-    const t = await buildDataTab(wb, used, ds, widgets, run, role);
+    const t = await buildDataTab(wb, used, ds, widgets, run, role, viewerId);
     if (t) dataTabs.push(t);
   }
   const dataBy = new Map(dataTabs.map((d) => [d.dataset, d]));

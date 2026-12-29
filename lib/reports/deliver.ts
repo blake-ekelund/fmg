@@ -7,6 +7,7 @@ import { buildReportWorkbook, reportFilename } from "./excel";
 import { runReportForPeriod, type PeriodRun } from "./run";
 import { describeSchedule, nextRunAt } from "./schedule";
 import { chartData, formatCell, formatOf, formatValue, kpiDelta, labelFor, pivotize } from "./shape";
+import { canUseAmazonPayments, allPaymentRecipientsAllowed } from "@/lib/amazonPaymentAccess";
 import { internalEmails } from "./store";
 import type { Report, Widget, WidgetResult } from "./types";
 
@@ -152,19 +153,33 @@ async function ownerRole(ownerId: string): Promise<UserRole | null> {
 }
 
 /** Build + send one report email. `to` overrides the schedule's recipients ("send me a copy now"). */
-export async function deliverReport(report: Report, opts: { to?: string[]; role?: UserRole; period?: unknown } = {}): Promise<{ sent: number; to: string[] }> {
+export async function deliverReport(report: Report, opts: { to?: string[]; role?: UserRole; viewerId?: string; period?: unknown } = {}): Promise<{ sent: number; to: string[] }> {
   const role = opts.role ?? (await ownerRole(report.owner_id));
   if (!role) throw new Error("The report's owner no longer has staff access.");
   const staff = await internalEmails();
   const to = (opts.to ?? report.schedule?.recipients ?? []).map((e) => e.trim().toLowerCase()).filter((e) => staff.has(e));
   if (!to.length) throw new Error("No FMG team recipients to send to.");
 
+  // A schedule runs under its owner, a manual copy under the authenticated requester.
+  // Recheck every recipient at send time, including KPIs that only compare against settlements.
+  let viewerId = opts.role ? opts.viewerId : report.owner_id;
+  const datasets = new Set(report.widgets.flatMap((w) => [w.query?.dataset, w.compare_query?.dataset]));
+  const settlements = datasets.has("amazon_settlements");
+  if (settlements && !canUseAmazonPayments(viewerId, role)) throw new Error("Amazon Payments access required.");
+  if (settlements || datasets.has("sage_usage")) {
+    const { data, error } = await supabaseServer.from("profiles").select("id, access, email").in("access", ["owner", "admin"]);
+    if (error || !data || !allPaymentRecipientsAllowed(to, data)) {
+      if (settlements) throw new Error("All recipients need Amazon Payments access.");
+      // Use the filtered team history for mixed-audience Sage analytics.
+      viewerId = undefined;
+    }
+  }
   // "Email me a copy" sends the period on screen; the schedule sends the report's default.
-  const run = await runReportForPeriod(report.widgets, opts.period ?? report.period, role, 5000);
+  const run = await runReportForPeriod(report.widgets, opts.period ?? report.period, role, 5000, viewerId);
   const { subject, html } = renderReportEmail(report, run, bulkSendOrigin());
   const attach = report.schedule?.attach_excel !== false;
   const attachments = attach
-    ? [{ filename: reportFilename(report.title), content: Buffer.from(await buildReportWorkbook(report, run, role)).toString("base64") }]
+    ? [{ filename: reportFilename(report.title), content: Buffer.from(await buildReportWorkbook(report, run, role, viewerId)).toString("base64") }]
     : undefined;
   const sender = resolveSender({ fromName: "FMG Reports" });
   await sendResendEmail({ from: sender.from, replyTo: sender.replyTo, to, subject, html, attachments });

@@ -55,9 +55,9 @@ let client: Anthropic | null = null;
 export async function suggestWidgets(
   report: { title: string; description: string | null; widgets: Widget[]; period?: unknown },
   role: UserRole,
-  opts: { question?: string; period?: unknown } = {},
+  opts: { question?: string; period?: unknown; viewerId?: string } = {},
 ): Promise<SuggestOutput> {
-  const datasets = datasetsForRole(role);
+  const datasets = datasetsForRole(role, opts.viewerId);
   if (!datasets.length) return { title: null, suggestions: [] };
   const question = opts.question?.trim().slice(0, 500) || "";
   const untitled = !report.widgets.length && /^untitled/i.test(report.title.trim());
@@ -143,6 +143,7 @@ Answer by calling suggest_widgets exactly once.`,
     opts.period ?? report.period ?? null,
     role,
     25,
+    opts.viewerId,
   );
   const suggestions = candidates
     .map((c, i) => ({ ...c, effective: run.widgets[i], result: run.results[i] }))
