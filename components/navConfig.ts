@@ -1,5 +1,7 @@
 import {
   LayoutDashboard,
+  Brain,
+  LayoutGrid,
   TrendingUp,
   Boxes,
   ShoppingCart,
@@ -65,6 +67,7 @@ export type NavItem = {
 
 /** Roles that can see everything */
 const FULL_ACCESS: UserRole[] = ["owner", "admin", "user"];
+const WORKSPACE_ROLES: UserRole[] = [...FULL_ACCESS, "sales", "marketing", "operations"];
 
 /* ---------------------------
    Navigation Structure
@@ -88,7 +91,19 @@ export const navSections: readonly NavSection[] = [
         label: "Task List",
         href: "/task-list",
         icon: KanbanSquare,
-        roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
+        roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Brain",
+        href: "/brain",
+        icon: Brain,
+        roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Apps",
+        href: "/apps",
+        icon: LayoutGrid,
+        roles: WORKSPACE_ROLES,
       },
       // Key Dates (/key-dates) is NOT in the sidebar: Blake took it out on
       // 2026-12-05. It is a repository of the yearly deadlines that feeds the

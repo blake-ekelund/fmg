@@ -5,6 +5,28 @@ import type { GuideEntry } from "../types";
  * D2C, list and detail pages) and Settings.
  */
 export const coreGuide: GuideEntry[] = [
+  {
+    path: "/brain",
+    title: "Brain",
+    section: "",
+    summary: "Review FMG’s shared brand guidance, strategy, examples and creative skills with Sage.",
+    body: `
+## Review a topic
+Open **Brain** below Task List. Choose a section, then a topic. Starter text is a proposal. **Interview with Sage** starts a new chat with the displayed text for that review. Ask one question at a time and finish with a replacement draft. The chat does not save edits or approve anything.
+
+## Save or approve
+Use **Edit draft** to make a change, then **Save draft** to share it with staff. Keep confidential customer details and passwords out. **History** lets you open a previous version in the editor. Only the owner can approve or pause a topic. A new draft leaves the existing approved version active until replaced or paused.
+
+Approved guidance is available to staff Sage chat. Sage’s Higgsfield briefs also use approved company, product standards, photography and matching brand guidance. Skills describe how to work and cannot add new app actions, change access or publish anything.`,
+  },
+  {
+    path: "/apps",
+    title: "Apps",
+    section: "",
+    summary: "Search the tools available in your sidebar by name or task.",
+    body: `
+Open **Apps** below Brain, type a name or task such as “Higgsfield”, or select a section. Choose a result to open the usual page. **Show all apps** clears both filters when a search has no results. Apps follows your sidebar permissions and leaves the original navigation in place.`,
+  },
   /* ───────────────────────────── Dashboard ───────────────────────────── */
   {
     path: "/dashboard",

@@ -1,0 +1,107 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { GET, PUT } from "@/app/api/brain/route";
+import { getNavForRole, canOpenPath } from "@/components/navConfig";
+import { appDirectory } from "@/lib/appDirectory";
+import { topics, type BrainRow } from "@/lib/assistant/brainTopics";
+import { referenceText } from "@/lib/assistant/brain";
+
+const { auth, from, insert } = vi.hoisted(() => ({
+  auth: vi.fn(), from: vi.fn(), insert: vi.fn(),
+}));
+vi.mock("@/lib/email/server-auth", () => ({ requireInternalUser: auth }));
+vi.mock("@/lib/supabaseServer", () => ({ supabaseServer: { from } }));
+
+const url = "https://test.invalid/api/brain";
+const starter = topics[0].starter;
+const send = (action: string, content = starter, revision = 0) => PUT(new Request(url, {
+  method: "PUT", body: JSON.stringify({ action, content, revision, topic: topics[0].id, approved: "forged" }),
+}));
+
+describe("parallel navigation", () => {
+  it.each(["owner", "admin", "user", "sales", "operations", "marketing"] as const)("keeps %s navigation and access aligned", role => {
+    for (const payments of [true, false]) {
+      const sections = getNavForRole(role, payments);
+      const roots = sections[0].items.map(i => i.href);
+      expect(roots.slice(-3)).toEqual(["/task-list", "/brain", "/apps"]);
+      expect(canOpenPath(role, "/apps")).toBe(true);
+      const paths = appDirectory(sections).flatMap(g => g.items.map(i => i.href));
+      expect(paths).toEqual(sections.flatMap(s => s.items.map(i => i.href)).filter(p => p !== "/apps"));
+      expect(paths.every(p => canOpenPath(role, p, payments))).toBe(true);
+      expect(paths.includes("/accounting/amazon-payments")).toBe(payments && ["owner", "admin"].includes(role));
+    }
+  });
+  it("does not surface hidden pages or roles", () => {
+    for (const role of [null, "rep", "investor"] as const) {
+      expect(canOpenPath(role, "/brain")).toBe(false);
+      expect(canOpenPath(role, "/apps")).toBe(false);
+    }
+    expect(appDirectory(getNavForRole("operations"), "", "Higgsfield")).toEqual([]);
+    expect(appDirectory(getNavForRole("marketing"), "Marketing", "higgsfield AI")[0].items[0].href).toBe("/marketing/ai-images");
+    expect(appDirectory(getNavForRole("owner"), "", "reports")).toEqual([]);
+  });
+});
+
+describe("shared draft lifecycle", () => {
+  let row: BrainRow | null;
+  beforeEach(() => {
+    vi.resetAllMocks();
+    row = null;
+    auth.mockResolvedValue({ access: "owner", id: "real-staff-id" });
+    from.mockImplementation((name: string) => name === "sage_brain_current" ? {
+      select: () => ({ data: row ? [row] : [], eq: () => ({ maybeSingle: () => ({ data: row }) }) }),
+    } : { insert });
+    insert.mockImplementation((next: BrainRow) => ({ select: () => ({ single: () => {
+      row = next;
+      return { data: row };
+    } }) }));
+  });
+
+  it("starts with reviewable, inactive topics and never trusts client approval fields", async () => {
+    const result = await (await GET(new Request(url))).json();
+    expect(result.pages).toHaveLength(topics.length);
+    expect(result.pages.every((page: { current: unknown }) => !page.current)).toBe(true);
+    auth.mockResolvedValue({ access: "marketing", id: "staff" });
+    expect((await send("draft", "My edit")).status).toBe(200);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ approved: null, actor: "staff" }));
+    expect((await send("approve", "My edit", 1)).status).toBe(403);
+    expect((await send("pause", "My edit", 1)).status).toBe(403);
+  });
+  it("keeps the owner-approved version through a staff edit and allows pausing", async () => {
+    expect((await send("approve", "unseen text")).status).toBe(409);
+    expect((await send("approve")).status).toBe(200);
+    auth.mockResolvedValueOnce({ access: "admin", id: "admin" });
+    expect((await send("draft", "New wording", 1)).status).toBe(200);
+    expect(row).toMatchObject({ approved: starter, content: "New wording", revision: 2 });
+    expect((await send("pause", "New wording", 2)).status).toBe(200);
+    expect(row).toMatchObject({ approved: null, content: "New wording" });
+  });
+  it("rejects stale saves and conflicting simultaneous writes", async () => {
+    expect((await send("draft", "Changed", 1)).status).toBe(409);
+    expect(insert).not.toHaveBeenCalled();
+    insert.mockReturnValueOnce({ select: () => ({ single: () => ({ error: { code: "23505" } }) }) });
+    expect((await send("draft")).status).toBe(409);
+  });
+  it("denies non-staff and rejects malformed changes", async () => {
+    auth.mockResolvedValueOnce(null).mockResolvedValueOnce({ access: "rep" });
+    expect((await GET(new Request(url))).status).toBe(403);
+    expect((await send("draft")).status).toBe(403);
+    expect((await send("draft", "  ")).status).toBe(400);
+    expect((await send("draft", "x".repeat(1801))).status).toBe(400);
+    expect((await send("activate")).status).toBe(400);
+    expect(from).not.toHaveBeenCalled();
+  });
+});
+
+it("keeps drafts, other brands and unrelated skills out of a photo brief", () => {
+  const rows = topics.map(t => ({ topic: t.id, approved: "approved-" + t.id + "." }));
+  expect(referenceText([])).toBe("");
+  expect(referenceText([{topic: "company", approved: null}])).toBe("");
+  expect(referenceText(rows)).toContain("approved-social.");
+  const ni = referenceText(rows, { brand: "Natural Inspirations" });
+  expect(ni).toContain("approved-ni.");
+  expect(ni).toContain("approved-photo.");
+  expect(ni).not.toContain("approved-sassy");
+  expect(ni).not.toContain("approved-social.");
+  expect(referenceText(rows, { brand: "Sassy + Co" })).not.toContain("approved-ni.");
+  expect(referenceText(rows, {})).not.toContain("approved-ni.");
+});

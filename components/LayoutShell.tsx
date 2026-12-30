@@ -10,6 +10,7 @@ import Toaster from "@/components/ui/Toaster";
 import HelpAssistant from "@/components/HelpAssistant";
 import FragranceTheme from "@/components/FragranceTheme";
 import PageMain from "@/components/PageMain";
+import { WorkspaceNav } from "@/components/WorkspaceNav";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { securityCall, securityStep, type PasswordStanding } from "@/components/auth/SecurityForms";
@@ -167,7 +168,9 @@ export default function LayoutShell({
             every page's last row — pagination, totals, Save bars. Pages that
             fill the viewport exactly mark their root .app-full-height and
             opt out. */}
-        <PageMain>{children}</PageMain>
+        <WorkspaceNav role={profile.access} payments={payments}>
+          <PageMain>{children}</PageMain>
+        </WorkspaceNav>
         {/* What we stand for, and whose portal this is. Hidden under pages that
             fill the window exactly (.app-full-height), which have no bottom. */}
         <footer className="app-footer">

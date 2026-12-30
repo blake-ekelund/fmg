@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { supabaseServer as db } from "@/lib/supabaseServer";
 import { BRAND_NAMES, productName } from "@/lib/productImageNames";
+import { brainReference } from "@/lib/assistant/brain";
 import { previewForVision } from "./optimize";
 import { check, parseBrief, StudioError } from "./higgsfieldProvider";
 
@@ -53,6 +54,7 @@ export async function draftBrief(input: Record<string, unknown>, reference: (pat
   check(process.env.ANTHROPIC_API_KEY?.trim(), "Sage is unavailable. You can still write your own brief.", 503);
   try {
     const facts = await contextFor(photos);
+    const guidance = await brainReference({ brand: facts[0].brand });
     const content: Anthropic.MessageParam["content"] = [
       { type: "text", text: "Desired crop " + ratio + ". The first photo is the main reference." },
     ];
@@ -63,7 +65,7 @@ export async function draftBrief(input: Record<string, unknown>, reference: (pat
     }
     client ??= new Anthropic({ maxRetries: 0, timeout: 45000 });
     const res = await client.beta.messages.create({
-      model: "claude-opus-5-5", max_tokens: 1400, system,
+      model: "claude-opus-5-5", max_tokens: 1400, system: guidance ? system + "\n" + guidance : system,
       betas: ["server-side-fallback-2026-07-01"], fallbacks: [{ model: "claude-opus-4-8" }],
       output_config: { effort: "low", format: { type: "json_schema", schema } },
       messages: [{ role: "user", content }],

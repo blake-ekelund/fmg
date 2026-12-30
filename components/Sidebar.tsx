@@ -272,6 +272,7 @@ export default function Sidebar({
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-label={collapsed ? item.label : undefined}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? "page" : undefined}
                       className={clsx(ROW, collapsed && "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}

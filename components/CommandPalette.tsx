@@ -11,6 +11,8 @@ import {
   CornerDownLeft,
   Hash,
   LayoutDashboard,
+  Brain,
+  LayoutGrid,
   Boxes,
   TrendingUp,
   KanbanSquare,
@@ -18,6 +20,8 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "@/lib/supabaseClient";
+import { useUser } from "./UserContext";
+import { canOpenPath } from "./navConfig";
 import type { LucideIcon } from "lucide-react";
 
 /* ─── Types ─── */
@@ -57,6 +61,8 @@ const PAGE_RESULTS: SearchResult[] = [
   { id: "p-store-finder", category: "pages", title: "Store Finder", subtitle: "Stores that carry a product near a zip, city or state", href: "/sales/stores", icon: MapPin },
   { id: "p-marketing", category: "pages", title: "Social Media", subtitle: "Content calendar and planning", href: "/marketing", icon: Hash },
   { id: "p-tasks", category: "pages", title: "Task List", subtitle: "Manage workspace tasks", href: "/task-list", icon: KanbanSquare },
+  { id: "p-brain", category: "pages", title: "Brain", subtitle: "Sage, brands, strategy and skills", href: "/brain", icon: Brain },
+  { id: "p-apps", category: "pages", title: "Apps", subtitle: "Find an FMG tool", href: "/apps", icon: LayoutGrid },
 ];
 
 /* ─── Component ─── */
@@ -69,6 +75,7 @@ export default function CommandPalette({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const { profile } = useUser();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -197,8 +204,8 @@ export default function CommandPalette({
               p.subtitle?.toLowerCase().includes(q)
           );
 
-    return [...pages, ...dbResults];
-  }, [query, dbResults]);
+    return [...pages.filter(p => canOpenPath(profile?.access ?? null, p.href)), ...dbResults];
+  }, [query, dbResults, profile?.access]);
 
   /* Group by category */
   const grouped = useMemo(() => {

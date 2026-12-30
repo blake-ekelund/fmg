@@ -3,6 +3,8 @@ import type { UserRole } from "@/components/UserContext";
 import { guideForPath, guideForRole, sitemapForRole, type GuideEntry } from "@/lib/help";
 import { runHelpTool, toolStatus, toolsForRole, type ToolAction, type ToolContext } from "./helpTools";
 import { withToolRules } from "./toolRules";
+import { canOpenPath } from "@/components/navConfig";
+import { brainReference } from "./brain";
 import { listConversations } from "./sageMemory";
 
 /**
@@ -208,7 +210,10 @@ export async function* streamHelpAnswer(
   if (!helpAssistantConfigured()) throw new Error("ANTHROPIC_API_KEY is not configured.");
 
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
-  const tools = await withToolRules(toolsForRole(ctx.role, ctx.userId));
+  const [tools, guidance] = await Promise.all([
+    withToolRules(toolsForRole(ctx.role, ctx.userId)),
+    canOpenPath(ctx.role, "/brain") ? brainReference() : "",
+  ]);
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -244,6 +249,7 @@ export async function* streamHelpAnswer(
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
+  if (guidance) system.push({ type: "text", text: guidance });
   const canSeeHere = here && guideForRole(ctx.role).some((g) => g.path === here.path);
   if (here && canSeeHere) {
     system.push({

@@ -27,6 +27,13 @@ beforeEach(() => {
   auth.mockResolvedValue({ profile: { id: "a", access: "marketing" } });
   download.mockImplementation((path: string) => ({ data: new Blob([path]) }));
   read.mockImplementation(name => {
+    if (name === "sage_brain_current") {
+      return { select: () => ({ not: () => ({ abortSignal: () => ({ data: [
+        { topic: "ni", approved: "Approved NI lighting" },
+        { topic: "sassy", approved: "Sassy-only styling" },
+        { topic: "photo", approved: null, content: "Unapproved photo instructions" },
+      ] }) }) }) };
+    }
     const data = name === "inventory_products" ? [{ part: "102-00-07", brand: "NI", display_name: "Hand Wash", fragrance: "Agave Pear" }]
       : name === "media_kit_assets" ? [{ part: "102-00-07", storage_path: paths[0].slice(10), asset_type: "front" }]
       : [{ path: paths[1], title: "Ivory tile" }];
@@ -40,6 +47,8 @@ it("uses ordered photo previews, catalog facts and crop for editable copy withou
   const result = await send();
   expect(await result.json()).toEqual({ title: "102-00-07 · Morning on Tile", prompt: "Light from the left" });
   const blocks = create.mock.calls[0][0].messages[0].content;
+  expect(create.mock.calls[0][0].system).toContain("Approved NI lighting");
+  expect(create.mock.calls[0][0].system).not.toMatch(/Sassy-only styling|Unapproved photo instructions/);
   expect(blocks[0].text).toContain("4:5");
   expect(blocks[1].text).toContain("Natural Inspirations");
   expect(blocks[1].text).toContain("Agave Pear");
