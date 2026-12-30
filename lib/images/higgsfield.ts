@@ -1,6 +1,15 @@
 /** Shared wire types. Credentials and provider links never appear in this view. */
 export const ratios = ["1:1", "4:5", "9:16", "16:9", "3:2", "2:3", "4:3", "3:4", "5:4", "21:9"];
 export type Scope = "team" | "personal";
+export type AIPhoto = {
+  id: string;
+  title: string;
+  scope: Scope;
+  savedAt: string;
+  preview: string | null;
+};
+export type AIGallery = { images: AIPhoto[]; count: number; hasMore: boolean };
+export const AI_PAGE_SIZE = 24;
 export type Connection = { tag: string; scope: Scope; limit: number; used: number };
 export type StudioState = {
   ready: boolean;

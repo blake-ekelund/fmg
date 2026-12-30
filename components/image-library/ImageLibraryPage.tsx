@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { canGenerate } from "@/lib/images/higgsfield";
 import HiggsfieldStudio from "./HiggsfieldStudio";
+import Link from "next/link";
 import { askForUploadBatch, endUploadBatch, uploadToFolder } from "@/lib/images/client";
 import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, mergeImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
@@ -800,9 +801,12 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!pick && canEdit && canGenerate(profile?.access) && (
+            <>
+            <Link href="/marketing/ai-images" className="glass-btn">AI Images</Link>
             <button type="button" className="glass-btn" onClick={() => setStudio(true)}>
               <Sparkles size={15} className="text-violet-600" /> Higgsfield
             </button>
+            </>
           )}
           {!pick && !canEdit ? <ViewOnlyBadge note="Add only: you can change your own uploads" /> : null}
           {canEdit && (!folder || canNestHere) && (
@@ -1281,15 +1285,6 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           images={images}
           picked={picked}
           close={() => setStudio(false)}
-          saved={(deduped) => {
-            setStudio(false);
-            stopSelecting();
-            setScope([]);
-            setMissing([]);
-            openFolder(deduped ? null : "higgsfield");
-            setNotice(deduped ? "This photo is already in the library." : "Saved to the Higgsfield folder.");
-            void load();
-          }}
         />
       )}
 

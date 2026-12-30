@@ -309,6 +309,12 @@ export const navSections: readonly NavSection[] = [
         icon: ImageIcon,
         roles: [...FULL_ACCESS, "sales", "marketing", "operations"],
       },
+      {
+        label: "AI Images",
+        href: "/marketing/ai-images",
+        icon: Sparkles,
+        roles: ["owner", "admin", "marketing"],
+      },
     ],
   },
   {

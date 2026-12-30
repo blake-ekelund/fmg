@@ -97,6 +97,10 @@
       "schedule": "17 9 * * *"
     },
     {
+      "path": "/api/cron/higgsfield-results",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/support-review",
       "schedule": "21 * * * *"
     },

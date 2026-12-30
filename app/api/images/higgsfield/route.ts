@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { collectResult, imageTitle, privatePreview, type ResultJob } from "@/lib/images/aiLibrary";
 import { requireCatalogEditor } from "@/lib/email/server-auth";
 import { supabaseServer as db } from "@/lib/supabaseServer";
 import { canGenerate, managesTeam, type Connection, type StudioState } from "@/lib/images/higgsfield";
@@ -14,7 +15,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { headers: pri
 const day = () => new Date().toISOString().slice(0, 10);
 const keyContext = (slot: string, tag: string) => "key/" + slot + "/" + tag;
 type Key = { slot: string; tag: string; daily_limit: number };
-type Job = { id: string; stage: NonNullable<StudioState["job"]>["stage"]; slot: string; tag: string; created_at: string; content: string };
+type Job = ResultJob & { created_at: string };
 const changed = "The connection or request changed. Refresh Higgsfield to see its current state.";
 
 async function keys(actor: string) {
@@ -91,7 +92,7 @@ function context(actor: string, id: string, stage: string) {
   return "job/" + actor + "/" + id + "/" + stage;
 }
 async function reserve(actor: string, id: string, input: Record<string, unknown>) {
-  const brief = parseBrief(input);
+  const brief = { ...parseBrief(input), title: imageTitle(input.title) };
   const all = await keys(actor);
   const active = all.find(k => k.slot === actor) ?? all.find(k => k.slot === "team");
   check(active && active.tag === input.tag, changed, 409);
@@ -106,16 +107,22 @@ async function reserve(actor: string, id: string, input: Record<string, unknown>
 }
 
 async function advance(actor: string, id: string) {
-  const result = await db.from(JOBS).select("id,slot,tag,stage,created_at,content").eq("actor", actor)
-    .eq("id", id).in("stage", ["prepare", "submit", "poll", "ready"]).maybeSingle();
+  const result = await db.from(JOBS).select("id,actor,slot,tag,stage,created_at,content,ai_title,ai_saved_at,moved_at,library_path")
+    .eq("actor", actor).eq("id", id).maybeSingle();
   if (result.error) throw result.error;
   const job = result.data as Job | null;
   check(job && (job.slot === "team" || job.slot === actor), changed, 409);
   const { tag, slot, stage } = job;
+  if (job.ai_saved_at || stage === "poll" || stage === "ready") {
+    const outcome = await collectResult(job);
+    if (outcome === "archived") return json({ stage: outcome, image: await privatePreview(actor, id) });
+    return json({ stage: outcome });
+  }
+  check((stage === "prepare" || stage === "submit") && job.content, "This request is closed.", 409);
   const content = openBox(job.content, context(actor, id, stage));
-  async function step(next: Job["stage"] | "failed", value?: string) {
-    const encrypted = value ? seal(value, context(actor, id, next)) : null;
-    const saved = await db.from(JOBS).update({ stage: next, content: encrypted })
+  async function step(next: "submit" | "poll", value: string, title?: string | null) {
+    const encrypted = seal(value, context(actor, id, next));
+    const saved = await db.from(JOBS).update({ stage: next, content: encrypted, ...(title ? { ai_title: title } : {}) })
       .eq("actor", actor).eq("id", id).eq("stage", stage).select("id").maybeSingle();
     check(!saved.error && saved.data, changed, 409);
     return json({ stage: next });
@@ -128,22 +135,16 @@ async function advance(actor: string, id: string) {
   check(!connection.error && connection.data, "Connection removed or replaced. Close this request and check Higgsfield history.", 409);
   const service = provider(openBox(connection.data.key_box, keyContext(slot, tag)));
   if (stage === "prepare") {
-    const brief = parseBrief(JSON.parse(content));
+    const parsed = JSON.parse(content);
+    const brief = parseBrief(parsed);
     const photos = await Promise.all(brief.photos.map(reference));
     const urls = await Promise.all(photos.map(service.upload));
     // Persist the exact body before any billable call. Only one prepare wins.
-    return step("submit", renderBody(brief.prompt, brief.ratio, urls));
+    return step("submit", renderBody(brief.prompt, brief.ratio, urls), imageTitle(parsed.title));
   }
-  if (stage === "submit") {
-    // Retry with identical bytes and ID even if the original response was lost.
-    const statusPath = await service.submit(content, id);
-    return step("poll", statusPath);
-  }
-  const image = await service.poll(content);
-  if (image === "pending") return json({ stage: "poll" });
-  if (image === "failed") return step("failed");
-  if (stage !== "ready") await step("ready", content);
-  return new Response(new Uint8Array(image), { headers: { ...privateHeaders, "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" } });
+  // Retry with identical bytes and ID even if the original response was lost.
+  const statusPath = await service.submit(content, id);
+  return step("poll", statusPath);
 }
 
 async function handle(request: Request) {
@@ -168,7 +169,8 @@ async function handle(request: Request) {
       if (action === "advance") return await advance(actor, id);
       if (action === "start") await reserve(actor, id, input);
       else if (action === "dismiss") {
-        const { error } = await db.from(JOBS).update({ stage: "closed", content: null }).eq("id", id).eq("actor", actor);
+        const { error } = await db.from(JOBS).update({ stage: "closed", content: null })
+          .eq("id", id).eq("actor", actor).in("stage", ["prepare", "submit", "poll", "ready"]);
         if (error) throw error;
       } else throw new StudioError("Unknown action.");
     }

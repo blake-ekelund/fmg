@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Check, ImagePlus, KeyRound, Loader2, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, KeyRound, Loader2, Sparkles, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import { uploadImage } from "@/lib/images/client";
-import { isReference, ratios, type Connection, type Scope, type StudioState } from "@/lib/images/higgsfield";
+import Link from "next/link";
+import { isReference, ratios, type AIPhoto, type Connection, type Scope, type StudioState } from "@/lib/images/higgsfield";
 import type { LibraryImage } from "./types";
 import { displayName } from "./format";
 
@@ -135,8 +135,8 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
   );
 }
 
-type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; saved: (deduped: boolean) => void };
-export default function HiggsfieldStudio({ images, picked, close, saved }: Props) {
+type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void };
+export default function HiggsfieldStudio({ images, picked, close, onArchived }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<StudioState>();
   const [busy, setBusy] = useState("Loading connections…");
@@ -150,7 +150,7 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
     const paths = [...picked].filter(isReference);
     return paths.length <= 2 ? paths : [];
   });
-  const [preview, setPreview] = useState<{ src: string; file: Blob }>();
+  const [preview, setPreview] = useState<AIPhoto>();
   const pending = useRef(false);
   const active = state?.personal ?? state?.team;
   const job = state?.job;
@@ -165,7 +165,6 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
       .finally(() => { if (live) setBusy(""); });
     return () => { live = false; dialog.close(); };
   }, []);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.src); }, [preview]);
 
   async function perform(label: string, fn: () => Promise<void>) {
     if (pending.current) return;
@@ -188,12 +187,14 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
     for (let turn = 0; turn < 34; turn++) {
       if (!ref.current?.open) return;
       const res = await request({ action: "advance", id });
-      if (res.headers.get("content-type")?.startsWith("image/jpeg")) {
-        const file = await res.blob();
-        if (ref.current?.open) setPreview({ src: URL.createObjectURL(file), file });
+      const { stage, image } = await res.json();
+      if (stage === "archived") {
+        if (ref.current?.open) {
+          setPreview(image);
+          onArchived?.();
+        }
         return;
       }
-      const { stage } = await res.json();
       if (stage === "failed") throw new Error("Higgsfield declined or could not complete this image. Review the brief and references.");
       setState(s => s?.job ? { ...s, job: { ...s.job, stage } } : s);
       if (stage === "poll") {
@@ -206,23 +207,16 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
   function generate() {
     void perform("Preparing references…", async () => {
       const id = crypto.randomUUID();
-      const next = await status({ action: "start", id, prompt, photos, ratio, tag: active?.tag });
+      const first = images.find(i => i.path === photos[0]);
+      const name = title.trim() || (first ? [first.productPart, displayName(first)].filter(Boolean).join(" · ") : "");
+      const next = await status({ action: "start", id, prompt, photos, ratio, title: name, tag: active?.tag });
       setState(next);
       if (next.job?.id === id) await progress(id);
     });
   }
-  function finish(save: boolean) {
+  function dismiss() {
     if (!job) return;
-    void perform(save ? "Saving to the library…" : "Closing request…", async () => {
-      if (save && preview) {
-        const name = title.trim() || "Higgsfield product photo";
-        const result = await uploadImage(preview.file, { kind: "folder", folder: "higgsfield" }, name + ".jpg",
-          { title: name, altText: "", description: "", folder: "higgsfield", shareScope: "internal" });
-        if ("error" in result) throw new Error(result.error);
-        await status({ action: "dismiss", id: job.id });
-        saved(result.deduped);
-        return;
-      }
+    void perform("Closing request…", async () => {
       setState(await status({ action: "dismiss", id: job.id }));
       setPreview(undefined); setConfirmEnd(false);
     });
@@ -237,7 +231,7 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
           <h2 id="higgsfield-title" className="text-lg font-semibold text-gray-950">Higgsfield Studio</h2>
           <p className="text-xs text-gray-500">Muse Image 2.0 Edit · 1K</p>
         </div>
-        {active && !settings && !job && <button className={secondary} disabled={!!busy} onClick={() => setAccount(true)}>
+        {active && !settings && !job && !preview && <button className={secondary} disabled={!!busy} onClick={() => setAccount(true)}>
           <KeyRound size={15} /> Manage
         </button>}
         <button aria-label="Close Higgsfield" className="rounded-lg p-2 hover:bg-gray-100" disabled={!!busy && !job} onClick={close}><X size={19} /></button>
@@ -257,24 +251,31 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
               <p className="text-xs text-gray-500">Limits reset at midnight UTC. Each accepted request reserves one slot, including failed or discarded images.</p>
             </>}
           </div>
+        ) : preview ? (
+          <div className="mx-auto max-w-xl space-y-4">
+            {preview.preview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="max-h-[44dvh] w-full rounded-2xl bg-gray-50 object-contain" src={preview.preview} alt={preview.title} />
+            )}
+            <h3 className="flex items-center gap-2 font-semibold text-emerald-800"><Check size={17} /> Saved to AI Images</h3>
+            <p>{preview.title} stays here until you choose to move it to the Image Library.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link className={primary} href="/marketing/ai-images" onClick={close}>View AI Images</Link>
+              <button className={secondary} onClick={close}>Done</button>
+            </div>
+          </div>
         ) : job ? (
           <div className="mx-auto max-w-xl space-y-4">
-            {preview ? <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="max-h-[44dvh] w-full rounded-2xl bg-gray-50 object-contain" src={preview.src} alt="Generated product photo for review" />
-              <label className="block font-medium">Image title<input className={input} placeholder="Higgsfield product photo" maxLength={130} value={title} onChange={e => setTitle(e.target.value)} /></label>
-              <p className="text-xs leading-relaxed">Check the packaging, labels and colors. Saving adds a file to the Higgsfield folder with rep sharing off. Anyone with the file link can view it. No product or store listing changes.</p>
-            </> : <>
               <h3 className="font-semibold text-gray-900">{scopeName(job.scope)} · {job.stage === "ready" ? "Review your photo" : "Image request"}</h3>
-              <p>You can close this window and resume from the Image Library. Review the result before the provider’s link expires.</p>
-            </>}
+              <p>{job.stage === "poll" || job.stage === "ready"
+                ? "Your request was submitted. FMG will save the result to AI Images, even if you close this window."
+                : "Keep this window open until the request is submitted. If you leave, reopen Higgsfield and resume."}</p>
             {confirmEnd ? <>
               <p>Close this request without saving? A submitted generation may still be billed.</p>
               <div className="flex flex-wrap gap-2"><button className={secondary} onClick={() => setConfirmEnd(false)}>Keep request</button>
-                <button className={primary} onClick={() => finish(false)}>Discard request</button></div>
+                <button className={primary} onClick={dismiss}>Discard request</button></div>
             </> : <div className="flex flex-wrap gap-2">
-              {preview ? <button className={primary} onClick={() => finish(true)}><ImagePlus size={16} /> Save to Image Library</button>
-              : <button className={primary} onClick={() => void perform("Checking request…", () => progress(job.id))}>Resume request</button>}
+              <button className={primary} onClick={() => void perform("Checking request…", () => progress(job.id))}>Resume request</button>
               <button className={secondary} onClick={() => setConfirmEnd(true)}>Discard</button>
             </div>}
           </div>
@@ -283,6 +284,9 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
             <References images={images} selected={photos} set={setPhotos} />
             <div className="min-w-0 space-y-4">
               <p className="text-xs font-semibold text-violet-700">{scopeName(active.scope)} · {usage(active)}</p>
+              <label className="block font-semibold">Image title <span className="font-normal text-gray-500">(optional)</span>
+                <input value={title} onChange={e => setTitle(e.target.value)} className={input + " font-normal"} maxLength={130} placeholder="Defaults to the first reference name" />
+              </label>
               <label className="block font-semibold">Scene and brand direction
                 <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={5} maxLength={2000} className={input + " font-normal"}
                   placeholder="On a warm limestone counter with soft morning light and fresh eucalyptus. Leave space on the left for copy." />
@@ -293,7 +297,7 @@ export default function HiggsfieldStudio({ images, picked, close, saved }: Props
                 </select>
               </label>
               <p className="rounded-xl bg-violet-50 p-3 text-xs leading-relaxed text-violet-950">
-                This sends the selected photos and instructions to Higgsfield for one paid image. Use only approved FMG photos. Charges can apply before review.
+                This sends the selected photos and instructions to Higgsfield for one paid image. Use only approved FMG photos. Your result is saved separately in AI Images.
               </p>
               <button className={primary + " w-full"} disabled={!photos.length || !prompt.trim() || active.used >= active.limit || !state.ready} onClick={generate}>
                 <Sparkles size={16} /> {active.used >= active.limit ? "Daily limit reached" : "Generate with Higgsfield"}
