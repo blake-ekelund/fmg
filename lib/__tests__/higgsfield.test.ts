@@ -69,7 +69,9 @@ describe("FMG Higgsfield permissions", () => {
     }
     const brief = { prompt: "  green  ", ratio: "1:1", photos: ["media-kit:products/ni.jpg", "library/test.webp"] };
     expect(parseBrief(brief).prompt).toBe("green");
-    for (const patch of [{ photos: [] }, { photos: ["a.jpg","a.jpg"] }, { photos: [...brief.photos, "b.jpg"] }, { ratio: "bogus" }, { prompt: " " }]) {
+    const ten = Array.from({ length: 10 }, (_, i) => "ref-" + i + ".jpg");
+    expect(parseBrief({ ...brief, photos: ten }).photos).toEqual(ten);
+    for (const patch of [{ photos: [] }, { photos: ["a.jpg","a.jpg"] }, { photos: [...ten, "b.jpg"] }, { ratio: "bogus" }, { prompt: " " }]) {
       expect(() => parseBrief({ ...brief, ...patch })).toThrow();
     }
   });

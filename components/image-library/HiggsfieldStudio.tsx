@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Check, KeyRound, Loader2, Sparkles, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import Link from "next/link";
-import { isReference, ratios, type AIPhoto, type Connection, type Scope, type StudioState } from "@/lib/images/higgsfield";
+import { isReference, MAX_REFERENCES, MAX_VARIATIONS, ratios, type AIPhoto, type BatchProgress, type Connection, type Scope, type StudioState } from "@/lib/images/higgsfield";
 import type { LibraryImage } from "./types";
 import { displayName } from "./format";
 
@@ -107,7 +107,7 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
     <div className="min-w-0">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold text-gray-900">Reference photos</h3>
-        <span className="text-xs text-gray-500">{selected.length} of 2 selected</span>
+        <span className="text-xs text-gray-500">{selected.length} of {MAX_REFERENCES} selected</span>
       </div>
       <input type="search" aria-label="Search reference photos" placeholder="Search by SKU, name or file" value={search}
         className={input} onChange={e => { setSearch(e.target.value); setSize(24); }} />
@@ -116,12 +116,12 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
           const on = selected.includes(i.path);
           const title = [i.productPart, displayName(i)].filter(Boolean).join(" · ");
           return (
-            <button key={i.path} type="button" title={title} aria-pressed={on} disabled={!on && selected.length >= 2}
+            <button key={i.path} type="button" title={title} aria-pressed={on} disabled={!on && selected.length >= MAX_REFERENCES}
               className={"relative min-w-0 rounded-xl p-1 text-left disabled:opacity-40 " + (on ? "bg-violet-50 ring-2 ring-violet-600" : "hover:bg-gray-100")}
               onClick={() => set(on ? selected.filter(p => p !== i.path) : [...selected, i.path])}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={i.url} alt="" className="aspect-square w-full rounded-lg bg-gray-50 object-contain" loading="lazy" />
-              {on && <span className="absolute right-2 top-2 rounded-full bg-violet-600 p-1 text-white"><Check size={12} /></span>}
+              {on && <span aria-hidden="true" className="absolute right-2 top-2 grid size-5 place-items-center rounded-full bg-violet-600 text-xs font-bold text-white">{selected.indexOf(i.path) + 1}</span>}
               <span className="mt-1 block truncate text-xs text-gray-700">{title}</span>
             </button>
           );
@@ -146,13 +146,18 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
   const [prompt, setPrompt] = useState("");
   const [title, setTitle] = useState("");
   const [ratio, setRatio] = useState("1:1");
+  const [count, setCount] = useState(1);
+  const [confirmBatch, setConfirmBatch] = useState(false);
+  const [finished, setFinished] = useState<{ batch: BatchProgress; images: AIPhoto[] }>();
+  const estimate = "$" + (count / 100).toFixed(2);
   const [photos, setPhotos] = useState<string[]>(() => {
     const paths = [...picked].filter(isReference);
-    return paths.length <= 2 ? paths : [];
+    return paths.length <= MAX_REFERENCES ? paths : [];
   });
   const [preview, setPreview] = useState<AIPhoto>();
   const pending = useRef(false);
   const active = state?.personal ?? state?.team;
+  const remaining = active ? Math.max(0, active.limit - active.used) : 0;
   const job = state?.job;
   const settings = account || (!!state && !active && !job);
 
@@ -183,11 +188,18 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
       setAccount(false);
     });
   }
-  async function progress(id: string) {
+  async function progress(id: string, multiple: boolean) {
     for (let turn = 0; turn < 34; turn++) {
       if (!ref.current?.open) return;
-      const res = await request({ action: "advance", id });
-      const { stage, image } = await res.json();
+      const res = await request({ action: multiple ? "advanceBatch" : "advance", id });
+      const { stage, image, batch, images: results } = await res.json();
+      if (stage === "finished") {
+        if (ref.current?.open) {
+          setFinished({ batch, images: results });
+          onArchived?.();
+        }
+        return;
+      }
       if (stage === "archived") {
         if (ref.current?.open) {
           setPreview(image);
@@ -196,28 +208,31 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
         return;
       }
       if (stage === "failed") throw new Error("Higgsfield declined or could not complete this image. Review the brief and references.");
-      setState(s => s?.job ? { ...s, job: { ...s.job, stage } } : s);
+      setState(s => s?.job ? { ...s, job: { ...s.job, stage, batch } } : s);
       if (stage === "poll") {
-        setBusy("Waiting for your image…");
+        setBusy(batch ? "Waiting for your images…" : "Waiting for your image…");
         await new Promise(resolve => setTimeout(resolve, 3000));
-      } else setBusy("Submitting your image…");
+      } else setBusy(batch ? "Submitting variations…" : "Submitting your image…");
     }
     setError("Still processing. Use Resume to check this request again.");
   }
   function generate() {
+    if (count > 1 && !confirmBatch) { setConfirmBatch(true); return; }
+    setConfirmBatch(false);
     void perform("Preparing references…", async () => {
       const id = crypto.randomUUID();
       const first = images.find(i => i.path === photos[0]);
       const name = title.trim() || (first ? [first.productPart, displayName(first)].filter(Boolean).join(" · ") : "");
-      const next = await status({ action: "start", id, prompt, photos, ratio, title: name, tag: active?.tag });
+      const next = await status({ action: "start", id, prompt, photos, ratio, title: name, tag: active?.tag,
+        count, confirmedCount: count > 1 && confirmBatch ? count : undefined });
       setState(next);
-      if (next.job?.id === id) await progress(id);
+      if (next.job?.id === id) await progress(id, !!next.job.batch);
     });
   }
   function dismiss() {
     if (!job) return;
     void perform("Closing request…", async () => {
-      setState(await status({ action: "dismiss", id: job.id }));
+      setState(await status({ action: "dismiss", id: job.id, batch: !!job.batch }));
       setPreview(undefined); setConfirmEnd(false);
     });
   }
@@ -231,7 +246,7 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
           <h2 id="higgsfield-title" className="text-lg font-semibold text-gray-950">Higgsfield Studio</h2>
           <p className="text-xs text-gray-500">Muse Image 2.0 Edit · 1K</p>
         </div>
-        {active && !settings && !job && !preview && <button className={secondary} disabled={!!busy} onClick={() => setAccount(true)}>
+        {active && !settings && !job && !preview && !confirmBatch && <button className={secondary} disabled={!!busy} onClick={() => setAccount(true)}>
           <KeyRound size={15} /> Manage
         </button>}
         <button aria-label="Close Higgsfield" className="rounded-lg p-2 hover:bg-gray-100" disabled={!!busy && !job} onClick={close}><X size={19} /></button>
@@ -251,6 +266,25 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
               <p className="text-xs text-gray-500">Limits reset at midnight UTC. Each accepted request reserves one slot, including failed or discarded images.</p>
             </>}
           </div>
+        ) : finished ? (
+          <div className="space-y-4">
+            <h3 className="text-base font-semibold text-gray-950">{finished.batch.saved} of {finished.batch.total} saved to AI Images</h3>
+            {finished.batch.failed > 0 && <p className="text-amber-800">{finished.batch.failed} could not be completed. FMG did not start replacements.</p>}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {finished.images.map(photo => <figure key={photo.id} className="min-w-0">
+                {photo.preview && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photo.preview} alt={photo.title} className="aspect-square w-full rounded-xl bg-gray-50 object-contain" />
+                )}
+                <figcaption className="mt-1 break-words text-xs">{photo.title}</figcaption>
+              </figure>)}
+            </div>
+            <p>Review each result separately in AI Images. Only the ones you move will appear in the Image Library.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link className={primary} href="/marketing/ai-images" onClick={close}>View AI Images</Link>
+              <button className={secondary} onClick={close}>Done</button>
+            </div>
+          </div>
         ) : preview ? (
           <div className="mx-auto max-w-xl space-y-4">
             {preview.preview && (
@@ -267,17 +301,32 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
         ) : job ? (
           <div className="mx-auto max-w-xl space-y-4">
               <h3 className="font-semibold text-gray-900">{scopeName(job.scope)} · {job.stage === "ready" ? "Review your photo" : "Image request"}</h3>
+              {job.batch && <div className="space-y-2" role="status">
+                <p>{job.batch.total - job.batch.remaining} of {job.batch.total} submitted · {job.batch.saved} saved · {job.batch.failed} failed</p>
+                <progress aria-label="Batch completed" className="w-full accent-violet-600" max={job.batch.total} value={job.batch.saved + job.batch.failed} />
+              </div>}
               <p>{job.stage === "poll" || job.stage === "ready"
-                ? "Your request was submitted. FMG will save the result to AI Images, even if you close this window."
+                ? "Submission complete. FMG will save finished images to AI Images, even if you close this window."
                 : "Keep this window open until the request is submitted. If you leave, reopen Higgsfield and resume."}</p>
             {confirmEnd ? <>
-              <p>Close this request without saving? A submitted generation may still be billed.</p>
+              <p>Stop tracking unfinished images? Saved images will stay in AI Images. Submitted requests may still be billed.</p>
               <div className="flex flex-wrap gap-2"><button className={secondary} onClick={() => setConfirmEnd(false)}>Keep request</button>
                 <button className={primary} onClick={dismiss}>Discard request</button></div>
             </> : <div className="flex flex-wrap gap-2">
-              <button className={primary} onClick={() => void perform("Checking request…", () => progress(job.id))}>Resume request</button>
+              <button className={primary} onClick={() => void perform("Checking request…", () => progress(job.id, !!job.batch))}>Resume request</button>
               <button className={secondary} onClick={() => setConfirmEnd(true)}>Discard</button>
             </div>}
+          </div>
+        ) : confirmBatch && active ? (
+          <div className="mx-auto max-w-md space-y-4 py-3">
+            <h3 className="text-lg font-semibold text-gray-950">Generate {count} variations?</h3>
+            <p>Higgsfield will receive {photos.length} reference {photos.length === 1 ? "photo" : "photos"} and the same scene direction for {count} separate {ratio} images.</p>
+            <p className="rounded-xl bg-violet-50 p-3 text-violet-950">{scopeName(active.scope)} · Estimated {estimate} total · {count} of {remaining} available daily slots</p>
+            <p>Keep the studio open until all requests are submitted. Each result stays in AI Images for review.</p>
+            <div className="flex flex-wrap gap-2">
+              <button className={secondary} onClick={() => setConfirmBatch(false)}>Back to edit</button>
+              <button disabled={count > remaining} className={primary} onClick={generate}>Generate {count} images</button>
+            </div>
           </div>
         ) : active && (
           <div className="grid min-w-0 gap-6 md:grid-cols-2">
@@ -291,16 +340,24 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
                 <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={5} maxLength={2000} className={input + " font-normal"}
                   placeholder="On a warm limestone counter with soft morning light and fresh eucalyptus. Leave space on the left for copy." />
               </label>
+              <div className="grid grid-cols-2 gap-3">
               <label className="block font-semibold">Aspect ratio
                 <select value={ratio} className={input + " font-normal"} onChange={e => setRatio(e.target.value)}>
                   {ratios.map(r => <option key={r}>{r}</option>)}
                 </select>
               </label>
+              <label className="block font-semibold">Images to create
+                <select className={input + " font-normal"} value={count} onChange={e => setCount(Number(e.target.value))}>
+                  {Array.from({ length: MAX_VARIATIONS }, (_, i) => i + 1).map(n =>
+                    <option key={n} value={n} disabled={n > remaining}>{n} {n === 1 ? "image" : "images"}</option>)}
+                </select>
+              </label>
+              </div>
               <p className="rounded-xl bg-violet-50 p-3 text-xs leading-relaxed text-violet-950">
-                This sends the selected photos and instructions to Higgsfield for one paid image. Use only approved FMG photos. Your result is saved separately in AI Images.
+                <strong>Estimated {estimate} total</strong> · {count === 1 ? "1 paid image" : count + " paid variations of the same scene"}. Higgsfield receives the selected photos and instructions. Use only approved FMG photos. Results stay in AI Images.
               </p>
-              <button className={primary + " w-full"} disabled={!photos.length || !prompt.trim() || active.used >= active.limit || !state.ready} onClick={generate}>
-                <Sparkles size={16} /> {active.used >= active.limit ? "Daily limit reached" : "Generate with Higgsfield"}
+              <button className={primary + " w-full"} disabled={!photos.length || !prompt.trim() || count > remaining || !state.ready} onClick={generate}>
+                <Sparkles size={16} /> {!remaining ? "Daily limit reached" : count > remaining ? "Choose fewer images" : count > 1 ? "Review " + count + " variations" : "Generate with Higgsfield"}
               </button>
             </div>
           </div>

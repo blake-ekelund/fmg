@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import sharp from "sharp";
-import { isReference, ratios } from "./higgsfield";
+import { isReference, MAX_REFERENCES, MAX_VARIATIONS, ratios } from "./higgsfield";
 
 const origin = "https://api.higgsfield.ai";
 const model = "/meta/muse-image-2.0/edit";
@@ -38,20 +38,28 @@ export function openBox(box: string, context: string) {
   }
 }
 
+export function requestedCount(fields: Record<string, unknown>): number {
+  const count = fields.count === undefined ? 1 : fields.count;
+  check(typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= MAX_VARIATIONS,
+    "Choose between 1 and 10 images.");
+  check(count === 1 || fields.confirmedCount === count, "Confirm the number of paid images.");
+  return count;
+}
+
 export function parseBrief(fields: Record<string, unknown>) {
   const prompt = typeof fields.prompt === "string" ? fields.prompt.trim() : "";
   const { photos, ratio } = fields;
   check(prompt && prompt.length <= 2000, "Describe the new photo in up to 2,000 characters.");
   check(typeof ratio === "string" && ratios.includes(ratio), "Choose an image format.");
-  check(Array.isArray(photos) && photos.length >= 1 && photos.length <= 2 &&
+  check(Array.isArray(photos) && photos.length >= 1 && photos.length <= MAX_REFERENCES &&
     new Set(photos).size === photos.length && photos.every(p => typeof p === "string" && isReference(p)),
-    "Choose one or two different FMG photos.");
+    "Choose 1 to 10 different FMG photos.");
   return { prompt, ratio, photos: photos as string[] };
 }
 export function renderBody(prompt: string, ratio: string, photos: string[]) {
   return JSON.stringify({
     prompt: [
-      "Create a product photograph. Preserve the actual product, shape, scale, packaging, colors, label text and artwork in each reference. Keep all products fully visible.",
+      "Create one product photograph. Preserve the actual product, shape, scale, packaging, colors, label text and artwork. Treat different views of the same product as one item. Keep all featured products fully visible.",
       "Scene and brand direction: " + prompt,
       "Deliver only the photograph. Do not add text overlays, logos or watermarks.",
     ].join("\n"),

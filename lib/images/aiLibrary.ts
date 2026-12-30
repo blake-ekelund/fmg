@@ -23,7 +23,7 @@ export function imageTitle(value: unknown) {
 }
 const titleOf = (r: Row) => r.ai_title || "Higgsfield photo " + r.id.slice(0, 8);
 
-async function previews(rows: Row[]): Promise<AIPhoto[]> {
+export async function previews(rows: Row[]): Promise<AIPhoto[]> {
   if (!rows.length) return [];
   const { data, error } = await db.storage.from(PRIVATE).createSignedUrls(rows.map(r => objectPath(r.id)), previewTTL);
   if (error) throw error;

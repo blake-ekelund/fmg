@@ -10,13 +10,16 @@ export type AIPhoto = {
 };
 export type AIGallery = { images: AIPhoto[]; count: number; hasMore: boolean };
 export const AI_PAGE_SIZE = 24;
+export const MAX_REFERENCES = 10;
+export const MAX_VARIATIONS = 10;
+export type BatchProgress = { total: number; remaining: number; saved: number; failed: number };
 export type Connection = { tag: string; scope: Scope; limit: number; used: number };
 export type StudioState = {
   ready: boolean;
   manageTeam: boolean;
   personal: Connection | null;
   team: Connection | null;
-  job: { id: string; stage: "prepare" | "submit" | "poll" | "ready"; scope: Scope } | null;
+  job: { id: string; stage: "prepare" | "submit" | "poll" | "ready"; scope: Scope; batch?: BatchProgress } | null;
 };
 
 export const managesTeam = (role?: string | null) => role === "owner" || role === "admin";

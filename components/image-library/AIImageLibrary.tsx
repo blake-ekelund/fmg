@@ -185,7 +185,7 @@ export default function AIImageLibrary() {
         <span className="rounded-2xl bg-violet-100 p-4 text-violet-700"><Sparkles size={26} /></span>
         <h2 className="text-lg font-semibold text-ink">{query ? "No matching images" : "No AI images yet"}</h2>
         <p className="max-w-md text-sm leading-relaxed text-ink-secondary">{query ? "Try a different title or SKU." :
-          "Open Higgsfield, select one or two reference photos and describe the scene. You can close the window after submission and come back here to review the result."}</p>
+          "Open Higgsfield, choose up to 10 reference photos and describe the scene. Generate 1–10 variations and review each one here."}</p>
         {query && <button className={button} onClick={() => setNeedle("")}>Clear search</button>}
       </section>}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
