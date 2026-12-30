@@ -9,6 +9,8 @@ export type AIPhoto = {
   preview: string | null;
 };
 export type AIGallery = { images: AIPhoto[]; count: number; hasMore: boolean };
+export type AIProduct = { part: string; label: string; brand: string; live: boolean };
+export type AIAction = "move" | "product" | "trash" | "restore" | "purge";
 export const AI_PAGE_SIZE = 24;
 export const MAX_REFERENCES = 10;
 export const MAX_VARIATIONS = 10;

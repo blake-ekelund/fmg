@@ -4,13 +4,16 @@ import { POST, GET } from "../../app/api/images/ai-library/route";
 import { GET as collectCron } from "../../app/api/cron/higgsfield-results/route";
 
 const { auth, db, upload, exists, download, remove, sign, store, poll, submit } = vi.hoisted(() => ({
-  auth: vi.fn(), db: { from: vi.fn(), storage: { from: vi.fn() } },
+  auth: vi.fn(), db: { from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } },
   upload: vi.fn(), exists: vi.fn(), download: vi.fn(), remove: vi.fn(), sign: vi.fn(),
   store: vi.fn(), poll: vi.fn(), submit: vi.fn(),
 }));
 vi.mock("@/lib/email/server-auth", () => ({ requireCatalogEditor: auth }));
 vi.mock("@/lib/supabaseServer", () => ({ supabaseServer: db }));
-vi.mock("../images/registry", () => ({ storeImage: store, LIBRARY_BUCKET: "email-assets" }));
+vi.mock("../images/registry", () => ({
+  storeImage: store, LIBRARY_BUCKET: "email-assets", PRODUCT_BUCKET: "media-kit",
+  productInfo: (part: string) => part === "TEST" ? { part } : null, productNaming: () => ({ baseName: "demo" }),
+}));
 vi.mock("../images/higgsfieldProvider", async importOriginal => ({
   ...await importOriginal<typeof import("../images/higgsfieldProvider")>(),
   openBox: () => "dummy", provider: () => ({ poll, submit }),
@@ -38,7 +41,7 @@ beforeEach(() => {
   auth.mockResolvedValue({ profile: { id: me, access: "admin" } });
   db.storage.from.mockImplementation(bucket => {
     if (bucket === "higgsfield-images") return { upload, exists, download, remove, createSignedUrls: sign };
-    if (bucket === "email-assets") return { exists };
+    if (bucket === "email-assets" || bucket === "media-kit") return { exists };
     throw Error("Unexpected storage location");
   });
   sign.mockImplementation((paths: string[]) => ({ data: paths.map(path => ({ path, signedUrl: "signed-" + path })) }));
@@ -51,7 +54,8 @@ beforeEach(() => {
   db.from.mockImplementation((table: string) => {
     let list: Record<string, unknown>[] = table === "higgsfield_jobs" ? rows :
       table === "higgsfield_connections" ? [{ slot: "team", tag: "v1", key_box: "sealed" }] :
-      table === "email_asset_meta" ? [{ path: "higgsfield/f.jpg", sha256: "hash" }] : [];
+      table === "storefront_products" ? [{ part: "TEST" }] :
+      table === "email_asset_meta" ? [{ path: "higgsfield/f.jpg", sha256: "hash" }, { path: "media-kit:higgsfield/f.jpg", sha256: "hash" }] : [];
     let changes: Record<string, unknown> | null = null;
     const run = () => {
       if (changes) list.forEach(r => Object.assign(r, changes));
@@ -172,4 +176,56 @@ it("protects the scheduler and only collects results for submitted jobs", async 
   expect(store).not.toHaveBeenCalled();
   expect(rows[1].stage).toBe("submit");
   expect((await collectPending()).checked).toBe(0);
+});
+
+it("allows marketing staff to trash and restore shared photos, never private photos of others", async () => {
+  await collectResult(snapshot());
+  auth.mockResolvedValue({ profile: { id: other, access: "marketing" } });
+  const trash = { id, action: "trash", confirmed: true };
+  expect((await request({ ...trash, confirmed: false })).status).toBe(400);
+  expect((await request(trash)).status).toBe(200);
+  expect((await gallery(me, 0, "")).count).toBe(0);
+  expect((await gallery(me, 0, "", true)).count).toBe(1);
+  expect((await request({ ...trash, action: "move" })).status).toBe(409);
+  expect((await request({ ...trash, action: "restore" })).status).toBe(200);
+  expect((await gallery(me, 0, "")).count).toBe(1);
+  rows[0].slot = me;
+  expect((await request(trash)).status).toBe(404);
+  expect(remove).not.toHaveBeenCalled();
+  expect(store).not.toHaveBeenCalled();
+});
+
+it("permanent deletion only works from Trash with separate confirmation and retries cleanup privately", async () => {
+  await collectResult(snapshot());
+  const purge = { id, confirmed: true, action: "purge", permanent: true };
+  expect((await request(purge)).status).toBe(409);
+  await request({ id, confirmed: true, action: "trash" });
+  expect((await request({ ...purge, permanent: false })).status).toBe(400);
+  expect(remove).not.toHaveBeenCalled();
+  remove.mockResolvedValueOnce({ error: Error("offline") });
+  expect((await (await request(purge)).json()).pending).toBe(true);
+  expect((await gallery(me, 0, "", true)).count).toBe(0);
+  expect((await request({ id, confirmed: true, action: "restore" })).status).toBe(404);
+  await collectPending();
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(remove).toHaveBeenLastCalledWith([id + ".jpg"]);
+  expect(store).not.toHaveBeenCalled();
+});
+
+it("requires a specific SKU and live acknowledgement, and verifies the product link before cleanup", async () => {
+  await collectResult(snapshot());
+  const move = { id, action: "product", confirmed: true, part: "TEST" };
+  expect((await request({ ...move, part: "" })).status).toBe(400);
+  expect((await request({ ...move, part: "unknown" })).status).toBe(404);
+  expect((await request(move)).status).toBe(409);
+  expect(store).not.toHaveBeenCalled();
+  db.rpc.mockResolvedValueOnce({ data: "changed" }).mockResolvedValueOnce({ data: "moved" });
+  const confirmed = { ...move, liveConfirmed: true };
+  expect((await request(confirmed)).status).toBe(409);
+  expect(remove).not.toHaveBeenCalled();
+  expect((await request(confirmed)).status).toBe(200);
+  expect(store).toHaveBeenCalledWith(expect.objectContaining({ bucket: "media-kit", dir: "inventory_products/TEST/lifestyle" }));
+  expect(db.rpc).toHaveBeenCalledWith("finish_higgsfield_product_move",
+    expect.objectContaining({ p_job: id, p_part: "TEST", p_live_confirmed: true, p_actor: me }));
+  expect(remove).toHaveBeenCalledTimes(1);
 });

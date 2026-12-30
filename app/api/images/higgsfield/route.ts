@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { draftBrief } from "@/lib/images/sageBrief";
 import { collectResult, imageTitle, previews, privatePreview, type ResultJob } from "@/lib/images/aiLibrary";
 import { requireCatalogEditor } from "@/lib/email/server-auth";
 import { supabaseServer as db } from "@/lib/supabaseServer";
@@ -16,7 +17,7 @@ const day = () => new Date().toISOString().slice(0, 10);
 const keyContext = (slot: string, tag: string) => "key/" + slot + "/" + tag;
 type Key = { slot: string; tag: string; daily_limit: number };
 type Job = ResultJob & { created_at: string; batch_id: string | null };
-const jobColumns = "id,actor,slot,tag,stage,created_at,content,ai_title,ai_saved_at,moved_at,library_path,batch_id";
+const jobColumns = "id,actor,slot,tag,stage,created_at,content,ai_title,ai_saved_at,moved_at,library_path,batch_id,ai_deleted_at,ai_purged_at";
 const changed = "The connection or request changed. Refresh Higgsfield to see its current state.";
 
 async function keys(actor: string) {
@@ -190,7 +191,7 @@ async function advanceBatch(actor: string, id: string) {
   rows = await loadBatch(actor, id);
   const info = progressOf(rows);
   return json(info.stage === "finished"
-    ? { ...info, images: await previews(rows.filter(r => r.ai_saved_at && !r.moved_at)) }
+    ? { ...info, images: await previews(rows.filter(r => r.ai_saved_at && !r.moved_at && !r.ai_deleted_at && !r.ai_purged_at)) }
     : info);
 }
 
@@ -247,6 +248,7 @@ async function handle(request: Request) {
     try { input = JSON.parse(raw); } catch { throw new StudioError("Invalid request."); }
     check(input && typeof input === "object", "Invalid request.");
     const { action, id } = input;
+    if (action === "draft") return json(await draftBrief(input, reference));
     if (action === "connect" || action === "disconnect" || action === "limit") {
       await configure(actor, manage, input);
     } else {

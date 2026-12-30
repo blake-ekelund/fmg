@@ -14,11 +14,11 @@ const secondary = "glass-btn disabled:opacity-50";
 const scopeName = (s: Scope) => s === "personal" ? "My connection" : "FMG shared";
 const usage = (c: Connection) => Math.max(0, c.limit - c.used) + " of " + c.limit + " left today";
 
-async function request(body?: object) {
+async function request(body?: object, signal?: AbortSignal) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Sign in to FMG again.");
   const res = await fetch("/api/images/higgsfield", {
-    method: body ? "POST" : "GET", cache: "no-store",
+    method: body ? "POST" : "GET", cache: "no-store", signal,
     headers: { Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -136,6 +136,78 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
 }
 
 type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void };
+type Brief = { title: string; prompt: string };
+const blank = { title: "", prompt: "" };
+
+// Track manual changes independently. A slow reply for an earlier selection
+// must never overwrite the current draft, even if the request cannot be aborted.
+function useSageBrief(photos: string[], ratio: string, enabled: boolean) {
+  const [draft, setDraft] = useState<Brief>(blank);
+  const [suggestion, setSuggestion] = useState<Brief>();
+  const [waiting, setWaiting] = useState(photos.length > 0);
+  const [failure, setFailure] = useState("");
+  const [revision, setRevision] = useState(0);
+  const manual = useRef({ title: false, prompt: false });
+  const cache = useRef(new Map<string, Brief>());
+  const key = JSON.stringify([photos, ratio]);
+  const active = enabled && photos.length > 0;
+  useEffect(() => {
+    if (!active) return;
+    const abort = new AbortController();
+    const apply = (next: Brief) => {
+      if (abort.signal.aborted) return;
+      cache.current.set(key, next);
+      setFailure("");
+      setSuggestion(next);
+      const keep = { ...manual.current };
+      setDraft(old => ({ title: keep.title ? old.title : next.title, prompt: keep.prompt ? old.prompt : next.prompt }));
+      setWaiting(false);
+    };
+    const cached = cache.current.get(key);
+    const timer = setTimeout(async () => {
+      if (cached) { apply(cached); return; }
+      try {
+        const result = await request({ action: "draft", photos, ratio }, abort.signal);
+        apply(await result.json());
+      } catch (e) {
+        if (abort.signal.aborted) return;
+        setWaiting(false);
+        setFailure(e instanceof Error ? e.message : "Sage could not draft this scene.");
+      }
+    }, cached ? 0 : 1100);
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [active, key, photos, ratio, revision]);
+  function edit(field: keyof Brief, value: string) {
+    manual.current[field] = true;
+    setDraft(old => ({ ...old, [field]: value }));
+  }
+  function reset(next: string[]) {
+    const keep = { ...manual.current };
+    setSuggestion(undefined); setFailure(""); setWaiting(next.length > 0);
+    setDraft(old => ({ title: keep.title ? old.title : "", prompt: keep.prompt ? old.prompt : "" }));
+  }
+  const different = suggestion && (suggestion.prompt !== draft.prompt || suggestion.title !== draft.title);
+  const controls = <div className="rounded-xl bg-violet-50 px-3 py-2.5 text-xs leading-relaxed text-violet-950">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {waiting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+      <span className="font-semibold" role="status">{!active ? "Sage" : waiting ? "Sage is reviewing your references…"
+        : failure ? "Sage draft unavailable" : different ? "Your edits are preserved" : "Drafted by Sage"}</span>
+      {active && !waiting && <button type="button" className="ml-auto font-semibold underline underline-offset-2"
+        onClick={() => { cache.current.delete(key); setWaiting(true); setFailure(""); setRevision(n => n + 1); }}>{failure ? "Retry" : "New idea"}</button>}
+    </div>
+    {!active && <p>Choose reference photos and Sage will draft an editable title and scene. Select the main product first.</p>}
+    {failure && <p>{failure}</p>}
+    {different && <details className="mt-1">
+      <summary className="cursor-pointer font-medium">Compare Sage’s suggestion</summary>
+      <p className="my-1 font-semibold">{suggestion.title}</p><p className="whitespace-pre-line">{suggestion.prompt}</p>
+      <button type="button" className={secondary + " mt-2"} onClick={() => {
+        manual.current = { title: false, prompt: false }; setDraft(suggestion);
+      }}>Replace my edits with this draft</button>
+    </details>}
+  </div>;
+  return { ...draft, controls, edit, reset, waiting };
+}
+
 export default function HiggsfieldStudio({ images, picked, close, onArchived }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<StudioState>();
@@ -143,8 +215,6 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
   const [error, setError] = useState("");
   const [account, setAccount] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [prompt, setPrompt] = useState("");
-  const [title, setTitle] = useState("");
   const [ratio, setRatio] = useState("1:1");
   const [count, setCount] = useState(1);
   const [confirmBatch, setConfirmBatch] = useState(false);
@@ -160,6 +230,8 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
   const remaining = active ? Math.max(0, active.limit - active.used) : 0;
   const job = state?.job;
   const settings = account || (!!state && !active && !job);
+  const sage = useSageBrief(photos, ratio, !!active && !settings && !job && !preview && !finished && !confirmBatch);
+  const { title, prompt } = sage;
 
   useEffect(() => {
     const dialog = ref.current!;
@@ -330,19 +402,20 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
           </div>
         ) : active && (
           <div className="grid min-w-0 gap-6 md:grid-cols-2">
-            <References images={images} selected={photos} set={setPhotos} />
+            <References images={images} selected={photos} set={next => { sage.reset(next); setPhotos(next); }} />
             <div className="min-w-0 space-y-4">
               <p className="text-xs font-semibold text-violet-700">{scopeName(active.scope)} · {usage(active)}</p>
+              {sage.controls}
               <label className="block font-semibold">Image title <span className="font-normal text-gray-500">(optional)</span>
-                <input value={title} onChange={e => setTitle(e.target.value)} className={input + " font-normal"} maxLength={130} placeholder="Defaults to the first reference name" />
+                <input value={title} onChange={e => sage.edit("title", e.target.value)} className={input + " font-normal"} maxLength={130} placeholder="Sage will suggest a title" />
               </label>
               <label className="block font-semibold">Scene and brand direction
-                <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={5} maxLength={2000} className={input + " font-normal"}
+                <textarea value={prompt} onChange={e => sage.edit("prompt", e.target.value)} rows={6} maxLength={2000} className={input + " font-normal"}
                   placeholder="On a warm limestone counter with soft morning light and fresh eucalyptus. Leave space on the left for copy." />
               </label>
               <div className="grid grid-cols-2 gap-3">
               <label className="block font-semibold">Aspect ratio
-                <select value={ratio} className={input + " font-normal"} onChange={e => setRatio(e.target.value)}>
+                <select value={ratio} className={input + " font-normal"} onChange={e => { sage.reset(photos); setRatio(e.target.value); }}>
                   {ratios.map(r => <option key={r}>{r}</option>)}
                 </select>
               </label>
