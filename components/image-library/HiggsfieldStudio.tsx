@@ -1,0 +1,307 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Check, ImagePlus, KeyRound, Loader2, Sparkles, X } from "lucide-react";
+import { supabase } from "@/lib/supabaseClient";
+import { uploadImage } from "@/lib/images/client";
+import { isReference, ratios, type Connection, type Scope, type StudioState } from "@/lib/images/higgsfield";
+import type { LibraryImage } from "./types";
+import { displayName } from "./format";
+
+const input = "mt-1.5 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100";
+const primary = "glass-btn glass-btn-primary disabled:opacity-50 disabled:cursor-not-allowed";
+const secondary = "glass-btn disabled:opacity-50";
+const scopeName = (s: Scope) => s === "personal" ? "My connection" : "FMG shared";
+const usage = (c: Connection) => Math.max(0, c.limit - c.used) + " of " + c.limit + " left today";
+
+async function request(body?: object) {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error("Sign in to FMG again.");
+  const res = await fetch("/api/images/higgsfield", {
+    method: body ? "POST" : "GET", cache: "no-store",
+    headers: { Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(detail.error || "Could not open Higgsfield. Refresh the connection.");
+  }
+  return res;
+}
+
+async function status(body?: object): Promise<StudioState> {
+  return (await request(body)).json();
+}
+
+function Account({ scope, current, editable, onChange }: {
+  scope: Scope; current: Connection | null; editable: boolean;
+  onChange: (body: Record<string, unknown>) => void;
+}) {
+  const [mode, setMode] = useState<"connect" | "limit" | "disconnect" | null>(null);
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const fields = { action: mode, scope, tag: current?.tag ?? null };
+    if (mode === "disconnect") return onChange(fields);
+    const limit = Number(form.get("limit"));
+    if (mode === "limit") return onChange({ ...fields, limit });
+    const keyId = String(form.get("keyId")).trim();
+    const secret = String(form.get("secret")).trim();
+    e.currentTarget.reset();
+    onChange({ ...fields, limit, keyId, secret });
+  }
+  if (!editable && !current) return null;
+  return (
+    <section className="rounded-2xl border border-gray-200 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-gray-900">{scopeName(scope)}</h3>
+          <p className="text-xs text-gray-500">{current ? usage(current) : "Not connected"}</p>
+        </div>
+        {editable && !mode && (
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-violet-700">
+            {current && <button onClick={() => setMode("limit")}>Change limit</button>}
+            <button className={secondary} onClick={() => setMode("connect")}>{current ? "Replace" : "Connect"}</button>
+            {current && <button className="text-red-700" onClick={() => setMode("disconnect")}>Disconnect</button>}
+          </div>
+        )}
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-gray-600">{scope === "team"
+        ? "Owners, admins and marketing staff share this API balance and daily limit."
+        : "Only you can use this key in FMG. It takes priority over the shared account."}</p>
+      {mode && <form onSubmit={submit} autoComplete="off" className="mt-4 space-y-3 text-sm">
+        {current && mode !== "limit" && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
+          This will interrupt previews using this key. Submitted requests may still be billed.
+        </p>}
+        {mode === "connect" && <>
+          <label className="block">Higgsfield API key ID
+            <input type="password" name="keyId" className={input} autoComplete="new-password" spellCheck={false} required minLength={6} maxLength={512} />
+          </label>
+          <label className="block">Higgsfield API key secret
+            <input type="password" name="secret" className={input} autoComplete="new-password" spellCheck={false} required minLength={6} maxLength={512} />
+          </label>
+          <p className="text-xs text-gray-600">FMG verifies upload access without sending a photo or generating an image. Keys are encrypted on the server.</p>
+        </>}
+        {mode !== "disconnect" && <label className="block">Daily image request limit
+          <input className={input} type="number" name="limit" defaultValue={current?.limit ?? 10} min={1} max={10000} required />
+        </label>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={primary}>{mode === "disconnect" ? "Confirm disconnect" : mode === "limit" ? "Save limit" : "Verify and connect"}</button>
+          <button type="button" className={secondary} onClick={() => setMode(null)}>Cancel</button>
+        </div>
+      </form>}
+    </section>
+  );
+}
+
+function References({ images, selected, set }: { images: LibraryImage[]; selected: string[]; set: (paths: string[]) => void }) {
+  const [search, setSearch] = useState("");
+  const [size, setSize] = useState(24);
+  const needle = search.toLowerCase().trim();
+  const eligible = images.filter(i => i.source !== "unsplash" && isReference(i.path));
+  const filtered = eligible.filter(i => !selected.includes(i.path) &&
+    [i.path, i.title, i.productPart, i.altText, i.description].join(" ").toLowerCase().includes(needle));
+  const visible = [...selected.map(p => eligible.find(i => i.path === p)).filter((i): i is LibraryImage => !!i),
+    ...filtered.slice(0, size)];
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold text-gray-900">Reference photos</h3>
+        <span className="text-xs text-gray-500">{selected.length} of 2 selected</span>
+      </div>
+      <input type="search" aria-label="Search reference photos" placeholder="Search by SKU, name or file" value={search}
+        className={input} onChange={e => { setSearch(e.target.value); setSize(24); }} />
+      <div className="mt-3 grid max-h-64 grid-cols-3 gap-2 overflow-y-auto p-1 sm:max-h-96">
+        {visible.map(i => {
+          const on = selected.includes(i.path);
+          const title = [i.productPart, displayName(i)].filter(Boolean).join(" · ");
+          return (
+            <button key={i.path} type="button" title={title} aria-pressed={on} disabled={!on && selected.length >= 2}
+              className={"relative min-w-0 rounded-xl p-1 text-left disabled:opacity-40 " + (on ? "bg-violet-50 ring-2 ring-violet-600" : "hover:bg-gray-100")}
+              onClick={() => set(on ? selected.filter(p => p !== i.path) : [...selected, i.path])}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={i.url} alt="" className="aspect-square w-full rounded-lg bg-gray-50 object-contain" loading="lazy" />
+              {on && <span className="absolute right-2 top-2 rounded-full bg-violet-600 p-1 text-white"><Check size={12} /></span>}
+              <span className="mt-1 block truncate text-xs text-gray-700">{title}</span>
+            </button>
+          );
+        })}
+        {!filtered.length && !selected.length && <p className="col-span-full py-5 text-gray-500">
+          {needle ? "No matching references." : "Upload a JPEG, PNG or WebP to the Image Library first."}
+        </p>}
+        {filtered.length > size && <button className={secondary + " col-span-full"} onClick={() => setSize(n => n + 36)}>Show more</button>}
+      </div>
+    </div>
+  );
+}
+
+type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; saved: (deduped: boolean) => void };
+export default function HiggsfieldStudio({ images, picked, close, saved }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [state, setState] = useState<StudioState>();
+  const [busy, setBusy] = useState("Loading connections…");
+  const [error, setError] = useState("");
+  const [account, setAccount] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [title, setTitle] = useState("");
+  const [ratio, setRatio] = useState("1:1");
+  const [photos, setPhotos] = useState<string[]>(() => {
+    const paths = [...picked].filter(isReference);
+    return paths.length <= 2 ? paths : [];
+  });
+  const [preview, setPreview] = useState<{ src: string; file: Blob }>();
+  const pending = useRef(false);
+  const active = state?.personal ?? state?.team;
+  const job = state?.job;
+  const settings = account || (!!state && !active && !job);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    let live = true;
+    dialog.showModal();
+    status().then(s => { if (live) setState(s); })
+      .catch(e => { if (live) setError(e.message); })
+      .finally(() => { if (live) setBusy(""); });
+    return () => { live = false; dialog.close(); };
+  }, []);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.src); }, [preview]);
+
+  async function perform(label: string, fn: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(label); setError("");
+    try { await fn(); } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to finish this step.");
+      try { setState(await status()); } catch { /* keep the saved request visible */ }
+    } finally {
+      pending.current = false; setBusy("");
+    }
+  }
+  function change(body: Record<string, unknown>) {
+    void perform(body.action === "connect" ? "Checking upload access…" : "Updating…", async () => {
+      setState(await status(body));
+      setAccount(false);
+    });
+  }
+  async function progress(id: string) {
+    for (let turn = 0; turn < 34; turn++) {
+      if (!ref.current?.open) return;
+      const res = await request({ action: "advance", id });
+      if (res.headers.get("content-type")?.startsWith("image/jpeg")) {
+        const file = await res.blob();
+        if (ref.current?.open) setPreview({ src: URL.createObjectURL(file), file });
+        return;
+      }
+      const { stage } = await res.json();
+      if (stage === "failed") throw new Error("Higgsfield declined or could not complete this image. Review the brief and references.");
+      setState(s => s?.job ? { ...s, job: { ...s.job, stage } } : s);
+      if (stage === "poll") {
+        setBusy("Waiting for your image…");
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      } else setBusy("Submitting your image…");
+    }
+    setError("Still processing. Use Resume to check this request again.");
+  }
+  function generate() {
+    void perform("Preparing references…", async () => {
+      const id = crypto.randomUUID();
+      const next = await status({ action: "start", id, prompt, photos, ratio, tag: active?.tag });
+      setState(next);
+      if (next.job?.id === id) await progress(id);
+    });
+  }
+  function finish(save: boolean) {
+    if (!job) return;
+    void perform(save ? "Saving to the library…" : "Closing request…", async () => {
+      if (save && preview) {
+        const name = title.trim() || "Higgsfield product photo";
+        const result = await uploadImage(preview.file, { kind: "folder", folder: "higgsfield" }, name + ".jpg",
+          { title: name, altText: "", description: "", folder: "higgsfield", shareScope: "internal" });
+        if ("error" in result) throw new Error(result.error);
+        await status({ action: "dismiss", id: job.id });
+        saved(result.deduped);
+        return;
+      }
+      setState(await status({ action: "dismiss", id: job.id }));
+      setPreview(undefined); setConfirmEnd(false);
+    });
+  }
+  return (
+    <dialog ref={ref} aria-labelledby="higgsfield-title"
+      onCancel={e => { e.preventDefault(); if (!busy || job) close(); }}
+      className="fixed inset-0 m-auto max-h-[92dvh] w-[94vw] max-w-4xl overflow-y-auto rounded-3xl border-0 bg-white p-0 text-sm text-gray-700 shadow-2xl backdrop:bg-slate-950/40">
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-100 bg-white px-5 py-4">
+        <span className="rounded-xl bg-violet-100 p-2.5 text-violet-700"><Sparkles size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 id="higgsfield-title" className="text-lg font-semibold text-gray-950">Higgsfield Studio</h2>
+          <p className="text-xs text-gray-500">Muse Image 2.0 Edit · 1K</p>
+        </div>
+        {active && !settings && !job && <button className={secondary} disabled={!!busy} onClick={() => setAccount(true)}>
+          <KeyRound size={15} /> Manage
+        </button>}
+        <button aria-label="Close Higgsfield" className="rounded-lg p-2 hover:bg-gray-100" disabled={!!busy && !job} onClick={close}><X size={19} /></button>
+      </div>
+      {busy && <p role="status" className="flex items-center justify-center gap-2 bg-violet-50 p-3 text-violet-800"><Loader2 size={16} className="animate-spin" />{busy}</p>}
+      {error && <div role="alert" className="mx-5 mt-4 rounded-xl bg-red-50 p-3 text-red-800">{error}</div>}
+      <fieldset disabled={!!busy} className="min-w-0 p-5 sm:p-6">
+        {!state ? error && <button className={secondary} onClick={() => void perform("Refreshing…", async () => setState(await status()))}>Retry</button>
+        : settings ? (
+          <div className="mx-auto max-w-xl space-y-4">
+            {active && <button className={secondary} onClick={() => { setAccount(false); setError(""); }}><ArrowLeft size={14} /> Back to studio</button>}
+            <h3 className="text-lg font-semibold text-gray-900">{active ? "Connections" : "Connect Higgsfield"}</h3>
+            {!state.ready ? <p>FMG’s secure storage needs configuration before you can connect.</p> : <>
+              <p>Use your key ID and secret from the <a className="font-medium text-violet-700 underline" href="https://console.higgsfield.ai" target="_blank" rel="noopener noreferrer">Higgsfield API console</a>.</p>
+              {(["team", "personal"] as const).map(s => <Account key={s + (state[s]?.tag ?? "") + state[s]?.limit} scope={s}
+                current={state[s]} editable={s === "personal" || state.manageTeam} onChange={change} />)}
+              <p className="text-xs text-gray-500">Limits reset at midnight UTC. Each accepted request reserves one slot, including failed or discarded images.</p>
+            </>}
+          </div>
+        ) : job ? (
+          <div className="mx-auto max-w-xl space-y-4">
+            {preview ? <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="max-h-[44dvh] w-full rounded-2xl bg-gray-50 object-contain" src={preview.src} alt="Generated product photo for review" />
+              <label className="block font-medium">Image title<input className={input} placeholder="Higgsfield product photo" maxLength={130} value={title} onChange={e => setTitle(e.target.value)} /></label>
+              <p className="text-xs leading-relaxed">Check the packaging, labels and colors. Saving adds a file to the Higgsfield folder with rep sharing off. Anyone with the file link can view it. No product or store listing changes.</p>
+            </> : <>
+              <h3 className="font-semibold text-gray-900">{scopeName(job.scope)} · {job.stage === "ready" ? "Review your photo" : "Image request"}</h3>
+              <p>You can close this window and resume from the Image Library. Review the result before the provider’s link expires.</p>
+            </>}
+            {confirmEnd ? <>
+              <p>Close this request without saving? A submitted generation may still be billed.</p>
+              <div className="flex flex-wrap gap-2"><button className={secondary} onClick={() => setConfirmEnd(false)}>Keep request</button>
+                <button className={primary} onClick={() => finish(false)}>Discard request</button></div>
+            </> : <div className="flex flex-wrap gap-2">
+              {preview ? <button className={primary} onClick={() => finish(true)}><ImagePlus size={16} /> Save to Image Library</button>
+              : <button className={primary} onClick={() => void perform("Checking request…", () => progress(job.id))}>Resume request</button>}
+              <button className={secondary} onClick={() => setConfirmEnd(true)}>Discard</button>
+            </div>}
+          </div>
+        ) : active && (
+          <div className="grid min-w-0 gap-6 md:grid-cols-2">
+            <References images={images} selected={photos} set={setPhotos} />
+            <div className="min-w-0 space-y-4">
+              <p className="text-xs font-semibold text-violet-700">{scopeName(active.scope)} · {usage(active)}</p>
+              <label className="block font-semibold">Scene and brand direction
+                <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={5} maxLength={2000} className={input + " font-normal"}
+                  placeholder="On a warm limestone counter with soft morning light and fresh eucalyptus. Leave space on the left for copy." />
+              </label>
+              <label className="block font-semibold">Aspect ratio
+                <select value={ratio} className={input + " font-normal"} onChange={e => setRatio(e.target.value)}>
+                  {ratios.map(r => <option key={r}>{r}</option>)}
+                </select>
+              </label>
+              <p className="rounded-xl bg-violet-50 p-3 text-xs leading-relaxed text-violet-950">
+                This sends the selected photos and instructions to Higgsfield for one paid image. Use only approved FMG photos. Charges can apply before review.
+              </p>
+              <button className={primary + " w-full"} disabled={!photos.length || !prompt.trim() || active.used >= active.limit || !state.ready} onClick={generate}>
+                <Sparkles size={16} /> {active.used >= active.limit ? "Daily limit reached" : "Generate with Higgsfield"}
+              </button>
+            </div>
+          </div>
+        )}
+      </fieldset>
+    </dialog>
+  );
+}

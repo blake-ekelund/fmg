@@ -19,7 +19,10 @@ import {
   Inbox,
   FolderInput,
   Merge,
+  Sparkles,
 } from "lucide-react";
+import { canGenerate } from "@/lib/images/higgsfield";
+import HiggsfieldStudio from "./HiggsfieldStudio";
 import { askForUploadBatch, endUploadBatch, uploadToFolder } from "@/lib/images/client";
 import { listImages, lastImageListing, createFolder, deleteFolder, deleteImages, mergeImages, refileImages, trackUnsplashUse } from "./api";
 import ImageDetailModal from "./ImageDetailModal";
@@ -173,6 +176,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const [missing, setMissing] = useState<Missing[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
   const [selected, setSelected] = useState<LibraryImage | null>(null);
+  const [studio, setStudio] = useState(false);
   const [visible, setVisible] = useState(BATCH);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -794,7 +798,12 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           <h1 className="text-lg font-semibold text-gray-900">Image Library</h1>
         ) : null}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {!pick && canEdit && canGenerate(profile?.access) && (
+            <button type="button" className="glass-btn" onClick={() => setStudio(true)}>
+              <Sparkles size={15} className="text-violet-600" /> Higgsfield
+            </button>
+          )}
           {!pick && !canEdit ? <ViewOnlyBadge note="Add only: you can change your own uploads" /> : null}
           {canEdit && (!folder || canNestHere) && (
             <button
@@ -1264,6 +1273,23 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
           error={mergeError}
           onClose={() => setMergeOpen(false)}
           onMerge={(keep) => void mergeSelected(keep)}
+        />
+      )}
+
+      {studio && !pick && canEdit && canGenerate(profile?.access) && (
+        <HiggsfieldStudio
+          images={images}
+          picked={picked}
+          close={() => setStudio(false)}
+          saved={(deduped) => {
+            setStudio(false);
+            stopSelecting();
+            setScope([]);
+            setMissing([]);
+            openFolder(deduped ? null : "higgsfield");
+            setNotice(deduped ? "This photo is already in the library." : "Saved to the Higgsfield folder.");
+            void load();
+          }}
         />
       )}
 

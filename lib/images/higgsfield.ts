@@ -1,0 +1,20 @@
+/** Shared wire types. Credentials and provider links never appear in this view. */
+export const ratios = ["1:1", "4:5", "9:16", "16:9", "3:2", "2:3", "4:3", "3:4", "5:4", "21:9"];
+export type Scope = "team" | "personal";
+export type Connection = { tag: string; scope: Scope; limit: number; used: number };
+export type StudioState = {
+  ready: boolean;
+  manageTeam: boolean;
+  personal: Connection | null;
+  team: Connection | null;
+  job: { id: string; stage: "prepare" | "submit" | "poll" | "ready"; scope: Scope } | null;
+};
+
+export const managesTeam = (role?: string | null) => role === "owner" || role === "admin";
+export const canGenerate = (role?: string | null) => managesTeam(role) || role === "marketing";
+export function isReference(path: string) {
+  const key = path.replace(/^media-kit:/, "");
+  return key.length > 0 && key.length <= 480 && !/[\\:%?#\x00-\x1f]/.test(key)
+    && !key.split("/").some((p) => !p || p === "." || p === "..")
+    && /\.(?:png|webp|jpe?g)$/i.test(key);
+}
