@@ -10,6 +10,9 @@ import type { LibraryImage } from "@/components/image-library/types";
 import { block, blocksFor, blockNames, limits, slideFor, type Block, type Design } from "@/lib/studio/design";
 import { message } from "./api";
 import GeneratedPhotos from "./GeneratedPhotos";
+import { masthead, palette } from "@/lib/studio/email";
+import { knownLogoSize } from "@/lib/email/brandLogo";
+import { EmailPreview } from "./EmailPreview";
 import s from "./studio.module.css";
 
 export function Library({ reference, choose, close }: {
@@ -67,9 +70,21 @@ function Slide({ design, i }: { design: Design; i: number }) {
 
 function Content({ design, index }: { design: Design; index: number }) {
   const b = design.blocks[index];
-  const colors = SLIDE_THEMES[design.brand].tones[b.tone];
+  const email = design.kind === "email";
+  const p = palette(design.brand,b.tone);
+  const colors = email ? p : SLIDE_THEMES[design.brand].tones[b.tone];
   const style = { textAlign: b.align, color: colors.ink, background: colors.bg };
-  const cta = (label: string) => <span className={s.cta} style={{ background: colors.accent, color: colors.onAccent }}>{label || "Button label"}</span>;
+  const cta = (label: string) => <span className={s.cta} style={{ background: colors.accent, color: colors.onAccent, borderRadius:email?p.radius:undefined }}>{label || "Button label"}</span>;
+  if (b.type === "hero" || b.type === "spotlight") {
+    const split = b.type === "spotlight";
+    return <div className={split ? s.section : s.intro} style={{...style, textAlign:split?"left":b.align,flexDirection:b.align==="right"?"row-reverse":"row"}}>
+      {(split || b.image) && <Photo b={b}/>}
+      <div>{b.kicker && <small style={{color:p.small}}>{b.kicker.toUpperCase()}</small>}
+        <h3 style={{fontSize:split ? 26 : 36}}>{b.text || "Your headline"}</h3>
+        {b.detail && <p>{b.detail}</p>}{b.label && cta(b.label)}
+      </div>
+    </div>;
+  }
   if (b.type === "slide") return <Slide design={design} i={index}/>;
   if (b.type === "image" || b.type === "reference") return <Photo b={b} ratio={b.type === "reference" ? design.ratio : undefined}/>;
   if (b.type === "divider") return <div className={s.line}><hr/></div>;
@@ -91,6 +106,9 @@ export type Editing = {
 export default function Canvas({ design: d, selected, select, edit, locked, library, children }: Editing & { children?: ReactNode }) {
   const [drag, setDrag] = useState<number>();
   const [typing, setTyping] = useState<number>();
+  const [preview, toggle] = useState(false);
+  const logo = masthead(d.brand);
+  const footer = palette(d.brand,"dark");
   const single = d.kind === "social" || d.kind === "image";
   const full = d.blocks.length >= limits[d.kind];
   const theme = SLIDE_THEMES[d.brand];
@@ -117,10 +135,15 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
   const options = blocksFor[d.kind];
   return <>
     <SlideFonts/>
+    {d.kind==="email" && <div className={s.tabs}>
+      <button aria-pressed={!preview} onClick={()=>toggle(false)}>Canvas</button>
+      <button aria-pressed={preview} onClick={()=>toggle(true)}>Email preview</button>
+    </div>}
+    {d.kind==="email" && preview ? <EmailPreview design={d}/> : <>
     {!locked && d.kind !== "website" && <div className={s.toolbar}>
       {options.map(type => <button key={type} disabled={full} onClick={() => {
         if (type === "reference" || type === "image") library(-1);
-        else add(block(type));
+        else add(block(type, type==="hero" ? {align:"center"} : type==="spotlight" ? {tone:"tint"} : {}));
       }}><Plus size={14}/>{blockNames[type]}</button>)}
       {active && <div className={s.tools}>
         <button aria-label="Move earlier" title="Move earlier" disabled={!selected} onClick={() => move(selected, selected - 1)}><ArrowUp size={16}/></button>
@@ -134,8 +157,10 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
     <div className={s.stage}>
       {single && d.blocks.length > 0 && <div className={s.tabs}>{d.blocks.map((b, i) =>
         <button key={i} aria-pressed={i === selected} onClick={() => select(i)}>{blockNames[b.type]} {i + 1}</button>)}</div>}
-      <div className={s.paper} data-format={d.kind} style={{ color: theme.tones.light.ink, fontFamily: theme.bodyFont }}>
-        {d.kind === "email" && <div className={s.wordmark}>{theme.wordmark}</div>}
+      <div className={s.paper} data-format={d.kind} data-brand={d.brand} style={{ color: theme.tones.light.ink, fontFamily: d.kind==="email"?"Arial,sans-serif":theme.bodyFont }}>
+        {d.kind === "email" && <div className={s.wordmark} style={{background:logo.bg,color:logo.ink}}>
+          <img src={logo.url} width={knownLogoSize(logo.url)?.w} style={{maxWidth:"100%",margin:"auto"}} alt={logo.name}/>
+        </div>}
         {d.kind === "blog" && <header><small>{theme.wordmark}</small><h3>{d.headline || "Article title"}</h3><p>{d.copy || "Introduction"}</p></header>}
         {d.kind === "website" && <div className={s.wordmark}>{theme.site} / {d.page}</div>}
         {d.blocks.map((b, i) => single && i !== selected ? null : !locked && typing === i && selected === i ?
@@ -165,9 +190,11 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
           </div>)}
         {!d.blocks.length && (d.kind === "image" ? <button className={s.placeholder} disabled={locked} onClick={() => library(-1)}>
           <ImagePlus size={32}/> Choose a reference photo</button> : <p className={s.empty}>Add a block above to begin.</p>)}
+        {d.kind === "email" && <div style={{background:footer.bg,color:footer.ink,textAlign:"center",fontSize:13,padding:24}}>You’re receiving emails from {logo.name}. <u>Unsubscribe</u></div>}
       </div>
       {single && d.copy && <div className={s.below}>{d.copy}</div>}
       {children}
     </div>
+    </>}
   </>;
 }

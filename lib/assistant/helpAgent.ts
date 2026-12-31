@@ -7,6 +7,8 @@ import { withToolRules } from "./toolRules";
 import { canOpenPath } from "@/components/navConfig";
 import { brainReference } from "./brain";
 import { listConversations } from "./sageMemory";
+import { EmailStream, type EmailEvent } from "@/lib/studio/emailStream";
+import { emailSkill } from "@/lib/studio/emailSkill";
 
 /**
  * Sage — the in-app assistant. Explains how to use the FMG portal (grounded in
@@ -35,6 +37,7 @@ export type HelpChatMessage = { role: "user" | "assistant"; content: string };
 
 /** What the route streams to the widget, one JSON object per line. */
 export type HelpEvent =
+  | EmailEvent
   | { t: "text"; v: string }
   | { t: "status"; v: string }
   /** Sent last: the usage-log id for this answer, so the widget can attach a thumbs up / down. */
@@ -252,6 +255,10 @@ export async function* streamHelpAnswer(
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
+  const hasStudio = tools.some(t=>t.def.name === "studio");
+  const studio = /^\/studio(?:\/|$)/.test(pathname) && hasStudio;
+  const studioRequest = hasStudio && /\bstudio\b/i.test(history.at(-1)?.content ?? "");
+  if (studio || studioRequest) system.push({type:"text",text:emailSkill});
   if (guidance) system.push({ type: "text", text: guidance });
   if (ctx.direct) system.push({type:"text",text:directInstructions});
   const canSeeHere = here && guideForRole(ctx.role).some((g) => g.path === here.path);
@@ -266,15 +273,25 @@ export async function* streamHelpAnswer(
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const stream = client.messages.stream({
       model: MODEL,
-      max_tokens: 4096,
-      output_config: { effort: "low" },
+      max_tokens: studio || studioRequest ? 8192 : 4096,
+      output_config: { effort: studio || studioRequest ? "medium" : "low" },
       system,
       tools: tools.map((t) => t.def),
       messages,
     });
 
     let wroteText = false;
+    const previews = new Map<number, EmailStream>();
     for await (const event of stream) {
+      if (studio && event.type === "content_block_start" && event.content_block.type === "tool_use" && event.content_block.name === "studio") {
+        previews.set(event.index,new EmailStream());
+      }
+      if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
+        const reader = previews.get(event.index);
+        if (reader) for (const design of reader.push(event.delta.partial_json)) {
+          yield {t:"studio-email",v:{step:"preview",design}};
+        }
+      }
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         wroteText = true;
         yield { t: "text", v: event.delta.text };
@@ -300,6 +317,8 @@ export async function* streamHelpAnswer(
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of response.content) {
       if (block.type !== "tool_use") continue;
+      if (studio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
+        yield {t:"studio-email",v:{step:"lookup"}};
       yield { t: "status", v: toolStatus(tools, block.name) };
       const out = await runHelpTool(tools, block.name, (block.input ?? {}) as Record<string, unknown>, ctx);
       if (ctx.usage) {

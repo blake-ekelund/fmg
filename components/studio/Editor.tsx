@@ -8,7 +8,7 @@ import PageMeta from "@/components/PageMeta";
 import HiggsfieldStudio from "@/components/image-library/HiggsfieldStudio";
 import { listImages } from "@/components/image-library/api";
 import type { LibraryImage } from "@/components/image-library/types";
-import { actions, block, brands, formats, kinds, stages, starter, reviewProblem, StudioError,
+import { actions, block, brands, formats, kinds, stages, stored, starter, reviewProblem, StudioError,
   type Action, type Brand, type Design, type Kind, type RecordView, type Version } from "@/lib/studio/design";
 import { message, studio } from "./api";
 import Canvas, { Library } from "./Canvas";
@@ -42,7 +42,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const activeId = current?.id ?? id;
   const stage = current?.stage ?? "draft";
   const dirty = current ? JSON.stringify(current.design) !== JSON.stringify(draft) : past.length > 0;
-  const frozen = stage === "approved" || stage === "review";
+  const frozen = stored(stage) || stage === "approved" || stage === "review";
   const locked = !!preview || busy || refreshing || frozen;
   const design = preview?.design ?? draft;
   const selected = Math.max(0, Math.min(index, design.blocks.length - 1));
@@ -148,7 +148,9 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       </>}
       <button className={s.icon} aria-label="Version history" title="Version history" disabled={!view} aria-pressed={history} onClick={() => { show(!history); compare(undefined); }}><History size={17}/></button>
       {!frozen && <button className={s.primary} disabled={locked || (!dirty && !!current)} onClick={() => void run(async () => { await save("save"); })}>Save draft</button>}
-      {!preview && <button className={frozen ? s.primary : s.secondary}
+      {stored(stage) && !preview && <button className={s.primary} disabled={busy || refreshing}
+        onClick={() => void run(async () => { await save("restore"); })}>Restore as draft</button>}
+      {!preview && !stored(stage) && <button className={frozen ? s.primary : s.secondary}
         onClick={() => { review.current?.scrollIntoView({block:"center"}); review.current?.focus({preventScroll:true}); }}>
         {stage === "approved" ? "Next steps" : "Review"} <ArrowRight size={15}/>
       </button>}
@@ -176,7 +178,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         <Canvas {...editing}/>
       </div>
       <aside className={s.panel}>
-        {!preview && <>
+        {!preview && !stored(stage) && <>
           {stage === "changes" && changeNote && <p className={s.feedback}><strong>{changeNote.actor} requested changes</strong>{changeNote.note}</p>}
           {stage === "review" && current?.note && <p className={s.feedback}><strong>{current.actor} wrote</strong>{current.note}</p>}
           <form className={s.ask} onSubmit={e => {e.preventDefault(); askSage();}}>
@@ -198,7 +200,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           </select> : <small>{brands[design.brand]}</small>}
         </div>
         <Inspector {...editing}/>
-        {dIsImage && !preview && <>
+        {dIsImage && !preview && !stored(stage) && <>
           <button className={s.secondary} disabled={busy || !design.blocks.length || !design.copy.trim()}
             onClick={() => void run(async () => {
               const { images } = await listImages();
@@ -209,7 +211,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           <Link href="/marketing/ai-images" target="_blank" className={s.textLink}>Review generated photos</Link>
           <p className={s.muted}>Approval covers the brief. Choose AI Images in any Studio photo picker to review and use a result.</p>
         </>}
-        {!preview && <section className={s.review} ref={review} tabIndex={-1}>
+        {!preview && !stored(stage) && <section className={s.review} ref={review} tabIndex={-1}>
           <h3>Review</h3>
           {stage !== "approved" && (!frozen || reviewer) && <Text label="Note for the team" rows={2} max={1500} value={note} change={comment}/>}
           {!frozen && <>

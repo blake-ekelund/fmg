@@ -2,32 +2,15 @@ import { supabaseServer as db } from "@/lib/supabaseServer";
 import { normalizeBlogBlocks } from "@/lib/blog/normalize";
 import { renderBlogBlocks } from "@/lib/blog/render";
 import { slugify } from "@/lib/blogPosts";
-import { SLIDE_THEMES } from "@/lib/social/theme";
+import { emailBlocks } from "./email";
+export { emailBlocks };
 import { designFields } from "@/lib/social/server";
-import type { EmailBlock } from "@/components/templates/types";
 import { slideFor, StudioError, type Design } from "./design";
 import { readVersion } from "./store";
 import { transferWebsite } from "./website";
 
 function html(s: string) {
   return "<p>" + s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>") + "</p>";
-}
-
-export function emailBlocks(d: Design): EmailBlock[] {
-  const theme = SLIDE_THEMES[d.brand];
-  const url = (href: string) => href.startsWith("/") ? "https://" + theme.site + href : href;
-  const rows = d.blocks.map((b, i): EmailBlock => {
-    const id = "b" + i;
-    const colors = theme.tones[b.tone];
-    switch (b.type) {
-      case "image": return { id, type: "image", src: b.image, alt: b.alt, width: "full", align: b.align, linkUrl: url(b.href), borderRadius: 0, padding: 0 };
-      case "divider": return { id, type: "divider", color: colors.accent, thickness: 1, style: "solid", padding: 18 };
-      case "button": return { id, type: "button", text: b.text, url: url(b.href), bgColor: colors.accent, textColor: colors.onAccent, align: b.align, borderRadius: 6, fontSize: 16, padding: 18 };
-      default: return { id, type: "text", html: html(b.text), textAlign: b.align, textColor: colors.ink, bgColor: colors.bg,
-        fontSize: b.type === "heading" ? 34 : 17, fontFamily: b.type === "heading" && d.brand === "NI" ? "serif" : "sans", padding: 18 };
-    }
-  });
-  return [{ id: "brand", type: "header", logoUrl: "", companyName: theme.wordmark, bgColor: "#ffffff", textColor: theme.tones.light.ink, fontSize: 16, padding: 20 }, ...rows];
 }
 
 export function blogBlocks(d: Design) {

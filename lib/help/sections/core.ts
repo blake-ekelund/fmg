@@ -14,6 +14,12 @@ export const coreGuide: GuideEntry[] = [
 ## Start a design
 Choose Natural Inspirations or Sassy+Co, select a format, describe the job and choose **Create with Sage**. Include the audience, real offer, product and desired result. Ask Sage to adapt a design to another format to get a separate draft. To start by hand, pick a tile under **Start from scratch**.
 
+## Build an email
+Sage looks up product photos and verified shop links. The preview appears as Sage builds the email. You can minimize it, switch to a phone view or open the saved draft. A preview alone is temporary. Check the subject, scent, size, alt text and destination before requesting review. On the canvas add a **Hero** for an opening line or a **Product spotlight** to pair a real photo with a description and button. **Email preview** uses the Templates renderer. Owners can tailor email art direction and copy in Brain under Skills.
+
+## Team designs
+Right-click a card, press Shift+F10 or use its three-dot button to duplicate, copy a link, request review, archive or delete. Archived designs and Trash are separate from All. Restore either as a draft. These actions affect the shared Studio design and leave published copies alone. For approved work, **Publish…** opens the appropriate editor for confirmation. Use **Open in Templates…** for emails.
+
 ## Edit together
 Select a block on the canvas and edit its fields. Reorder blocks by dragging or with the arrows. Use **Save draft** before leaving. **Ask Sage** saves the design first and sends the selected block and design ID. Sage reads the current version and leaves a new editable draft. **Version history** shows edits and feedback. Use an older version as your draft to restore it, then save. If someone saved first, save your changes as a copy or load the latest version.
 

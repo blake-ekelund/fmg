@@ -1,7 +1,11 @@
 import type { HelpTool } from "@/lib/assistant/helpTools";
-import { blocksFor, brands, choice, field, kinds, layouts, object, stages, tones, aligns, StudioError, type Brand } from "./design";
+import { blocksFor, brands, choice, field, kinds, layouts, object, parseDesign, stages, stored, tones, aligns, StudioError, type Brand } from "./design";
 import { checkAccess, listDesigns, recordView, validId, writeDesign } from "./store";
 import { pages, websiteSource } from "./website";
+import { checkProductEmail, studioProducts, type ProductMatch } from "./products";
+
+// Keys are distinct per assistant request. Never reuse one user's lookup in another turn.
+const lookups = new WeakMap<object, Map<Brand,ProductMatch[]>>();
 
 const string = { type: "string" };
 const brandNames = Object.keys(brands) as Brand[];
@@ -28,22 +32,35 @@ export const studioTool: HelpTool = {
     description: [
       "Shared visual designs for Brooke and the team. Use when in Studio or when asked for Studio work. Draft only. Never approve, submit, send, generate paid images or publish.",
       "list for recent designs (optional query and stage). read by id for full design, revision and feedback. create one design per format with name, kind, brand, brief, content and blocks. revise requires id, latest revision and only changed design fields. If changing blocks pass the full ordered list. Keep the rest intact. Locked designs need a person to reopen. On conflict read again and ask before overwriting.",
-      "Email headline=subject copy=preheader. Blog headline=title copy=intro. Both use ordered heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from find_images in image, alt for description. Email supports tone and align.",
+      "Email headline=subject copy=preheader. Call products with brand, audience, products (1-5 product names or part numbers) for existing front photos in url, optional same-SKU additional photos and shop.href verified by SKU when available. For product emails pair a short hero with a spotlight containing the matching front photo. Both accept kicker, text (headline), detail, label (button), href, image, alt, tone and align. Hero photo optional. Spotlight image required, align sets photo side. Brand logo and unsubscribe footer are automatic. Blog headline=title copy=intro. Both also use heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from products or find_images.",
       "Social copy=caption. 1–10 slide blocks with layout, tone, kicker, text=headline (140 chars), detail=body, label=price/CTA/attribution. Use cover, product or photo for an image. Image copy=Higgsfield scene prompt, ratio e.g. 4:5, 1–10 reference blocks with image URLs.",
       "Website: call pages with brand then page with brand and page slug for current sections. Set design.page, base from result and target section id (empty for new). One block: NI statement (kicker, text, detail), Sassy banner (kicker, text, label, href, tone), or either brand feature (banner fields plus detail, image, alt and align left/right). Never change page version on an old design without review.",
     ].join(" "),
     input_schema: {
       type: "object", required: ["action"],
-      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page"] },
+      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page", "products"] },
+        products: {type:"array", items:string, minItems:1, maxItems:5},
+        audience: {type:"string",enum:["d2c","wholesale","both"]},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
         design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
     },
   },
   async run(input, ctx) {
     checkAccess(ctx.role);
+    if (input.action === "products") {
+      if (!Array.isArray(input.products) || !input.products.length || input.products.length > 5)
+        throw new StudioError("Give one to five product names or SKUs.");
+      const selected = choice(input.brand,brandNames);
+      const result = await studioProducts(input.products.map(n=>field(n,120,"Product")),selected,
+        choice(input.audience ?? "d2c", ["d2c","wholesale","both"] as const));
+      const matches = lookups.get(ctx) ?? new Map<Brand,ProductMatch[]>();
+      matches.set(selected,[...(matches.get(selected) ?? []),...result.found]);
+      lookups.set(ctx,matches);
+      return {result};
+    }
     if (input.action === "list") {
       const query = field(input.query, 120, "Search").toLowerCase();
-      return { result: (await listDesigns()).filter(d => (!input.stage || input.stage === d.stage) &&
+      return { result: (await listDesigns()).filter(d => (input.stage ? input.stage === d.stage : !stored(d.stage)) &&
         [d.name, d.kind, d.brand, d.excerpt].join(" ").toLowerCase().includes(query)).slice(0, 30)
         .map(({ id, name, kind, brand, stage, revision }) => ({ id, name, kind, brand, stage, revision })) };
     }
@@ -57,6 +74,10 @@ export const studioTool: HelpTool = {
       return { result: { ...current, notes: history.filter(h => h.note).slice(0, 5).map(h => ({ revision: h.revision, actor: h.actor, note: h.note })) } };
     }
     if (input.action !== "create" && input.action !== "revise") throw new StudioError("Choose a Studio action.");
+    if (input.action === "create" && object(input.design).kind === "email") {
+      const d = parseDesign(input.design);
+      checkProductEmail(d,lookups.get(ctx)?.get(d.brand) ?? []);
+    }
     const version = await writeDesign({
       action: "save", id: input.action === "create" ? undefined : validId(id),
       revision: input.revision, design: object(input.design), note: input.note,

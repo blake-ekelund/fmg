@@ -61,6 +61,24 @@ Help retail buyers put together a gift display that makes different personalitie
     link: "/marketing/plan",
   },
   {
+    id: "email-design", section: "Skills", title: "Email art direction",
+    question: "Which emails should Sage use as design references for each brand? What should a reader notice first?",
+    starter: `Design one clear path from the subject to the product to one action. Give the first screen a short headline and a recognizable product. Pair the front photo with its exact name, scent and size. Add a second image only when it shows the same product in use and adds something new.
+
+For Natural Inspirations, give a light background room to breathe. Use a spruce wordmark, serif headlines and soft botanical color. For Sassy + Co, try a bolder line in sans serif with blush and a single punch of pink.
+
+Keep words editable and readable with images blocked. Check the desktop and phone layouts, photo labels, link destination, alt text and unsubscribe footer before review.`,
+    link: "/studio",
+  },
+  {
+    id: "email-writing", section: "Skills", title: "Email copy and merchandising",
+    question: "How should an email sound to a shopper or a retail buyer? Add examples of openings and buttons you like.",
+    starter: `Give the reader a reason to open the email and then a new detail in the preview line. Lead with a moment they recognize. For a hand crème, try “After the last dish is dry” followed by a line about keeping a tube by the sink. Choose a concrete button such as “Shop hand crème”.
+
+Write to shoppers about the occasion, scent and format. For wholesale, speak to assortment, display or replenishment. Verify the product, fragrance, size, audience price, offer terms and URL. A fragrance name alone cannot support an ingredient or performance claim. Omit unsupported details and tell the reviewer what needs checking.`,
+    link: "/studio",
+  },
+  {
     id: "photo", section: "Skills", title: "Higgsfield photography",
     question: "What must every product photo get right before we would use it?",
     starter: `Identify the hero product from the main reference. Use the other photos for label details, angles or styling. Write a clear title and scene with light, camera angle, surface, prop, crop and room for copy.

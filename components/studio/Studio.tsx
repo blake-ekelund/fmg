@@ -7,9 +7,11 @@ import { useUser } from "@/components/UserContext";
 import { canOpenPath } from "@/components/navConfig";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import PageMeta from "@/components/PageMeta";
-import { brands, formats, kinds, stages, type Brand, type Card, type Kind, type Stage } from "@/lib/studio/design";
+import { brands, formats, kinds, stages, stored, type Brand, type Card, type Kind, type Stage } from "@/lib/studio/design";
+import DesignMenu, { type Placement } from "./DesignMenu";
 import { message, studio } from "./api";
 import Editor from "./Editor";
+import LiveEmail from "./EmailPreview";
 import s from "./studio.module.css";
 
 const icons = { email: Mail, social: LayoutPanelTop, image: ImagePlus, website: PanelsTopLeft, blog: Newspaper };
@@ -73,6 +75,8 @@ function Home() {
   const [query, search] = useState("");
   const [stage, filter] = useState<Stage | "">("");
   const [cards, setCards] = useState<Card[]>();
+  const [menu, open] = useState<Placement>();
+  const [notice, notify] = useState("");
   const [error, setError] = useState("");
   const [tick, reload] = useState(0);
   useEffect(() => {
@@ -90,7 +94,7 @@ function Home() {
       .catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [tick]);
-  const rows = (cards || []).filter(c => (!stage || stage === c.stage) &&
+  const rows = (cards || []).filter(c => (stage ? stage === c.stage : !stored(c.stage)) &&
     [c.name, c.actor, formats[c.kind], brands[c.brand], c.brand, c.excerpt].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <div className={s.home}>
     <PageMeta description="Create with Sage and review designs with your team." />
@@ -129,15 +133,27 @@ function Home() {
       <button className={s.icon} aria-label="Refresh designs" onClick={() => reload(n => n + 1)}><RefreshCw size={16}/></button>
     </div>
     <div className={s.tabs}>
-      {(["", "review", "changes", "draft", "approved"] as const).map(key => <button key={key} aria-pressed={stage === key} onClick={() => filter(key)}>
-        {key ? stages[key] : "All"} {cards && <span>{cards.filter(c => !key || c.stage === key).length}</span>}
+      {(["", "review", "changes", "draft", "approved", "archived", "trash"] as const).map(key => <button key={key} aria-pressed={stage === key} onClick={() => { filter(key); notify(""); }}>
+        {key ? stages[key] : "All"} {cards && <span>{cards.filter(c => key ? c.stage === key : !stored(c.stage)).length}</span>}
       </button>)}
     </div>
+    {menu && <DesignMenu {...menu} close={msg => { open(undefined); if (msg) { notify(msg); reload(n => n+1); } }}/>}
+    {notice && <p role="status" className={s.notice}>{notice}<button aria-label="Dismiss" onClick={() => notify("")}>×</button></p>}
     {error && <p className={s.error} role="alert">{error} <button onClick={() => reload(n => n + 1)}>Retry</button></p>}
     {!error && !cards && <p className={s.empty}>Loading designs…</p>}
     {cards && !rows.length && <p className={s.empty}>{stage || query ? "No designs match this view." : "Your first saved design will appear here."}</p>}
     <div className={s.cards}>
-      {rows.map(c => <Link href={"/studio/" + c.id} key={c.id} prefetch={false}>
+      {rows.map(c => <article key={c.id} onContextMenu={e => {
+        e.preventDefault();
+        open({card:c, x:e.clientX, y:e.clientY});
+      }} onKeyDown={e => {
+        if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          open({card:c,x:rect.left+12,y:rect.top+12});
+        }
+      }}>
+        <Link href={"/studio/" + c.id} prefetch={false}>
         <div className={s.art} data-kind={c.kind}>
           {c.cover ? <img src={c.cover} alt="" loading="lazy"/> : c.excerpt ? <strong>{c.excerpt}</strong> : <Cover kind={c.kind}/>}
           <span className={s.status} data-stage={c.stage}>{c.stage === "approved" && <Check size={14}/>}{stages[c.stage]}</span>
@@ -147,7 +163,12 @@ function Home() {
           <h3>{c.name}</h3>
           <small>{c.sage ? "Sage for " : ""}{c.actor} · {new Date(c.at).toLocaleDateString(undefined, {month:"short",day:"numeric"})}</small>
         </div>
-      </Link>)}
+        </Link>
+        <button className={s.more} aria-label={"Actions for " + c.name} aria-haspopup="dialog" onClick={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          open({card:c, x:rect.right-216, y:rect.bottom+4});
+        }}>•••</button>
+      </article>)}
     </div>
   </div>;
 }
@@ -156,6 +177,7 @@ export default function Studio({ id, kind = "email", brand = "NI" }: { id?: stri
   const { profile, viewingAs } = useUser();
   if (viewingAs || !canOpenPath(profile?.access ?? null, "/studio")) return <p className="p-6">Use your own Studio account to create and review designs.</p>;
   return <div className={s.studio}>
+    <LiveEmail/>
     {id ? <Editor id={id} kind={kind} brand={brand} reviewer={profile?.access === "owner" || profile?.access === "admin"}/> : <Home/>}
   </div>;
 }

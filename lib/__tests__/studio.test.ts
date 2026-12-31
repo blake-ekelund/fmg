@@ -63,6 +63,24 @@ describe("Studio in parallel with existing tools", () => {
 });
 
 describe("Versioned Studio review", () => {
+  it("archives and trashes through versioned actions, restores as draft and never resurrects approval",async()=>{
+    const saved = await writeDesign({action:"save",design:email},person);
+    const {id} = saved;
+    await writeDesign({id,revision:1,action:"submit"},person);
+    await writeDesign({id,revision:2,action:"approve"},admin);
+    await writeDesign({id,revision:3,action:"archive",design:{name:"forged"}},person);
+    expect(latest).toMatchObject({stage:"archived",revision:4,design:email});
+    expect((await api({id,revision:4,action:"transfer"})).status).toBe(409);
+    expect((await api({id,revision:3,action:"trash"})).status).toBe(409);
+    expect((await api({id,revision:4,action:"save",design:email})).status).toBe(409);
+    await writeDesign({id,revision:4,action:"trash"},person);
+    expect(latest!.stage).toBe("trash");
+    expect((await api({id,revision:5,action:"submit"})).status).toBe(409);
+    await writeDesign({id,revision:5,action:"restore"},person);
+    expect(latest).toMatchObject({stage:"draft",revision:6,design:email});
+    for(const a of ["archive","trash","restore"] as const)
+      expect(()=>nextStage("draft",a,"owner",true,"")).toThrow();
+  });
   it("keeps the same draft between Sage and the person, rejects stale revisions, and records the real user", async()=>{
     const result = await studioTool.run({action:"create",design:email},ctx);
     const id = latest!.id;

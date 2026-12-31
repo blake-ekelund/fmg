@@ -63,7 +63,8 @@ function Website({ d, edit }: { d: Design; edit: Editing["edit"] }) {
 export default function Inspector({ design: d, selected, edit, library, locked }: Editing) {
   const b = d.blocks[selected];
   const email = d.kind === "email", blog = d.kind === "blog", web = d.kind === "website", social = d.kind === "social";
-  const hasPhoto = b && (["image", "reference", "feature"].includes(b.type) || (social && ["photo", "cover", "product"].includes(b.layout)));
+  const panel = b && ["hero", "spotlight"].includes(b.type);
+  const hasPhoto = b && (panel || ["image", "reference", "feature"].includes(b.type) || (social && ["photo", "cover", "product"].includes(b.layout)));
   const update = (patch: Partial<Block>) => edit({ blocks: d.blocks.map((v, i) => i === selected ? { ...v, ...patch } : v) });
   return <fieldset disabled={locked} className={s.inspector}>
     {web && <Website d={d} edit={edit}/>}
@@ -82,26 +83,27 @@ export default function Inspector({ design: d, selected, edit, library, locked }
     {b && <>
       <h3>{blockNames[b.type]} {d.blocks.length > 1 && <small> · {selected+1} of {d.blocks.length}</small>}</h3>
       {social && <Options label="Layout" options={layouts} value={b.layout} change={layout => update({layout})}/>}
-      {(web || (social && b.layout !== "photo")) && <Text label="Eyebrow" value={b.kicker} change={kicker => update({kicker})} max={web && b.type !== "statement" ? 40 : 60}/>}
+      {(panel || web || (social && b.layout !== "photo")) && <Text label="Eyebrow" value={b.kicker} change={kicker => update({kicker})} max={web && b.type !== "statement" ? 40 : 60}/>}
       {!["reference", "image", "divider"].includes(b.type) && <Text
         label={b.type === "button" ? "Button label" : b.type === "text" ? "Body" : "Headline"}
         value={b.text} change={text => update({text})} rows={b.type === "text" ? 6 : 2}
-        max={social ? 140 : web ? b.type === "feature" ? 100 : 160 : b.type === "button" ? 80 : b.type === "heading" ? 300 : 6000}/>}
-      {((social && !["quote","photo"].includes(b.layout)) || b.type === "feature" || b.type === "statement") &&
+        max={panel ? 100 : social ? 140 : web ? b.type === "feature" ? 100 : 160 : b.type === "button" ? 80 : b.type === "heading" ? 300 : 6000}/>}
+      {(panel || (social && !["quote","photo"].includes(b.layout)) || b.type === "feature" || b.type === "statement") &&
         <Text label="Supporting text" value={b.detail} change={detail => update({detail})} rows={3} max={b.type === "statement" ? 600 : web ? 1200 : 400}/>}
-      {((web && b.type !== "statement") || (social && ["quote", "product", "cta"].includes(b.layout))) && <Text
-        label={web ? "Button label" : b.layout === "quote" ? "Attribution" : b.layout === "product" ? "Price" : "Call to action"}
+      {(panel || (web && b.type !== "statement") || (social && ["quote", "product", "cta"].includes(b.layout))) && <Text
+        label={panel || web ? "Button label" : b.layout === "quote" ? "Attribution" : b.layout === "product" ? "Price" : "Call to action"}
         value={b.label} change={label => update({label})} max={web ? 40 : 80}/>}
-      {(b.type === "button" || (web && b.type !== "statement") || (email && b.type === "image")) &&
+      {(panel || b.type === "button" || (web && b.type !== "statement") || (email && b.type === "image")) &&
         <Text label="Link" placeholder="https://… or /shop" value={b.href} change={href => update({href})} max={500}/>}
       {hasPhoto && <>
         <button className={s.secondary} onClick={() => library(selected)}><ImagePlus size={16}/>{b.image ? "Replace photo" : "Choose a photo"}</button>
-        {(b.type === "image" || b.type === "feature") && <Text label="Alt text" value={b.alt} change={alt => update({alt})} max={200}/>}
+        {b.type==="hero" && b.image && <button className={s.secondary} onClick={()=>update({image:"",alt:""})}>Remove photo</button>}
+        {(panel || b.type === "image" || b.type === "feature") && <Text label="Alt text" value={b.alt} change={alt => update({alt})} max={200}/>}
       </>}
       <div className={s.row}>
         {((web && b.type !== "statement") || social || (email && b.type !== "image")) && <Options label="Tone" options={tones} value={b.tone} change={tone => update({tone})}/>}
-        {email && !["image","divider"].includes(b.type) && <Options label="Alignment" options={aligns} value={b.align} change={align => update({align})}/>}
-        {b.type === "feature" && <Options label="Image side" options={["left","right"] as const} value={b.align === "right" ? "right" : "left"} change={align => update({align})}/>}
+        {email && !["image","divider","spotlight"].includes(b.type) && <Options label="Alignment" options={aligns} value={b.align} change={align => update({align})}/>}
+        {(b.type === "feature" || b.type === "spotlight") && <Options label="Image side" options={["left","right"] as const} value={b.align === "right" ? "right" : "left"} change={align => update({align})}/>}
       </div>
     </>}
     <details><summary>Creative brief</summary><Text label="Notes for Sage and the team" value={d.brief} change={brief => edit({ brief })} rows={4} max={4000}/></details>

@@ -8,17 +8,19 @@ export type Kind = keyof typeof formats;
 export const kinds = Object.keys(formats) as Kind[];
 export const brands = { NI: "Natural Inspirations", Sassy: "Sassy+Co" };
 export type Brand = keyof typeof brands;
-export const stages = { draft: "Draft", review: "In review", changes: "Changes requested", approved: "Approved" };
+export const stages = { draft: "Draft", review: "In review", changes: "Changes requested", approved: "Approved", archived: "Archived", trash: "Trash" };
 export type Stage = keyof typeof stages;
-export const actions = { save: "Saved draft", submit: "Requested review", approve: "Approved", changes: "Requested changes", reopen: "Reopened draft" };
+export const stored = (stage: Stage) => stage === "archived" || stage === "trash";
+export const actions = { save: "Saved draft", submit: "Requested review", approve: "Approved", changes: "Requested changes", reopen: "Reopened draft", archive: "Archived", trash: "Moved to Trash", restore: "Restored as draft" };
 export type Action = keyof typeof actions;
 export const blockNames = {
+  hero: "Hero", spotlight: "Product spotlight",
   heading: "Heading", text: "Text", image: "Photo", button: "Button", divider: "Divider",
   slide: "Slide", reference: "Reference", banner: "Banner", statement: "Statement", feature: "Image + text",
 };
 export type BlockType = keyof typeof blockNames;
 export const blocksFor: Record<Kind, BlockType[]> = {
-  email: ["heading", "text", "image", "button", "divider"],
+  email: ["hero", "spotlight", "heading", "text", "image", "button", "divider"],
   blog: ["heading", "text", "image", "button", "divider"],
   image: ["reference"], social: ["slide"], website: ["banner", "statement", "feature"],
 };
@@ -129,8 +131,9 @@ export function parseDesign(input: unknown): Design {
     const b = object(value);
     const type = choice(b.type, blocksFor[kind]);
     const web = kind === "website";
+    const panel = type === "hero" || type === "spotlight";
     return block(type, {
-      text: field(b.text, type === "slide" ? 140 : type === "button" ? 80 : type === "heading" ? 300 : type === "banner" || type === "statement" ? 160 : web ? 100 : 6000, "Block text"),
+      text: field(b.text, panel ? 100 : type === "slide" ? 140 : type === "button" ? 80 : type === "heading" ? 300 : type === "banner" || type === "statement" ? 160 : web ? 100 : 6000, "Block text"),
       detail: field(b.detail, type === "statement" ? 600 : web ? 1200 : 400, "Supporting text"),
       label: field(b.label, web ? 40 : 80, "Label"),
       kicker: field(b.kicker, web && type !== "statement" ? 40 : 60, "Eyebrow"),
@@ -166,18 +169,33 @@ export function reviewProblem(d: Design) {
   if (d.kind === "website" && !d.base) return "Load a page before submitting.";
   for (const [i, b] of d.blocks.entries()) {
     const which = blockNames[b.type] + " " + (i + 1);
-    if (["image", "reference", "feature"].includes(b.type) || (b.type === "slide" && ["photo", "product"].includes(b.layout))) {
+    if (["image", "reference", "feature", "spotlight"].includes(b.type) || (b.type === "slide" && ["photo", "product"].includes(b.layout))) {
       if (!b.image) return which + " needs a photo.";
     }
     if (!["image", "divider", "reference"].includes(b.type) && !(b.type === "slide" && b.layout === "photo") && !b.text.trim()) return which + " needs text.";
     if ((b.type === "button" || (d.kind === "website" && b.label)) && !b.href.trim()) return which + " needs a link.";
     if (d.kind === "website" && b.href && !b.label.trim()) return "Add a button label.";
+    if (d.kind === "email") {
+      if (b.image && !b.alt.trim()) return which + " needs alt text.";
+      if (b.type === "hero" || b.type === "spotlight") {
+        if (b.label.trim() && !b.href) return which + " needs a link.";
+        if (b.href && !b.label.trim()) return which + " needs a button label.";
+        if (b.type === "spotlight" && b.href && new URL(b.href,"https://example.org").pathname === "/")
+          return "Link the product spotlight to its product or collection page.";
+      }
+    }
   }
   return "";
 }
 
 export function nextStage(stage: Stage, action: Action, role: string, sage: boolean, note: string): Stage {
   if (sage && action !== "save") throw new StudioError("Sage can only edit drafts.", 403);
+  if (action === "trash" && stage !== "trash") return "trash";
+  if (stored(stage)) {
+    if (action === "restore") return "draft";
+    throw new StudioError("Restore this design as a draft first.", 409);
+  }
+  if (action === "archive") return "archived";
   if ((action === "changes" || action === "approve") && role !== "owner" && role !== "admin")
     throw new StudioError("An owner or admin must review this design.", 403);
   if (stage === "review" && action === "approve") return "approved";

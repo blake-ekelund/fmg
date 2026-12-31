@@ -138,6 +138,7 @@ function when(iso: string): string {
 }
 
 type HelpEvent =
+  | import("@/lib/studio/emailStream").EmailEvent
   | { t: "text"; v: string }
   | { t: "status"; v: string }
   | { t: "meta"; usageId: string }
@@ -661,6 +662,9 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     let usageId: string | undefined;
     const actions: ChatAction[] = [];
     const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}) });
+    const progress = (detail: import("@/lib/studio/emailStream").EmailProgress) => {
+      if (/^\/studio(?:\/|$)/.test(pathname)) window.dispatchEvent(new CustomEvent("fmg:studio-email",{detail}));
+    };
     try {
       const res = await fetch("/api/help/assistant", {
         method: "POST",
@@ -695,7 +699,9 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           } catch {
             continue;
           }
-          if (ev.t === "text") {
+          if (ev.t === "studio-email") {
+            progress(ev.v);
+          } else if (ev.t === "text") {
             reply += ev.v;
             setStatus(null);
           } else if (ev.t === "meta") {
@@ -711,7 +717,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               actions.push({ label: ev.label, href: ev.href });
               if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
               if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
-              if (path.startsWith("/studio/")) window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));
+              if (path.startsWith("/studio/")) {
+                window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));
+                progress({step:"saved",href:path});
+              }
             }
             else if ("review" in ev && viewer) actions.push({label:ev.label,review:ev.review});
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
@@ -741,6 +750,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       setError(msg);
       announceDone(false, Date.now() - startedAt);
     } finally {
+      progress({step:"end"});
       setBusy(false);
       setStatus(null);
     }
