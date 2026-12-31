@@ -1,3 +1,4 @@
+import { sassyClaimProblem } from "@/lib/sassyClaims";
 import { starterTags, type BlogPurpose } from "@/lib/blog/meta";
 import { slugify } from "@/lib/blogPosts";
 import type { Design } from "./design";
@@ -75,6 +76,10 @@ export function articleProblem(d:Design) {
   if(a.sources.some(s=>!s.support.trim() || !/^https:\/\//i.test(s.url) || postArchive(s.url)))
     return "Add a direct HTTPS source and the fact it supports, or remove the empty source.";
   const copy=[d.headline,d.copy,a.description,a.excerpt,a.alt,...d.blocks.flatMap(b=>[b.text,b.alt])].join(" ");
+  if(d.brand==="Sassy"){
+    const problem=sassyClaimProblem(copy,d.blocks.map(b=>[b.image,b.href].join(" ")).join(" ")+" "+a.image);
+    if(problem)return problem;
+  }
   if(/\b(?:TODO|TBD|Lorem ipsum|FILE\.jpg)\b|\[(?:insert|add|link|product|photo)\b[^\]]*\]/i.test(copy))
     return "Replace placeholders before review.";
   if(/\b(?:dermatologists?|dermatology|research shows|study found|studies|skin barrier|water loss|clinical trials?)\b/i.test(copy)){

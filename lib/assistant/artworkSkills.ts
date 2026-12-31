@@ -36,7 +36,7 @@ Compare every label with the real pack at full size. Check the scent, accents, N
 const sassy=`## Start with the attitude
 Name the one joke or attitude. For example, Hot Mess arrives late and knocks everyone over. When the picture needs no joke, use a single tube, two colors and one hard shadow. Check that the name reads at phone size and that the concept works without a caption.
 
-Try a real product photo on a bold color set first. For movement, plan stop-motion with real cutouts. Use a generated empty set and the real tube only when a prop or scene adds something. A product-free scene may show the joke she left behind. A fully generated tube is a last resort for something like being caught in ice. Never imply that a tool assembled a composite or animated it without an actual result.
+Start from a verified current pack shot on a bold color set. For movement, plan stop-motion with real cutouts. When a prop adds to the joke, generate the empty scene and place the real tube. Never redraw the package or label. Ask for a matching photo when an angle is missing. A product-free scene may show the joke she left behind. Only describe work actually completed.
 
 ## Check current packaging
 Confirm which logo ships before using the Love line, body butters, gift bags or Sleigh All Day. Some older photographs show the sister brand. Use verified current reference photos. If packaging is uncertain, ask before choosing the asset.
@@ -87,8 +87,8 @@ export function artworkFor(history:{role:string;content:string}[],social:boolean
 export function requestedBrand(history:{role:string;content:string}[]){
   const recent=history.filter(m=>m.role==="user").slice(-5).reverse();
   for(const {content} of recent){
-    const ni=/\b(?:ni|natural inspirations)\b/i.test(content);
-    const other=/\bsassy\b/i.test(content);
+    const ni=/\b(?:ni|natural\s*inspirations)\b/i.test(content);
+    const other=/\bsassy(?:andco)?\b/i.test(content);
     if(ni&&other || /\bboth brands\b/i.test(content))return "both" as const;
     if(ni)return "NI" as const;
     if(other)return "Sassy" as const;

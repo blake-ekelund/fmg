@@ -3,6 +3,11 @@ import {GET,POST} from "@/app/api/products/copy-review/route";
 import {copySkillsFor, draftProductCopy, getProductCopy} from "@/lib/assistant/copyTools";
 import {projectCopyAudience} from "@/lib/assistant/productCopySkills";
 import {referenceText} from "@/lib/assistant/brain";
+import {sassyClaimProblem} from "@/lib/sassyClaims";
+import {block, starter} from "@/lib/studio/design";
+import {articleProblem, newArticle} from "@/lib/studio/blog";
+import {sassyProblem} from "@/lib/studio/sassy";
+import {socialProblem} from "@/lib/studio/social";
 import {topics} from "@/lib/assistant/brainTopics";
 import {audienceFor, checkCopy, parseFields, type Facts} from "@/lib/assistant/copyReview";
 import {listingDescription, type Fmg} from "@/lib/marketplaceCompare";
@@ -57,6 +62,28 @@ describe("Product copy skills",()=>{
   });
   it.each(["rich in antioxidants","all-natural","no added fragrance","women-owned"])("requests evidence for NI wording %s",claim=>{
     expect(checkCopy(lotion,"shopper",{shortDescription:claim}).checks.join(" ")).toContain("Give the source");
+  });
+  it.each(["224-00-01","411-00-07"])("holds holiday SPF for %s in both destinations",part=>{
+    for(const channel of ["shopper","wholesale"] as const){
+      const product={...kit,part,copy:{},display_name:"SPF 30 Lip Butter"};
+      expect(checkCopy(product,channel,{shortDescription:"SPF 30"}).errors.join(" ")).toContain("holiday");
+      expect(checkCopy(product,channel,{shortDescription:"Mint lip butter"}).errors).toEqual([]);
+    }
+  });
+  it("distinguishes everyday names from unsupported claims and holiday links",()=>{
+    expect(sassyClaimProblem("Bestie SPF 30 Lip Butter","223-00-04")).toBe("");
+    expect(sassyClaimProblem("SPF 30 Lip Butter","https://sassyandco.com/products/224-00-01")).toMatch(/holiday/);
+    expect(sassyClaimProblem("Holiday mint lip butter with SPF 30")).toMatch(/holiday/);
+    expect(sassyClaimProblem("Vegan Hot Mess lip butter")).toMatch(/vegan/);
+    expect(sassyClaimProblem("She blocks 97% of rays")).toMatch(/verified/);
+    expect(sassyClaimProblem("She lifts your mood")).toMatch(/verified/);
+  });
+  it("holds unconfirmed holiday SPF wording at all three Studio reviews",()=>{
+    const copy="Ho Ho Glow mint lip butter SPF 30";
+    expect(sassyProblem({...starter("email","Sassy"),copy,emailEngine:"react",sassyCampaign:"gifting"})).toMatch(/holiday/);
+    expect(socialProblem({...starter("social","Sassy"),socialMode:"feed",copy,facebook:"Find your favorite."})).toMatch(/holiday/);
+    expect(articleProblem({...starter("blog","Sassy"),copy,blocks:[block("text",{text:"The gift list."})],
+      article:{...newArticle(),slug:"holidays",description:"Gift guide",excerpt:"A list",tags:["Gifts","Winter"],image:"box.jpg",alt:"Box"}})).toMatch(/holiday/);
   });
   it("keeps buyer projects and shopper projects distinct",()=>{
     expect(projectCopyAudience("Place it on a wholesale line sheet")).toBe("wholesale");

@@ -24,14 +24,4 @@ Use fewer jokes. Explain which characters to display together and what to reorde
 ## Product details
 Confirm the printed “infused with” line, scent, availability and name before writing. Use one character unless comparing gifts or writing a quiz.
 Check lip butters and gift sets separately. Never call a lip butter or set containing one vegan. Use SPF 30 only in a confirmed product name.
-The Love collection includes Bombshell, XOXO Babe, Love You Mean It, Always Extra, Hot Mom Club and Crazy Plant Lady.
-Keep Ho Ho Glow, Holly Dazed, Naughty + Nice, Up To Snow Good, Fa La La Fabulous and Sleigh All Day to November and December unless the team asks for clearance.`;
-
-export const cast = `## Meet the characters
-Queen decides early. Lavender ylang, 123-00-02.
-Bougie Babe wants the nice version. Eucalyptus mint, 123-00-01.
-Bestie will drive three hours to sit with a friend. Grapefruit bergamot, 123-00-04.
-Glow Up has moved on. Sea salt citrus, 123-00-05.
-Hot Mess has 4% battery and no plan. Coconut vanilla, 123-00-06.
-Fierce Vibes has a list for her lists. Agave pear, 123-00-07.
-Use the real product names and printed taglines. Never invent a new character.`;
+Use Meet the Characters in the master guide for current profiles. Save holiday items for November and December. Omit SPF from holiday lip butters and sets until the label is verified.`;

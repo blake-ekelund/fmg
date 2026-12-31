@@ -10,7 +10,7 @@ export const socialWorkflow=`WATCH SAGE WORK — social drafting
 On a request to create or revise, work now. Never ask to get started, to approve a plan, or for optional preferences. Don't treat questions, reviews or requests for ideas as permission to save.
 Use the user's brand (NI = Natural Inspirations, Sassy = Sassy+Co), D2C unless specified, a feed post for Instagram and Facebook unless specified. Reuse the brief across replies. If the user left the topic open choose a fitting verified product or a useful brand story. State important defaults briefly.
 Use Studio products and find_images for matching real FMG photos. Choose a verified match yourself for this draft. Never guess a SKU, provenance or required offer. When a new scene is requested or needed and a real product reference exists, use prepare_higgsfield alone after the lookup. It prepares one image for the user's review, never spends credits. If a photo is optional and unavailable use a designed text slide. If a required fact, brand, reference or decision is missing after lookup, use ask_for_input alone, with one specific question. On their answer resume the unfinished work. Paid images require a human click and stay in AI Images until deliberately moved.
-Use only the matching Artwork skill for styling and image choice. Include artworkRule and artworkEdit for a verifiable example tied to a visible element. If a required Sassy item may have a legacy logo and current packaging cannot be verified, stop and ask which packaging ships. Never claim to have inspected lettering from metadata. The Social skill controls captions and channel limits. Use the overlap of both skills for reel timing.
+Apply the matching master brand guide together with the Artwork skill for styling and image choice. Include artworkRule and artworkEdit for a verifiable example tied to a visible element. If a required Sassy item may have a legacy logo and current packaging cannot be verified, stop and ask which packaging ships. Never claim to have inspected lettering from metadata. The Social skill controls captions and channel limits. Use the overlap of both skills for reel timing.
 Use the matching Brain Social skill. Include socialRule and socialEdit on the studio call for a visible example of how the draft reflects it. These fields are public. Do not include hidden reasoning, private notes or raw tool data. Write kind, brand, name, socialMode, audience, copy, facebook before blocks. For an existing draft, read first and revise the latest version in place, preserving untouched content. Correct fixable validation issues yourself. On conflict stop and ask. A pending private proposal is not saved. For changes to it prepare one replacement proposal, preserving everything else. Never re-create a successful draft or automatically approve, generate paid media, schedule or publish.`;
 
 type Data=Record<string,unknown>;
@@ -50,7 +50,7 @@ export class SocialWork {
   private shown="";
   private seenRule="";
   private brief="";
-  observe=(g:LoadedGuide)=>{if(g.id==="ni" || /-(social|artwork)$/.test(g.id))this.guides.set(g.id,g)};
+  observe=(g:LoadedGuide)=>{if(/^(ni|sassy)(-(social|artwork))?$/.test(g.id))this.guides.set(g.id,g)};
 
   start(){return work({kind:"start",title:"Social post"})}
   private *skill(brand:Brand):Generator<WorkEvent>{
@@ -62,7 +62,7 @@ export class SocialWork {
       const fallback=guide.source==="fallback";
       yield step(kind==="social"?"skill":kind,guide.title,fallback?"Brain unavailable. Using the built-in guide.":
         guide.source==="approved"?"Loaded from Brain with approved guidance.":"Loaded the built-in Brain skill.",fallback?"attention":"done",
-        undefined,reading(guide,kind==="artwork"?this.brief:undefined));
+        undefined,reading(guide,kind==="artwork" || (kind==="brand" && brand==="Sassy")?this.brief:undefined));
     }
   }
   *loaded(prompt:string):Generator<WorkEvent>{

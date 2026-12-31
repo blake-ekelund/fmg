@@ -1,3 +1,4 @@
+import { sassyClaimProblem } from "@/lib/sassyClaims";
 import type { Design, Block } from "./design";
 import { countHashtags } from "@/lib/social/types";
 
@@ -41,6 +42,10 @@ export function socialProblem(d:Design) {
     }catch{return "Use an HTTPS link to the matching brand on Facebook.";}
   }
   const all=[d.copy,d.facebook,...d.blocks.flatMap(b=>[b.kicker,b.text,b.detail,b.label,b.alt])].join(" ");
+  if(d.brand==="Sassy"){
+    const problem=sassyClaimProblem(all,d.blocks.map(b=>[b.image,b.href].join(" ")).join(" "));
+    if(problem)return problem;
+  }
   if(/\b(?:heal[s]?|cures?|treats eczema|eczema|psoriasis|anti[- ]?aging|clinically proven|chemical-free|dermatologist tested|free radicals?|protects healthy cells|repairs skin|reduces anxiety|promotes sleep)\b/i.test(all))
     return "Remove medical or unsupported benefit claims before review.";
   if(d.brand==="Sassy" && /\bvegan\b/i.test(all) && /\b(?:lip butter|gift set)s?\b/i.test(all))

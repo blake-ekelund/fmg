@@ -1,5 +1,3 @@
-import { cast } from "./sassySkill";
-
 const ni = `## What the reader should get
 Write a Natural Inspirations journal entry for a regular customer. Finish this thought before drafting. “After reading this, she will…” Choose one useful thing she could try tonight.
 Start with a real moment. Choose a texture, overlooked step, change of season, familiar scent, gift idea or small detail at home.
@@ -39,7 +37,7 @@ Write a one-sentence excerpt and a search description of 110 to 155 characters. 
 Read the piece aloud, cut filler and check the first and last lines. Keep private questions out of the published text.`;
 
 export function blogGuide(brand:"NI"|"Sassy"){
-  return [brand==="NI"?ni:sassy,brand==="Sassy" && cast,shared].filter(Boolean).join("\n\n");
+  return [brand==="NI"?ni:sassy,shared].join("\n\n");
 }
 
 export const blogSkill=`STUDIO BLOGS · Natural Inspirations journal or SASSY • Sassy+Co

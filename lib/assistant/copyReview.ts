@@ -1,3 +1,4 @@
+import { sassyClaimProblem } from "@/lib/sassyClaims";
 import type { CopyAudience, CopyBrand } from "./productCopySkills";
 
 export const channels = {
@@ -59,6 +60,8 @@ export function checkCopy(f:Facts, channel:Channel, fields:Fields) {
   const form=[f.display_name,f.product_form].join(" ");
   const formula=plain(f.copy.ingredients);
   const kit=/gift set|prepack|assortment|bundle|grwm|\bkit\b/i.test(form);
+  const claim=f.brand==="Sassy"?sassyClaimProblem(copy,f.part):"";
+  if(claim)errors.add(claim);
   const spf=/lip butter|\bspf\b/i.test(form) || (kit && f.brand==="Sassy");
   if(kit || fields.contents)checks.add("Verify every item, quantity, flavor and any extras against the approved set list.");
   if(!formula && !/display|tester stand|signage|rack|empty box|gift card/i.test(form))
@@ -71,7 +74,7 @@ export function checkCopy(f:Facts, channel:Channel, fields:Fields) {
   if(/\b(?:eczema|psoriasis|rosacea|dermatitis|heal\w*|repair\w*|cures?|treats?|infection|anti[- ]?(?:inflammatory|bacterial|fungal)|cell renewal|relieves? itching|reduces? wrinkles|improves? elasticity|strengthens? (?:the )?skin barrier)\b/i.test(copy))
     errors.add("Remove medical or skin treatment claims from the proposed copy.");
   if(/\bvegan\b/i.test(copy) && (/\b(beeswax|cera alba|honey|lanolin|carmine)\b/i.test(formula) || (spf && f.brand==="Sassy")))
-    errors.add("Remove the vegan claim. Check the formula and every component.");
+    errors.add(claim.includes("vegan")?claim:"Remove the vegan claim. Check the formula and every component.");
   if(/\bexseed/i.test(copy) && (f.brand!=="NI" || !seedOils.every(re=>re.test(formula))))
     errors.add("ExSeed® needs all five seed oils in the NI ingredient record.");
   for(const [mention,listed] of ingredients){

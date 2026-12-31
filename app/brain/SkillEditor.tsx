@@ -7,6 +7,7 @@ import type { BrainPage, BrainRow } from "@/lib/assistant/brainTopics";
 import { fullGuide, skillLimit, skillParts, skillText, type SkillPart } from "@/lib/assistant/skillSections";
 import { briefLimit, briefSections, briefText, guideProblem } from "@/lib/assistant/brandBrief";
 import BrandBrief from "./BrandBrief";
+import CharacterList from "./CharacterList";
 
 const button="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-[length:max(16px,1rem)] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50";
 const primary=button+" bg-brand-700 text-white hover:bg-brand-800";
@@ -34,8 +35,9 @@ export function SkillSections({text,expanded,expand,edit,busy,focus}:{
               {part.title}<ChevronDown size={22} className={open?"shrink-0 rotate-180":"shrink-0"}/>
             </button></h3>
             <div data-skill-text="" id={groupId+"-"+i} hidden={!open} className="space-y-3 p-4">
-              {part.body.split(/\n+/).map((line,n)=><p key={n} data-focused={!!focus && line.toLowerCase().includes(focus.toLowerCase())} className="text-[length:max(18px,1.125rem)] leading-[1.65] text-ink [overflow-wrap:anywhere]">{line}</p>)}
+              {(!edit || part.title!=="Meet the Characters") && part.body.split(/\n+/).map((line,n)=><p key={n} data-focused={!!focus && line.toLowerCase().includes(focus.toLowerCase())} className="text-[length:max(18px,1.125rem)] leading-[1.65] text-ink [overflow-wrap:anywhere]">{line}</p>)}
               {edit && <button disabled={busy} className={secondary} onClick={()=>edit(i)} aria-label={"Edit "+part.title}><Pencil size={17}/> Edit this section</button>}
+              {edit && part.title==="Meet the Characters" && <CharacterList body={part.body}/>}
             </div>
           </section>;
         })}
@@ -146,6 +148,9 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
       {problem && <p role="alert" className="text-lg text-critical">{problem}</p>}
       {parts.map((part,i)=><label key={i} className="block text-[length:max(18px,1.125rem)] font-semibold text-ink">
         {part.title}
+        {part.title==="Meet the Characters" && <span className="mt-1 block text-base font-normal text-ink-secondary">
+          Keep a blank line between characters. Put the name, hand crème scent and product number on the first line, separated by ·
+        </span>}
         <textarea aria-label={part.title} ref={node=>{fields.current[i]=node;}} value={part.body} rows={Math.max(4,Math.min(13,part.body.split("\n").length+3))}
           onChange={e=>setParts(old=>old.map((p,n)=>n===i?{...p,body:e.target.value}:p))} disabled={busy}
           className="mt-2 block min-h-32 w-full resize-y rounded-xl border border-brand-300 bg-surface p-4 text-[length:max(18px,1.125rem)] font-normal leading-[1.65] text-ink [field-sizing:content] focus:outline-2 focus:outline-brand-600"/>

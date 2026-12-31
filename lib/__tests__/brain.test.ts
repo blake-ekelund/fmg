@@ -6,6 +6,7 @@ import { topics, type BrainRow } from "@/lib/assistant/brainTopics";
 import { referenceText } from "@/lib/assistant/brain";
 import { skillParts, skillText, skillLimit } from "@/lib/assistant/skillSections";
 import { niBrandGuide } from "@/lib/assistant/niBrandGuide";
+import { sassyBrandGuide } from "@/lib/assistant/sassyBrandGuide";
 import { briefText, guideProblem } from "@/lib/assistant/brandBrief";
 import { requestedBrand } from "@/lib/assistant/artworkSkills";
 
@@ -34,6 +35,66 @@ const starter = topics[0].starter;
 const noFormat={Email:false,Blog:false,Social:false};
 const niOnly={...noFormat,Brand:"NI" as const};
 const guideHeading="Natural Inspirations · Master brand guide";
+const sassyHeading="Sassy+Co · Master brand guide";
+const sassyOnly={...noFormat,Brand:"Sassy" as const};
+describe("Sassy+Co master brand guide",()=>{
+  it("keeps all 18 hand crème profiles in the editable guide and the short introduction in the handout",()=>{
+    expect(topics.find(t=>t.id==="sassy")).toMatchObject({master:true,section:"Brands",builtIn:sassyBrandGuide});
+    expect(topics.filter(t=>t.inherits==="sassy").map(t=>t.id)).toEqual([
+      "sassy-email","sassy-blog","sassy-social","sassy-artwork","sassy-copy-shopper","sassy-copy-wholesale"]);
+    const parts=skillParts(sassyBrandGuide);
+    expect(skillText(parts)).toBe(sassyBrandGuide);
+    expect(guideProblem(parts,sassyBrandGuide)).toBe("");
+    expect(sassyBrandGuide.length).toBeLessThan(skillLimit);
+    const cast=parts.find(p=>p.title==="Meet the Characters")!.body;
+    expect(new Set(cast.match(/12[345]-00-\d\d/g)).size).toBe(18);
+    expect(cast).toContain("Hot Mess · Coconut Vanilla · 123-00-06");
+    expect(cast).toContain("CHAOS + EFFORTLESS CHARM");
+    expect(cast).toContain("Crazy Plant Lady · Eucalyptus Moss Mint · 125-00-15");
+    expect(cast).toContain("Sleigh All Day · Sugar Pear · 124-00-07");
+    expect(briefText(parts)).toContain("Meet the Characters");
+    expect(briefText(parts)).not.toMatch(/47,000|123-00|Brand decisions|Brooke/);
+  });
+  it.each(["email","blog","social","artwork","copy-shopper","copy-wholesale"])("inherits the current brand on %s, even with an approved specialist",kind=>{
+    const id="sassy-"+kind;
+    const formats={...sassyOnly,Email:kind==="email",Blog:kind==="blog",Social:kind==="social",
+      Artwork:kind==="artwork"?"Sassy" as const:undefined};
+    const ids=kind.startsWith("copy")?[id]:[];
+    const run=(approved:string|null)=>referenceText([{topic:"sassy",approved},{topic:id,approved:"## Edit\nUse the saved format."},
+      {topic:"sassy-example",approved:"An approved example."},{topic:"ni-example",approved:"Other example."}],
+      undefined,formats,ids);
+    expect(run(null)).toContain("Meet the Characters");
+    const text=run(sassyBrandGuide.replace("forty minutes","a changed character"));
+    expect(text.split(sassyHeading)).toHaveLength(2);
+    expect(text).toContain("a changed character");
+    expect(text).toContain("Use the saved format.");
+    expect(text).toContain("An approved example.");
+    expect(text).not.toContain("Other example.");
+    expect(text).not.toContain("Natural Inspirations");
+  });
+  it("keeps mixed requests, product references and brand switches separate",()=>{
+    const mixed=referenceText([],undefined,{Email:true,Blog:true,Social:true,Artwork:"both",Brand:"both"});
+    expect(mixed.split(sassyHeading)).toHaveLength(2);
+    expect(mixed.split(guideHeading)).toHaveLength(2);
+    expect(requestedBrand([{role:"user",content:"NI"},{role:"user",content:"Try sassyandco.com"}])).toBe("Sassy");
+    for(const brand of ["Sassy + Co","Sassy+Co","Sassy and Co","Sassy","Sassy & Co"]){
+      const photo=referenceText([{topic:"ni",approved:"Unrelated."}],{brand});
+      expect(photo).toContain(sassyHeading);
+      expect(photo).toContain("Sassy+Co · Artwork");
+      expect(photo).not.toMatch(/Unrelated|Natural Inspirations|Sassy\+Co · Email/);
+    }
+    const observe=vi.fn();
+    expect(referenceText([],undefined,sassyOnly,[],observe,true)).toContain(sassyHeading);
+    expect(observe).toHaveBeenCalledWith(expect.objectContaining({id:"sassy",source:"fallback"}));
+  });
+  it("includes insert, reaction and unsupported claim guidance on general Sassy requests",()=>{
+    const text=referenceText([],undefined,sassyOnly);
+    for(const phrase of ["Hot Mess example","one short, finished thought","no jokes","human at Sassy+Co",
+      "Never guess at a cause","Start with unsupported claims","holiday mint lip butters","beeswax","47,000","Leave the founder unnamed"])
+      expect(text).toContain(phrase);
+    expect(text).not.toContain("Sassy+Co · Email");
+  });
+});
 describe("Natural Inspirations master guide",()=>{
   it("belongs to Brands and has exactly six child skills",()=>{
     expect(topics.find(t=>t.id==="ni")).toMatchObject({master:true,section:"Brands",builtIn:niBrandGuide});
@@ -186,6 +247,22 @@ describe("shared draft lifecycle", () => {
     expect((await save("pause",niBrandGuide,3)).status).toBe(200);
     expect(get()).toContain("quietly confident");
     expect(get()).not.toContain("a distinct new tone");
+  });
+  it("shares Sassy changes only after approval and restores the original without touching NI",async()=>{
+    const save=(action:string,content:string,revision=0)=>PUT(new Request(url,{method:"PUT",body:JSON.stringify({topic:"sassy",action,content,revision})}));
+    const get=()=>referenceText(row?[row]:[],undefined,{...sassyOnly,Social:true});
+    const draft=sassyBrandGuide.replace("Playful, confident and fond","Changed brand voice").replace("forty minutes","new example");
+    expect((await save("draft",draft.replace("## Meet the Characters","## Other"))).status).toBe(400);
+    expect((await save("draft",draft)).status).toBe(200);
+    expect(get()).not.toContain("Changed brand voice");
+    auth.mockResolvedValueOnce({access:"marketing",id:"staff"});
+    expect((await save("approve",draft,1)).status).toBe(403);
+    expect((await save("approve",draft,1)).status).toBe(200);
+    expect(get()).toContain("new example");
+    expect(briefText(skillParts(row!.approved!))).toContain("Changed brand voice");
+    expect(referenceText([row!],undefined,niOnly)).not.toContain("Changed brand voice");
+    expect((await save("pause",draft,2)).status).toBe(200);
+    expect(get()).toContain("forty minutes");
   });
   it.each(retired)("removes %s from Brain and rejects edits from stale clients", async topic=>{
     const result=await (await GET(new Request(url))).json();

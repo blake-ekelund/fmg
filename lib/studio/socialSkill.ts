@@ -1,5 +1,3 @@
-import { cast } from "./sassySkill";
-
 const ni=`## How the post should feel
 Help a shopper pause and save a useful detail. Try a familiar moment at the sink, a scent comparison, an overlooked step or a small gift.
 Describe how skin looks or feels. Give the reader one small next step, such as saving a routine or finding the featured scent.
@@ -41,7 +39,7 @@ Flag any generated or substantially edited image for disclosure on both platform
 Plan a vertical reel in one to four shots lasting 6 to 15 seconds in total. It should work with the sound off. Approve a still before adding motion.`;
 
 export function socialGuide(brand:"NI"|"Sassy"){
-  return [brand==="NI"?ni:sassy,brand==="Sassy" && cast,shared].filter(Boolean).join("\n\n");
+  return [brand==="NI"?ni:sassy,shared].join("\n\n");
 }
 export const socialSkill=`STUDIO SOCIAL · NI or Sassy+Co
 Use studio to create new posts, carousels and reel storyboards. Use the matching Brain skill. Start fresh. Use studio products and find_images for verified FMG assets. Never invent offers, popularity, results, testimonials, characters, SKUs or URLs. No medical claims or fake transformations.

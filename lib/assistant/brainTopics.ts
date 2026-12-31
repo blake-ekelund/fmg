@@ -1,11 +1,12 @@
 import { productCopyGuide, copySkillId, type CopyAudience } from "./productCopySkills";
 import { emailSkill } from "@/lib/studio/emailSkill";
 import { niSkill } from "@/lib/studio/niSkill";
-import { cast, sassySkill } from "@/lib/studio/sassySkill";
+import { sassySkill } from "@/lib/studio/sassySkill";
 import { blogGuide } from "@/lib/studio/blogSkill";
 import { socialGuide } from "@/lib/studio/socialSkill";
 import { artworkGuide } from "./artworkSkills";
 import { niBrandGuide } from "./niBrandGuide";
+import { sassyBrandGuide } from "./sassyBrandGuide";
 
 // A built-in guide is the fallback until the owner approves an edited version.
 export type Topic = {
@@ -32,7 +33,7 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
     id:(ni?"ni":"sassy")+"-"+kind,section:"Skills" as const,
     skillGroup:label,format:formats[kind],title:label+" · "+formats[kind],
     builtIn:kind==="blog"?blogGuide(brand):kind==="social"?socialGuide(brand):
-      [ni?niSkill:sassySkill,!ni && cast,emailSkill].filter(Boolean).join("\n\n"),
+      [ni?niSkill:sassySkill,emailSkill].join("\n\n"),
     question:"What should Sage do differently on "+label+" "+kind+" drafts? Include a specific example.",
     starter:"",link:"/studio",
   }));
@@ -47,7 +48,7 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
     title:label+" · Artwork",builtIn:artworkGuide(brand),starter:"",link:"/studio",
     question:"What should change about the scenes, packaging checks or visual direction for "+label+"?",
   };
-  return [...creative,artwork,...copy].map(skill => ni ? {...skill, inherits:"ni"} : skill);
+  return [...creative,artwork,...copy].map(skill => ({...skill, inherits:brand.toLowerCase()}));
 });
 
 export const topics: Topic[] = [
@@ -67,16 +68,9 @@ Use plain, practical language for FMG and retail partners. For shoppers, lead wi
     starter: "", master: true, builtIn: niBrandGuide,
   },
   {
-    id: "sassy", section: "Brands", title: "Sassy + Co",
-    question: "Where should we use “Sassy + Co” and when, if ever, should we say “Sassy by Natural Inspirations”?",
-    starter: `Audience and promise
-Speak to the shopper drawn to a memorable mood, expressive packaging or a gift that immediately reminds them of someone.
-
-Voice
-Confident, playful and direct. Let the product name carry the personality. Use short lines, one good joke and a recognizable situation. Skip forced slang and put-downs.
-
-Photography
-Use graphic color, an unexpected prop and a confident crop. Let the actual packaging guide the palette. Keep every word on the label legible.`,
+    id: "sassy", section: "Brands", title: "Sassy+Co",
+    question: "Which character or part of the Sassy+Co brand guide would you like to improve?",
+    starter: "", master: true, builtIn: sassyBrandGuide,
   },
   {
     id: "ni-strategy", section: "Strategy", title: "Natural Inspirations priorities",
@@ -137,8 +131,8 @@ Keep internal fragrance names separate from public product names. If a scent cou
 The everyday moment and precise scent detail make it easy to imagine using the wash.`,
   },
   {
-    id: "sassy-example", section: "Knowledge & Examples", title: "Sassy + Co example",
-    question: "Which Sassy line would we happily use again, and where does playful go too far?",
+    id: "sassy-example", section: "Knowledge & Examples", title: "Sassy+Co · Examples we love",
+    question: "Which Sassy+Co email, caption, photo or product description gets the character right? Add a line or link and describe what works.",
     starter: `Fierce Vibes Mini Hand Crème, 123-00-07
 
 “For the friend who booked the flights, picked the restaurant and packed snacks. A little Fierce Vibes for her carry-on.”

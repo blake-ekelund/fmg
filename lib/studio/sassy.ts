@@ -1,3 +1,4 @@
+import { sassyClaimProblem } from "@/lib/sassyClaims";
 import type {Design} from "./design";
 import {niCopy,niSku} from "./ni";
 
@@ -28,6 +29,8 @@ export function sassyProblem(d:Design){
   if(d.audience==="both")return "Create separate Sassy+Co emails for shoppers and retailers.";
   if(!d.copy.trim())return "Add preview text explaining the product.";
   const all=[d.headline,d.copy,...d.alternates??[],...d.blocks.map(niCopy)].join(" ");
+  const claim=sassyClaimProblem(all,d.blocks.map(b=>[b.image,b.href].join(" ")).join(" "));
+  if(claim)return claim;
   if(/\b(?:natural inspirations|exseed|eczema|heals?|cures?|anti-aging|psoriasis|arthritis|clinically proven|chemical-free|dermatologist tested|sun protection|sunburn|TODO|TBD)\b/i.test(all))
     return "Check for unsupported claims, other brands or placeholder copy.";
   if(/\bvegan\b/i.test(all) && (/\b(?:lip butter|gift set|spf)\b/i.test(all)||d.blocks.some(b=>/^[24]/.test(niSku(b.image)??""))))

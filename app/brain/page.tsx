@@ -85,7 +85,7 @@ export default function Brain() {
     setEditing(false);
     setTopic(id);
     const url=new URL(window.location.href);
-    if(book?.pages.some(p=>p.id===id && (p.section==="Skills" || p.master || p.id==="ni-example")))url.searchParams.set("skill",id);
+    if(book?.pages.some(p=>p.id===id && (p.section==="Skills" || p.master || p.id.endsWith("-example"))))url.searchParams.set("skill",id);
     else url.searchParams.delete("skill");
     window.history.replaceState(window.history.state,"",url);
   }
@@ -163,6 +163,7 @@ function TopicEditor({ page, pages, choose, canApprove, editing, setEditing, bus
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const active = isCurrent(page);
+  const exampleGuide=pages.find(p=>p.master && page.id===p.id+"-example");
   const usesPhoto = ["photo", "ni", "sassy", "company", "standards"].includes(page.id);
 
   function edit(text: string) {
@@ -208,7 +209,7 @@ function TopicEditor({ page, pages, choose, canApprove, editing, setEditing, bus
   return (
     <article className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
       <div className="space-y-5 p-5 md:p-7">
-        {page.id==="ni-example" && !editing && <button disabled={busy} className={secondary} onClick={()=>choose("ni")}>Back to NI brand guide</button>}
+        {exampleGuide && !editing && <button disabled={busy} className={secondary} onClick={()=>choose(exampleGuide.id)}>Back to {exampleGuide.id==="ni"?"NI":exampleGuide.title} brand guide</button>}
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold text-ink">{page.title}</h2>

@@ -156,6 +156,11 @@ describe("Watch Sage Work",()=>{
     const session=new SocialWork();
     const format={Social:true,Email:false,Blog:false,Artwork:artworkFor([{role:"user",content:"Create a social post for "+brand}],true)};
     const guide=referenceText([],undefined,format,[],session.observe);
+    const loaded=JSON.stringify([...session.loaded("Create a social post for "+brand)]);
+    expect(loaded).toContain(subject+" · Master brand guide");
+    expect(loaded).not.toContain(other+" · Master brand guide");
+    expect(loaded).toContain(subject+" · Social");
+    expect(loaded).toContain(subject+" · Artwork");
     expect(guide).toContain(subject+" · Artwork");
     expect(guide).not.toContain(other+" · Artwork");
     expect(guide).not.toContain(other+" · Social");

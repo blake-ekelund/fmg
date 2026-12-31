@@ -40,9 +40,9 @@ Keep the character name and printed tagline exactly as supplied. Use crème, Sas
 Keep jokes about the situation. Avoid innuendo and jokes about bodies, age, income, drinking or relationships. Never make the character or the customer feel small.
 
 ## Know the characters
-Queen has already decided. Bougie Babe wants the nicer version for both of you. Bestie already knows and is on your side. Glow Up did it for herself. Hot Mess is running late. Fierce Vibes has already finished the job.
+Use Meet the Characters in the Sassy+Co brand guide. Check that a different character could not take her place in the same scene.
 Check the actual product for the scent, form and tagline. The same character can have different scents across items. Never invent a personality or tagline. Give each form its own example.
-Check seasonal availability. The Love group includes Bombshell, XOXO Babe, Love You Mean It, Always Extra, Hot Mom Club and Crazy Plant Lady. Holiday includes Ho Ho Glow, Holly Dazed, Naughty + Nice, Up To Snow Good, Fa La La Fabulous and Sleigh All Day. Confirm holiday selling and shipping dates separately.`;
+Check seasonal availability. Confirm holiday selling and shipping dates separately. Leave SPF out of holiday lip butter and gift set copy until the label is verified.`;
 
 const sassyShopper = `## Help someone choose a gift
 Open with something you could film this character doing today. For Hot Mess, “She left the house twice this morning. The second time was for her keys.” Write a fresh scene for each product.
