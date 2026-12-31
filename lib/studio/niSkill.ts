@@ -1,5 +1,5 @@
 export const niSkill = `## How the email should sound
-Write like a spa owner talking to a regular customer. Be warm, calm and precise. Start with one moment she recognizes, such as drying the last dish or stepping out of the shower.
+Write like a trusted shopkeeper talking to a regular customer. Be warm, calm and precise. Start with one moment she recognizes, such as drying the last dish or stepping out of the shower.
 Describe how the product feels and when she might reach for it. Aim for 80 to 180 words and stay under 220.
 Skip pressure, emoji, em dashes, exclamation marks and generic phrases like “treat yourself.”
 

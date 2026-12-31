@@ -81,7 +81,8 @@ export function checkCopy(f:Facts, channel:Channel, fields:Fields) {
   if(fields.ingredients || fields.howToUse || /\b(warning|external use|avoid contact|keep out of reach|caution)\b/i.test(
     (Object.keys(fields) as (keyof Fields)[]).map(k=>f.copy[k]).join(" ")))
     checks.add("Compare ingredients, directions and all warnings with the approved label. Preserve exact safety wording.");
-  if(/\b(vegan|award[- ]winning|best[- ]?sell\w*|top[- ]?sell\w*|#1|hypoallergenic|sensitive skin|cruelty[- ]free|clinically|dermatologist|proven|made in|customer favou?rite|free of|petrochemical[- ]free|sell[- ]?through)\b|#1|\d\s*%/i.test(copy))
+  if((f.brand==="NI" && /\b(antioxidants?|all[- ]natural|women[- ]owned|free from|no added fragrance)\b/i.test(copy)) ||
+    /\b(vegan|award[- ]winning|best[- ]?sell\w*|top[- ]?sell\w*|#1|hypoallergenic|sensitive skin|cruelty[- ]free|clinically|dermatologist|proven|made in|customer favou?rite|free of|petrochemical[- ]free|sell[- ]?through)\b|#1|\d\s*%/i.test(copy))
     checks.add("Give the source for claims, certifications or sales results. Include the audience and dates for sales claims.");
   if(/\b(?:wholesale (?:price|cost)|trade price|margin|markup|net \d+|protected territory)\b/i.test(copy))
     errors.add("Keep private pricing and terms out of shared copy.");

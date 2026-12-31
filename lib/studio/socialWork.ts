@@ -39,17 +39,17 @@ export class SocialWork {
   private failed=false;
   private shown="";
   private seenRule="";
-  observe=(g:LoadedGuide)=>{if(/-(social|artwork)$/.test(g.id))this.guides.set(g.id,g)};
+  observe=(g:LoadedGuide)=>{if(g.id==="ni" || /-(social|artwork)$/.test(g.id))this.guides.set(g.id,g)};
 
   start(){return work({kind:"start",title:"Social post"})}
   private *skill(brand:Brand):Generator<WorkEvent>{
     if(this.brand===brand)return;
     this.brand=brand;
-    for(const kind of ["social","artwork"]){
-      const guide=this.guides.get(brand.toLowerCase()+"-"+kind);
+    for(const kind of ["brand","social","artwork"]){
+      const guide=this.guides.get(brand.toLowerCase()+(kind==="brand"?"":"-"+kind));
       if(!guide)continue;
       const fallback=guide.source==="fallback";
-      yield step(kind==="social"?"skill":"artwork",guide.title,fallback?"Brain unavailable. Using the built-in guide.":
+      yield step(kind==="social"?"skill":kind,guide.title,fallback?"Brain unavailable. Using the built-in guide.":
         guide.source==="approved"?"Loaded from Brain with approved guidance.":"Loaded the built-in Brain skill.",fallback?"attention":"done");
     }
   }

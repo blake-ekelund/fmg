@@ -5,6 +5,7 @@ import { cast, sassySkill } from "@/lib/studio/sassySkill";
 import { blogGuide } from "@/lib/studio/blogSkill";
 import { socialGuide } from "@/lib/studio/socialSkill";
 import { artworkGuide } from "./artworkSkills";
+import { niBrandGuide } from "./niBrandGuide";
 
 // A built-in guide is the fallback until the owner approves an edited version.
 export type Topic = {
@@ -14,6 +15,8 @@ export type Topic = {
   question: string;
   starter: string;
   builtIn?: string;
+  master?: boolean;
+  inherits?: string;
   skillGroup?: "Natural Inspirations" | "Sassy+Co" | "Shared skills";
   copyAudience?: CopyAudience;
   artwork?: "NI"|"Sassy";
@@ -44,7 +47,7 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
     title:label+" · Artwork",builtIn:artworkGuide(brand),starter:"",link:"/studio",
     question:"What should change about the scenes, packaging checks or visual direction for "+label+"?",
   };
-  return [...creative,artwork,...copy];
+  return [...creative,artwork,...copy].map(skill => ni ? {...skill, inherits:"ni"} : skill);
 });
 
 export const topics: Topic[] = [
@@ -53,22 +56,15 @@ export const topics: Topic[] = [
     question: "Why did FMG start, and what should every teammate understand about our two brands?",
     starter: `Fragrance Marketing Group creates fragrance-led personal care for shoppers and retail partners. Our two brands share a team and product knowledge while giving customers two different ways to discover fragrance.
 
-Natural Inspirations brings a little of the spa into everyday routines. Sassy + Co helps shoppers express personality through scent and pick a gift that feels personal.
+Natural Inspirations brings a little more care to everyday routines. Sassy + Co helps shoppers express personality through scent and pick a gift that feels personal.
 
 Use plain, practical language for FMG and retail partners. For shoppers, lead with the individual brand and the product they are considering.`,
     link: "/sales-hub",
   },
   {
     id: "ni", section: "Brands", title: "Natural Inspirations",
-    question: "What should Natural Inspirations always sound like, and which phrases feel wrong?",
-    starter: `Audience and promise
-Speak to someone choosing personal care for its fragrance, texture and the experience of using it. Help them imagine a familiar routine with a little more care.
-
-Voice
-Warm, sensory and quietly confident. Start with a recognizable moment and one specific scent detail. Avoid medical promises, pressure to buy and generic luxury language.
-
-Photography
-Use soft directional light, tactile surfaces and a subtle botanical or scent cue. Give the package space and keep the label clear.`,
+    question: "Which part of the Natural Inspirations brand guide would you like to improve?",
+    starter: "", master: true, builtIn: niBrandGuide,
   },
   {
     id: "sassy", section: "Brands", title: "Sassy + Co",
@@ -132,8 +128,8 @@ Keep internal fragrance names separate from public product names. If a scent cou
     link: "/products",
   },
   {
-    id: "ni-example", section: "Knowledge & Examples", title: "Natural Inspirations example",
-    question: "Which line or image best captures Natural Inspirations, and why?",
+    id: "ni-example", section: "Knowledge & Examples", title: "Natural Inspirations · Examples we love",
+    question: "Which email, caption, product description or photo should Sage learn from? Add a short excerpt or a link and describe what works.",
     starter: `Agave Pear Hand + Face Wash, 102-00-07
 
 “A fresh start at the sink. Crisp citrus and delicate pear give Agave Pear its light, just-sweet-enough scent.”

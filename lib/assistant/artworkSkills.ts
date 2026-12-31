@@ -3,7 +3,7 @@
 const ni=`## Start with a real label
 Find the current product, its packaging and its intended crop. Check for an existing Natural Inspirations photo first. Describe the picture in one sentence about the light and why the product is there. For example, early sun reaches the windowsill before anyone is up.
 
-Keep a real label wherever possible. For a new setting, plan an empty scene for a straight-on pack shot, with matching light, contact shadows and focus. Check glass and cutout edges. Pale surfaces suit transparent bottles. A designer must assemble a composite when the tool cannot. A fully generated scene is an exception for a product immersed in water, nestled in fabric or seen from a different angle. Start from the sharp, original front view, ideally at least 1,000 pixels.
+Keep the actual package and label. For a new setting, plan an empty scene for a real pack shot, with matching light, contact shadows and focus. Check glass and cutout edges. Pale surfaces suit transparent bottles. A designer must assemble a composite when the tool cannot. For water, fabric or a different angle, get a real photo from that angle. Never redraw the product. Start from a sharp original, ideally at least 1,000 pixels.
 
 ## Light, materials and space
 Use soft window light from one side. Give shadows a long, gentle fall. Choose honed stone, linen, weathered oak, marble or clear water. Leave at least one third of the image calm and empty. Let the fragrance supply the color. One small sign of life is enough, such as a folded towel or the damp ring left by a glass.
@@ -79,8 +79,13 @@ export const artworkGuide=(brand:"NI"|"Sassy")=>(brand==="NI"?ni:sassy)+"\n\n"+s
 // A named brand wins over stale history. Never infer the brand from examples
 // in a previous assistant response.
 export function artworkFor(history:{role:string;content:string}[],social:boolean){
+  const latest=history.filter(m=>m.role==="user").at(-1);
+  if(!social && !/\b(?:artwork|photo(?:s|graphy)?|images?|higgsfield|visuals?|banner|product video|stop.motion)\b/i.test(latest?.content??""))return;
+  return requestedBrand(history);
+}
+
+export function requestedBrand(history:{role:string;content:string}[]){
   const recent=history.filter(m=>m.role==="user").slice(-5).reverse();
-  if(!social && !/\b(?:artwork|photo(?:s|graphy)?|images?|higgsfield|visuals?|banner|product video|stop.motion)\b/i.test(recent[0]?.content??""))return;
   for(const {content} of recent){
     const ni=/\b(?:ni|natural inspirations)\b/i.test(content);
     const other=/\bsassy\b/i.test(content);

@@ -49,8 +49,14 @@ describe("Product copy skills",()=>{
       expect(prompt).not.toContain("Check the product first");
       expect(referenceText([],undefined,formats,[topic])).toContain("Check the product first");
       expect(referenceText(rows,undefined,formats)).toBe("");
-      expect(referenceText(rows,{brand:"Natural Inspirations"})).toBe("");
+      const photo=referenceText(rows,{brand:"Natural Inspirations"});
+      expect(photo).toContain("Natural Inspirations · Master brand guide");
+      expect(photo).toContain("Natural Inspirations · Artwork");
+      for(const id of ids)expect(photo).not.toContain("Only "+id+".");
     }
+  });
+  it.each(["rich in antioxidants","all-natural","no added fragrance","women-owned"])("requests evidence for NI wording %s",claim=>{
+    expect(checkCopy(lotion,"shopper",{shortDescription:claim}).checks.join(" ")).toContain("Give the source");
   });
   it("keeps buyer projects and shopper projects distinct",()=>{
     expect(projectCopyAudience("Place it on a wholesale line sheet")).toBe("wholesale");

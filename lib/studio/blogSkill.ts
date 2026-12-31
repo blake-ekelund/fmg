@@ -5,7 +5,7 @@ Write a Natural Inspirations journal entry for a regular customer. Finish this t
 Start with a real moment. Choose a texture, overlooked step, change of season, familiar scent, gift idea or small detail at home.
 
 ## How to tell the story
-Sound warm and practical, like a spa owner who knows her customers. Use short paragraphs and explain any technical ideas in plain language.
+Sound warm and practical, like a shopkeeper who knows her customers. Use short paragraphs and explain any technical ideas in plain language.
 Aim for 600 to 900 words. Use two to five clear headings unless writing a letter. Try a comparison, a routine, an ingredient story or a list of up to five items.
 Make the story useful even without products. Include at most three relevant ones after the opening third. End with a small action. The store adds a collection link.
 

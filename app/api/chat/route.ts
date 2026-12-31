@@ -5,6 +5,7 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { brainReference } from "@/lib/assistant/brain";
+import { requestedBrand } from "@/lib/assistant/artworkSkills";
 import { typingTag } from "@/lib/chatTyping";
 import { fileLabel } from "@/lib/chatFiles";
 import { verifiedFiles } from "@/lib/chatFilesServer";
@@ -120,7 +121,7 @@ async function preview(actor: string, room: {id: string; title: string}, instruc
   const [recent, guidance] = await Promise.all([
     db.from("fmg_chat_messages").select("id,body,sage").eq("room_id", room.id)
       .order("id", { ascending: false }).limit(15),
-    brainReference(),
+    brainReference(undefined,{Email:false,Blog:false,Social:false,Brand:requestedBrand([{role:"user",content:instruction}])}),
   ]);
   if (recent.error) return retry();
   const posts = recent.data.reverse().map(m => ({ ...m, body: m.body.slice(0,1400) }));

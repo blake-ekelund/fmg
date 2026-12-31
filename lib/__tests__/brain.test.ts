@@ -5,6 +5,9 @@ import { appDirectory } from "@/lib/appDirectory";
 import { topics, type BrainRow } from "@/lib/assistant/brainTopics";
 import { referenceText } from "@/lib/assistant/brain";
 import { skillParts, skillText, skillLimit } from "@/lib/assistant/skillSections";
+import { niBrandGuide } from "@/lib/assistant/niBrandGuide";
+import { briefText, guideProblem } from "@/lib/assistant/brandBrief";
+import { requestedBrand } from "@/lib/assistant/artworkSkills";
 
 const { auth, from, insert } = vi.hoisted(() => ({
   auth: vi.fn(), from: vi.fn(), insert: vi.fn(),
@@ -28,6 +31,61 @@ it("shows all six Studio skills from Sage with a separate approval scope per bra
   expect(referenceText(rows,{brand:"Sassy + Co"})).not.toContain("A private brand note");
 });
 const starter = topics[0].starter;
+const noFormat={Email:false,Blog:false,Social:false};
+const niOnly={...noFormat,Brand:"NI" as const};
+const guideHeading="Natural Inspirations · Master brand guide";
+describe("Natural Inspirations master guide",()=>{
+  it("belongs to Brands and has exactly six child skills",()=>{
+    expect(topics.find(t=>t.id==="ni")).toMatchObject({master:true,section:"Brands",builtIn:niBrandGuide});
+    expect(topics.filter(t=>t.inherits==="ni").map(t=>t.id)).toEqual([
+      "ni-email","ni-blog","ni-social","ni-artwork","ni-copy-shopper","ni-copy-wholesale"]);
+    expect(skillText(skillParts(niBrandGuide))).toBe(niBrandGuide);
+    expect(niBrandGuide.length).toBeLessThan(skillLimit);
+    expect(guideProblem(skillParts(niBrandGuide),niBrandGuide)).toBe("");
+  });
+  it.each(["email","blog","social","artwork","copy-shopper","copy-wholesale"])("loads the same live parent and the current %s skill",kind=>{
+    const id="ni-"+kind;
+    const formats={...niOnly,Email:kind==="email",Blog:kind==="blog",Social:kind==="social",
+      Artwork:kind==="artwork"?"NI" as const:undefined};
+    const run=(approved:string|null)=>referenceText([{topic:"ni",approved},{topic:id,approved:"## Edited\nSpecialist edit."},
+      {topic:"ni-example",approved:"An approved example."},{topic:"sassy-example",approved:"Other example."}],
+      undefined,formats,kind.startsWith("copy")?[id]:[]);
+    expect(run(null)).toContain("quietly confident");
+    const text=run(niBrandGuide.replace("quietly confident","a changed master"));
+    expect(text.split(guideHeading)).toHaveLength(2);
+    expect(text).toContain("a changed master");
+    expect(text).toContain("Specialist edit.");
+    expect(text).toContain("An approved example.");
+    expect(text).not.toContain("Other example.");
+    expect(text).not.toContain("Sassy+Co");
+  });
+  it("handles general requests, brand switches, mixed briefs and fallbacks",()=>{
+    const history=[{role:"user",content:"An NI email"},{role:"user",content:"Now for Sassy+Co"},{role:"user",content:"Build it"}];
+    const brand=requestedBrand(history);
+    expect(brand).toBe("Sassy");
+    const rows=[{topic:"ni",approved:"Private NI note."}];
+    const other=referenceText(rows,undefined,{...noFormat,Email:true,Brand:brand});
+    expect(other).toContain("Sassy+Co · Email");
+    expect(other).not.toContain("Private NI note.");
+    expect(other).not.toContain(guideHeading);
+    expect(referenceText(rows,{brand:"Sassy"})).not.toContain(guideHeading);
+    expect(referenceText(rows,undefined,noFormat,["sassy-copy-shopper"])).not.toContain(guideHeading);
+    const both=referenceText(rows,undefined,{Email:true,Blog:true,Social:true,Artwork:"both",Brand:"both"});
+    expect(both.split(guideHeading)).toHaveLength(2);
+    expect(both).toContain("Private NI note.");
+    expect(both).toContain("Sassy+Co · Blog");
+    const observe=vi.fn();
+    expect(referenceText([],undefined,niOnly,[],observe,true)).toContain(guideHeading);
+    expect(observe).toHaveBeenCalledWith(expect.objectContaining({id:"ni",source:"fallback"}));
+  });
+  it("includes the three NI review scenarios on general NI tasks",()=>{
+    const text=referenceText([],undefined,niOnly);
+    for(const phrase of ["Orange Ginger order insert","kitchen smells of orange peel","one finished version",
+      "reported reaction","Flag this immediately for a human","Never diagnose","not ready","unsupported claims","fight free radicals","selling fast"])
+      expect(text).toContain(phrase);
+    expect(text).not.toContain("Natural Inspirations · Email");
+  });
+});
 const retired=["email-design","email-writing","social","copy"];
 it("groups the fourteen skills and only reads active topics",()=>{
   const skills=topics.filter(t=>t.section==="Skills");
@@ -108,6 +166,27 @@ describe("shared draft lifecycle", () => {
     } }) }));
   });
 
+  it("uses only the active master for skills and the brief through draft, approval and reset",async()=>{
+    const save=(action:string,content:string,revision=0)=>PUT(new Request(url,{method:"PUT",body:JSON.stringify({topic:"ni",action,content,revision})}));
+    const get=()=>referenceText(row?[row]:[],undefined,{...niOnly,Email:true});
+    const edited=niBrandGuide.replace("quietly confident","a distinct new tone")+"\n\n## Brand notes\nFor internal use.";
+    expect((await save("draft","## Old\nShort text")).status).toBe(400);
+    expect((await save("draft",edited.replace("a distinct new tone","a".repeat(2000)))).status).toBe(400);
+    expect((await save("draft",edited)).status).toBe(200);
+    expect(get()).not.toContain("a distinct new tone");
+    auth.mockResolvedValueOnce({access:"marketing",id:"staff"});
+    expect((await save("approve",edited,1)).status).toBe(403);
+    expect((await save("approve",edited,1)).status).toBe(200);
+    expect(get()).toContain("a distinct new tone");
+    const brief=briefText(skillParts(row!.approved!));
+    expect(brief).toContain("a distinct new tone");
+    expect(brief).not.toMatch(/For internal use|Brand decisions|Still open|reported reaction/);
+    expect((await save("draft",niBrandGuide,2)).status).toBe(200);
+    expect(get()).toContain("a distinct new tone");
+    expect((await save("pause",niBrandGuide,3)).status).toBe(200);
+    expect(get()).toContain("quietly confident");
+    expect(get()).not.toContain("a distinct new tone");
+  });
   it.each(retired)("removes %s from Brain and rejects edits from stale clients", async topic=>{
     const result=await (await GET(new Request(url))).json();
     expect(result.pages.map((p:{id:string})=>p.id)).not.toContain(topic);
