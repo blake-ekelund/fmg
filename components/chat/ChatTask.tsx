@@ -9,14 +9,14 @@ import { chatFetch, useTeamChat } from "./TeamChatProvider";
 import { errorText, field, primary, secondary } from "./ui";
 
 type Saved = { id:string; first:string | null };
-export type TaskSeed = { text:string; repeat:boolean; ticket?:string };
+export type TaskSeed = { text:string; repeat:boolean; ticket?:string; owner?:string; id?:string };
 const nice = (day:string) => new Date(day+"T12:00:00").toLocaleDateString("en-US",{
   month:"short",day:"numeric",year:"numeric",
 });
 
 export default function ChatTask({seed,done,saving}:{seed:TaskSeed; done:(saved:boolean)=>void; saving:(value:boolean)=>void}) {
   const {inbox} = useTeamChat();
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => seed.id || crypto.randomUUID());
   const firstLine = seed.text.trim().split("\n")[0];
   const short = firstLine.length <= 180 && !firstLine.includes("https://");
   const [name,setName] = useState(short ? firstLine : "");
@@ -24,7 +24,7 @@ export default function ChatTask({seed,done,saving}:{seed:TaskSeed; done:(saved:
     short ? seed.text.trim().slice(firstLine.length).trim() : seed.text.trim(),
     seed.ticket ? "https://app.fragrancemarketinggroup.com/customer-service?open="+seed.ticket : "",
   ].filter(Boolean).join("\n\n"));
-  const [owner,setOwner] = useState("");
+  const [owner,setOwner] = useState(seed.owner || "");
   const [priority,setPriority] = useState("Medium");
   const [repeat,setRepeat] = useState(seed.repeat);
   const [due,setDue] = useState("");
@@ -74,7 +74,7 @@ export default function ChatTask({seed,done,saving}:{seed:TaskSeed; done:(saved:
     </p>
     <div className="flex gap-2">
       <button aria-pressed={!repeat} className={!repeat ? primary : secondary} onClick={()=>setRepeat(false)}>One time</button>
-      <button aria-pressed={repeat} className={repeat ? primary : secondary} onClick={()=>setRepeat(true)}>Repeating</button>
+      {!seed.id && <button aria-pressed={repeat} className={repeat ? primary : secondary} onClick={()=>setRepeat(true)}>Repeating</button>}
     </div>
     <label className="block">Task name
       <input autoFocus className={field+" mt-1"} maxLength={180} value={name} placeholder="What needs to happen?" onChange={e=>setName(e.target.value)} />

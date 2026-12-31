@@ -8,11 +8,12 @@ import { brainReference } from "@/lib/assistant/brain";
 import { typingTag } from "@/lib/chatTyping";
 import { fileLabel } from "@/lib/chatFiles";
 import { verifiedFiles } from "@/lib/chatFilesServer";
+import { withMarks } from "@/lib/chatMarksServer";
 import { canReadRoom, membersFor, messageId, uuid, type Room } from "@/lib/chat";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-const messages = "id,body,author,sage,created_at,reply_to,files,edited_at,reactions:fmg_chat_reactions(actor,emoji)";
+const messages = "id,body,author,sage,created_at,reply_to,files,edited_at,mentions,thread_only,reactions:fmg_chat_reactions(actor,emoji)";
 const json = (data: unknown, status = 200) => NextResponse.json(data, {
   status, headers: { "Cache-Control": "private, no-store" },
 });
@@ -56,6 +57,21 @@ export async function GET(req: Request) {
     }
     const room = await roomFor(user.id, params.get("room"));
     if (!room) return denied();
+    if(params.has("thread")){
+      const target=Number(params.get("thread"));
+      if(!messageId(target))return fail("Invalid message.");
+      const tree=await db.rpc("fmg_chat_thread",{p_actor:user.id,p_room:room.id,p_message:target});
+      if(tree.error)return retry();
+      const ids:number[]=tree.data || [];
+      const rows=[];
+      for(let i=0;i<ids.length;i+=100){
+        const part=await db.from("fmg_chat_messages").select(messages).eq("room_id",room.id)
+          .in("id",ids.slice(i,i+100)).order("id");
+        if(part.error)return retry();
+        rows.push(...part.data);
+      }
+      return json({messages:await withMarks(rows,user.id),older:false});
+    }
     const before = Number(params.get("before"));
     if (params.has("before") && !messageId(before)) return fail("Invalid page.");
     let query = db.from("fmg_chat_messages").select(messages).eq("room_id", room.id);
@@ -63,12 +79,15 @@ export async function GET(req: Request) {
     const size = Math.min(500, Math.max(60, Math.floor(Number(params.get("size")) || 60)));
     const { data, error } = await query.order("id", { ascending: false }).limit(size+1);
     if (error) return retry();
-    return json({ messages: data.slice(0,size).reverse(), older: data.length > size });
+    return json({ messages: await withMarks(data.slice(0,size).reverse(),user.id), older: data.length > size });
   } catch { return retry(); }
 }
 
 async function create(actor: string, input: Record<string, unknown>) {
-  const { kind, requestId } = input;
+  const { requestId } = input;
+  const personal=input.kind==="personal";
+  const kind=personal ? "direct" : input.kind;
+  if(personal && (!Array.isArray(input.members) || input.members.length))return denied();
   if ((kind !== "board" && kind !== "direct" && kind !== "group") || !uuid(requestId)) return fail("Invalid conversation.");
   const title = kind === "direct" ? "" : text(input.title).replace(/\s+/g, " ");
   const description = kind === "board" ? text(input.description) : "";
@@ -76,7 +95,7 @@ async function create(actor: string, input: Record<string, unknown>) {
     return fail("Check the name and description.");
   const { data: roster, error: rosterError } = await db.rpc("fmg_chat_inbox", { p_actor: actor });
   if (rosterError) return retry();
-  const members = membersFor(kind, actor, input.members, roster.people.map((p: { id: string }) => p.id));
+  const members = personal ? [actor] : membersFor(kind, actor, input.members, roster.people.map((p: { id: string }) => p.id));
   if (!members) return fail("Choose current teammates. Groups need at least two other people.");
   const { data, error } = await db.from("fmg_chat_rooms").insert({
     kind, title, description, members, creator: actor, request_id: requestId,
@@ -86,7 +105,7 @@ async function create(actor: string, input: Record<string, unknown>) {
   // Reuse the pair regardless of which participant initiated it. Other
   // duplicate requests only resolve back to the real caller's creation.
   let find = db.from("fmg_chat_rooms").select("id").eq("kind", kind);
-  find = kind === "direct" ? find.contains("members", members) : find.eq("creator", actor).eq("request_id", requestId);
+  find = personal ? find.eq("members","{"+actor+"}") : kind === "direct" ? find.contains("members", members) : find.eq("creator", actor).eq("request_id", requestId);
   const { data: prior, error: findError } = await find.maybeSingle();
   if (findError) return retry();
   return prior ? json({ id: prior.id }) : fail("That board name is taken. Choose another name.", 409);
@@ -197,6 +216,7 @@ export async function POST(req: Request) {
     if (!body || body.length > 5000) return fail("Enter a message up to 5,000 characters.");
     const saved = await db.from("fmg_chat_messages").insert({
       room_id: room.id, author: user.id, request_id: requestId, body, sage, reply_to: reply, files,
+      thread_only:!!reply && input.thread===true,
     }).select(messages).single();
     if (!saved.error) return json({ message: saved.data });
     if (saved.error.code !== "23505") return retry();

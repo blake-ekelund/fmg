@@ -655,6 +655,7 @@ function ProfileCard() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={profile.avatar_url}
+                style={{borderRadius:"50%",aspectRatio:"1/1",flexShrink:0}}
                 alt="Your profile photo"
                 className="h-16 w-16 rounded-full object-cover ring-1 ring-brand-900/10"
               />

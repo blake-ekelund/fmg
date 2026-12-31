@@ -135,7 +135,7 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
   );
 }
 
-type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void; initial?: Brief & { ratio: string } };
+type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void; initial?: Brief & { ratio: string; count?: number } };
 type Brief = { title: string; prompt: string };
 const blank = { title: "", prompt: "" };
 
@@ -216,7 +216,7 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived, in
   const [account, setAccount] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ratio, setRatio] = useState(initial?.ratio ?? "1:1");
-  const [count, setCount] = useState(1);
+  const [count, setCount] = useState(initial?.count ?? 1);
   const [confirmBatch, setConfirmBatch] = useState(false);
   const [finished, setFinished] = useState<{ batch: BatchProgress; images: AIPhoto[] }>();
   const estimate = "$" + (count / 100).toFixed(2);

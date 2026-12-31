@@ -242,6 +242,6 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       </aside>
     </div>
     {picking !== null && <Library reference={dIsImage} choose={choose} close={() => library(null)}/>}
-    {generation && <HiggsfieldStudio {...generation} initial={{ title: draft.name, prompt: draft.copy, ratio: draft.ratio }} close={() => generate(undefined)} />}
+    {generation && <HiggsfieldStudio {...generation} initial={{ title: draft.name, prompt: draft.copy, ratio: draft.ratio, count: draft.imageCount }} close={() => generate(undefined)} />}
   </div>;
 }

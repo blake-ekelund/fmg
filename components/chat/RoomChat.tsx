@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, Hash, LockKeyhole, Send, Sparkles, X } from "lucide-react";
-import { statusDetail } from "@/lib/chat";
+import { personalRoom,statusDetail } from "@/lib/chat";
+import { useMentions } from "./Mentions";
+import { useUser } from "@/components/UserContext";
+import { canGenerate } from "@/lib/images/higgsfield";
+import { projectCommand,suggestsProject } from "@/lib/chatProject";
+import ProductProject from "./ProductProject";
+import { useCatalog } from "./ChatProducts";
 import { command } from "@/lib/chatActions";
 import { ProductMessage } from "./ChatProducts";
 import { useChatTools } from "./useChatTools";
@@ -15,9 +21,10 @@ import { Avatar, Back, Body, errorText, field, primary, secondary } from "./ui";
 
 type Page = { messages: ChatMessage[]; older: boolean };
 type Preview = { id: string; body: string };
-type Props = { room: Room; inbox: Inbox; back: () => void; draft: string; changeDraft: (value: string) => void };
+type Props = { room: Room; inbox: Inbox; back: () => void; draft: string; changeDraft: (value: string) => void;
+  thread?:number;openThread:(message?:number)=>void };
 
-export default function RoomChat({ room, inbox, back, draft, changeDraft }: Props) {
+export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,openThread }: Props) {
   const { refresh } = useTeamChat();
   const [items, setItems] = useState<ChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -38,12 +45,22 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
   const requestId = useRef<string | null>(null);
   const reading = useRef(0);
   const isBoard = room.kind === "board";
+  const {profile}=useUser();
+  const {allowed}=useCatalog();
+  const [project,setProject]=useState(false);
+  const canProject=isBoard && allowed && canGenerate(profile?.access);
+  const explicitProject=projectCommand(draft);
+  const instruction=draft.trim().replace(/^(?:@sage[\s,:]*|\/project\s*)/i,"");
+  const self=personalRoom(room,inbox.me);
+  const located=useRef(false);
   const asking = isBoard && boardRequest(draft);
+  const planning=explicitProject || (asking && canProject && suggestsProject(draft));
   const peer = inbox.people.find(p => p.id === directPeer(room, inbox.me));
   const title = roomTitle(room, inbox);
   const author = (m: ChatMessage) => m.sage ? "Sage" : nameOf(inbox, m.author);
   const latest = items.at(-1)?.id;
-  const url = "/api/chat?room=" + room.id;
+  const url = "/api/chat?room=" + room.id+(thread?"&thread="+thread:"");
+  const mentions=useMentions(composer,draft,edit,busy,room);
   const {typing,indicate}=useTyping(room,inbox);
   const tools=useChatTools(draft,edit,busy);
   const files=useAttachments({room:room.id},busy,()=>{requestId.current=null;},!asking);
@@ -55,7 +72,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
     let live = true;
     const retry = () => setAttempt(a => a + 1);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const replace=revision!==applied.current;
+    const replace=!!thread || revision!==applied.current;
     async function load() {
       const count=replace ? Math.max(60,items.length) : 60;
       const data=await chatFetch<Page>(url+"&size="+Math.min(500,count));
@@ -84,19 +101,23 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
   }, [url, room.last, revision]);
 
   const mark = useCallback(() => {
-    if (!document.hasFocus() || document.hidden || !follow.current || !room.unread ||
+    if (thread || !document.hasFocus() || document.hidden || !follow.current || !room.unread ||
         !latest || latest !== room.last || reading.current === latest) return;
     reading.current = latest;
     void refresh(room.id, latest).finally(() => { reading.current = 0; });
-  }, [room, latest, refresh]);
+  }, [room, latest, refresh,thread]);
   useEffect(() => {
     const el = feed.current;
     if (!el) return;
-    if (prepend.current !== null) {
+    if (thread && !located.current && items.length) {
+      located.current=true;
+      el.querySelector('[data-message="'+thread+'"]')?.scrollIntoView({block:"center"});
+      follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<70;
+    } else if (prepend.current !== null) {
       el.scrollTop += el.scrollHeight - prepend.current; prepend.current = null;
     } else if (follow.current) el.scrollTop = el.scrollHeight;
     else if (latest) setBelow(true);
-  }, [items, latest]);
+  }, [items, latest,thread]);
   useEffect(() => {
     const tick = window.requestAnimationFrame(mark);
     window.addEventListener("focus", mark);
@@ -121,11 +142,16 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
   }
   async function send() {
     if (busy || (!draft.trim() && !files.has) || !loaded) return;
-    indicate(false);
+    indicate(false);mentions.cancel();
+    if(planning && !preview){
+      if(!canProject){setError("Product projects require a team board and access to Products and AI Images.");return;}
+      if(files.has){setError("Remove attachments first. Choose catalog references in the project.");return;}
+      setProject(true);return;
+    }
     if (tools.label) { tools.run(); return; }
     if (asking && files.has) {setError("Remove attachments before asking Sage.");return;}
     setBusy(true); setError("");
-    const common = { room: room.id, replyTo: reply?.id ?? null };
+    const common = { room: room.id, replyTo: reply?.id ?? (thread?items[0]?.id:null),thread:!!thread };
     try {
       if (asking && !preview) {
         const result = await chatFetch<Preview>("/api/chat", {
@@ -149,17 +175,21 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
 
   return <>
     <header className="flex items-center gap-2 border-b border-line px-3 py-3">
-      <Back onClick={back} />
-      {isBoard ? <Hash size={19} className="shrink-0 text-brand-600" /> : <LockKeyhole size={16} className="shrink-0 text-ink-muted" />}
-      <div className="min-w-0">
-        <h2 className="truncate font-semibold text-brand-900">{title}</h2>
+      {thread?<button className={secondary} onClick={()=>openThread()}>← Chat</button>:<Back onClick={back} />}
+      {peer?<Avatar name={peer.name} photo={peer.avatar}/>:isBoard ? <Hash size={19} className="shrink-0 text-brand-600" /> : <LockKeyhole size={16} className="shrink-0 text-ink-muted" />}
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-semibold text-brand-900">{thread?"Thread · ":""}{title}</h2>
         <p className="line-clamp-2 break-words text-xs text-ink-muted" title={room.description || undefined}>
-          {isBoard ? "All FMG staff" + (room.description ? " · " + room.description : "")
+          {self?"Private · Only you":isBoard ? "All FMG staff" + (room.description ? " · " + room.description : "")
             : room.kind === "group" ? "Private · " + room.members.map(id => nameOf(inbox,id)).join(", ")
             : "Private · " + statusDetail(peer)}
         </p>
       </div>
+      {canProject && <button className={secondary+" shrink-0"} disabled={busy} onClick={()=>setProject(true)}>
+        <Sparkles size={15}/> Sage project</button>}
     </header>
+    {canProject && project && <ProductProject inbox={inbox} room={room.id}
+      instruction={instruction} context={reply?.body || (thread?items[0]?.body:"") || ""} close={()=>setProject(false)}/>}
     <div className="relative min-h-0 flex-1" {...files.drag}>
       <div ref={feed} role="log" aria-label="Messages" className="h-full space-y-5 overflow-y-auto p-4 [overflow-anchor:none] md:p-6"
         onScroll={e => {
@@ -171,16 +201,22 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
         {!loaded && !failed && <p className="text-sm text-ink-muted">Loading messages…</p>}
         {failed && <button className={secondary} onClick={() => setAttempt(a => a+1)}>Messages unavailable · Retry</button>}
         {loaded && !items.length && <div className="mx-auto max-w-sm py-10 text-center">
-          <p className="font-semibold text-brand-800">{isBoard ? "Start a discussion" : "Start the conversation"}</p>
-          <p className="mt-1 text-sm leading-6 text-ink-muted">{isBoard ? "Everyone on the team can read and reply here." : "Only the people in this conversation can read these messages."}</p>
+          <p className="font-semibold text-brand-800">{thread?"Message no longer available":self?"Your private chat":isBoard ? "Start a discussion" : "Start the conversation"}</p>
+          {!thread && <p className="mt-1 text-sm leading-6 text-ink-muted">{self?"Keep notes, links, and files here. Only you can see them.":isBoard ? "Everyone on the team can read and reply here." : "Only the people in this conversation can read these messages."}</p>}
         </div>}
-        {items.map(m => {
+        {items.map((m,i) => {
           const parent = m.reply_to && items.find(entry => entry.id === m.reply_to);
-          return <div key={m.id} className="flex items-start gap-3">
-            <Avatar name={author(m)} sage={m.sage} />
+          if (!thread && m.thread_only && m.reply_to) {
+            if(items[i+1]?.thread_only && items[i+1].reply_to===m.reply_to)return null;
+            return <button key={m.id} className="block w-full truncate rounded-lg bg-brand-50 px-3 py-2 text-left text-sm text-brand-800" onClick={()=>openThread(m.id)}>
+              {m.mentions?.includes(inbox.me)?"@ You · ":""}{author(m)} replied in a thread · {parent?parent.body:"View discussion"}</button>;
+          }
+          return <div key={m.id} data-message={m.id} className={"flex items-start gap-3 "+(thread===m.id?"rounded-xl bg-brand-50 p-3":"")}>
+            <Avatar name={author(m)} photo={inbox.people.find(p=>p.id===m.author)?.avatar} sage={m.sage} />
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex flex-wrap items-center gap-x-2">
                 <strong className="text-sm font-semibold text-brand-900">{author(m)}</strong>
+                {m.mentions?.includes(inbox.me) && <span className="rounded bg-accent-100 px-2 text-xs text-brand-900">Mentioned you</span>}
                 {m.sage && <span className="text-xs text-ink-muted">Requested by {nameOf(inbox,m.author)}</span>}
                 <span className="text-xs text-ink-muted">{timeOf(m.created_at)}{m.edited_at && " · edited"}</span>
               </div>
@@ -189,6 +225,8 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
               <ProductMessage text={m.body} />
               <Attachments files={m.files} message={m.id} scope={{room:room.id}}/>
               <MessageActions scope={{room:room.id}} id={m.id} author={m.author} text={m.body} reactions={m.reactions}
+                saved={m.saved} pinned={m.pinned} thread={thread?undefined:()=>openThread(m.id)}
+                replies={items.filter(child=>child.reply_to===m.id).length}
                 sage={m.sage} task={()=>tools.startTask(m.body)} reply={()=>{if(!busy)target(m);}} reload={reload}/>
             </div>
           </div>;
@@ -200,7 +238,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
       }}><ArrowDown size={15} /> Latest</button>}
     </div>
     {tools.dialog}
-    <div className="max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" {...files.drag}>
+    <div className="max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" hidden={!!thread && !items.length} {...files.drag}>
       {typing && <p role="status" className="text-xs font-medium text-brand-600">{typing}</p>}
       {files.tray}
       {reply && <div className="flex items-center gap-2 text-sm text-ink-muted">
@@ -218,25 +256,28 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
           <button className={secondary} disabled={busy} onClick={() => edit("")}>Discard</button>
         </div>
       </div> : <>
-        {asking && <p className="text-xs leading-5 text-brand-700">Private request · Sage uses the latest 15 board posts, any selected reply and approved Brain guidance. Review before posting.</p>}
+        {planning ? <p className="text-xs leading-5 text-brand-700">Select a product to start a private project. This command won’t post to Chat.</p>
+          : asking && <p className="text-xs leading-5 text-brand-700">Private request · Sage uses the latest 15 board posts, any selected reply and approved Brain guidance. Review before posting.</p>}
         {!asking && <ProductMessage text={draft} preview/>}
+        {!asking && !self && mentions.menu}
         <textarea ref={composer} rows={2} className={field + " max-h-40 resize-y"} value={draft} disabled={busy}
           maxLength={5000} aria-label={asking ? "Request for Sage" : "Message"}
-          placeholder={isBoard ? "Post to the team or start with @Sage" : "Write a private message"}
+          placeholder={thread?"Reply in this thread":self?"Write a note to yourself":isBoard ? "Post to the team or start with @Sage" : "Write a private message"}
           onPaste={e=>{if (!asking && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
           onBlur={()=>indicate(false)}
-          onChange={e => {edit(e.target.value);indicate(!!e.target.value.trim() && !command(e.target.value));}} onKeyDown={e => {
+          onChange={e => {mentions.change(e.target);indicate(!!e.target.value.trim() && !command(e.target.value));}} onKeyDown={e => {
+            if(e.key==="Escape")mentions.cancel();
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) {
               e.preventDefault(); void send();
             }
           }} />
         <div className="flex flex-wrap items-center gap-1.5">
-          {!asking && !tools.label && <>{files.button}{tools.tools}</>}
-          {isBoard && !asking && !tools.label && !files.has && <button className={secondary} disabled={busy} onClick={() => {
+          {!planning && !asking && !tools.label && <>{files.button}{!self && mentions.button}{tools.tools}</>}
+          {isBoard && !planning && !asking && !tools.label && !files.has && <button className={secondary} disabled={busy} onClick={() => {
             edit("@Sage " + draft); composer.current?.focus();
           }}><Sparkles size={16}/> Ask Sage</button>}
           <button className={primary+" ml-auto"} disabled={!loaded || busy || (!draft.trim() && !files.has) || (asking && !draft.replace(/^\s*@sage[\s,:]*/i,"").trim())} onClick={send}>
-            <Send size={15}/> {busy ? (asking ? "Drafting…" : "Sending…") : tools.label || (asking ? "Preview reply" : isBoard ? "Post" : "Send")}
+            <Send size={15}/> {busy ? (asking ? "Drafting…" : "Sending…") : planning ? "Open project" : tools.label || (asking ? "Preview reply" : thread?"Reply in thread":isBoard ? "Post" : "Send")}
           </button>
         </div>
       </>}

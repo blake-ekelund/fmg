@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ImagePlus } from "lucide-react";
-import { ratios } from "@/lib/images/higgsfield";
+import { MAX_VARIATIONS, ratios } from "@/lib/images/higgsfield";
 import { aligns, block, blockNames, layouts, tones, type Block, type Design, type SiteContent, type SiteOption } from "@/lib/studio/design";
 import type { Editing } from "./Canvas";
 import { message, studio } from "./api";
@@ -73,7 +73,12 @@ export default function Inspector({ design: d, selected, edit, library, locked }
     {(email || blog) && <Text label={email ? "Subject" : "Article title"} value={d.headline} change={headline => edit({headline})} max={240}/>}
     {!web && <Text label={email ? "Preview text" : blog ? "Introduction" : social ? "Caption" : "Higgsfield scene"}
       value={d.copy} change={copy => edit({copy})} rows={email ? 2 : d.kind === "image" ? 6 : 3} max={social ? 1800 : 2000}/>}
-    {d.kind === "image" && <Options label="Crop" value={d.ratio} options={ratios} change={ratio => edit({ ratio })}/>}
+    {d.kind === "image" && <>
+      <Options label="Crop" value={d.ratio} options={ratios} change={ratio => edit({ ratio })}/>
+      <Options label="Images requested" value={String(d.imageCount ?? 1)}
+        options={Array.from({length: MAX_VARIATIONS}, (_, i) => String(i + 1))}
+        change={value => edit({ imageCount: Number(value) })}/>
+    </>}
     {b && <>
       <h3>{blockNames[b.type]} {d.blocks.length > 1 && <small> · {selected+1} of {d.blocks.length}</small>}</h3>
       {social && <Options label="Layout" options={layouts} value={b.layout} change={layout => update({layout})}/>}

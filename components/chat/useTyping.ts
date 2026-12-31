@@ -10,7 +10,7 @@ export function useTyping(room: Room, inbox: Inbox) {
   const [active, setActive] = useState<string[]>([]);
   const sent = useRef(0);
   const last = useRef(Promise.resolve());
-  const enabled = room.kind !== "board";
+  const enabled = room.kind !== "board" && room.members.length>1;
   const members = room.members.filter(id => id !== inbox.me).join(",");
   const indicate = useCallback((typing: boolean) => {
     if (!enabled) return;

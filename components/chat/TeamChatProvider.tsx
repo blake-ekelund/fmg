@@ -17,7 +17,7 @@ export async function chatFetch<T>(path: string, body?: object): Promise<T> {
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) throw new Error(
     response.status === 409 && path.startsWith("/api/support/") ? "This ticket was closed." :
-    path.startsWith("/api/chat") && result?.error || "Couldn't reach the conversation. Please retry.",
+    (path.startsWith("/api/chat") || path==="/api/studio" || path==="/api/images/higgsfield") && result?.error || "Couldn't reach the conversation. Please retry.",
   );
   return result;
 }

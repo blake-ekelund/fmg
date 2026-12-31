@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { statusDetail,statusOf,statuses,type Person } from "@/lib/chat";
 import { centralToday } from "@/lib/chatActions";
 import { addDays } from "@/lib/recurringTasks";
@@ -43,17 +43,20 @@ function Form({me,close}:{me:Person;close:()=>void}) {
   </Dialog>;
 }
 
-export default function MyStatus({me}:{me?:Person}) {
+export default function MyStatus({me,openChat,active,busy}:{me?:Person;openChat:()=>void;active:boolean;busy:boolean}) {
   const [open,setOpen]=useState(false);
   if (!me) return null;
   return <>
-    <button className="flex w-full items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-brand-50" onClick={()=>setOpen(true)}
-      aria-label="Set your status" title={statusDetail(me)}>
-      <Avatar name={me.name} status={statusOf(me)}/>
+    <div className={"flex items-center rounded-xl "+(active?"bg-brand-100":"")}>
+    <button className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-brand-50" onClick={openChat}
+      aria-label="Open my personal chat" disabled={busy} title="Private notes and files">
+      <Avatar name={me.name} photo={me.avatar} status={statusOf(me)}/>
       <span className="min-w-0 flex-1"><strong className="block text-sm text-brand-900">{me.name} · You</strong>
         <span className="block break-words text-xs leading-5 text-ink-muted">{statusDetail(me)}</span></span>
-      <ChevronDown size={16} className="text-ink-muted"/>
     </button>
+    <button aria-label="Set your status" onClick={()=>setOpen(true)} title="Set your status"
+      className="grid size-10 shrink-0 place-items-center rounded-xl text-brand-700 hover:bg-brand-50"><Ellipsis size={19}/></button>
+    </div>
     {open && <Form me={me} close={()=>setOpen(false)}/>}
   </>;
 }

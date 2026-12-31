@@ -183,6 +183,7 @@ function UserMenu() {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={avatar}
+            style={{borderRadius:"50%",aspectRatio:"1/1",flexShrink:0}}
             alt=""
             className="h-8 w-8 rounded-full object-cover ring-1 ring-brand-900/10"
           />
@@ -200,7 +201,7 @@ function UserMenu() {
             <div className="flex items-center gap-2.5 px-3 py-3 border-b border-line bg-surface-muted">
               {avatar ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatar} alt="" className="h-8 w-8 rounded-full object-cover shrink-0" />
+                <img src={avatar} alt="" style={{borderRadius:"50%",aspectRatio:"1/1"}} className="h-8 w-8 rounded-full object-cover shrink-0" />
               ) : (
                 <div className="h-8 w-8 rounded-full bg-brand-700 text-white text-[12px] font-semibold flex items-center justify-center shrink-0">
                   {initials}

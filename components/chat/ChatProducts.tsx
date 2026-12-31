@@ -41,7 +41,7 @@ function Details({p}:{p:ChatProduct}) {
   </>;
 }
 
-export function ProductPicker({initial,choose}:{initial:string; choose:(p:ChatProduct) => void}) {
+export function ProductPicker({initial,choose,project=false}:{initial:string; choose:(p:ChatProduct) => void;project?:boolean}) {
   const {products,load,failed} = useCatalog();
   const [search,setSearch] = useState(initial);
   useEffect(load,[load]);
@@ -52,7 +52,7 @@ export function ProductPicker({initial,choose}:{initial:string; choose:(p:ChatPr
       <input autoFocus type="search" className={field+" pl-9"} value={search}
         onChange={e=>setSearch(e.target.value)} aria-label="Search catalog" placeholder="SKU, name, scent or description" />
     </div>
-    <p className="text-xs text-ink-muted">Select a product to add a link to your draft. Review it before sending.</p>
+    <p className="text-xs text-ink-muted">{project?"Select a product to load its details and reference photos.":"Select a product to add a link to your draft. Review it before sending."}</p>
     {failed ? <button className={secondary} onClick={load}>Retry catalog</button>
       : !products ? <p role="status">Loading products…</p>
       : !matches.length ? <p role="status" className="py-4 text-sm">No matching products. Try another name or SKU.</p>

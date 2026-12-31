@@ -33,7 +33,14 @@ For an AI image, choose reference photos, a crop and a scene. **Review in Higgsf
 ## Direct messages and groups
 Choose a teammate under **Direct messages** to message them, even when offline. **New group** creates a private conversation with you and at least two selected teammates. Membership is fixed. Type normally to send a message or choose **Reply** to quote a specific one. Press Shift + Enter for a new line on desktop. Private chats briefly show who is typing. Unsent text stays private.
 
-The sidebar badge counts conversations with unread messages and disappears at zero. Only customer service chats trigger other portal alerts. Below **Direct messages**, select **How you appear to the team** to change your status, add a note or set a return date. Online means a visible portal tab checked in within 85 seconds. Away, Busy and PTO stay visible until you change them or your return date begins in Central time.
+Below **Direct messages**, click your own name or photo to open **My chat**. Only you can see the notes, files and product links you send there. Choose the three dots beside your name to change your status, add a note or set a return date. Online means a visible portal tab checked in within 85 seconds. Away, Busy and PTO stay visible until you change them or your return date begins in Central time.
+
+The sidebar badge counts conversations with unread messages and disappears at zero. Only customer service chats trigger other portal alerts.
+
+## Finding messages and files
+Use **Search** for a SKU, a person or a phrase. Narrow the results by conversation or sender. **Files** lists attachments from conversations you can access. Select a result to open the original conversation.
+
+Type **@** and choose a teammate to mention them. **Mentions** stays in Chat. Choose **Thread** under a message to keep follow-ups together. Find discussions again under **Threads**. The bookmark saves a message privately under **Saved**. To pin a message for everyone in that conversation, open its three dots and choose **Pin to conversation**.
 
 ## Reactions, edits and files
 Choose the smile next to any message, including your own. Click a reaction again to remove yours. Use the three dots on your message to edit or delete it. Deleting removes the original, attached files and reactions. Replies stay in the conversation. Only the requester can remove a Sage post. Customer replies keep their original record.
@@ -47,6 +54,11 @@ Choose **Product** or try **/product/102-00-07** or **/product agave pear**. Cho
 
 ## Message boards and Sage
 Choose **New board** to create a discussion visible to everyone on the FMG team. Choose the reply arrow to quote a message. **Ask Sage** (or start with @Sage) prepares a private preview using that board’s last 15 messages, the selected message and approved Brain guidance. **Post as Sage** shares that response under Sage’s name with credit to the requester. Previews expire after 15 minutes. Sage does not join private conversations or support tickets through this feature.
+
+## Sage product projects
+From a board, choose **Sage project** or enter **/project** with instructions. Try “@Sage, prepare five lifestyle images for Agave Pear hand wash, rewrite the description and prepare a review task for Brooke.” Select the SKU, check the photos, crop, count and reviewer, then choose **Draft with Sage**. This requires access to Products and AI Images.
+
+You can edit the private draft or ask Sage to revise it. **Save privately** keeps your changes under **My saved projects** on that board. **Review in Higgsfield** shows the paid request before generation. **Share with Studio** sends the brief, copy and reference photos to a shared draft for review. **Review task** opens a separate confirmation before creating a shared task. The catalog stays unchanged.
 
 ## Support
 Every open ticket from either store appears under **Support**, even after someone takes it. This is the same conversation as Customer Service. **Team note** stays internal. **Customer reply** has a separate draft. Review it, then choose **Send to customer** to reply as yourself and take the ticket. **Close ticket** removes it from Chat for everyone after confirmation. Find resolved tickets in **Inbox**. Reopening a ticket brings it back here.

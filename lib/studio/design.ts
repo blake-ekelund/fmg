@@ -1,4 +1,4 @@
-import { ratios } from "@/lib/images/higgsfield";
+import { MAX_VARIATIONS, ratios } from "@/lib/images/higgsfield";
 import type { Slide } from "@/lib/social/design";
 
 export const formats = {
@@ -49,6 +49,7 @@ export type Design = {
   headline: string;
   copy: string;
   ratio: string;
+  imageCount?: number;
   page: string;
   target: string;
   base: string;
@@ -117,6 +118,10 @@ export function parseDesign(input: unknown): Design {
   const kind = choice(d.kind, kinds);
   const brand = choice(d.brand, ["NI", "Sassy"] as const);
   const init = starter(kind, brand);
+  const count = d.imageCount;
+  if (kind === "image" && count !== undefined &&
+      (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > MAX_VARIATIONS))
+    throw new StudioError("Choose between 1 and " + MAX_VARIATIONS + " images.");
   const rows = d.blocks ?? init.blocks;
   if (!Array.isArray(rows) || rows.length > limits[kind] || (kind === "website" && rows.length !== 1))
     throw new StudioError("Check the number of blocks for " + formats[kind] + ". Maximum " + limits[kind] + ".");
@@ -138,6 +143,7 @@ export function parseDesign(input: unknown): Design {
   if (!name) throw new StudioError("Name this design first.");
   return {
     kind, brand, name, brief: field(d.brief, 4000, "Brief"), blocks,
+    ...(kind === "image" && typeof count === "number" ? { imageCount: count } : {}),
     audience: choice(d.audience ?? "d2c", ["d2c", "wholesale", "both"] as const),
     headline: field(d.headline, 240, "Headline"),
     copy: field(d.copy, kind === "social" ? 1800 : 2000, "Copy"),

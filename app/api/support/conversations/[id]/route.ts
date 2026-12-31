@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { fileLabel } from "@/lib/chatFiles";
 import { verifiedFiles } from "@/lib/chatFilesServer";
+import { withMarks } from "@/lib/chatMarksServer";
 import { uuid } from "@/lib/chat";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
@@ -107,10 +108,16 @@ export async function GET(
       .returns<Array<Record<string, unknown> & { attachments?: unknown }>>();
   // `kind` arrives with migration 20261114060000, `attachments` with 20261114030000.
   const team = new URL(request.url).searchParams.get("teamView")==="1" && canOpenPath(user.access as UserRole,"/chat");
-  const extra = team ? ",author_id,team_files,team_edited_at,reactions:fmg_chat_reactions(actor,emoji)" : "";
+  const extra = team ? ",author_id,team_files,team_edited_at,team_mentions,reactions:fmg_chat_reactions(actor,emoji)" : "";
   let { data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments, kind`+extra);
   if (msgErr) ({ data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments`));
   if (msgErr) ({ data: messages } = await loadMessages(BASE_COLS));
+  const focused = new URL(request.url).searchParams.get("focus");
+  if (team && uuid(focused) && messages && !messages.some(m=>m.id===focused)) {
+    const result = await supabaseServer.from("support_messages").select(`${BASE_COLS}, attachments, kind`+extra)
+      .eq("conversation_id",id).eq("id",focused).maybeSingle();
+    if (result.data && "id" in result.data) messages.push(result.data as Record<string,unknown>);
+  }
 
   // Customer photos sit in a private bucket. Hand the browser signed links
   // that expire, rather than ever making the bucket public.
@@ -194,7 +201,7 @@ export async function GET(
 
   return NextResponse.json({
     conversation: { ...conversation, agent_unread: false },
-    messages: withPhotos,
+    messages: team ? await withMarks(withPhotos as (typeof withPhotos[number] & {id:string})[],user.id,true) : withPhotos,
     related: related ?? [],
   });
 }

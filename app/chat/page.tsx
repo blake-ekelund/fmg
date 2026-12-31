@@ -10,12 +10,14 @@ import { chatFetch, useTeamChat } from "@/components/chat/TeamChatProvider";
 import RoomChat from "@/components/chat/RoomChat";
 import { ChatCatalog } from "@/components/chat/ChatProducts";
 import MyStatus from "@/components/chat/MyStatus";
-import { statusDetail,statusOf } from "@/lib/chat";
+import { statusDetail,statusOf,personalRoom } from "@/lib/chat";
+import Discover from "@/components/chat/Discover";
+import {destination,type Destination} from "@/lib/chatDiscovery";
 import SupportChat, { supportStatus, useTickets } from "@/components/chat/SupportChat";
 import { Avatar, Back, errorText, field, primary, secondary } from "@/components/chat/ui";
 import { directPeer, nameOf, roomTitle, ticketName, type Inbox, type Room } from "@/lib/chat";
 
-type Selection = { type: "room" | "ticket"; id: string } | { type: "new"; kind: "board" | "group" } | null;
+type Selection = Destination | { type: "new"; kind: "board" | "group" } | null;
 const subheading = "flex w-full items-center gap-2 text-sm font-semibold text-brand-800";
 const row = "flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-ink-secondary hover:bg-brand-50";
 const highlight = "bg-brand-100 font-medium text-brand-900";
@@ -56,7 +58,7 @@ function NewRoom({ kind, inbox, open, back }: {
         {inbox.people.filter(p => p.id !== inbox.me).map(p => <label key={p.id} className={row}>
           <input type="checkbox" className="size-4" checked={members.includes(p.id)}
             onChange={e => setMembers(e.target.checked ? [...members, p.id] : members.filter(id => id !== p.id))} />
-          <Avatar name={p.name} status={statusOf(p)} /> {p.name}
+          <Avatar name={p.name} photo={p.avatar} status={statusOf(p)} /> {p.name}
         </label>)}
       </fieldset>}
       {error && <div role="alert" className="text-sm text-critical">{error}</div>}
@@ -70,7 +72,9 @@ function NewRoom({ kind, inbox, open, back }: {
 function Workspace({ inbox }: {inbox: Inbox}) {
   const { refresh, offline } = useTeamChat();
   const { tickets, failed, reload } = useTickets();
-  const [selected, select] = useState<Selection>(null);
+  const [selected, select] = useState<Selection>(()=>typeof window==="undefined"?null:destination(new URLSearchParams(window.location.search)));
+  const focus=selected?.type==="room"?selected.focus:undefined;
+  const ticketFocus=selected?.type==="ticket"?selected.focus:undefined;
   const [search, setSearch] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -85,12 +89,13 @@ function Workspace({ inbox }: {inbox: Inbox}) {
   const open = (id: string) => { select({type:"room",id}); setSearch(""); void refresh(); };
   const back = () => select(null);
   async function direct(person: string) {
-    const previous = inbox.rooms.find(r => r.kind === "direct" && r.members.includes(person));
+    const self=person===inbox.me;
+    const previous = inbox.rooms.find(r => r.kind === "direct" && directPeer(r,inbox.me)===person);
     if (previous) { select({type: "room", id: previous.id}); return; }
     setError(""); setStarting(true);
     try {
       const result = await chatFetch<{ id: string }>("/api/chat", {
-        action: "create", kind: "direct", members: [person], requestId: crypto.randomUUID(),
+        action: "create", kind:self?"personal":"direct", members:self?[]:[person], requestId: crypto.randomUUID(),
       });
       open(result.id);
     } catch (e) { setError(errorText(e)); }
@@ -110,6 +115,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
     </button>}
     <div className="flex min-h-0 flex-1 gap-3">
       <aside aria-label="Conversations" className={clsx("w-full shrink-0 space-y-5 overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-card md:block md:w-[20rem]", selected && "hidden")}>
+        <Discover inbox={inbox} tickets={tickets || []} go={value=>{select(value);setSearch("");}}/>
         <div className="relative">
           <Search size={16} className="absolute left-3 top-3.5 text-ink-muted" />
           <input type="search" placeholder="Find people, boards or tickets" aria-label="Filter conversations" value={search}
@@ -151,7 +157,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
             const dm = inbox.rooms.find(r => r.kind === "direct" && directPeer(r, inbox.me) === p.id);
             return <button key={p.id} disabled={starting} className={clsx(row, dm && dm.id === room?.id && highlight)}
               onClick={() => direct(p.id)}>
-              <Avatar name={p.name} status={statusOf(p)}/><span className="min-w-0 flex-1" title={statusDetail(p)}>
+              <Avatar name={p.name} photo={p.avatar} status={statusOf(p)}/><span className="min-w-0 flex-1" title={statusDetail(p)}>
                 <span className="block truncate">{p.name}</span>
                 {(p.note || p.returnOn) && <span className="block truncate text-xs text-ink-muted">{statusDetail(p)}</span>}</span>
               {dm?.unread ? <span className={counter}>{dm.unread}</span> : !p.note && !p.returnOn && <span className="text-xs text-ink-muted">{statusOf(p)}</span>}
@@ -161,16 +167,18 @@ function Workspace({ inbox }: {inbox: Inbox}) {
         </section>
         <section className="space-y-2 border-t border-line pt-3">
           <h2 className={subheading+" px-2"}>How you appear to the team</h2>
-          <MyStatus me={inbox.people.find(p=>p.id===inbox.me)}/>
+          <MyStatus me={inbox.people.find(p=>p.id===inbox.me)} openChat={()=>direct(inbox.me)} active={!!room && personalRoom(room,inbox.me)} busy={starting}/>
         </section>
       </aside>
       <section className={clsx("min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:flex",selected ? "flex" : "hidden")}>
         {selected?.type === "new" ? <NewRoom key={selected.kind} kind={selected.kind} inbox={inbox} open={open} back={back} />
-          : ticket ? <SupportChat key={ticket.id} ticket={ticket} reload={reload} back={back} />
-          : room ? <RoomChat key={room.id} room={room} inbox={inbox} back={back} draft={drafts[room.id] ?? ""}
-            changeDraft={value => setDrafts(old => ({ ...old, [room.id]:value }))} />
+          : ticket ? <SupportChat key={ticket.id+(ticketFocus||"")} ticket={ticket} focus={ticketFocus} reload={reload} back={back} />
+          : room ? <RoomChat key={room.id+(focus||"")} room={room} inbox={inbox} back={back} thread={focus}
+            openThread={n=>select({type:"room",id:room.id,focus:n})}
+            draft={drafts[room.id+":"+(focus||"")] ?? ""}
+            changeDraft={value => setDrafts(old => ({ ...old, [room.id+":"+(focus||"")]:value }))} />
           : selected ? <div className="flex items-center gap-3 p-4"><Back onClick={back}/>
-            {selected.type === "ticket" ? "Ticket closed or no longer open." : "Opening conversation…"}
+            {selected.type === "ticket" ? "Ticket closed or no longer open." : "This conversation is unavailable or still loading."}
           </div>
           : <div className="m-auto max-w-md p-6 text-center">
             <MessagesSquare className="mx-auto mb-4 text-brand-500" size={36} strokeWidth={1.6} />

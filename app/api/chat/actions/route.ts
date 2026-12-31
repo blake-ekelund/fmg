@@ -54,6 +54,18 @@ export async function POST(req:Request) {
       : await db.from("support_messages").select("id,author_id,role,team_files").eq("conversation_id",ticket).eq("id",message).maybeSingle();
     if (!result.data || result.error) return denied();
     const item=result.data;
+    if (action==="pin" || action==="save") {
+      if(typeof input.active!=="boolean")return invalid("Choose a valid action.");
+      const key=room?"message":"support_message";
+      const marks=db.from("fmg_chat_marks");
+      if(input.active) {
+        const {error}=await marks.insert({[key]:message,actor:user.id,kind:action});
+        return error && error.code!=="23505"?retry():ok();
+      }
+      let remove=marks.delete().eq(key,message).eq("kind",action);
+      if(action==="save")remove=remove.eq("actor",user.id);
+      return (await remove).error?retry():ok();
+    }
     if (action==="react") {
       const {emoji,active}=input;
       if (!emojiChoices.includes(emoji) || typeof active!=="boolean") return invalid("Choose a reaction.");
