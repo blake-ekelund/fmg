@@ -39,7 +39,7 @@ const MAX_CHARS = 20_000;
 export async function POST(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as { id?: unknown; messages?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { id?: unknown; messages?: unknown; version?:unknown };
   const messages: StoredMessage[] = (Array.isArray(body.messages) ? body.messages : [])
     .filter(
       (m): m is StoredMessage =>
@@ -55,8 +55,9 @@ export async function POST(request: Request) {
     }));
   if (!messages.length) return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   try {
-    const id = await saveConversation(user.id, typeof body.id === "string" ? body.id : null, messages);
-    return NextResponse.json({ id });
+    const saved = await saveConversation(user.id, typeof body.id === "string" ? body.id : null, messages,
+      typeof body.version==="string"?body.version:undefined);
+    return NextResponse.json(saved ?? {id:null});
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Couldn't save." }, { status: 500 });
   }

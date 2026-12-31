@@ -108,8 +108,19 @@ describe("Sage cross-app reviews",()=>{
     const selection=directTools(["query_data","find_images","recall_conversations","future_action","get_product_copy","create_task"].map(tool));
     expect(selection.map(t=>t.def.name)).toEqual(["query_data","find_images","get_product_copy","create_task"]);
   });
-  it("reads Studio directly but requires review for edits and task creation",async()=>{
-    for(const [name,input] of [["studio",{action:"revise"}],["create_task",{name:"Review"}]] as const){
+  it("executes allowed edits immediately and passes the actual result to dependent tools",async()=>{
+    for(const [name,input] of [["studio",{action:"revise"}],["create_task",{name:"Review"}],["manage_project",{action:"create"}],
+      ["update_task",{id}],["draft_product_copy",{}],["update_report",{id,title:"Products"}]] as const){
+      const original=tool(name);
+      const [wrapped]=directTools([original]);
+      await expect(wrapped.run(input,ctx)).resolves.toEqual({result:{}});
+      expect(original.run).toHaveBeenCalledTimes(1);
+      expect(original.run).toHaveBeenCalledWith(input,ctx);
+    }
+    expect(from).not.toHaveBeenCalled();
+  });
+  it("still stages live changes and report delivery schedules for confirmation",async()=>{
+    for(const [name,input] of [["set_fragrance_notes",{name:"Pear"}],["update_report",{id,schedule_enabled:true}]] as const){
       const original=tool(name);
       const q=query({id,expires_at:"later"});from.mockReturnValue(q);
       const [wrapped]=directTools([original]);
@@ -117,12 +128,6 @@ describe("Sage cross-app reviews",()=>{
       expect(original.run).not.toHaveBeenCalled();
       expect(pending.action).toMatchObject({review:{id,details:input}});
       expect(q.insert).toHaveBeenCalledWith({actor:me,tool:name,payload:input});
-      if(name==="studio"){
-        await wrapped.run({action:"list"},ctx);
-        await wrapped.run({action:"products",brand:"NI",products:["Body Butter"]},ctx);
-        expect(original.run).toHaveBeenCalledTimes(2);
-        expect(q.insert).toHaveBeenCalledOnce();
-      }
     }
   });
   it("executes only the stored proposal once and rechecks current roles",async()=>{

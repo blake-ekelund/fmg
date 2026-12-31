@@ -1,3 +1,4 @@
+import { runningTurn } from "./turn";
 import { supabaseServer } from "@/lib/supabaseServer";
 
 /**
@@ -22,12 +23,12 @@ const MAX_MESSAGES = 60;
 
 const tableMissing = (msg?: string) => !!msg && /sage_conversations|schema cache|does not exist/i.test(msg);
 
-function titleFrom(messages: StoredMessage[]): string {
+export function titleFrom(messages: StoredMessage[]): string {
   const first = messages.find((m) => m.role === "user")?.content.trim().replace(/\s+/g, " ") ?? "";
   return first ? (first.length > 70 ? first.slice(0, 67) + "…" : first) : "New conversation";
 }
 
-function searchTextFrom(messages: StoredMessage[]): string {
+export function searchTextFrom(messages: StoredMessage[]): string {
   return messages
     .map((m) => `${m.role === "user" ? "Q" : "A"}: ${m.content}${m.actions?.length ? ` [${m.actions.map((a) => a.label).join("; ")}]` : ""}`)
     .join("\n")
@@ -60,8 +61,14 @@ export async function getConversation(userId: string, id: string) {
   return (data as (ConversationSummary & { messages: StoredMessage[] }) | null) ?? null;
 }
 
-/** Create (no id) or update the caller's conversation. Returns its id, or null if history isn't set up. */
-export async function saveConversation(userId: string, id: string | null, raw: StoredMessage[]): Promise<string | null> {
+/** A manual card update must never replace an in-flight or newer reply. */
+export async function saveConversation(userId: string, id: string | null, raw: StoredMessage[], version?: string) {
+  if(id){
+    const prior=await getConversation(userId,id);
+    if(!prior || (version && prior.updated_at!==version) || runningTurn(prior.messages as import("./turn").TurnMessage[]))
+      throw new Error("This chat changed. Open it from History for the latest reply.");
+    version=prior.updated_at;
+  }
   const messages = raw.slice(-MAX_MESSAGES);
   const row = {
     title: titleFrom(messages),
@@ -70,16 +77,15 @@ export async function saveConversation(userId: string, id: string | null, raw: S
     updated_at: new Date().toISOString(),
   };
   const q = id
-    ? supabaseServer.from(TABLE).update(row).eq("id", id).eq("user_id", userId).select("id").maybeSingle()
-    : supabaseServer.from(TABLE).insert({ ...row, user_id: userId }).select("id").single();
+    ? supabaseServer.from(TABLE).update(row).eq("id",id).eq("user_id",userId).eq("updated_at",version!).select("id,updated_at").maybeSingle()
+    : supabaseServer.from(TABLE).insert({ ...row, user_id: userId }).select("id,updated_at").single();
   const { data, error } = await q;
   if (error) {
     if (tableMissing(error.message)) return null;
     throw new Error(error.message);
   }
-  // An id that isn't theirs (or was deleted) updates nothing — start a new row.
-  if (!data && id) return saveConversation(userId, null, raw);
-  return (data as { id: string } | null)?.id ?? null;
+  if(!data)throw new Error("This chat changed. Open it from History for the latest reply.");
+  return data;
 }
 
 export async function deleteConversation(userId: string, id: string): Promise<void> {

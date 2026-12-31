@@ -12,13 +12,14 @@ import type { ImportCard } from "@/lib/imports/store";
 import { readFromName } from "@/lib/imports/readFrom";
 import type { DirectReview } from "@/lib/assistant/direct";
 import type { Inbox } from "@/lib/chat";
-import { projectCommand, suggestsProject } from "@/lib/chatProject";
+import { projectCommand } from "@/lib/chatProject";
 import { canGenerate } from "@/lib/images/higgsfield";
 import { canOpenPath } from "@/components/navConfig";
 import { Back } from "@/components/chat/ui";
 import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
-import { socialRequest, type PhotoPlan } from "@/lib/assistant/work";
+import { TurnReply, recoverMessages, runningTurn, interrupted, TURN_STALE, type TurnEvent, type TurnMessage as ChatMessage } from "@/lib/assistant/turn";
+import type { ToolAction as ChatAction } from "@/lib/assistant/helpTools";
 
 const ReviewPhoto=dynamic(()=>import("@/components/sage/ReviewPhoto"),{ssr:false});
 
@@ -33,15 +34,6 @@ const ReviewPhoto=dynamic(()=>import("@/components/sage/ReviewPhoto"),{ssr:false
  * Mounted once in LayoutShell, so the conversation survives client-side
  * navigation (and is mirrored to sessionStorage to survive a reload).
  */
-
-/** A button under a Sage reply: open a page, or download a CSV report. */
-type ChatAction =
-  | { label: string; review: DirectReview }
-  | { label: string; href: string }
-  | { label: string; download: { spec: unknown; filename: string } }
-  | { label: string; file: { url: string; filename: string } }
-  | { label: string; confirm: PublishConfirm }
-  | { label: string; import: ImportCard };
 
 /** "Thu, Oct 23, 9:00 AM" in Central time. */
 const fmtWhen = (iso: string) =>
@@ -67,20 +59,6 @@ function publishRequest(c: PublishConfirm): { url: string; method: "PATCH" | "PO
     body: c.mode === "publish_now" ? { status: "published" } : { status: "scheduled", publish_at: c.when },
   };
 }
-type ChatMessage = {
-  photo?:PhotoPlan;
-  role: "user" | "assistant";
-  content: string;
-  actions?: ChatAction[];
-  /** Two suggested follow-ups, shown as buttons under the latest reply. */
-  next?: string[];
-  /** Names of files attached with this message (their text lives in filesRef). */
-  files?: string[];
-  /** Usage-log id for this answer (lets the person mark it helpful or not). */
-  usageId?: string;
-  rating?: 1 | -1;
-};
-
 /* Attachments: text files only (e.g. an Amazon settlement report), kept for
    the current chat and resent each turn so Sage's tools can read them. Never
    saved with the conversation. */
@@ -113,22 +91,6 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("That photo couldn't be read."))), "image/jpeg", 0.85));
 }
 
-/* Sage ends each reply with "[[next: A | B]]". Pull that line out as chips —
-   and while it is still streaming in, hide the partial marker. Normally two
-   next steps; when Sage asked a question, they're the answers to pick from
-   (up to five). */
-function splitNext(raw: string): { content: string; next?: string[] } {
-  const at = raw.lastIndexOf("[[");
-  if (at < 0) return { content: raw };
-  const tail = raw.slice(at);
-  if (!tail.startsWith("[[next") && !"[[next".startsWith(tail)) return { content: raw };
-  const m = tail.match(/^\[\[next:([^\]]*)\]\]/);
-  const next = m?.[1].split("|").map((x) => x.trim()).filter(Boolean).slice(0, 5);
-  return { content: raw.slice(0, at).trimEnd(), ...(next?.length ? { next } : {}) };
-}
-
-const assistantMessage = (raw: string, actions: ChatAction[]): ChatMessage => ({ role: "assistant", actions, ...splitNext(raw) });
-
 type HistoryItem = { id: string; title: string; updated_at: string };
 
 /** "2:14 PM" today, "Yesterday", "Mon", or "Oct 3". */
@@ -141,13 +103,6 @@ function when(iso: string): string {
   if (days < 7) return d.toLocaleDateString("en-US", { weekday: "short" });
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
-
-type HelpEvent =
-  | { t:"photo"; plan:PhotoPlan }
-  | { t: "text"; v: string }
-  | { t: "status"; v: string }
-  | { t: "meta"; usageId: string }
-  | ({ t: "action" } & ChatAction);
 
 /* What the server sees of past turns: what Sage made rides along as text so
    follow-ups ("change its subject line") know which one. */
@@ -172,8 +127,16 @@ const forApi = (m: ChatMessage) => ({
     : m.content,
 });
 
-// A proposed photo brief stays local to the originating conversation.
-const transcript=(messages:ChatMessage[])=>messages.map(m=>m.photo?{...m,photo:undefined}:m);
+// Private history and the ordinary panel are separate. Keep only the active
+// conversation pointer in tab storage while a job runs, never attachment text.
+type SavedChat = {id:string;messages:ChatMessage[];updated_at:string};
+function changed(href:string) {
+  const path=href.split("?")[0];
+  if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
+  if (path.startsWith("/projects/") || path.startsWith("/task-list")) window.dispatchEvent(new Event("fmg:projects"));
+  if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
+  if (path.startsWith("/studio/")) window.dispatchEvent(new CustomEvent("fmg:studio",{detail:path}));
+}
 const STORAGE_KEY = "fmg-help-chat";
 const OPEN_EVENT = "fmg:open-help";
 
@@ -301,7 +264,25 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     filesRef.current = new Map();
     setPendingFiles([]);
   };
-  const [busy, setBusy] = useState(false);
+  const [streaming, setBusy] = useState(false);
+  const [resume,setResume]=useState<{id:string;since:number;turnId?:string}|null>(null);
+  const busy=streaming || !!resume;
+  const epoch=useRef(0);
+  const activeKey=(viewer || userId)?`${STORAGE_KEY}:active:${viewer?"dm":"ask"}:${viewer || userId}`:null;
+  function remember(id:string|null,turnId?:string) {
+    if(!activeKey)return;
+    try {
+      if(id)sessionStorage.setItem(activeKey,JSON.stringify({id,since:Date.now(),turnId}));
+      else sessionStorage.removeItem(activeKey);
+    } catch { /* history is also accessible on the server */ }
+  }
+  function detach() {
+    epoch.current++;
+    setBusy(false);
+    setResume(null);
+    setStatus(null);
+    version.current=null;
+  }
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   // The saved conversation this chat belongs to (null until its first save).
@@ -387,28 +368,102 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
      see (or re-save) the previous person's chat. */
   const storageKey = userId && !direct ? `${STORAGE_KEY}:${userId}` : null;
   const [restoredFor, setRestoredFor] = useState<string | null>(null);
-  // The DM never reads or writes the regular Ask Sage tab, history or events.
-  // The parent workspace remounts this component when the signed-in user changes.
+  function showChat(c:SavedChat) {
+    version.current=c.updated_at;
+    conversationIdRef.current=c.id;
+    setConversationId(c.id);
+    const restored=recoverMessages(c.messages);
+    setMessages(restored);
+    const pending=runningTurn(restored);
+    if(pending)setResume({id:c.id,since:pending.since});
+    else { setResume(null); remember(null); }
+  }
+
+  // On remount, resume only the signed-in user's original conversation.
+  // Reconnect by GET, never by repeating the prompt or running the tools again.
   useEffect(()=>{
-    if(!viewer)return;
+    const mine=++epoch.current;
+    setBusy(false);
+    setResume(null);
+    setStatus(null);
+    version.current=null;
+    let active:{id:string;since:number;turnId?:string}|null=null;
+    try { if(activeKey)active=JSON.parse(sessionStorage.getItem(activeKey)??"null"); } catch {}
+    if(active?.id) {
+      setResume(active);
+      setRestoring(false);
+    } else if(viewer) {
+      setRestoring(true);
+      void (async()=>{
+        try {
+          const res=await fetch(directHistory+"?latest=1",{cache:"no-store",headers:{...await authHeader(),"x-fmg-viewer":viewer}});
+          if(!res.ok)throw new Error();
+          const {conversation}=await res.json();
+          if(mine===epoch.current && conversation)showChat(conversation);
+        } catch {
+          if(mine===epoch.current)setError("Couldn’t open your last Sage chat. Check History before continuing.");
+        } finally {if(mine===epoch.current)setRestoring(false);}
+      })();
+    }
+    const invalidate=()=>{epoch.current++;};
+    return invalidate;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- session boundary
+  },[activeKey,viewer]);
+
+  useEffect(()=>{
+    if(!resume)return;
+    const mine=epoch.current;
     let live=true;
-    void (async()=>{
+    let timer:ReturnType<typeof setTimeout>;
+    const since=Date.now();
+    setStatus("Sage is still working. You can leave this page.");
+    const check=async()=>{
       try {
-        const res=await fetch(directHistory+"?latest=1",{cache:"no-store",headers:{...await authHeader(),"x-fmg-viewer":viewer}});
+        const res=await fetch(historyUrl+"?id="+encodeURIComponent(resume.id),{cache:"no-store",headers:await historyHeaders()});
         if(!res.ok)throw new Error();
-        const {conversation:c}=await res.json();
-        if(live && c){
-          version.current=c.updated_at;
-          conversationIdRef.current=c.id;
+        const {conversation:c}:{conversation:SavedChat|null}=await res.json();
+        if(!live || mine!==epoch.current)return;
+        if(c) {
+          const run=runningTurn(c.messages);
+          // A fast reload may reach the old conversation before the POST
+          // has even acquired its slot. Wait for this particular turn.
+          const awaiting=resume.turnId && !c.messages.some(m=>m.completedTurnId===resume.turnId || m.running?.id===resume.turnId);
+          if(awaiting)throw new Error();
+          if(!run) {
+            showChat(c);
+            setStatus(null);
+            setError(null);
+            for(const a of c.messages.at(-1)?.actions??[])if("href" in a && isAppPath(a.href))changed(a.href);
+            if(!viewer)historyChanged();
+            announceDone(!c.messages.at(-1)?.running,Date.now()-resume.since);
+            return;
+          }
+          setMessages(c.messages);
           setConversationId(c.id);
-          setMessages(transcript(c.messages));
+        } else if(Date.now()-since>10_000)throw new Error();
+      } catch {
+        if(!live || mine!==epoch.current)return;
+        if(Date.now()-since>10_000)setStatus("Reconnecting to Sage…");
+        if(Date.now()-since>20_000 && navigator.onLine) {
+          setError("Couldn’t reconnect to Sage. Check History before trying again.");
+          setResume(null);
+          setStatus(null);
+          return;
         }
-      }catch{
-        if(live)setError("Couldn’t open your last Sage chat. Check History before continuing.");
-      }finally{if(live)setRestoring(false);}
-    })();
-    return ()=>{live=false;};
-  },[viewer]);
+      }
+      if(Date.now()-since>TURN_STALE+5_000) {
+        setError(interrupted);
+        setResume(null);
+        setStatus(null);
+        return;
+      }
+      timer=setTimeout(check,2000);
+    };
+    void check();
+    return ()=>{live=false;clearTimeout(timer);};
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stop polling when account or conversation changes
+  },[resume,activeKey,historyUrl,viewer]);
+
   useEffect(() => {
     if(viewer)return;
     setMessages([]);
@@ -426,10 +481,12 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
             messages: ChatMessage[];
             conversationId: string | null;
             chatKey?: string;
+            version?:string;
           } | null)
         : null;
       if (saved) {
-        setMessages(transcript(saved.messages ?? []));
+        setMessages(recoverMessages(saved.messages ?? []));
+        version.current=saved.version??null;
         setConversationId(saved.conversationId ?? null);
         if (saved.chatKey && saved.messages?.length) chatKeyRef.current = saved.chatKey;
       }
@@ -442,7 +499,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     // Only write once this user's copy has been restored (never under another key).
     if (busy || !storageKey || restoredFor !== storageKey) return;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ messages: transcript(messages.slice(-60)), conversationId, chatKey: chatKeyRef.current }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ messages:messages.slice(-60), conversationId, chatKey: chatKeyRef.current, version:version.current }));
     } catch {
       /* ignore */
     }
@@ -452,6 +509,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   useEffect(() => {
     const { data } = supabaseBrowser().auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_OUT") return;
+      detach();
       try {
         for (const k of Object.keys(sessionStorage)) if (k.startsWith(STORAGE_KEY)) sessionStorage.removeItem(k);
       } catch {
@@ -465,25 +523,25 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  /* Save the conversation to the user's Sage history after each reply, so it
-     shows under Past conversations and Sage can recall it later. Best-effort:
-     if history isn't set up (migration not applied) the server returns id null. */
+  // Only manual interactions with saved cards need a client-side update.
   async function persist(all: ChatMessage[]) {
+    const mine=epoch.current;
     try {
       const res = await fetch(historyUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await historyHeaders()) },
-        body: JSON.stringify({ id: conversationIdRef.current, messages: transcript(all), ...(viewer?{version:version.current}:{}) }),
+        body: JSON.stringify({ id: conversationIdRef.current, messages: all, version:version.current }),
       });
       const j = (await res.json().catch(() => null)) as { id?: string | null; updated_at?:string;error?:string } | null;
+      if(mine!==epoch.current)return;
       if (res.ok && j?.id) {
         conversationIdRef.current = j.id;
         setConversationId(j.id);
-        if(viewer)version.current=j.updated_at || null;
-        else historyChanged();
-      }else if(viewer)setError(j?.error || "Couldn’t save this private chat.");
+        version.current=j.updated_at || null;
+        if(!viewer)historyChanged();
+      }else setError(j?.error || "Couldn’t update this conversation. Check History.");
     } catch {
-      if(viewer)setError("Couldn’t save this private chat. Keep this page open.");
+      if(mine===epoch.current)setError("Couldn’t update this conversation. Check History.");
       /* history is a nice-to-have: never block the chat on it */
     }
   }
@@ -502,21 +560,24 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   }
 
   async function loadConversation(id: string) {
+    detach();
+    const mine=epoch.current;
+    remember(null);
     try {
-      if(viewer)setRestoring(true);
+      setRestoring(true);
       const res = await fetch(`${historyUrl}?id=${encodeURIComponent(id)}`, { headers: await historyHeaders(),cache:"no-store" });
-      const j = (await res.json()) as { conversation?: { id: string; messages: ChatMessage[];updated_at?:string } | null };
+      const j = (await res.json()) as { conversation?: SavedChat | null };
+      if(mine!==epoch.current)return;
       if (!j.conversation) throw new Error("That conversation couldn't be found.");
-      if(viewer){version.current=j.conversation.updated_at || null;setInput("");}
-      conversationIdRef.current = j.conversation.id;
       clearFiles();
-      setConversationId(j.conversation.id);
-      setMessages(transcript(j.conversation.messages ?? []));
+      setInput("");
+      showChat(j.conversation);
+      if(runningTurn(j.conversation.messages))remember(id);
       setError(null);
       setView("chat");
     } catch (e) {
-      setHistory((h) => (h ? { ...h, error: e instanceof Error ? e.message : "Couldn't open that." } : h));
-    }finally{if(viewer)setRestoring(false);}
+      if(mine===epoch.current)setHistory((h) => (h ? { ...h, error: e instanceof Error ? e.message : "Couldn't open that." } : h));
+    }finally{if(mine===epoch.current)setRestoring(false);}
   }
 
   async function removeConversation(id: string) {
@@ -650,9 +711,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     const attaching = pendingFiles;
     const names = attaching.map((f) => f.name);
     const q = text.trim() || (names.length ? `Here's ${names.join(", ")}.` : "");
-    if (!q || busy || working || restoring) return;
-    if (canProject && !names.length && (projectCommand(q) ||
-      (!socialRequest(q) && suggestsProject(q) && /\b(generate|create|prepare|make|plan|draft|rewrite|build)\b/i.test(q) && !q.endsWith("?")))) {
+    if (!q || busy || working || restoring || !(viewer || userId)) return;
+    if (canProject && !names.length && projectCommand(q)) {
       setProject(q.replace(/^\s*(?:@sage[\s,:]*|\/project\s*)/i,""));
       return;
     }
@@ -666,100 +726,83 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     const next: ChatMessage[] = [...messages, { role: "user", content: q, ...(names.length ? { files: names } : {}) }];
     setMessages([...next, { role: "assistant", content: "" }]);
     setBusy(true);
-    let reply = "";
-    let usageId: string | undefined;
-    const actions: ChatAction[] = [];
-    let photo:PhotoPlan|undefined;
-    const built = () => ({ ...assistantMessage(reply, [...actions]), ...(photo?{photo}:{}), ...(usageId ? { usageId } : {}) });
+    const mine=++epoch.current;
+    const turnId=crypto.randomUUID();
+    const id=conversationIdRef.current ?? turnId;
+    const reply=new TurnReply();
+    let accepted=false, saved=false, rejected=false;
+    remember(id,turnId);
     try {
-      const res = await fetch("/api/help/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify({
-          messages: next.map(forApi),
-          ...(viewer?{direct:true,viewer}:{}),
-          pathname,
-          conversationId: conversationIdRef.current,
-          chatId: chatKeyRef.current,
-          attachments: [...filesRef.current].map(([name, text]) => ({ name, text })),
-        }),
+      const body=JSON.stringify({
+        turnId,version:version.current,viewer:viewer || userId,direct:!!viewer,
+        messages:next.map(forApi),pathname,conversationId:conversationIdRef.current,chatId:chatKeyRef.current,
+        attachments:[...filesRef.current].map(([name,text])=>({name,text})),
       });
-      if (!res.ok || !res.body) {
-        const j = (await res.json().catch(() => null)) as { error?: string } | null;
+      const res=await fetch("/api/help/assistant",{
+        method:"POST",headers:{"Content-Type":"application/json",...(await authHeader())},
+        body,keepalive:new Blob([body]).size<60_000,
+      });
+      if(mine!==epoch.current)return;
+      if(!res.ok || !res.body){
+        rejected=res.status<500 || res.status===503;
+        const j=await res.json().catch(()=>null);
         throw new Error(j?.error ?? "Sage couldn't answer right now.");
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
+      const reader=res.body.getReader();
+      const decoder=new TextDecoder();
+      let buf="";
       for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          let ev: HelpEvent;
-          try {
-            ev = JSON.parse(line) as HelpEvent;
-          } catch {
-            continue;
-          }
-          if (ev.t === "photo") {
-            photo=ev.plan;
-          } else if (ev.t === "text") {
-            reply += ev.v;
-            setStatus(null);
-          } else if (ev.t === "meta") {
-            usageId = ev.usageId;
-          } else if (ev.t === "status") {
-            setStatus(ev.v);
-          } else if (ev.t === "action") {
-            if ("href" in ev && isAppPath(ev.href)) {
-              // Sage often saves a report then fixes it — one "Open report" button, the latest.
-              const path = ev.href.split("?")[0];
-              const dup = actions.findIndex((a) => "href" in a && a.href.split("?")[0] === path);
-              if (dup >= 0) actions.splice(dup, 1);
-              actions.push({ label: ev.label, href: ev.href });
-              if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
-              if (path.startsWith("/projects/") || path.startsWith("/task-list")) window.dispatchEvent(new Event("fmg:projects"));
-              if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
-              if (path.startsWith("/studio/")) {
-                window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));
-              }
-            }
-            else if ("review" in ev && viewer) {
-              actions.push({label:ev.label,review:ev.review});
-            }
-            else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
-            else if ("file" in ev) actions.push({ label: ev.label, file: ev.file });
-            else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
-            else if ("import" in ev) {
-              // A re-proposal (after the user settles a line) replaces the card before it.
-              const old = actions.findIndex((a) => "import" in a);
-              if (old >= 0) actions.splice(old, 1);
-              actions.push({ label: ev.label, import: ev.import });
-            }
-            setStatus(null);
+        const {done,value}=await reader.read();
+        if(mine!==epoch.current){ void reader.cancel().catch(()=>{}); return; }
+        if(done)break;
+        buf+=decoder.decode(value,{stream:true});
+        const lines=buf.split("\n");
+        buf=lines.pop()??"";
+        for(const line of lines){
+          if(!line.trim())continue;
+          const ev=JSON.parse(line) as TurnEvent;
+          if(ev.t==="accepted"){
+            accepted=true;
+            conversationIdRef.current=ev.id;
+            setConversationId(ev.id);
+            if(!viewer)historyChanged();
+            setStatus("Sage is working. You can leave this page.");
+          } else if(ev.t==="saved"){
+            saved=true;
+            version.current=ev.version;
+            if(!viewer)historyChanged();
+          } else if(ev.t==="unsaved"){
+            saved=true; // Never overwrite a concurrently edited or deleted conversation.
+            setError("Couldn’t save this reply to History. Check the app before retrying.");
+          } else {
+            reply.add(ev,!!viewer);
+            if(ev.t==="status")setStatus(ev.v);
+            if(ev.t==="text" || ev.t==="action")setStatus(null);
+            if(ev.t==="action" && "href" in ev && isAppPath(ev.href))changed(ev.href);
           }
         }
-        setMessages([...next, built()]);
+        setMessages([...next,reply.message()]);
       }
-      if (!reply.trim() && !actions.length) throw new Error("Sage didn't send a reply. Try again.");
-      if(viewer)await persist([...next,built()]);
-      else void persist([...next, built()]);
-      announceDone(true, Date.now() - startedAt);
-    } catch (e) {
-      // Keep anything Sage already made — the draft exists even if the reply broke off.
-      const kept: ChatMessage[] = reply || actions.length ? [...next, built()] : next;
-      setMessages(kept);
-      if (kept.length > next.length) await persist(kept);
-      const msg = e instanceof Error ? e.message : "Something went wrong.";
-      setError(msg);
-      announceDone(false, Date.now() - startedAt);
+      if(accepted && !saved)throw new Error(interrupted);
+      if(!accepted && !reply.text && !reply.actions.length)throw new Error(interrupted);
+      remember(null);
+      announceDone(true, Date.now()-startedAt);
+    } catch(e) {
+      if(mine!==epoch.current)return;
+      if(rejected){
+        remember(null);
+        setMessages(messages);
+        setInput(q);
+        setPendingFiles(attaching);
+        setError(e instanceof Error?e.message:"Sage couldn’t start.");
+      } else {
+        setResume({id,since:startedAt,turnId});
+      }
     } finally {
-      setBusy(false);
-      setStatus(null);
+      if(mine===epoch.current){
+        setBusy(false);
+        setStatus(null);
+      }
     }
   }
 
@@ -945,7 +988,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   /** Start a new conversation (the current one stays in History). */
   function reset() {
-    if(viewer){version.current=null;setInput("");}
+    detach();
+    remember(null);
+    setRestoring(false);
+    setInput("");
     clearFiles();
     setMessages([]);
     setError(null);
@@ -1048,7 +1094,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 disabled={blocked} onClick={()=>setProject(input.trim().replace(/^\/project\s*/i,""))}>Product project</button>}
               <button
                 onClick={() => (view === "history" ? setView("chat") : openHistory())}
-                disabled={blocked}
+                disabled={!!working || restoring}
                 aria-label={view === "history" ? "Back to the chat" : "Past conversations"}
                 title={view === "history" ? "Back to the chat" : "Past conversations"}
                 className={`rounded-lg p-1.5 transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 ${
@@ -1060,7 +1106,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               {(messages.length > 0 || view === "history") && (
                 <button
                   onClick={reset}
-                  disabled={blocked}
+                  disabled={!!working || restoring}
                   aria-label="Start a new conversation"
                   title="New conversation"
                   className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40"
@@ -1102,7 +1148,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                   key={c.id}
                   className={`group flex items-center gap-1 rounded-lg ${c.id === conversationId ? "bg-brand-50" : "hover:bg-surface-muted"}`}
                 >
-                  <button disabled={blocked} onClick={() => loadConversation(c.id)} className="min-w-0 flex-1 px-2 py-2 text-left">
+                  <button disabled={!!working || restoring} onClick={() => loadConversation(c.id)} className="min-w-0 flex-1 px-2 py-2 text-left">
                     <div className="truncate text-sm text-ink">{c.title}</div>
                     <div className="text-[11px] text-ink-muted">{when(c.updated_at)}</div>
                   </button>
@@ -1129,7 +1175,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               <div className={direct ? "chat-sage-welcome mx-auto max-w-xl space-y-5" : "space-y-3"}>
                 {direct?<div className="max-w-xl space-y-2">
                   <h2 className="chat-title text-brand-950">Hi{firstName?" "+firstName:""}, I’m Sage.</h2>
-                  <p className="text-sm leading-6 text-ink-secondary">Ask me a question or tell me what to make. I can use your FMG apps together and show you changes for review.</p>
+                  <p className="text-sm leading-6 text-ink-secondary">Ask me a question or tell me what to make. I’ll save drafts and edits in your apps. You can leave while I work.</p>
                 </div>:<p className="text-[15px] leading-relaxed text-ink-secondary">
                   <span className="font-semibold text-ink">Hi{firstName ? ` ${firstName}` : ""}, I&apos;m Sage.</span> Ask me
                   anything about the site in your own words: where something is, how to do it, or why it isn&apos;t
@@ -1173,6 +1219,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                     />
                   )}
                   {m.actions?.map((a, j) =>
+                    busy && ("import" in a || "confirm" in a) ? null :
                     "review" in a ? (direct && <ReviewChange key={a.review.id} label={a.label} review={a.review}
                       disabled={blocked} working={working===a.review.id} choose={accept=>void review(i,j,accept)}/>) :
                     "confirm" in a ? (

@@ -64,13 +64,12 @@ describe("shared Projects",()=>{
     {action:"task_status",project_id:pid,task_id:tid,task_status:"approved"}])("rejects invalid fields %#",input=>{
     expect(()=>validateChange(input,["Alex"],true)).toThrow();
   });
-  it("keeps project writes in private Chat pending human review",async()=>{
+  it("saves project changes from private Chat once, attributed to the current user",async()=>{
     const tools=directTools([projectRead,projectWrite]);
     expect(tools[0]).toBe(projectRead);
-    const proposal=await tools[1].run({action:"create",name:"Review me"},{...ctx,direct:true});
-    expect(proposal.result).toMatchObject({pending:true});
-    expect(rpc).not.toHaveBeenCalled();
-    const saved=await projectWrite.run({action:"create",name:"Review me"},ctx);
+    const saved=await tools[1].run({action:"create",name:"Launch"},{...ctx,direct:true});
+    expect(saved.result).toMatchObject({saved:true});
+    expect(rpc).toHaveBeenCalledTimes(1);
     expect(saved.action).toMatchObject({href:"/projects/"+pid});
     expect(rpc).toHaveBeenCalledWith("fmg_project_change",expect.objectContaining({p_sage:true,p_actor:viewer}));
   });

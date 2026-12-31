@@ -1,4 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { uuid } from "@/lib/chat";
+import { beginTurn, TurnConflict } from "@/lib/assistant/turnStore";
+import { TurnReply, TURN_TIMEOUT, interrupted, type TurnEvent } from "@/lib/assistant/turn";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import {
   helpAssistantConfigured,
@@ -60,6 +63,8 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    turnId?: unknown;
+    version?: unknown;
     direct?: unknown;
     viewer?: unknown;
     messages?: unknown;
@@ -69,6 +74,10 @@ export async function POST(request: Request) {
     attachments?: unknown;
   };
   const direct=body.direct===true;
+  if(body.turnId !== undefined && (!uuid(body.turnId) || body.viewer !== user.id ||
+     (body.conversationId != null && !uuid(body.conversationId)))) {
+    return NextResponse.json({error:"Check your signed-in account and conversation."},{status:400});
+  }
   if(direct && (body.viewer!==user.id || !canOpenPath(user.access as UserRole,"/chat")))
     return NextResponse.json({error:"Switch to your own Chat account."},{status:403});
   const pathname = direct?"/chat":
@@ -93,7 +102,7 @@ export async function POST(request: Request) {
 
   const ctx = {
     direct,
-    signal:request.signal,
+    signal:AbortSignal.timeout(TURN_TIMEOUT),
     role: user.access as UserRole,
     userId: user.id,
     firstName: direct ? user.firstName : undefined,
@@ -106,55 +115,78 @@ export async function POST(request: Request) {
   };
   const startedAt = Date.now();
   const question = messages[messages.length - 1].content;
-  const turn = messages.filter((m) => m.role === "user").length;
+  const turnNumber = messages.filter((m) => m.role === "user").length;
   // Made by the widget, one per chat: groups this chat's questions in the usage log.
   const chatId = typeof body.chatId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.chatId) ? body.chatId : null;
+  // Old open tabs still persist their own replies. New tabs reserve a slot
+  // before running tools, then the server owns that turn until completion.
+  let turn: Awaited<ReturnType<typeof beginTurn>> | undefined;
+  if (uuid(body.turnId)) {
+    try {
+      turn = await beginTurn({userId:user.id,direct,conversationId:ctx.conversationId,
+        turnId:body.turnId,version:typeof body.version==="string"?body.version:null,question});
+      ctx.conversationId = turn.id;
+    } catch (e) {
+      const conflict = e instanceof TurnConflict;
+      return NextResponse.json({error:conflict?e.message:"Couldn’t save the request. No work started."},{status:conflict?409:503});
+    }
+  }
   const encoder = new TextEncoder();
-  const send = (e: ChatEvent) => encoder.encode(JSON.stringify(e) + "\n");
+  let listening = true;
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let answer = "";
-      let failed = false;
-      // Workbooks Sage offered in this answer, kept for the Sage Usage page.
-      const files: UsageFile[] = [];
-      try {
-        for await (const event of streamChatAnswer(ctx,pathname,messages)) {
-          if(request.signal.aborted)break;
-          if (event.t === "text") answer += event.v;
-          else if (event.t === "action" && "download" in event) {
-            files.push({ label: event.label, filename: event.download.filename, spec: event.download.spec });
-          }
-          controller.enqueue(send(event));
-        }
-      } catch (e) {
-        if(request.signal.aborted)return;
-        failed = true;
-        if (!direct) console.error("[help/assistant]", e);
-        controller.enqueue(send({ t: "text", v: "\n\nSorry — I hit a snag. Please try again in a moment." }));
-      } finally {
-        // Usage log: what was asked, from where, what Sage did and what it said.
-        const usageId = await logSageUsage({
-          userId: user.id,
-          role: ctx.role,
-          pathname,
-          pageTitle: guideForPath(pathname)?.title ?? null,
-          question:direct?"Private Sage message":question,
-          turn,
-          chatId:direct?null:chatId,
-          tally: ctx.usage,
-          answer:direct?"":answer,
-          files:direct?[]:files,
-          failed,
-          startedAt,
-        });
+    start(controller) {
+      // Detach only the reader when the browser leaves. Register the running
+      // promise with Next so a disconnect doesn't end the server's lifetime.
+      const reply = new TurnReply();
+      const send = (event: TurnEvent) => {
+        if (!listening || request.signal.aborted) return;
+        try { controller.enqueue(encoder.encode(JSON.stringify(event) + "\n")); }
+        catch { listening = false; }
+      };
+      async function work() {
+        if (turn) send({t:"accepted",id:turn.id});
+        let failed = false;
+        const files: UsageFile[] = [];
         try {
-          if (usageId && !direct) controller.enqueue(send({ t: "meta", usageId }));
-        } catch {
-          // The reader went away; the row is saved either way.
+          for await (const event of streamChatAnswer(ctx,pathname,messages)) {
+            reply.add(event,direct);
+            if (!direct && event.t==="action" && "download" in event) {
+              files.push({label:event.label,filename:event.download.filename,spec:event.download.spec});
+            }
+            send(event);
+          }
+          if (!reply.text.trim() && !reply.actions.length && !reply.photo) throw new Error("No reply");
+        } catch (e) {
+          failed = true;
+          if (!direct) console.error("[help/assistant]",e);
+          const error = {t:"text",v:"\n\n"+interrupted} as const;
+          reply.add(error,direct);
+          send(error);
         }
-        try{controller.close()}catch{/* Client stopped the run. */}
+        try {
+          const usageId = await logSageUsage({
+            userId:ctx.userId,role:ctx.role,pathname,pageTitle:guideForPath(pathname)?.title ?? null,
+            question:direct?"Private Sage message":question,turn:turnNumber,chatId:direct?null:chatId,
+            tally:ctx.usage,answer:direct?"":reply.text,files,failed,startedAt,
+          });
+          if (usageId && !direct) {
+            const meta = {t:"meta",usageId} as const;
+            reply.add(meta,direct);
+            send(meta);
+          }
+        } catch { /* Usage logging must not cost the user a reply. */ }
+        if (turn) {
+          const version = await turn.finish(reply.message());
+          send(version ? {t:"saved",version} : {t:"unsaved"});
+        }
       }
+      const job = work().finally(() => {
+        try { controller.close(); } catch { /* reader disconnected */ }
+      });
+      if (turn) after(job);
+      return job;
     },
+    cancel() { listening=false; },
   });
 
   return new Response(stream, {

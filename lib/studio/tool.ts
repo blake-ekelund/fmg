@@ -1,3 +1,4 @@
+import {blockEditSchema} from "./edits";
 import type { HelpTool } from "@/lib/assistant/helpTools";
 import { change as projectChange, projectOptions } from "@/lib/projects/server";
 import { BLOG_PURPOSES } from "@/lib/blog/meta";
@@ -50,7 +51,7 @@ export const studioTool: HelpTool = {
     name: "studio",
     description: [
       "Default for every new social post, blog, article, standalone email and newsletter, including Dashboard, Chat and follow-up confirmations like Build it. Create an editable React Email draft in Studio. Also use for other Studio creative work. Never approve, submit, send, generate paid images or publish.",
-      "list for recent designs (optional query and stage). read by id for full design, revision and feedback. create one design per format with name, kind, brand, brief, content and blocks. revise requires id, latest revision and only changed design fields. If changing blocks pass the full ordered list. Keep the rest intact. Locked designs need a person to reopen. On conflict read again and ask before overwriting.",
+      "list for recent designs (optional query and stage). read by id for full design, revision and feedback. create one design per format with name, kind, brand, brief, content and blocks. revise requires id, latest revision and only changed design fields. For existing block copy use blockEdits, omitting design.blocks. Only send the full ordered list for structural, photo or layout changes. Keep the rest intact. Locked designs need a person to reopen. On conflict read again and ask before overwriting.",
       "Email headline=subject copy=preheader. Call products with brand, audience, products (1-5 product names or part numbers) for existing front photos in url, optional same-SKU additional photos and shop.href verified by SKU when available. For product emails pair a short hero with a spotlight containing the matching front photo. Both accept kicker, text (headline), detail, label (button), href, image, alt, tone and align. Hero photo optional. Spotlight image required, align sets photo side. Brand logo and unsubscribe footer are automatic. Blog kind=blog headline=title copy=intro. Include article, two alternates, then blocks. For an inline link use an exact phrase from text as label and add href. Use sources with topics to read relevant dermatology pages before making skin claims. Both also use heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from products or find_images.",
       "Social copy=Instagram caption, facebook=separate Facebook message, socialMode=feed or reel storyboard. Include origin and alt for each photo. 1–10 slide blocks with layout, tone, kicker, text=headline (140 chars), detail=body, label=price/CTA/attribution. Use cover, product or photo for an image. Image copy=Higgsfield scene prompt, ratio e.g. 4:5, 1–10 reference blocks with image URLs.",
       "Website: call pages with brand then page with brand and page slug for current sections. Set design.page, base from result and target section id (empty for new). One block: NI statement (kicker, text, detail), Sassy banner (kicker, text, label, href, tone), or either brand feature (banner fields plus detail, image, alt and align left/right). Never change page version on an old design without review.",
@@ -67,7 +68,7 @@ export const studioTool: HelpTool = {
         artworkEdit:{type:"string",description:"One public line about the visual choice. No unverified inspection claims."},
         project_id: {type:"string",description:"For create only, link the new draft to this verified shared FMG project."},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
-        design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
+        blockEdits:blockEditSchema, design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
     },
   },
   async run(input, ctx) {
@@ -103,6 +104,7 @@ export const studioTool: HelpTool = {
       return { result: { ...current, notes: history.filter(h => h.note).slice(0, 5).map(h => ({ revision: h.revision, actor: h.actor, note: h.note })) } };
     }
     if (input.action !== "create" && input.action !== "revise") throw new StudioError("Choose a Studio action.");
+    if(input.blockEdits!==undefined)throw new StudioError("Read this design with Sage before editing blocks.");
     const design={...object(input.design)};
     if(input.action==="create" && design.kind==="email" && design.brand==="NI" && !design.niCampaign)
       design.niCampaign=design.audience==="wholesale"?"wholesale":"seasonal";

@@ -65,6 +65,23 @@ describe("Social drafting",()=>{
     expect(events.filter(e=>e.t==="action")).toEqual([{t:"action",...action}]);
     expect(events.at(-1)).toMatchObject({t:"text",v:expect.stringContaining(direct?"private draft":"Saved")});
   });
+  it("reopens a private Chat follow-up, selects the saved brand and edits in place without a proposal",async()=>{
+    const id="b11a807a-c309-49a0-acfe-e55800c6dec4";
+    stream.mockReturnValueOnce(round(call({action:"revise",blockEdits:[{number:1,alt:"Agave Pear hand wash"}]})));
+    run.mockResolvedValueOnce({result:{id,revision:3,design:post}})
+      .mockResolvedValueOnce({result:{id,revision:4},action:{label:"Open",href:"/studio/"+id}});
+    const events=[];
+    for await(const e of streamChatAnswer({role:"owner",userId:"user",direct:true,origin:"https://test.invalid",authorization:""},
+      "/chat",[{role:"user",content:"Earlier Sassy task"},{role:"assistant",content:"Saved.\n\n[Shown: Open → /studio/"+id+"]"},
+      {role:"user",content:"Update the alt text on slide 1"}]))events.push(e);
+    expect(run.mock.calls.map(c=>c[2])).toEqual([{action:"read",id},{action:"revise",id,revision:3,
+      design:{blocks:[{...post.blocks[0],alt:"Agave Pear hand wash"}]}}]);
+    const system=JSON.stringify(stream.mock.calls[0][0].system);
+    expect(system).toContain("Natural Inspirations · Social");
+    expect(system).not.toContain("Sassy+Co · Social");
+    expect(system).not.toContain("PRIVATE BRIEF");
+    expect(events.at(-1)).toMatchObject({t:"text",v:expect.stringContaining("Saved")});
+  });
   it("retains paid image review without a walkthrough or a write",async()=>{
     const plan={title:"Pear",prompt:"Morning light",refs:[photo],ratio:"4:5"};
     stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Pear"]})))
