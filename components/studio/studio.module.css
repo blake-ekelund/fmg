@@ -55,6 +55,8 @@
   .hero>svg{height:175px;mask-image:radial-gradient(ellipse 55% 100% at top right,#000 28%,transparent 100%)}
   .hero h1{font-size:34px;max-width:85%}
   .composer{margin-top:16px;width:100%;padding:10px}
+  /* Leave room for the complete sample brief in browsers without auto-sizing. */
+  .home .composer textarea{min-height:calc(3lh + 12px)}
   .briefActions{display:grid;grid-template-columns:1.45fr 1fr;gap:8px}
   .briefActions button{grid-column:1/-1;width:100%;margin:0}
   .home .composer select{width:100%;padding-inline:7px}
@@ -62,6 +64,10 @@
 }
 @container (max-width: 21rem) {
   .briefActions{grid-template-columns:1fr}
+  .home .composer textarea{min-height:calc(4lh + 12px)}
+}
+@supports (field-sizing:content) {
+  .home .composer textarea{field-sizing:content;min-height:66px;max-height:16rem}
 }
 @media(prefers-reduced-transparency:reduce){
   .home .hero,.composer{background:#fff;backdrop-filter:none}
