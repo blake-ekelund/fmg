@@ -15,6 +15,8 @@ export const coreGuide: GuideEntry[] = [
 Choose Natural Inspirations or Sassy+Co, select a format, describe the job and choose **Create with Sage**. Include the audience, real offer, product and desired result. Ask Sage to adapt a design to another format to get a separate draft. To start by hand, pick a tile under **Start from scratch**.
 
 ## Build an email
+Ask Sage for a new standalone email from Dashboard, Chat or any other page. If you have Studio access, the draft goes to Studio by default. A private Chat proposal needs your confirmation before it is shared. To create directly in Email Templates, ask Sage to save it in Email Templates. Sequences and automations keep their own workflows.
+
 Sage looks up product photos and verified shop links. The preview appears as Sage builds the email. You can minimize it, switch to a phone view or open the saved draft. A preview alone is temporary. Check the subject, scent, size, alt text and destination before requesting review. On the canvas add a **Hero** for an opening line or a **Product spotlight** to pair a real photo with a description and button. **Email preview** uses the Templates renderer. Owners can tailor email art direction and copy in Brain under Skills.
 
 New drafts use React Email. Choose a heading, body, hero or product spotlight and click **Format copy** to edit emphasis. Choose **Email preview** to see the desktop and phone layouts. An approved React Email design opens in Templates as an HTML copy. Keep the Studio original for visual edits. For editable Templates blocks choose **Templates blocks** under **Email layout** before review. Older designs retain this option.

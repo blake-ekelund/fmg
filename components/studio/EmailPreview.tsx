@@ -43,9 +43,9 @@ export function EmailPreview({design, live = false}:{design:Design; live?:boolea
   </div>;
 }
 
-type Build = { starting?:boolean; design?:Design; href?:string; ended?:boolean; minimized?:boolean };
+type Build = { starting?:boolean; design?:Design; href?:string; ended?:boolean; minimized?:boolean; proposal?:string };
 
-export default function LiveEmail() {
+export default function LiveEmail({channel="fmg:studio-email"}:{channel?:string}) {
   const [build, show] = useState<Build>();
   useEffect(()=>{
     // A network packet can contain several actual completed blocks. Keep
@@ -60,7 +60,12 @@ export default function LiveEmail() {
         if (item.step==="start") return {starting:true};
         if (item.step === "lookup") return {minimized:old?.ended ? false : old?.minimized};
         if (item.step === "preview") return {design:item.design,minimized:old?.ended ? false : old?.minimized};
+        if (item.step==="resolved") {
+          if (!old || old.proposal!==item.id) return old;
+          return item.href ? {...old,proposal:undefined,href:item.href} : undefined;
+        }
         if (!old || old.ended) return old;
+        if (item.step==="proposal") return old.design ? {...old,proposal:item.id,ended:true} : undefined;
         if (item.step === "saved") return old.design ? {...old,href:item.href,ended:true} : undefined;
         return old.design ? {...old,ended:true} : undefined;
       });
@@ -74,15 +79,15 @@ export default function LiveEmail() {
       queue.push(item);
       if (!timer) advance();
     };
-    window.addEventListener("fmg:studio-email",handle);
-    return ()=>{clearTimeout(timer);window.removeEventListener("fmg:studio-email",handle);};
-  },[]);
+    window.addEventListener(channel,handle);
+    return ()=>{clearTimeout(timer);window.removeEventListener(channel,handle);};
+  },[channel]);
   if (!build) return null;
   const {design,href,ended,minimized} = build;
   const count = design?.blocks.length ?? 0;
-  const status = href ? "Draft saved" : ended ? "Preview only · check Sage’s reply" :
+  const status = href ? "Saved in Studio" : build.proposal ? "Review in Chat to save in Studio" : ended ? "Preview only · check Sage’s reply" :
     build.starting ? "Reading your brief…" : !design ? "Looking up products and photos…" : count ? "Added " + blockNames[design.blocks[count-1].type].toLowerCase() + " · " + count + (count===1?" block":" blocks") : "Setting the subject and preview";
-  return <aside className={s.live} aria-label="Sage email builder">
+  return <aside className={s.studio+" "+s.live} aria-label="Sage email builder">
     <div className={s.row}>
       <Sparkles size={18}/>
       <div className={s.inbox}><strong>{ended ? "Sage · Email" : "Sage is building"}</strong><small role="status">{status}</small></div>

@@ -5,6 +5,8 @@ export type EmailProgress =
   | { step:"lookup" }
   | { step:"preview"; design:Design }
   | { step:"saved"; href:string }
+  | { step:"proposal"; id:string }
+  | { step:"resolved"; id:string; href?:string }
   | { step:"end" };
 export type EmailEvent = {t:"studio-email"; v:EmailProgress};
 

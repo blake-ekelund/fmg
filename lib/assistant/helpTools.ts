@@ -600,7 +600,7 @@ const createEmailTemplate: HelpTool = {
   def: {
     name: "create_email_template",
     description:
-      "Create a new designed email template (a DRAFT on the Email Templates page) written by AI from a brief — same as the page's 'Generate with AI' option. Nothing is sent. Use when the user asks you to make/draft/create an email or template. Takes up to a minute.",
+      "Create a draft directly in Email Templates when that destination was requested or Studio is unavailable. For ordinary standalone emails use Studio when available. Nothing is sent.",
     input_schema: {
       type: "object",
       properties: {

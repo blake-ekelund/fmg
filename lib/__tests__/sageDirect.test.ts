@@ -119,7 +119,9 @@ describe("Sage cross-app reviews",()=>{
       expect(q.insert).toHaveBeenCalledWith({actor:me,tool:name,payload:input});
       if(name==="studio"){
         await wrapped.run({action:"list"},ctx);
-        expect(original.run).toHaveBeenCalledOnce();
+        await wrapped.run({action:"products",brand:"NI",products:["Body Butter"]},ctx);
+        expect(original.run).toHaveBeenCalledTimes(2);
+        expect(q.insert).toHaveBeenCalledOnce();
       }
     }
   });

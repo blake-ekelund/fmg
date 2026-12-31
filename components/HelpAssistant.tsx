@@ -17,6 +17,8 @@ import { canOpenPath } from "@/components/navConfig";
 import { Back } from "@/components/chat/ui";
 import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
+import LiveEmail from "@/components/studio/EmailPreview";
+import type { EmailProgress } from "@/lib/studio/emailStream";
 
 /**
  * Sage, the floating assistant bottom-right on every internal page. Staff ask
@@ -276,6 +278,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   const router = useRouter();
   const [panelOpen, setOpen] = useState(false);
   const open=direct?direct.active:panelOpen;
+  // Direct conversations and the global widget can both be mounted in Chat.
+  // Keep unsaved private previews in the originating conversation only.
+  const emailChannel=viewer ? "fmg:dm-email:"+viewer : "fmg:studio-email";
+  const progress = (detail:EmailProgress) => window.dispatchEvent(new CustomEvent(emailChannel,{detail}));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Latest transcript for handlers that run after a click (confirmation cards).
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -662,9 +668,6 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     let usageId: string | undefined;
     const actions: ChatAction[] = [];
     const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}) });
-    const progress = (detail: import("@/lib/studio/emailStream").EmailProgress) => {
-      if (/^\/studio(?:\/|$)/.test(pathname)) window.dispatchEvent(new CustomEvent("fmg:studio-email",{detail}));
-    };
     try {
       const res = await fetch("/api/help/assistant", {
         method: "POST",
@@ -722,7 +725,11 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 progress({step:"saved",href:path});
               }
             }
-            else if ("review" in ev && viewer) actions.push({label:ev.label,review:ev.review});
+            else if ("review" in ev && viewer) {
+              actions.push({label:ev.label,review:ev.review});
+              if ((ev.review.details.design as {kind?:string}|undefined)?.kind==="email")
+                progress({step:"proposal",id:ev.review.id});
+            }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
             else if ("file" in ev) actions.push({ label: ev.label, file: ev.file });
             else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
@@ -969,6 +976,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
         if(data.link && isAppPath(data.link.href))link=data.link;
       }
     }catch{result="The connection dropped. Check the app before retrying.";}
+    progress({step:"resolved",id:a.review.id,href:link?.href?.startsWith("/studio/")?link.href:undefined});
     const out=messages.map((m,n)=>{
       if(n!==i)return m;
       const actions=[...(m.actions||[])];
@@ -983,6 +991,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   return (
     <>
+      {open && !/^\/studio(?:\/|$)/.test(pathname) && canOpenPath(profile?.access ?? null,"/studio") &&
+        <LiveEmail key={emailChannel} channel={emailChannel}/>}
       {/* Launcher — shows Sage's state while the panel is closed: working
           (spinner + pulse) or done with a reply waiting (gold + dot). */}
       {!direct && pathname!=="/chat" && <button

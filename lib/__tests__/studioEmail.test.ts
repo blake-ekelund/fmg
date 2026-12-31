@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { block, parseDesign, reviewProblem, starter } from "@/lib/studio/design";
-import { checkProductEmail, productLinks } from "@/lib/studio/products";
+import { checkProductEmail, productLinks, shopperPrice } from "@/lib/studio/products";
 import { EmailStream } from "@/lib/studio/emailStream";
 import { emailBlocks } from "@/lib/studio/email";
 import { renderBlocksToEmailHtml } from "@/lib/email/renderBlocks";
@@ -15,6 +15,13 @@ beforeEach(()=>{vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://test.invalid");})
 afterEach(()=>vi.unstubAllEnvs());
 
 describe("Studio email",()=>{
+  it("withholds a conflicting shopper price for review without treating it as a discount",()=>{
+    const shop = productLinks("NI",[{handle:"gel",variants:[{sku:"150-00-04",price:"22.00"}]}]);
+    const price=shop.get("150-00-04")?.price;
+    expect(shopperPrice("$24",price)).toMatchObject({price:null,priceWarning:expect.stringContaining("review")});
+    expect(shopperPrice("$22",price)).toEqual({price:"$22"});
+    expect(shopperPrice(null,price)).toEqual({price:null});
+  });
   it("streams real completed sections across arbitrary splits and escaped strings, leaving out private notes",()=>{
     const raw = JSON.stringify({action:"create",design:{...design,brief:"private notes"},note:"edit"});
     for (const size of [1,7,133,raw.length]) {

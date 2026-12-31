@@ -4,12 +4,18 @@ import { StudioError, type Brand, type Design } from "./design";
 
 const storefront = { NI: "https://www.naturalinspirations.com", Sassy: "https://www.sassyandco.com" };
 
-type Listing = {handle?: string; title?: string; variants?: {sku?: string}[]};
+type Listing = {handle?: string; title?: string; variants?: {sku?: string; price?:string}[]};
+
+export function shopperPrice(catalog:string|null, storefront?:string) {
+  if (!catalog || !storefront || !/^\d+(?:\.\d{1,2})?$/.test(storefront)) return {price:catalog};
+  if (Number(storefront) === Number(catalog.replace(/^\$/,""))) return {price:catalog};
+  return {price:null,priceWarning:"The shop price differs from FMG. Omit prices and flag this for review."};
+}
 
 // The public shop may be offline or use a different catalog. Fail closed on
 // missing/ambiguous matches. Never construct a handle from the product name.
 export function productLinks(brand:Brand, listings:Listing[]) {
-  const links = new Map<string, {href:string; title:string} | null>();
+  const links = new Map<string, {href:string; title:string; price?:string} | null>();
   for (const item of listings) {
     if (!item?.handle || !/^[a-z0-9-]+$/.test(item.handle) || !Array.isArray(item.variants)) continue;
     const href = storefront[brand]+"/products/"+item.handle;
@@ -17,7 +23,7 @@ export function productLinks(brand:Brand, listings:Listing[]) {
       const sku = typeof variant?.sku === "string" ? variant.sku.trim() : "";
       if (!sku) continue;
       if (links.has(sku) && links.get(sku)?.href !== href) links.set(sku,null);
-      else links.set(sku,{href,title: String(item.title || "").slice(0,160)});
+      else links.set(sku,{href,title: String(item.title || "").slice(0,160),price:variant.price});
     }
   }
   return links;
@@ -58,8 +64,10 @@ export async function studioProducts(names:string[], brand:Brand, audience:Price
     const additional = images.filter(img=>img.path.startsWith(prefix+"other/") && isProductContextPhoto(img)).slice(0,3)
       .map(img=>({url:db.storage.from("media-kit").getPublicUrl(img.path.slice(10)).data.publicUrl,
         alt:img.alt_text?.slice(0,200),title:img.title?.slice(0,120)}));
-    return {...item,frontAlt: images.find(img=>item.url.endsWith(img.path.slice(10)))?.alt_text?.slice(0,200),
-      additional, shop:links.get(item.part) ?? null};
+    const listing=links.get(item.part);
+    return {...item,...(audience==="d2c" && shopperPrice(item.price,listing?.price)),
+      frontAlt: images.find(img=>item.url.endsWith(img.path.slice(10)))?.alt_text?.slice(0,200),
+      additional, shop:listing ? {href:listing.href,title:listing.title} : null};
   }));
   return {found,missing:photos.missing};
 }
