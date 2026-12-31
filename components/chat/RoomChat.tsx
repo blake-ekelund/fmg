@@ -174,7 +174,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
   }
 
   return <>
-    <header className="flex items-center gap-2 border-b border-line px-3 py-3">
+    <header className="chat-heading glass-table-head flex items-center gap-2">
       {thread?<button className={secondary} onClick={()=>openThread()}>← Chat</button>:<Back onClick={back} />}
       {peer?<Avatar name={peer.name} photo={peer.avatar}/>:isBoard ? <Hash size={19} className="shrink-0 text-brand-600" /> : <LockKeyhole size={16} className="shrink-0 text-ink-muted" />}
       <div className="min-w-0 flex-1">
@@ -244,7 +244,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
       }}><ArrowDown size={15} /> Latest</button>}
     </div>
     {tools.dialog}
-    <div className="max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" hidden={!!thread && !items.length} {...files.drag}>
+    <div className="chat-compose glass-table-foot max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto p-3" hidden={!!thread && !items.length} {...files.drag}>
       {typing && <p role="status" className="text-xs font-medium text-brand-600">{typing}</p>}
       {files.tray}
       {reply && <div className="flex items-center gap-2 text-sm text-ink-muted">

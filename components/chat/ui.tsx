@@ -1,10 +1,10 @@
 import { ChevronLeft, Sparkles } from "lucide-react";
 import { useState } from "react";
 
-export const button = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50";
-export const primary = button + " bg-brand-700 text-white hover:bg-brand-800";
-export const secondary = button + " border border-line-strong bg-surface text-brand-700 hover:bg-brand-50";
-export const field = "block w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-base text-ink focus:outline-brand-500";
+export const button = "glass-btn";
+export const primary = button + " glass-btn-primary";
+export const secondary = button;
+export const field = "chat-field glass-input block w-full px-3 py-2.5";
 export const errorText = (e: unknown) => e instanceof Error ? e.message : "Please try again.";
 
 export function Avatar({ name, photo, online, sage, status }: { name: string; photo?:string|null; online?: boolean; sage?: boolean; status?: string }) {
@@ -13,7 +13,7 @@ export function Avatar({ name, photo, online, sage, status }: { name: string; ph
   const tone=label==="Online" ? "bg-positive" : label==="Busy" ? "bg-critical" : label==="Away" ? "bg-warning" : label==="PTO" ? "bg-violet-500" : "bg-line-strong";
   return <span className="inline-flex shrink-0 items-center gap-2">
     <span style={{borderRadius:"50%"}} className={"grid size-9 aspect-square place-items-center overflow-hidden text-sm font-semibold " +
-      (sage ? "bg-accent-100 text-brand-800" : "bg-brand-100 text-brand-700")}>
+      (sage ? "chat-sage-icon" : "bg-brand-100 text-brand-700")}>
       {sage ? <Sparkles size={17} /> : photo && broken!==photo ?
         // eslint-disable-next-line @next/next/no-img-element -- staff-uploaded thumbnail
         <img src={photo} onError={()=>setBroken(photo)} alt="" referrerPolicy="no-referrer" className="size-9 object-cover" style={{borderRadius:"50%"}}/> :

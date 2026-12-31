@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, CalendarClock, Check, Download, FileSpreadsheet, Undo2, History, Loader2, Paperclip, Send, Sparkles, SquarePen, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -991,8 +992,12 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   return (
     <>
+      {/* The frosted DM panel creates a containing block for fixed children.
+          Keep the floating Studio preview positioned against the viewport. */}
       {open && !/^\/studio(?:\/|$)/.test(pathname) && canOpenPath(profile?.access ?? null,"/studio") &&
-        <LiveEmail key={emailChannel} channel={emailChannel}/>}
+        (direct && typeof document !== "undefined"
+          ? createPortal(<LiveEmail key={emailChannel} channel={emailChannel}/>, document.body)
+          : <LiveEmail key={emailChannel} channel={emailChannel}/>)}
       {/* Launcher — shows Sage's state while the panel is closed: working
           (spinner + pulse) or done with a reply waiting (gold + dot). */}
       {!direct && pathname!=="/chat" && <button
@@ -1029,15 +1034,15 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden bg-surface":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl"}>
-          <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-3 py-3">
+        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl"}>
+          <div className={"flex flex-wrap items-center justify-between gap-1 " + (direct ? "chat-heading glass-table-head" : "border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-3 py-3")}>
             <div className="flex items-center gap-2">
               {direct && <Back onClick={direct.back}/>}
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-accent-300">
+              <span className={"flex h-9 w-9 items-center justify-center rounded-full " + (direct ? "chat-sage-icon" : "bg-brand-700 text-accent-300")}>
                 <Sparkles size={17} />
               </span>
               <div className="leading-tight">
-                <div className="text-[15px] font-semibold text-ink">Sage</div>
+                {direct ? <h2>Sage</h2> : <div className="text-[15px] font-semibold text-ink">Sage</div>}
                 {direct?<p className="text-xs text-ink-muted">Private DM</p>:<button
                   onClick={() => router.push("/help")}
                   className="text-xs text-ink-muted underline-offset-2 hover:text-brand-700 hover:underline"
@@ -1047,7 +1052,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               </div>
             </div>
             <div className="flex items-center gap-1">
-              {canProject && <button className="rounded-lg border border-line bg-surface px-2 py-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
+              {canProject && <button className="glass-btn"
                 disabled={blocked} onClick={()=>setProject(input.trim().replace(/^\/project\s*/i,""))}>Product project</button>}
               <button
                 onClick={() => (view === "history" ? setView("chat") : openHistory())}
@@ -1129,9 +1134,9 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           >
             {restoring && <p role="status" className="text-sm text-ink-muted">Opening your private conversation…</p>}
             {!restoring && messages.length === 0 && (
-              <div className="space-y-3">
-                {direct?<div className="max-w-xl space-y-1">
-                  <h2 className="text-base font-semibold text-brand-900">Hi{firstName?" "+firstName:""}, I’m Sage.</h2>
+              <div className={direct ? "chat-sage-welcome mx-auto max-w-xl space-y-5" : "space-y-3"}>
+                {direct?<div className="max-w-xl space-y-2">
+                  <h2 className="chat-title text-brand-950">Hi{firstName?" "+firstName:""}, I’m Sage.</h2>
                   <p className="text-sm leading-6 text-ink-secondary">Ask me a question or tell me what to make. I can use your FMG apps together and show you changes for review.</p>
                 </div>:<p className="text-[15px] leading-relaxed text-ink-secondary">
                   <span className="font-semibold text-ink">Hi{firstName ? ` ${firstName}` : ""}, I&apos;m Sage.</span> Ask me
@@ -1144,9 +1149,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                     <button
                       key={s}
                       onClick={() => direct?setInput(s):send(s)}
-                      className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left text-sm text-ink-secondary shadow-card transition hover:border-brand-700/30 hover:bg-brand-50 hover:text-brand-700"
+                      className={direct ? "glass-btn chat-suggestion" : "rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left text-sm text-ink-secondary shadow-card transition hover:border-brand-700/30 hover:bg-brand-50 hover:text-brand-700"}
                     >
                       {s}
+                      {direct && <ArrowRight size={15} aria-hidden="true" />}
                     </button>
                   ))}
                 </div>
@@ -1156,7 +1162,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
             {messages.map((m, i) =>
               m.role === "user" ? (
                 <div key={i} className="flex flex-col items-end gap-1">
-                  <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-brand-700 px-3 py-2 text-sm text-white">
+                  <div className={"max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-brand-700 px-3 py-2 text-sm text-white" + (direct ? " chat-question" : "")}>
                     {m.content}
                   </div>
                   {m.files?.map((name) => (
@@ -1169,7 +1175,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 <div key={i} className="flex flex-col items-start gap-2">
                   {m.content && (
                     <div
-                      className="max-w-[92%] space-y-1.5 rounded-2xl rounded-bl-sm bg-surface-muted px-3 py-2 text-sm text-ink [&_strong]:font-semibold"
+                      className={"max-w-[92%] space-y-1.5 rounded-2xl rounded-bl-sm px-3 py-2 text-sm text-ink [&_strong]:font-semibold " + (direct ? "chat-answer" : "bg-surface-muted")}
                       dangerouslySetInnerHTML={{ __html: renderMarkdown(m.content) }}
                     />
                   )}
@@ -1275,7 +1281,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
             )}
           </div>
 
-          <div className="border-t border-line px-3 py-3">
+          <div className={direct ? "chat-compose glass-table-foot p-3" : "border-t border-line px-3 py-3"}>
             {reading && (
               <div className="mb-2 flex items-center gap-1.5 text-xs text-ink-muted" aria-live="polite">
                 <Loader2 size={12} className="shrink-0 animate-spin" />
@@ -1337,13 +1343,13 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 placeholder={direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
                 aria-label={direct?"Message Sage privately":"Ask Sage"}
                 maxLength={direct?4000:undefined}
-                className="min-w-0 max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"
+                className={direct ? "chat-field glass-input min-w-0 max-h-28 flex-1 resize-none px-3 py-2 placeholder:text-ink-muted" : "min-w-0 max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"}
               />
               <button
                 onClick={() => send(input)}
                 disabled={blocked || !!reading || (!input.trim() && !pendingFiles.length)}
                 aria-label="Send"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                className={direct ? "glass-btn glass-btn-primary chat-send shrink-0" : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"}
               >
                 <Send size={16} />
               </button>

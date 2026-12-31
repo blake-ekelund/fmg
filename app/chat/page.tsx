@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Hash, Headphones, LockKeyhole, MessagesSquare, Plus, Search, Users } from "lucide-react";
+import { Hash, Headphones, LockKeyhole, MessagesSquare, Plus, Search, Sparkles, Users } from "lucide-react";
 import clsx from "clsx";
 import PageMeta from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
@@ -17,11 +17,14 @@ import {destination,type Destination} from "@/lib/chatDiscovery";
 import SupportChat, { supportStatus, useTickets } from "@/components/chat/SupportChat";
 import { Avatar, Back, errorText, field, primary, secondary } from "@/components/chat/ui";
 import { directPeer, nameOf, roomTitle, ticketName, type Inbox, type Room } from "@/lib/chat";
+import { useFragrance } from "@/components/dashboard/DashboardHero";
+import FragranceArt from "@/components/dashboard/FragranceArt";
+import "./chat.css";
 
 type Selection = Destination | {type:"sage"} | { type: "new"; kind: "board" | "group" } | null;
-const subheading = "flex w-full items-center gap-2 text-sm font-semibold text-brand-800";
-const row = "flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-ink-secondary hover:bg-brand-50";
-const highlight = "bg-brand-100 font-medium text-brand-900";
+const subheading = "chat-label flex w-full items-center gap-2 font-semibold text-brand-800";
+const row = "chat-row flex w-full min-h-10 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm text-ink-secondary";
+const highlight = "chat-selected font-medium text-brand-900";
 const counter = "ml-auto rounded-full bg-brand-700 px-2 py-0.5 text-xs font-medium text-white";
 
 function NewRoom({ kind, inbox, open, back }: {
@@ -42,9 +45,9 @@ function NewRoom({ kind, inbox, open, back }: {
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   }
-  return <div className="min-h-0 flex-1 overflow-y-auto p-4">
-    <div className="flex items-center gap-2"><Back onClick={back}/><h2 className="font-semibold">{board ? "Create a message board" : "New private group"}</h2></div>
-    <div className="mx-auto max-w-lg space-y-5 py-6">
+  return <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="chat-heading glass-table-head flex items-center gap-2"><Back onClick={back}/><h2>{board ? "Create a message board" : "New private group"}</h2></div>
+    <div className="mx-auto max-w-lg space-y-5 px-5 py-6">
       <p className="rounded-xl bg-brand-50 p-4 text-sm leading-6 text-brand-800">
         {board ? "Everyone on the FMG team can read and post here. You can ask Sage to contribute."
           : "Only you and the people you select can read this group. Choose at least two teammates. Membership is fixed once created."}
@@ -71,6 +74,7 @@ function NewRoom({ kind, inbox, open, back }: {
 }
 
 function Workspace({ inbox }: {inbox: Inbox}) {
+  const { hue } = useFragrance();
   const { refresh, offline } = useTeamChat();
   const { tickets, failed, reload } = useTickets();
   const [selected, select] = useState<Selection>(()=>{
@@ -116,17 +120,17 @@ function Workspace({ inbox }: {inbox: Inbox}) {
       <span className="truncate">{r.title}</span>{r.unread > 0 && <span className={counter}>{r.unread}</span>}
     </button>;
   }
-  return <div className="app-full-height flex h-[calc(100dvh-4rem)] min-h-0 flex-col gap-2 px-2 pb-20 pt-2 md:h-[calc(100dvh-4.5rem)] md:px-5 md:pt-4">
+  return <div className="fmg-chat app-full-height flex h-[calc(100dvh-4rem)] min-h-0 flex-col gap-2 p-2 md:h-[calc(100dvh-4.5rem)] md:px-8 md:py-5">
     <PageMeta title="Chat" description="Team conversations and open customer support tickets." />
     {offline && <button role="status" onClick={() => void refresh()} className="rounded-xl bg-warning-soft p-2 text-sm text-warning">
       Connection interrupted. Online status may be out of date. Retry
     </button>}
-    <div className="flex min-h-0 flex-1 gap-3">
-      <aside aria-label="Conversations" className={clsx("w-full shrink-0 space-y-5 overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-card md:block md:w-[20rem]", selected && "hidden")}>
+    <div className="flex min-h-0 flex-1 gap-4">
+      <aside aria-label="Conversations" className={clsx("glass-card chat-rail w-full shrink-0 space-y-4 overflow-y-auto p-3.5 md:block md:w-[20rem] xl:w-[22rem]", selected && "hidden")}>
         <div className="relative">
-          <Search size={16} className="absolute left-3 top-3.5 text-ink-muted" />
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-brand-700" />
           <input type="search" placeholder="Find people, boards or tickets" aria-label="Filter conversations" value={search}
-            onChange={e => setSearch(e.target.value)} className={field + " pl-9 text-sm"} />
+            onChange={e => setSearch(e.target.value)} className="glass-input w-full pl-9 pr-3 placeholder:text-ink-muted" />
         </div>
         <section>
           <div className="flex items-center justify-between gap-2 px-2">
@@ -148,7 +152,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
           </button>)}
         </section>
         <section>
-          <h2 className={subheading + " px-2 pb-1"}>Message boards</h2>
+          <h2 className={subheading + " px-2 pb-1"}><Hash size={15} /> Message boards</h2>
           {rows.filter(r => r.kind === "board").map(roomRow)}
           <button className={row + " text-brand-600"} onClick={() => select({type:"new",kind:"board"})}><Plus size={15}/> New board</button>
         </section>
@@ -158,7 +162,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
           <button className={row + " text-brand-600"} onClick={() => select({type:"new",kind:"group"})}><Plus size={15}/> New group</button>
         </section>
         <section>
-          <h2 className={subheading + " px-2 pb-2"}>Direct messages <span className="ml-auto text-xs font-normal text-ink-muted">{online} online</span></h2>
+          <h2 className={subheading + " px-2 pb-2"}><MessagesSquare size={15} /> Direct messages <span className="ml-auto text-xs font-normal normal-case tracking-normal text-ink-muted">{online} online</span></h2>
           {matches("Sage") && <button aria-label="Message Sage" onClick={openSage} className={clsx(row,sage && highlight)}>
             <Avatar name="Sage" sage/><span className="flex-1 font-medium">Sage</span>
             <span className="inline-flex items-center gap-1 text-xs text-ink-muted"><LockKeyhole size={12}/>Private</span>
@@ -176,13 +180,16 @@ function Workspace({ inbox }: {inbox: Inbox}) {
           })}
           {search && !matches("Sage") && !people.some(p => matches(p.name)) && <p className="px-2 text-xs text-ink-muted">No matching teammates</p>}
         </section>
-        <section className="space-y-2 border-t border-line pt-3">
+        <section className="space-y-2 border-t border-brand-900/10 pt-3">
           <h2 className={subheading+" px-2"}>How you appear to the team</h2>
           <MyStatus me={inbox.people.find(p=>p.id===inbox.me)} openChat={()=>direct(inbox.me)} active={!!room && personalRoom(room,inbox.me)} busy={starting}/>
         </section>
         <Discover inbox={inbox} tickets={tickets || []} go={value=>{select(value);setSearch("");}}/>
       </aside>
-      <section className={clsx("min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:flex",selected ? "flex" : "hidden")}>
+      <section className={clsx("glass-card chat-panel relative isolate min-w-0 flex-1 flex-col overflow-hidden md:flex",selected ? "flex" : "hidden")}>
+        <div aria-hidden="true" className={clsx("chat-art", !selected && "chat-art-welcome")}>
+          <FragranceArt hue={hue} />
+        </div>
         {sageOpened && <div className={sage?"flex min-h-0 flex-1 flex-col":"hidden"}>
           <HelpAssistant direct={{inbox,back,active:sage}}/>
         </div>}
@@ -195,13 +202,15 @@ function Workspace({ inbox }: {inbox: Inbox}) {
           : selected ? <div className="flex items-center gap-3 p-4"><Back onClick={back}/>
             {selected.type === "ticket" ? "Ticket closed or no longer open." : "This conversation is unavailable or still loading."}
           </div>
-          : <div className="m-auto max-w-md p-6 text-center">
-            <MessagesSquare className="mx-auto mb-4 text-brand-500" size={36} strokeWidth={1.6} />
-            <h2 className="text-xl font-semibold text-brand-900">FMG team chat</h2>
-            <p className="my-3 text-sm leading-6 text-ink-muted">Select a teammate to message them privately, or choose a board to talk with everyone. Open support tickets appear here until closed.</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <button className={secondary} onClick={openSage}>Chat with Sage</button>
-              <button className={primary} onClick={() => select({type:"new",kind:"group"})}><Users size={16}/> New group</button>
+          : <div className="m-auto max-h-full w-full max-w-xl overflow-y-auto p-6 text-center">
+            <div className="chat-emblem mx-auto mb-4 grid size-16 place-items-center rounded-2xl text-brand-700">
+              <MessagesSquare size={29} strokeWidth={1.6} />
+            </div>
+            <h2 className="chat-title text-brand-950">FMG team chat</h2>
+            <p className="mx-auto mb-6 mt-3 max-w-sm text-base leading-6 text-ink-muted">Choose a teammate for a private chat, join a board or open a support ticket.</p>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button className={primary} onClick={openSage}><Sparkles size={16}/> Chat with Sage</button>
+              <button className={secondary} onClick={() => select({type:"new",kind:"group"})}><Users size={16}/> New group</button>
               <button className={secondary} onClick={() => select({type:"new",kind:"board"})}><Hash size={16}/> New board</button>
             </div>
           </div>}

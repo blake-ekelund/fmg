@@ -128,7 +128,7 @@ export default function SupportChat({ ticket, back, reload,focus }: {
   }
 
   return <>
-    <header className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+    <header className="chat-heading glass-table-head flex flex-wrap items-center gap-2">
       <Back onClick={back} />
       <div className="min-w-0 flex-[1_1_13rem]">
         <h2 className="truncate font-semibold">{ticketName(ticket)}</h2>
@@ -169,7 +169,7 @@ export default function SupportChat({ ticket, back, reload,focus }: {
       </div>)}
     </div>
     {tools.dialog}
-    <div className="max-h-[53dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" {...files.drag}>
+    <div className="chat-compose glass-table-foot max-h-[53dvh] shrink-0 space-y-2 overflow-y-auto p-3" {...files.drag}>
       {failed && <button className={secondary} onClick={() => void load()}>Ticket unavailable · Retry</button>}
       {error && <p className="text-sm text-critical" role="alert">{error}</p>}
       {closed ? <p>Ticket closed.</p> : confirm ? <div className="space-y-2">
@@ -185,7 +185,7 @@ export default function SupportChat({ ticket, back, reload,focus }: {
           <button disabled={busy} aria-pressed={!note} className={!note ? primary : secondary} onClick={() => setMode("reply")}>Customer reply</button>
         </div>
         {note && <>{files.tray}<ProductMessage text={draft} preview/>{mentions.menu}</>}
-        <textarea ref={composer} className={field + (note ? " bg-accent-50" : "")} rows={2} maxLength={4000} value={draft} disabled={busy || !loaded}
+        <textarea ref={composer} className={field + (note ? " chat-note" : "")} rows={2} maxLength={4000} value={draft} disabled={busy || !loaded}
           aria-label={note ? "Private team note" : "Reply to customer"} placeholder={note ? "Only FMG staff will see this note" : "Write a customer-facing reply"}
           onPaste={e=>{if (note && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
           onChange={e => note ? mentions.change(e.target) : setDrafts({ ...drafts, reply: e.target.value })} />

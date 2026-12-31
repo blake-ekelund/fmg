@@ -85,7 +85,7 @@ export default function MessageActions({scope,id,reactions=[],author,text,sage,r
           }}><Link2 size={16}/>{copied?"Link copied":"Copy message link"}</button>
           <p className="text-xs leading-5 text-ink-muted">Pins are visible to everyone in this conversation. Only you see your saved list. A link never grants access.</p>
           {mine && !sage && <button className={secondary+" w-full"} onClick={()=>{setBody(text);setPanel("edit");}}><Pencil size={16}/> Edit message</button>}
-          {mine && <button className={secondary+" w-full text-critical"} onClick={()=>setPanel("delete")}><Trash2 size={16}/> Delete message</button>}
+          {mine && <button className={secondary+" w-full chat-danger"} onClick={()=>setPanel("delete")}><Trash2 size={16}/> Delete message</button>}
         </> : <>
           {panel==="edit" ? <textarea className={field} aria-label="Edit message" autoFocus rows={4} maxLength={scope.ticket?4000:5000}
             value={body} onChange={e=>setBody(e.target.value)} disabled={busy}/> :
@@ -93,7 +93,7 @@ export default function MessageActions({scope,id,reactions=[],author,text,sage,r
           <div className="flex flex-wrap justify-end gap-2">
             <button disabled={busy} className={secondary} onClick={()=>setPanel(null)}>Cancel</button>
             {panel==="edit" ? <button className={primary} disabled={busy || !body.trim() || body.trim()===text} onClick={()=>save("edit")}>Save changes</button> :
-              <button className={primary+" !bg-critical"} disabled={busy} onClick={()=>save("delete")}>Delete for everyone</button>}
+              <button className={primary+" chat-danger"} disabled={busy} onClick={()=>save("delete")}>Delete for everyone</button>}
           </div>
         </>}
         {alert}

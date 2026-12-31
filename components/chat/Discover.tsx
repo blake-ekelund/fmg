@@ -86,7 +86,7 @@ export default function Discover({inbox,tickets,go}:Props){
     })}
   </div>;
   return <section aria-label="Find in Chat">
-    <button className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-sm text-ink-muted hover:bg-brand-50"
+    <button className="glass-btn w-full"
       onClick={()=>{setScope("");setAuthor("");setQuery("");setView("search");}}>
       <Search size={16}/>Chat tools
       {!!count && <span className="ml-auto font-semibold text-brand-700">@ {count}</span>}

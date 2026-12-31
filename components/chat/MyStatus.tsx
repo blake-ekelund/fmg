@@ -47,7 +47,7 @@ export default function MyStatus({me,openChat,active,busy}:{me?:Person;openChat:
   const [open,setOpen]=useState(false);
   if (!me) return null;
   return <>
-    <div className={"flex items-center rounded-xl "+(active?"bg-brand-100":"")}>
+    <div className={"flex items-center rounded-xl "+(active?"chat-selected":"")}>
     <button className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-brand-50" onClick={openChat}
       aria-label="Open my personal chat" disabled={busy} title="Private notes and files">
       <Avatar name={me.name} photo={me.avatar} status={statusOf(me)}/>
