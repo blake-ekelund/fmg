@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabaseClient";
 import type { AIGallery, AIPhoto } from "@/lib/images/higgsfield";
 import type { LibraryImage } from "@/components/image-library/types";
 import { studio, message } from "./api";
+import { useStudioConfirm } from "./StudioConfirm";
 import s from "./studio.module.css";
 
 const endpoint = "/api/images/ai-library";
@@ -13,6 +14,7 @@ export default function GeneratedPhotos({choose, moving, pending}: {
   const [page, go] = useState(0);
   const [gallery, show] = useState<AIGallery>();
   const [photo, review] = useState<AIPhoto>();
+  const confirmation=useStudioConfirm({name:photo?.title||"AI image",kind:"image",cover:photo?.preview??undefined});
   const [loaded, ready] = useState(false);
   const [error, fail] = useState("");
   const [tick, refresh] = useState(0);
@@ -29,6 +31,7 @@ export default function GeneratedPhotos({choose, moving, pending}: {
   }
   async function move() {
     if (!photo || !loaded || moving) return;
+    if(!await confirmation.ask("move"))return;
     pending(true); fail("");
     try {
       const result = await studio<{libraryPath?: string}>("", {action:"move",confirmed:true,id:photo.id}, endpoint);
@@ -41,6 +44,7 @@ export default function GeneratedPhotos({choose, moving, pending}: {
     finally { pending(false); }
   }
   return <>
+    {confirmation.modal}
     {error && <p role="alert" className={s.error}>{error} <button disabled={moving} onClick={() => reset(page)}>Refresh</button></p>}
     {photo ? <>
       {photo.preview && <img src={photo.preview} alt={photo.title} className={s.preview} onLoad={() => ready(true)}

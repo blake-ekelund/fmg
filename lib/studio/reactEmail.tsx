@@ -1,4 +1,8 @@
 import React from "react";
+import { isNi } from "./ni";
+import { NiEmail } from "./niEmail";
+import { SassyEmail } from "./sassyEmail";
+import { isSassy } from "./sassy";
 import { Body, Button, Column, Container, Head, Heading, Hr, Html, Img, Link, Row, Section, Text, render } from "react-email";
 import { EmailCopy } from "@/components/studio/EmailCopy";
 import { knownLogoSize } from "@/lib/email/brandLogo";
@@ -88,5 +92,5 @@ function StudioEmail({d}:{d:Design}) {
 export async function renderStudioEmail(input:Design) {
   const d=parseDesign(input);
   if (d.kind!=="email") throw new StudioError("Select an email design.");
-  return render(<StudioEmail d={d}/>);
+  return render(isNi(d)?<NiEmail d={d}/>:isSassy(d)?<SassyEmail d={d}/>:<StudioEmail d={d}/>);
 }

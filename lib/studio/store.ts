@@ -4,6 +4,9 @@ import type { UserRole } from "@/components/UserContext";
 import { actions, choice, field, nextStage, object, parseDesign, reviewProblem, StudioError,
   type Action, type Card, type Design, type Entry, type RecordView, type Version } from "./design";
 import { loadSite, mergeSection } from "./website";
+import { isNi } from "./ni";
+import { niPreflight, sassyPreflight } from "./niReview";
+import { isSassy } from "./sassy";
 
 export type Actor = { userId: string; role: UserRole; sage: boolean };
 
@@ -64,6 +67,8 @@ export async function writeDesign(input: Record<string, unknown>, actor: Actor):
   if (action === "submit" || action === "approve") {
     const problem = reviewProblem(design);
     if (problem) throw new StudioError(problem);
+    if (isNi(design)) await niPreflight(parseDesign(design));
+    if (isSassy(design)) await sassyPreflight(parseDesign(design));
     if (design.kind === "website") mergeSection(design, await loadSite(design.brand, design.page), id);
   }
   const { data: person } = await db.from("profiles").select("first_name").eq("id", actor.userId).maybeSingle();

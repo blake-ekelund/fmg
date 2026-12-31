@@ -1,4 +1,7 @@
 import type { HelpTool } from "@/lib/assistant/helpTools";
+import { campaigns,treatments } from "./ni";
+import { sassyCampaigns, sassyTreatments, sassyProblem } from "./sassy";
+import { checkNiDraft,niInspiration } from "./niReview";
 import { blocksFor, brands, choice, field, kinds, layouts, object, parseDesign, stages, stored, tones, aligns, StudioError, type Brand } from "./design";
 import { checkAccess, listDesigns, recordView, validId, writeDesign } from "./store";
 import { pages, websiteSource } from "./website";
@@ -14,10 +17,14 @@ const schema = {
   type: "object",
   properties: {
     kind: { type: "string", enum: kinds }, brand, name: string, brief: string, headline: string, copy: string, ratio: string,
+    niCampaign:{type:"string",enum:campaigns,description:"NI email playbook and editorial theme. Include on new NI emails and rebuilds."},
+    sassyCampaign:{type:"string",enum:sassyCampaigns,description:"Sassy+Co playbook. Include on new Sassy emails and rebuilds."},
+    alternates:{type:"array",items:string,maxItems:2,description:"Two alternate subject lines"},
     audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email audience" },
     page: string, base: string, target: string,
     blocks: { type: "array", items: { type: "object", required: ["type"], properties: {
       type: { type: "string", enum: [...new Set(Object.values(blocksFor).flat())] },
+      treatment:{type:"string",enum:[...new Set([...treatments,...sassyTreatments])],description:"Pair on adjacent spotlights. NI scent, step, ingredient or signoff on text. Sassy chat or fact on text, pick on buttons."},
       text: string, detail: string, label: string, kicker: string, image: string, alt: string, href: string,
       align: { type: "string", enum: aligns }, tone: { type: "string", enum: tones }, layout: { type: "string", enum: layouts },
     } } },
@@ -38,7 +45,7 @@ export const studioTool: HelpTool = {
     ].join(" "),
     input_schema: {
       type: "object", required: ["action"],
-      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page", "products"] },
+      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page", "products", "inspiration"] },
         products: {type:"array", items:string, minItems:1, maxItems:5},
         audience: {type:"string",enum:["d2c","wholesale","both"]},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
@@ -47,6 +54,9 @@ export const studioTool: HelpTool = {
   },
   async run(input, ctx) {
     checkAccess(ctx.role);
+    if(input.action==="inspiration"){
+      return {result:await niInspiration(ctx,choice(input.audience??"d2c",["d2c","wholesale"] as const),choice(input.brand,brandNames))};
+    }
     if (input.action === "products") {
       if (!Array.isArray(input.products) || !input.products.length || input.products.length > 5)
         throw new StudioError("Give one to five product names or SKUs.");
@@ -74,13 +84,23 @@ export const studioTool: HelpTool = {
       return { result: { ...current, notes: history.filter(h => h.note).slice(0, 5).map(h => ({ revision: h.revision, actor: h.actor, note: h.note })) } };
     }
     if (input.action !== "create" && input.action !== "revise") throw new StudioError("Choose a Studio action.");
-    if (input.action === "create" && object(input.design).kind === "email") {
-      const d = parseDesign(input.design);
-      checkProductEmail(d,lookups.get(ctx)?.get(d.brand) ?? []);
+    const design={...object(input.design)};
+    if(input.action==="create" && design.kind==="email" && design.brand==="NI" && !design.niCampaign)
+      design.niCampaign=design.audience==="wholesale"?"wholesale":"seasonal";
+    if(input.action==="create" && design.kind==="email" && design.brand==="Sassy" && !design.sassyCampaign)
+      design.sassyCampaign=design.audience==="wholesale"?"wholesale":"character";
+    if(design.niCampaign||design.sassyCampaign)design.emailEngine="react";
+    if (design.kind==="email" && (input.action==="create" || (design.sassyCampaign||design.niCampaign) && design.blocks && design.brand && design.name)) {
+      const d=parseDesign(design);
+      const items=lookups.get(ctx)?.get(d.brand) ?? [];
+      if(input.action==="create")checkProductEmail(d,items);
+      checkNiDraft(d,items);
+      const problem=sassyProblem(d);
+      if(problem)throw new StudioError(problem);
     }
     const version = await writeDesign({
       action: "save", id: input.action === "create" ? undefined : validId(id),
-      revision: input.revision, design: object(input.design), note: input.note,
+      revision: input.revision, design, note: input.note,
     }, { userId: ctx.userId, role: ctx.role, sage: true });
     const href = "/studio/" + version.id;
     return { result: { id: version.id, revision: version.revision, name: version.design.name, stage: version.stage, href },

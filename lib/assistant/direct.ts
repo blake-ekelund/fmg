@@ -52,7 +52,7 @@ export function directTools(allowed:HelpTool[]):HelpTool[]{
     if(!label)return [];
     return [{...tool,status:name==="studio"?"Checking Studio…":"Preparing for review…",
       async run(input,ctx){
-        if(name==="studio" && ["list","read","page","pages","products"].includes(String(input.action)))return tool.run(input,ctx);
+        if(name==="studio" && ["list","read","page","pages","products","inspiration"].includes(String(input.action)))return tool.run(input,ctx);
         if(!canReview(name,input))return {result:{error:"Choose a supported draft action."}};
         if(JSON.stringify(input).length>120000)return {result:{error:"Split this large change into smaller steps."}};
         const table="fmg_sage_actions";

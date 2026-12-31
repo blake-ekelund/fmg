@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Archive, ArrowUpRight, Copy, ExternalLink, Link2, RotateCcw, Send, Trash2 } from "lucide-react";
 import { stored, type Card, type RecordView, type Version } from "@/lib/studio/design";
 import { message, studio } from "./api";
+import { useStudioConfirm } from "./StudioConfirm";
 import s from "./studio.module.css";
 
 export type Placement = { card: Card; x: number; y: number };
@@ -11,6 +12,7 @@ export default function DesignMenu({card, x, y, close}: Placement & {close: (not
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const {id, stage, name, revision, kind} = card;
+  const confirmation=useStudioConfirm(card);
   const href = "/studio/" + id;
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -28,16 +30,7 @@ export default function DesignMenu({card, x, y, close}: Placement & {close: (not
 
   async function run(action: "copy" | "duplicate" | "archive" | "trash" | "restore" | "submit" | "transfer") {
     if (busy) return;
-    const prompt = {
-      trash: "Move “" + name + "” to Trash for everyone? You can restore it as a draft.",
-      archive: "Archive “" + name + "” for everyone? Restoring it will require a fresh review.",
-      submit: "Request review of “" + name + "”? Editing will be locked during review.",
-      transfer: "Open an editable copy of “" + name + "” in the " +
-        ({email:"Email Templates", social:"Social Media", website:"Website", blog:"Blog", image:"Image"}[kind]) +
-        " editor? You’ll confirm any sending or publishing there.",
-      copy: "", duplicate: "", restore: "",
-    }[action];
-    if (prompt && !window.confirm(prompt)) return;
+    if (action!=="copy" && !(await confirmation.ask(action)))return;
     setBusy(true);
     setError("");
     try {
@@ -58,7 +51,7 @@ export default function DesignMenu({card, x, y, close}: Placement & {close: (not
       }
     } catch (e) { setError(message(e)); setBusy(false); }
   }
-  return <dialog ref={ref} className={s.menu} aria-label={"Design actions for "+name} aria-busy={busy}
+  return <><dialog ref={ref} className={s.menu} aria-label={"Design actions for "+name} aria-busy={busy}
     onCancel={e=>{e.preventDefault(); if (!busy) close();}}
     onClick={e=>{if(e.target===e.currentTarget && !busy) close();}}
     onKeyDown={e=>{
@@ -81,5 +74,5 @@ export default function DesignMenu({card, x, y, close}: Placement & {close: (not
     </>}
     {stage!=="trash" && <button className={s.danger} disabled={busy} onClick={()=>run("trash")}><Trash2 size={16}/>Delete…</button>}
     {error && <p role="alert">{error}</p>}
-  </dialog>;
+  </dialog>{confirmation.modal}</>;
 }

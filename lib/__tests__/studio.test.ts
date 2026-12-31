@@ -22,7 +22,7 @@ const api = (body: object) => POST(new Request(url, {method:"POST",body:JSON.str
 const photo = "https://test.invalid/storage/v1/object/public/email-assets/hero.jpg";
 const email: Design = { ...starter("email","NI"), name:"A short welcome", headline:"Hello", blocks:[block("heading",{text:"Welcome"})] };
 let latest: Version | undefined;
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.unstubAllEnvs();vi.unstubAllGlobals(); });
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://test.invalid");
@@ -82,7 +82,9 @@ describe("Versioned Studio review", () => {
       expect(()=>nextStage("draft",a,"owner",true,"")).toThrow();
   });
   it("keeps the same draft between Sage and the person, rejects stale revisions, and records the real user", async()=>{
-    const result = await studioTool.run({action:"create",design:email},ctx);
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{headers:{"Content-Type":"image/png"}})));
+    const result = await studioTool.run({action:"create",design:{...email,copy:"Welcome to NI."}},ctx);
+    expect(latest!.design.niCampaign).toBe("seasonal");
     const id = latest!.id;
     expect(result.action).toMatchObject({href:"/studio/"+id});
     expect(latest).toMatchObject({sage:true,revision:1,stage:"draft",actor_id:userId});

@@ -9,6 +9,8 @@ import { brainReference } from "./brain";
 import { listConversations } from "./sageMemory";
 import { EmailStream, type EmailEvent } from "@/lib/studio/emailStream";
 import { emailSkill } from "@/lib/studio/emailSkill";
+import { niSkill } from "@/lib/studio/niSkill";
+import { sassySkill } from "@/lib/studio/sassySkill";
 import { emailRoute } from "./emailRoute";
 
 /**
@@ -257,7 +259,7 @@ export async function* streamHelpAnswer(
   // for the page they're on changes as they move around, so it sits after
   // that breakpoint with the short cache (it only has to last a few clicks).
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailSkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
+    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailSkill+"\n\n"+niSkill+"\n\n"+sassySkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
   if (canOpenPath(ctx.role, "/automations/cohorts")) {
     system.push({ type: "text", text: "For a blast's failed, skipped or missing recipients, find the exact email_campaigns.id by subject and Central campaign_date (is_test=false unless requested). Query email_campaign_exceptions filtered by campaign_id. For Excel use export_report with that query, including email, customer_name, customer_ref, status, reason, reason_source, detail and also_sent. Keep missing addresses blank. Counts are customer records, and another copy may have been sent to a shared address. Distinguish inferred reasons and send decisions from confirmed delivery or later bounces. Link to /automations/cohorts?campaign=<id> using that id." });

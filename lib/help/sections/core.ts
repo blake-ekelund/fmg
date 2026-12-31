@@ -15,6 +15,12 @@ export const coreGuide: GuideEntry[] = [
 Choose Natural Inspirations or Sassy+Co, select a format, describe the job and choose **Create with Sage**. Include the audience, real offer, product and desired result. Ask Sage to adapt a design to another format to get a separate draft. To start by hand, pick a tile under **Start from scratch**.
 
 ## Build an email
+Sassy+Co email styles use one hot pink Shout hero. Choose **Chat** or **Fact** on a text block, **Pick** on a quiz button, or **Pair** on adjacent products. Verify the character and printed tagline for the exact SKU. Use **Alternate subjects** to try another joke.
+
+New Natural Inspirations emails use the NI style in React Email. Choose the playbook under **NI email style** and give Sage a brief. Ask for a rebuild to update an existing design, or choose Classic to keep its original styling. Two adjacent **Pair** product spotlights form a row. Use **Block style** on text for a scent line, a step, an ingredient or a signoff. **Alternate subjects** lets you swap the inbox subject.
+
+For NI review, check the phone and desktop previews, offer and mailing address. Add a note for Brooke, then request review. Studio checks product photos, links, stock and prices at submission and approval. Only an owner or admin can approve. Version history keeps earlier drafts. Approval does not send email.
+
 Ask Sage for a new standalone email from Dashboard, Chat or any other page. If you have Studio access, the draft goes to Studio by default. A private Chat proposal needs your confirmation before it is shared. To create directly in Email Templates, ask Sage to save it in Email Templates. Sequences and automations keep their own workflows.
 
 Sage looks up product photos and verified shop links. The preview appears as Sage builds the email. You can minimize it, switch to a phone view or open the saved draft. A preview alone is temporary. Check the subject, scent, size, alt text and destination before requesting review. On the canvas add a **Hero** for an opening line or a **Product spotlight** to pair a real photo with a description and button. **Email preview** uses the Templates renderer. Owners can tailor email art direction and copy in Brain under Skills.

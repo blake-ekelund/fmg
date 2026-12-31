@@ -1,5 +1,7 @@
 import { MAX_VARIATIONS, ratios } from "@/lib/images/higgsfield";
 import type { Slide } from "@/lib/social/design";
+import { campaigns, treatments, niProblem } from "./ni";
+import { sassyCampaigns, sassyTreatments, sassyProblem } from "./sassy";
 
 export const formats = {
   email: "Email", social: "Social post", image: "AI image", blog: "Blog post", website: "Website",
@@ -30,6 +32,7 @@ export const tones = ["light", "tint", "dark"] as const;
 export const aligns = ["left", "center", "right"] as const;
 export type Run = { value:string; bold?:boolean; italic?:boolean; underline?:boolean };
 export type Block = {
+  treatment?: typeof treatments[number] | typeof sassyTreatments[number];
   textRuns?: Run[];
   detailRuns?: Run[];
   type: BlockType;
@@ -45,6 +48,9 @@ export type Block = {
   align: typeof aligns[number];
 };
 export type Design = {
+  niCampaign?: typeof campaigns[number];
+  sassyCampaign?: typeof sassyCampaigns[number];
+  alternates?: string[];
   emailEngine?: "react" | "blocks";
   kind: Kind;
   brand: Brand;
@@ -136,6 +142,12 @@ export function parseDesign(input: unknown): Design {
   const kind = choice(d.kind, kinds);
   const brand = choice(d.brand, ["NI", "Sassy"] as const);
   const init = starter(kind, brand);
+  const ni = kind==="email" && brand==="NI" && d.emailEngine!=="blocks" && d.niCampaign
+    ? choice(d.niCampaign,campaigns) : undefined;
+  const sassy=kind==="email" && brand==="Sassy" && d.emailEngine!=="blocks" && d.sassyCampaign
+    ? choice(d.sassyCampaign,sassyCampaigns):undefined;
+  const alternates = (ni||sassy) && Array.isArray(d.alternates)
+    ? d.alternates.slice(0,2).map(v=>field(v,120,"Alternate subject")) : undefined;
   const count = d.imageCount;
   if (kind === "image" && count !== undefined &&
       (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > MAX_VARIATIONS))
@@ -147,10 +159,14 @@ export function parseDesign(input: unknown): Design {
     const b = object(value);
     const type = choice(b.type, blocksFor[kind]);
     const web = kind === "website";
+    const treatment=ni && b.treatment ? choice(b.treatment,treatments) : sassy && b.treatment?choice(b.treatment,sassyTreatments):undefined;
     const panel = type === "hero" || type === "spotlight";
+    if(treatment && treatment!=="standard" && (treatment==="pair" ? type!=="spotlight" : treatment==="pick"?type!=="button":type!=="text"))
+      throw new StudioError("Use pair on spotlights, pick on buttons and the other styles on text blocks.");
     const textRuns = kind==="email" && (panel || type==="text" || type==="heading") ? readRuns(b.textRuns,b.text) : undefined;
     const detailRuns = kind==="email" && panel ? readRuns(b.detailRuns,b.detail) : undefined;
     return block(type, {
+      ...(treatment && {treatment}),
       ...(textRuns && {textRuns}), ...(detailRuns && {detailRuns}),
       text: field(b.text, panel ? 100 : type === "slide" ? 140 : type === "button" ? 80 : type === "heading" ? 300 : type === "banner" || type === "statement" ? 160 : web ? 100 : 6000, "Block text"),
       detail: field(b.detail, type === "statement" ? 600 : web ? 1200 : 400, "Supporting text"),
@@ -165,6 +181,8 @@ export function parseDesign(input: unknown): Design {
   if (!name) throw new StudioError("Name this design first.");
   return {
     kind, brand, name, brief: field(d.brief, 4000, "Brief"), blocks,
+    ...(ni && {niCampaign:ni,alternates}),
+    ...(sassy && {sassyCampaign:sassy,alternates}),
     ...(kind==="email" && {emailEngine:choice(d.emailEngine ?? "react",["react","blocks"] as const)}),
     ...(kind === "image" && typeof count === "number" ? { imageCount: count } : {}),
     audience: choice(d.audience ?? "d2c", ["d2c", "wholesale", "both"] as const),
@@ -181,6 +199,8 @@ export function slideFor(b: Block, i: number): Slide {
 }
 
 export function reviewProblem(d: Design) {
+  const niIssue=niProblem(d)||sassyProblem(d);
+  if(niIssue)return niIssue;
   if (!d.blocks.length) return d.kind === "image" ? "Choose a reference photo." : "Add content first.";
   if (d.kind === "email" && !d.headline.trim()) return "Enter a subject line.";
   if (d.kind === "blog" && (!d.headline.trim() || !d.copy.trim())) return "Add an article title and introduction.";

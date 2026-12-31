@@ -14,6 +14,10 @@ import { masthead, palette } from "@/lib/studio/email";
 import { knownLogoSize } from "@/lib/email/brandLogo";
 import { EmailPreview } from "./EmailPreview";
 import { EmailCopy } from "./EmailCopy";
+import { isNi, niFont, pairStart } from "@/lib/studio/ni";
+import { NiSection, NiMasthead, NiFooter } from "@/lib/studio/niEmail";
+import { isSassy, sassyFont } from "@/lib/studio/sassy";
+import { SassySection, SassyFooter } from "@/lib/studio/sassyEmail";
 import s from "./studio.module.css";
 
 const FormatEmail = lazy(()=>import("./FormatEmail"));
@@ -72,6 +76,8 @@ function Slide({ design, i }: { design: Design; i: number }) {
 }
 
 function Content({ design, index }: { design: Design; index: number }) {
+  if(isNi(design))return <NiSection d={design} i={index} canvas/>;
+  if(isSassy(design))return <SassySection d={design} i={index} canvas/>;
   const b = design.blocks[index];
   const email = design.kind === "email";
   const p = palette(design.brand,b.tone);
@@ -112,6 +118,8 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
   const [format, setFormat] = useState<Block>();
   const [preview, toggle] = useState(false);
   const logo = masthead(d.brand);
+  const ni=isNi(d);
+  const sassy=isSassy(d);
   const footer = palette(d.brand,"dark");
   const single = d.kind === "social" || d.kind === "image";
   const full = d.blocks.length >= limits[d.kind];
@@ -155,7 +163,7 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
     {!locked && d.kind !== "website" && <div className={s.toolbar}>
       {options.map(type => <button key={type} disabled={full} onClick={() => {
         if (type === "reference" || type === "image") library(-1);
-        else add(block(type, type==="hero" ? {align:"center"} : type==="spotlight" ? {tone:"tint"} : {}));
+        else add(block(type, ni||sassy ? {} : type==="hero" ? {align:"center"} : type==="spotlight" ? {tone:"tint"} : {}));
       }}><Plus size={14}/>{blockNames[type]}</button>)}
       {active && <div className={s.tools}>
         <button aria-label="Move earlier" title="Move earlier" disabled={!selected} onClick={() => move(selected, selected - 1)}><ArrowUp size={16}/></button>
@@ -169,8 +177,8 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
     <div className={s.stage}>
       {single && d.blocks.length > 0 && <div className={s.tabs}>{d.blocks.map((b, i) =>
         <button key={i} aria-pressed={i === selected} onClick={() => select(i)}>{blockNames[b.type]} {i + 1}</button>)}</div>}
-      <div className={s.paper} data-format={d.kind} data-brand={d.brand} style={{ color: theme.tones.light.ink, fontFamily: d.kind==="email"?"Arial,sans-serif":theme.bodyFont }}>
-        {d.kind === "email" && <div className={s.wordmark} style={{background:logo.bg,color:logo.ink}}>
+      <div className={s.paper} data-format={d.kind} data-brand={d.brand} style={{ color: theme.tones.light.ink, fontFamily: ni?niFont:sassy?sassyFont:d.kind==="email"?"Arial,sans-serif":theme.bodyFont }}>
+        {ni?<NiMasthead canvas/>:d.kind === "email" && <div className={s.wordmark} style={{background:logo.bg,color:logo.ink}}>
           <img src={logo.url} width={knownLogoSize(logo.url)?.w} style={{maxWidth:"100%",margin:"auto"}} alt={logo.name}/>
         </div>}
         {d.kind === "blog" && <header><small>{theme.wordmark}</small><h3>{d.headline || "Article title"}</h3><p>{d.copy || "Introduction"}</p></header>}
@@ -188,6 +196,7 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
               if (e.key === "Escape" || (e.key === "Enter" && b.type === "button")) { e.preventDefault(); setTyping(undefined); }
             }}/> :
           <div key={i} className={s.layer} data-active={selected === i && !locked}
+            data-pair={(ni||sassy) && (pairStart(d.blocks,i)||pairStart(d.blocks,i-1))}
             role="button" tabIndex={0} aria-label={blockNames[b.type] + " " + (i+1)}
             title={locked || !["text","heading","button","image","reference"].includes(b.type) ? undefined : "Double-click to edit"}
             onDoubleClick={() => openBlock(i)}
@@ -202,7 +211,7 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
           </div>)}
         {!d.blocks.length && (d.kind === "image" ? <button className={s.placeholder} disabled={locked} onClick={() => library(-1)}>
           <ImagePlus size={32}/> Choose a reference photo</button> : <p className={s.empty}>Add a block above to begin.</p>)}
-        {d.kind === "email" && <div style={{background:footer.bg,color:footer.ink,textAlign:"center",fontSize:13,padding:24}}>You’re receiving emails from {logo.name}. <u>Unsubscribe</u></div>}
+        {ni?<NiFooter d={d} canvas/>:sassy?<SassyFooter canvas/>:d.kind === "email" && <div style={{background:footer.bg,color:footer.ink,textAlign:"center",fontSize:13,padding:24}}>You’re receiving emails from {logo.name}. <u>Unsubscribe</u></div>}
       </div>
       {single && d.copy && <div className={s.below}>{d.copy}</div>}
       {children}

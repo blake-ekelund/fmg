@@ -2,8 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useStudioConfirm } from "./StudioConfirm";
 import { ArrowLeft, ArrowRight, Check, History, Redo2, Sparkles, Undo2 } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
+import { isNi, niWarnings } from "@/lib/studio/ni";
+import { isSassy, sassyWarnings } from "@/lib/studio/sassy";
 import PageMeta from "@/components/PageMeta";
 import HiggsfieldStudio from "@/components/image-library/HiggsfieldStudio";
 import { listImages } from "@/components/image-library/api";
@@ -20,7 +24,15 @@ const time = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "
 
 export default function Editor({ id, kind, brand, reviewer }: Props) {
   const [view, setView] = useState<RecordView>();
-  const [draft, setDraft] = useState(() => starter(kind, brand));
+  const [draft, setDraft] = useState<Design>(() => {
+    const fresh=starter(kind,brand);
+    if(kind==="email"){
+      if(brand==="NI")fresh.niCampaign="seasonal";
+      else fresh.sassyCampaign="character";
+      fresh.blocks=[block("hero"),block("text"),block("button")];
+    }
+    return fresh;
+  });
   const [past, undo] = useState<Design[]>([]);
   const [future, redo] = useState<Design[]>([]);
   const [index, select] = useState(0);
@@ -45,6 +57,9 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const frozen = stored(stage) || stage === "approved" || stage === "review";
   const locked = !!preview || busy || refreshing || frozen;
   const design = preview?.design ?? draft;
+  const router=useRouter();
+  const confirmation=useStudioConfirm({name:design.name,kind:design.kind,revision:preview?.revision??current?.revision,
+    cover:design.blocks.find(b=>b.image)?.image,note});
   const selected = Math.max(0, Math.min(index, design.blocks.length - 1));
   const problem = reviewProblem(draft);
 
@@ -62,7 +77,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   useEffect(() => {
     const notify = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== "/studio/" + activeId) return;
-      if (dirty || busy || note || picking !== null) warn(true);
+      if (dirty || busy || note || picking !== null || confirmation.modal) warn(true);
       else { setRefreshing(true); reload(n => n + 1); }
     };
     const leave = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = true; } };
@@ -72,7 +87,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       window.removeEventListener("fmg:studio", notify);
       window.removeEventListener("beforeunload", leave);
     };
-  }, [activeId, busy, dirty, note, picking]);
+  }, [activeId, busy, dirty, note, picking, confirmation.modal]);
 
   function edit(patch: Partial<Design>) {
     if (locked) return;
@@ -108,7 +123,8 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         frozen ? "Review this Studio design and give suggestions only." :
         "Use Studio to read and revise this editable design, preserving unrelated blocks. Save the revision in Studio.";
       openHelpAssistant(instruction + " Design " + version.id + ", version " + version.revision + ", " +
-        formats[design.kind] + ", selected block " + (selected + 1) + ".\n" + request.trim(), { fresh: true });
+        formats[design.kind] + ", selected block " + (selected + 1) + "." +
+        (isNi(design)||isSassy(design)?" Use the "+design.brand+" email skill and the selected "+(design.niCampaign??design.sassyCampaign)+" playbook.":"") + "\n" + request.trim(), { fresh: true });
       ask(""); setAdapt("");
     });
   }
@@ -130,10 +146,13 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   if (id !== "new" && !view) return <p className={s.empty}>{error || "Opening design…"} {error && <button onClick={() => reload(n => n+1)}>Retry</button>}</p>;
 
   return <div className={s.editor}>
+    {confirmation.modal}
     <PageMeta title="Studio" description={brands[design.brand] + " · " + formats[design.kind]} />
     <div className={s.top}>
       <Link className={s.icon} aria-label="All designs" href="/studio" onClick={e => {
-        if (dirty && !window.confirm("Leave and discard your unsaved edits?")) e.preventDefault();
+        if (!dirty || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        void confirmation.ask("leave").then(leave=>{if(leave)router.push("/studio")});
       }}><ArrowLeft size={18}/></Link>
       <input aria-label="Design name" placeholder="Name your design" value={design.name} maxLength={120} disabled={locked} onChange={e => edit({name:e.target.value})}/>
       <span className={s.status} data-stage={stage}>{stages[stage]}</span>
@@ -149,7 +168,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       <button className={s.icon} aria-label="Version history" title="Version history" disabled={!view} aria-pressed={history} onClick={() => { show(!history); compare(undefined); }}><History size={17}/></button>
       {!frozen && <button className={s.primary} disabled={locked || (!dirty && !!current)} onClick={() => void run(async () => { await save("save"); })}>Save draft</button>}
       {stored(stage) && !preview && <button className={s.primary} disabled={busy || refreshing}
-        onClick={() => void run(async () => { await save("restore"); })}>Restore as draft</button>}
+        onClick={() => void run(async () => { if(await confirmation.ask("restore")) await save("restore"); })}>Restore as draft</button>}
       {!preview && !stored(stage) && <button className={frozen ? s.primary : s.secondary}
         onClick={() => { review.current?.scrollIntoView({block:"center"}); review.current?.focus({preventScroll:true}); }}>
         {stage === "approved" ? "Next steps" : "Review"} <ArrowRight size={15}/>
@@ -158,8 +177,8 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
     {error && <p className={s.error} role="alert">{error}</p>}
     {conflict && <div className={s.row}>A newer version may be available.
       {dirty && <button className={s.secondary} onClick={() => void run(async () => { await save("save", true); })}>Save my edits as a copy</button>}
-      <button className={s.secondary} disabled={busy} onClick={() => {
-        if (!dirty || window.confirm("Discard your unsaved changes and load the latest version?")) { setRefreshing(true); reload(n => n + 1); }
+      <button className={s.secondary} disabled={busy} onClick={async () => {
+        if (!dirty || await confirmation.ask("reload")) { setRefreshing(true); reload(n => n + 1); }
       }}>Load latest</button></div>}
     {history && <section className={s.timeline + " glass-card"}>
       <div className={s.row}><h3>Version history</h3>{preview && <button className={s.secondary} onClick={() => compare(undefined)}>Return to current</button>}</div>
@@ -170,7 +189,8 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         })}>v{h.revision} · {actions[h.action]}<small>{h.sage ? "Sage for " : ""}{h.actor} · {time(h.at)}</small>{h.note && <p>{h.note}</p>}</button>)}</div>
     </section>}
     {preview && <div className={s.row}>Viewing version {preview.revision}
-      {!frozen && <button className={s.secondary} onClick={() => {
+      {!frozen && <button className={s.secondary} onClick={async () => {
+        if(!await confirmation.ask("version"))return;
         undo([...past, draft]); setDraft(preview.design); redo([]); compare(undefined);
       }}>Use this version as my draft</button>}</div>}
     <div className={s.workspace}>
@@ -191,10 +211,13 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           </form>
         </>}
         <div className={s.row}><h2>{formats[design.kind]}</h2>
-          {!current ? <select aria-label="Brand" disabled={locked} value={draft.brand} onChange={e => {
+          {!current ? <select aria-label="Brand" disabled={locked} value={draft.brand} onChange={async e => {
             const brand = e.target.value as Brand;
-            if (draft.kind === "website" && dirty && !window.confirm("Switch brands and reset this website section?")) return;
-            edit(draft.kind === "website" ? starter("website", brand) : {brand});
+            if (draft.kind === "website" && dirty && !await confirmation.ask("brand")) return;
+            edit(draft.kind === "website" ? starter("website", brand) : draft.kind==="email"?{brand,
+              alternates:undefined,blocks:draft.blocks.map(b=>({...b,treatment:undefined})),
+              sassyCampaign:brand==="Sassy" && draft.emailEngine==="react"?"character":undefined,
+              niCampaign:brand==="NI" && draft.emailEngine==="react"?"seasonal":undefined}:{brand});
           }}>
             <option value="NI">Natural Inspirations</option><option value="Sassy">Sassy+Co</option>
           </select> : <small>{brands[design.brand]}</small>}
@@ -213,18 +236,26 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         </>}
         {!preview && !stored(stage) && <section className={s.review} ref={review} tabIndex={-1}>
           <h3>Review</h3>
+          {(isNi(design)||isSassy(design)) && <div className={s.niChecks}>
+            <strong>{design.brand} · {design.niCampaign??design.sassyCampaign}</strong>
+            {[...niWarnings(design),...sassyWarnings(design)].map(w=><p key={w}>{w}</p>)}
+            {current?.sage && current.note && <p>Sage · {current.note}</p>}
+            {stage!=="approved" && <small>Studio checks photos, shop links, stock and product prices at review. Confirm the offer, address and phone preview before approval.</small>}
+            {!frozen && <button type="button" className={s.textLink} onClick={()=>comment(note || "For Brooke · Please review the copy, photography and shopping links on desktop and phone.")}>Add a review note for Brooke</button>}
+          </div>}
           {stage !== "approved" && (!frozen || reviewer) && <Text label="Note for the team" rows={2} max={1500} value={note} change={comment}/>}
           {!frozen && <>
             {problem && <small>{problem}</small>}
             <button disabled={busy || !!problem} className={s.primary} onClick={() => void run(async () => {
+              if(!await confirmation.ask("submit"))return;
               const v = dirty || !current ? await save("save") : current;
               const submitted = await studio<Version>("", { id: v.id, revision: v.revision, action: "submit", note });
               setView(old => ({ current: submitted, history: [submitted, ...(old?.history ?? [])] })); comment("");
             })}>Request review <ArrowRight size={16}/></button>
           </>}
           {stage === "review" && (reviewer ? <>
-            <button className={s.primary} disabled={busy} onClick={() => void run(async () => { await save("approve"); })}><Check size={16}/> Approve this version</button>
-            <button className={s.secondary} disabled={busy || !note.trim()} onClick={() => void run(async () => { await save("changes"); })}>Request changes with note</button>
+            <button className={s.primary} disabled={busy} onClick={() => void run(async () => { if(await confirmation.ask("approve"))await save("approve"); })}><Check size={16}/> Approve this version</button>
+            <button className={s.secondary} disabled={busy || !note.trim()} onClick={() => void run(async () => { if(await confirmation.ask("changes"))await save("changes"); })}>Request changes with note</button>
           </> : <small>Waiting for an owner or admin to review this version.</small>)}
           {stage === "approved" && current && <>
             <p className={s.muted}>Approved by {current.actor} · {time(current.at)}{current.note && " · " + current.note}</p>
@@ -233,12 +264,13 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
                 ({ email:"Email Templates", blog:"Blog Posts", social:"Social Media" } as Record<string,string>)[design.kind] + "."} Nothing goes live here.</small>
               {href ? <Link href={href} className={s.primary}>Open draft <ArrowRight size={16}/></Link> :
                 <button className={s.primary} disabled={busy} onClick={() => void run(async () => {
+                  if(!await confirmation.ask("transfer"))return;
                   const result = await studio<{href: string}>("", {action:"transfer", id: current.id, revision:current.revision}); link(result.href);
                 })}>{design.kind === "website" ? "Copy to Website draft" : "Create draft copy"}</button>}
             </>}
           </>}
           {frozen && <button className={s.secondary} disabled={busy} onClick={() => {
-            if (window.confirm("Reopen for editing? This version will need a new review.")) void run(async () => { await save("reopen"); });
+            void run(async () => { if(await confirmation.ask("reopen"))await save("reopen"); });
           }}>Reopen for editing</button>}
         </section>}
       </aside>
