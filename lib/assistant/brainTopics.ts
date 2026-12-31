@@ -1,11 +1,10 @@
 import { emailSkill } from "@/lib/studio/emailSkill";
 import { niSkill } from "@/lib/studio/niSkill";
-import { sassySkill } from "@/lib/studio/sassySkill";
+import { cast, sassySkill } from "@/lib/studio/sassySkill";
 import { blogGuide } from "@/lib/studio/blogSkill";
 import { socialGuide } from "@/lib/studio/socialSkill";
 
-// Built-ins come from the same modules Sage uses. Only the separate brand
-// note participates in the owner's approval and version history.
+// A built-in guide is the fallback until the owner approves an edited version.
 export type Topic = {
   id: string;
   section: "Company" | "Brands" | "Strategy" | "Skills" | "Knowledge & Examples";
@@ -25,7 +24,8 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
   return (["email","blog","social"] as const).map(kind=>({
     id:(ni?"ni":"sassy")+"-"+kind,section:"Skills" as const,
     skillGroup:label,format:formats[kind],title:label+" · "+formats[kind],
-    builtIn:kind==="blog"?blogGuide(brand):kind==="social"?socialGuide(brand):emailSkill+"\n\n"+(ni?niSkill:sassySkill),
+    builtIn:kind==="blog"?blogGuide(brand):kind==="social"?socialGuide(brand):
+      [ni?niSkill:sassySkill,!ni && cast,emailSkill].filter(Boolean).join("\n\n"),
     question:"What should Sage do differently on "+label+" "+kind+" drafts? Include a specific example.",
     starter:"",link:"/studio",
   }));
@@ -86,25 +86,37 @@ Help retail buyers put together a gift display that makes different personalitie
   {
     id: "photo", section: "Skills", skillGroup: "Shared skills", title: "Higgsfield photography",
     question: "What must every product photo get right before we would use it?",
-    starter: `Identify the hero product from the main reference. Use the other photos for label details, angles or styling. Write a clear title and scene with light, camera angle, surface, prop, crop and room for copy.
+    starter: `## Plan the photo
+Choose the main product from the reference photo. Check the label and shape against the other photos.
+Describe the light, camera angle, surface and props. Leave room for any words the designer will add.
 
-Preserve packaging, proportions, colors and all label text. Use scent cues without implying ingredients. Keep requested props specific to the current shoot. Check generated results against the references. Keep new work in AI Images until someone explicitly moves it.`,
+## Check the result
+Compare the packaging, proportions, colors and every word on the label with the original.
+Use scent cues without implying ingredients. Keep new work in AI Images until someone chooses to move it.`,
     link: "/marketing/ai-images",
   },
   {
     id: "copy", section: "Skills", skillGroup: "Shared skills", title: "Product copy",
     question: "Which benefits and terms are approved for the product, and what should we avoid?",
-    starter: `Look up the product, size, format, scent and verified benefits. Use its customer-facing name. Write a headline, a short description and relevant detail for the destination. Keep retailer notes out of public copy.
+    starter: `## Describe the product
+Check the product name, size, format, scent and confirmed benefits. Use the name customers see on the package.
+Write a headline, a short description and one useful detail. Keep retailer notes out of public copy.
 
-A scent note does not establish an ingredient. Flag unsupported claims. For revisions, keep approved lines intact and show the proposed changes before applying them.`,
+## Check the details
+A scent name alone cannot establish an ingredient. Flag unsupported claims.
+Keep approved lines intact and show proposed changes before applying them.`,
     link: "/products",
   },
   {
     id: "catalog", section: "Skills", skillGroup: "Shared skills", title: "Catalog planning",
     question: "What makes a catalog page ready for a wholesale buyer?",
-    starter: `Start with the audience and selected assortment. Draft a page order, product blocks and image list. Group by fragrance, personality or occasion as appropriate to the brand.
+    starter: `## Plan the pages
+Start with the reader and the products to feature. List the pages in order, then choose the products and images for each page.
+Group by fragrance, personality or occasion to fit the brand.
 
-Check SKUs, sizes, approved images, duplicates, pack quantities and relevant prices. Flag missing details and keep wholesale terms out of consumer materials. Preserve approved pages on revision.`,
+## Check the catalog
+Verify product codes, sizes, photos, pack quantities and prices. Flag duplicates and missing details.
+Keep wholesale terms out of shopper materials. Preserve approved pages when making revisions.`,
     link: "/products",
   },
   {

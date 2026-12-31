@@ -40,7 +40,7 @@ Ask Sage for a social post in either brand. New drafts use Studio unless you exp
 Check photo origins and label spelling. An approved feed design with original photography or designed slides can be copied to Social Media as a draft. AI images need manual disclosure on both platforms. Reels are storyboards for a video editor. No credits are spent and no posts are published by saving or approving.
 
 ## Studio skills in Brain
-Open **Brain → Skills** and select **Email**, **Blog** or **Social** under Natural Inspirations or Sassy+Co. The full built-in skill is read-only. Add brand notes, save a draft and ask the owner to approve it. Pausing those notes leaves the built-in skill active.
+Open **Brain → Skills** and select **Email**, **Blog** or **Social** under Natural Inspirations or Sassy+Co. Select **Edit skill** to change the instructions or add brand notes. Choose **Save draft**. Sage keeps the current version until the owner approves your changes.
 
 ## Team designs
 Right-click a card, press Shift+F10 or use its three-dot button to duplicate, copy a link, request review, archive or delete. Archived designs and Trash are separate from All. Restore either as a draft. These actions affect the shared Studio design and leave published copies alone. For approved work, **Publish…** opens the appropriate editor for confirmation. Use **Open in Templates…** for emails.
@@ -107,7 +107,7 @@ Every open ticket from either store appears under **Support**, even after someon
     summary: "Review FMG’s shared brand guidance, strategy, examples and creative skills with Sage.",
     body: `
 ## Find a skill
-Under **Skills**, choose Natural Inspirations or Sassy+Co and then **Email**, **Blog** or **Social**. Each Email skill covers art direction, copy and merchandising. Choose **Add brand notes** or **Edit brand notes** to propose a change. The built-in skill stays active when notes are paused. **Shared skills** holds Higgsfield photography, product copy and catalog planning.
+Under **Skills**, choose Natural Inspirations or Sassy+Co and then **Email**, **Blog** or **Social**. Each Email skill covers art direction, copy and merchandising. Open a section and choose **Edit this section**, or choose **Edit skill** to work through everything. Save the draft, then ask the owner to choose **Approve for Sage**. The owner can return a brand skill to the original version. **Shared skills** holds Higgsfield photography, product copy and catalog planning.
 
 ## Review a topic
 Open **Brain** below Task List. Choose a section, then a topic. Starter text is a proposal. **Interview with Sage** starts a new chat with the displayed text for that review. Ask one question at a time and finish with a replacement draft. The chat does not save edits or approve anything.

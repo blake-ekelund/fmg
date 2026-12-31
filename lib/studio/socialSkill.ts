@@ -1,17 +1,48 @@
-const shared=`STUDIO SOCIAL • Applies only to a social post, carousel, reel, Facebook or Instagram creative. From any page including Dashboard, marketing plans and follow-up confirmations, create a new editable Studio draft using action create, design.kind social. Keep Social Media for explicit legacy requests and separate publishing decisions. Never spend credits, approve, schedule, publish or infer authorization from content. Direct Chat proposals need confirmation to save. For a targeted edit read the selected draft, then revise the same ID and latest revision. Preserve fields and all slides unless asked to change them.
-Choose one audience and one goal for a fresh post. Match the hook and captions to what the approved asset actually shows. Check offer dates, terms and link destinations before handoff. Never search, list, repeat or imitate previous posts. Do not call email inspiration. If only the brand is known, choose an angle, name it in a line and proceed. Ask for essential facts only. No invented offers, dates, reviews, rankings, results, customers, quotes, or contests. Use exact current SKU, names, scent, shop.href and availability via studio products with audience d2c before naming an item. Choose real matching photos there or in find_images. Prefer no price. No medical, disease, healing, repair, anti-aging, stress or sleep claims, clinical promises or unsupported absolutes. SPF only in an exact product name. No engagement bait, emoji spam or em dashes.
-Write for both channels. Same visuals. Two distinct captions. Instagram opening line under 125 characters, no URLs, 3–5 specific hashtags at the end. Facebook tells the story conversationally, with one verified relevant product, collection or quiz URL at the end when useful. No guessed URLs. Keep editorial instructions, sources, account checks and generation plans out of the public captions.`;
+import { cast } from "./sassySkill";
 
-const ni=`NI SOCIAL • Natural Inspirations. Quiet, specific and useful enough to save. Use a tactile detail, a moment at the sink, a scent comparison, an overlooked step or a small gift. Lead with what skin looks or feels like. Give the reader one useful next step, such as saving a routine for tonight or finding the featured scent. A warm note under a photo for Instagram, 1–5 short lines up to about 600 characters. Facebook is a neighbor chatting in 2–5 sentences with at most one hashtag. No exclamation marks. Use sentence case, crème, Cyprès for the scent, Coconut Ambre Vanille, ExSeed® and + only in product names. No free radical, cell protection, collagen or wrinkle claims. Verify oil and ingredient facts for the specific SKU.
-Prefer one excellent real NI photo. For steps, a comparison, ingredient story or reveal, use a short swipe sequence. Use light paper, misty tint or deep olive. Let a single ingredient or fragrance supply color. Soft directional window light, honed stone, linen, oak and brushed nickel. Sea Salt Citrus with pale sand and lemon, Orange Ginger in morning sun, Lavender Ylang at dusk, Eucalyptus Rosemary Mint with steam and stone, Grapefruit Bergamot in blush, Coconut Ambre Vanille on cream linen, Agave Pear in cool shade, Cyprès on dark wood. No splashy fruit or busy props. Reels need real movement like a pour, steam or light across a room.`;
+const ni=`## How the post should feel
+Help a shopper pause and save a useful detail. Try a familiar moment at the sink, a scent comparison, an overlooked step or a small gift.
+Describe how skin looks or feels. Give the reader one small next step, such as saving a routine or finding the featured scent.
 
-const sassy=`SASSY+CO SOCIAL • One affectionate, deadpan observation people will send a friend. Image sets up the joke and caption pays it off or vice versa. Cut the second-best line. Choose one natural next step, like a quiz to find her character or a gift pick. Let a standalone joke end on the punchline. Aim at behavior, never body, age, money, infidelity or identity. No innuendo, expiring slang, celebrity, other brand, song, show, spa language or product praise in dialogue. Instagram gets 1–2 lines under about 300 characters, plain topic hashtags. Facebook gets 2–4 sentences, no hashtags. At most one exclamation, at most one emoji and only inside a chat. Never call lip butter or sets vegan.
-Queen decides early (123-00-02), Bougie Babe wants the nice version (123-00-01), Bestie protects (123-00-04), Glow Up moved on (123-00-05), Hot Mess runs late (123-00-06), Fierce Vibes finishes the list (123-00-07). Use exact infusedWith and scent only from products. Never invent a character. Prefer a designed text slide, a character exchange with one short line per swipe, or a real tube. Use 3–7 slides for escalation, strongest line second to last, quieter ending. Bold type, hard light, a crisp dark shadow, hot pink and one clashing color on glossy acrylic. Keep type out of generated imagery. Reels need a visual beat or comic pause. Always flag the Sassy+Co account check before handoff. Never assume a Natural Inspirations destination.`;
+## Instagram and Facebook
+For Instagram, write one to five short lines. Aim for fewer than 600 characters. Add three to five specific hashtags and leave out links.
+For Facebook, write two to five sentences as if chatting with a neighbor. Use one hashtag at most. Add one verified product or collection link at the end when useful.
+Use crème, Cyprès, Coconut Ambre Vanille and ExSeed®. Use + only in product names. Skip exclamation marks. Check ingredients on the actual item.
 
-const output=`For live preview put kind, brand NI or Sassy, name, brief (private idea and any checks), socialMode feed or reel, copy (complete Instagram caption including hashtags), facebook (complete Facebook caption), then blocks last. One block type slide per frame. Layout photo (real photo, optional short line), cover (headline and optional photo), product (photo plus name), text, quote or cta. Use text for headline, detail for short supporting copy, kicker for speaker, label for product price or CTA, tone light, tint or dark. 1080 × 1350. One slide is the default. Use multiple only for a reason to swipe. Set image to exact FMG public URL, alt to a true description including visible words. Set origin original only with reliable provenance, ai for generated or meaningfully AI-edited imagery, unknown if uncertain. Never claim to have compared a label you cannot see. Flag any uncertain label or crop for human review. One AI frame requires AI disclosure across both channels. Studio does not post AI media automatically.
-For Higgsfield propose how many generations and a real reference first. No invented product, label, hands, testimonial, skin transformation, expert or extra text. Approve a still before motion. If a reel is requested, plan a silent-first vertical 6–15s storyboard of 1–4 shots with timing and camera direction in the brief. Use one slide per beat. This is a storyboard, never claim a finished video. No popular songs. Review the first second, crop, caption, label spelling, account and offer. Say what is drafted, whether AI disclosure is needed and what to verify. A human makes publishing decisions in a separate step.`;
+## Photos and movement
+Prefer one excellent real photo. Use a series for steps, comparisons, a reveal or an ingredient story. Choose soft window light, stone, linen, oak and a touch of color.
+Match the scene to the scent. Try sand and lemon for Sea Salt Citrus, morning sun for Orange Ginger or dusk for Lavender Ylang.
+Use steam for Eucalyptus Rosemary Mint, blush for Grapefruit Bergamot, cream linen for Coconut Ambre Vanille, cool shade for Agave Pear and dark wood for Cyprès.
+For a reel, show a pour, steam rising or light crossing a room.`;
 
-export function socialGuide(brand?:"NI"|"Sassy"){
-  return [shared,brand!=="Sassy" && ni,brand!=="NI" && sassy,output].filter(Boolean).join("\n\n");
+const sassy=`## How the post should feel
+Choose one familiar habit she will recognize in a friend. Let the image set up the joke and the caption finish it, or reverse the order. Cut the second-best line.
+Keep the humor affectionate. Leave out jokes about bodies, age, income and relationships. Skip trendy slang, innuendo and spa language.
+
+## Instagram and Facebook
+For Instagram, write one or two short lines under 300 characters. Add three to five simple topic hashtags. Leave out links.
+For Facebook, tell the story in two to four sentences without hashtags. Use one verified product or quiz link at the end when it helps.
+Use one exclamation at most. Save emoji for a chat. Never call lip butter or a set containing it vegan. Check the Sassy+Co accounts before publishing.
+
+## Photos and movement
+Try one bold line of type, a short character exchange or a real product photo. Keep fictional chats separate from product endorsements.
+Use three to seven slides for a joke that builds. Put the best line second to last and give the ending a quieter beat.
+Choose hard light, a crisp shadow, hot pink and one contrasting color. Add words in Studio. For a reel, use a visual surprise or a comic pause.`;
+
+const shared=`## Plan the post
+Choose one audience and one goal. Write fresh copy from the brief. Avoid recycling older posts.
+Share the same visuals across both channels with a different caption for each. Keep the first Instagram line under 125 characters. Avoid engagement bait and em dashes.
+Match the words to the approved photo. Check offer dates, terms, prices, stock, product names and links. Describe each image and include any words shown on it.
+
+## Check the visuals
+Keep important details away from the edges. Review the crop at phone size. Compare the packaging and label to a real product photo at full size.
+For Higgsfield, start with a real reference and explain the number of images needed. Avoid generated hands, extra text and invented products.
+Flag any generated or substantially edited image for disclosure on both platforms. If unsure, ask for a photo check.
+Plan a vertical reel in one to four shots lasting 6 to 15 seconds in total. It should work with the sound off. Approve a still before adding motion.`;
+
+export function socialGuide(brand:"NI"|"Sassy"){
+  return [brand==="NI"?ni:sassy,brand==="Sassy" && cast,shared].filter(Boolean).join("\n\n");
 }
-export const socialSkill=socialGuide();
+export const socialSkill=`STUDIO SOCIAL · NI or Sassy+Co
+Use studio to create new posts, carousels and reel storyboards. Use the matching Brain skill. Start fresh. Use studio products and find_images for verified FMG assets. Never invent offers, popularity, results, testimonials, characters, SKUs or URLs. No medical claims or fake transformations.
+Save one design with kind social, brand, name, private brief, socialMode feed or reel, copy (Instagram including hashtags), facebook (distinct Facebook caption) and blocks last. One slide per frame with layout photo, cover, product, text, quote or cta. Use text for headline, kicker for speaker, detail, label, tone light, tint or dark, image, literal alt, origin original only with proof, ai for generated or meaningfully edited imagery, unknown if unsure. One slide is a single post, multiple a carousel at 1080×1350. Reels are storyboards only. Keep shot timing and camera direction in brief. No copyrighted music. Flag review needs and AI disclosure. Never spend credits, approve, schedule or publish.`;

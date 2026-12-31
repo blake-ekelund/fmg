@@ -4,6 +4,7 @@ import { supabaseServer as db } from "@/lib/supabaseServer";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { topics, type BrainRow } from "@/lib/assistant/brainTopics";
+import { skillLimit, skillParts } from "@/lib/assistant/skillSections";
 
 const columns = "topic,revision,action,content,approved,saved_at";
 const fail = (error: string, status = 500) => NextResponse.json({ error }, { status });
@@ -43,8 +44,12 @@ export async function PUT(request: Request) {
   const { action, revision, content } = input;
   if (action !== "draft" && action !== "approve" && action !== "pause") return fail("Unknown action.", 400);
   if (action !== "draft" && user.access !== "owner") return fail("Only the owner can change what Sage uses.", 403);
+  const skill=topic.section==="Skills";
+  const limit=skill?skillLimit:1800;
   if (!Number.isSafeInteger(revision) || revision < 0 || typeof content !== "string" ||
-      !content.trim() || content.length > 1800 || content.includes("\0")) return fail("Use 1 to 1,800 characters.", 400);
+      !content.trim() || content.length > limit || content.includes("\0")) return fail("Use 1 to "+limit.toLocaleString("en-US")+" characters.", 400);
+  if(skill && action==="draft" && (!content.startsWith("## ") || skillParts(content).some(p=>!p.body)))
+    return fail("Check each section has instructions. If you opened an older editor, reload Brain first.",400);
 
   const { data, error } = await db.from("sage_brain_current").select(columns).eq("topic", topic.id).maybeSingle();
   if (error) return fail("Could not verify the current version.");

@@ -8,9 +8,7 @@ import { canOpenPath } from "@/components/navConfig";
 import { brainReference } from "./brain";
 import { listConversations } from "./sageMemory";
 import { EmailStream, type EmailEvent } from "@/lib/studio/emailStream";
-import { emailSkill } from "@/lib/studio/emailSkill";
-import { niSkill } from "@/lib/studio/niSkill";
-import { sassySkill } from "@/lib/studio/sassySkill";
+import { emailWorkflow } from "@/lib/studio/emailSkill";
 import { emailRoute } from "./emailRoute";
 import { socialSkill } from "@/lib/studio/socialSkill";
 import { blogSkill } from "@/lib/studio/blogSkill";
@@ -227,11 +225,11 @@ export async function* streamHelpAnswer(
   if (!helpAssistantConfigured()) throw new Error("ANTHROPIC_API_KEY is not configured.");
 
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
-  const [available, guidance] = await Promise.all([
-    withToolRules(toolsForRole(ctx.role, ctx.userId)),
-    canOpenPath(ctx.role, "/brain") ? brainReference() : "",
-  ]);
+  const available=await withToolRules(toolsForRole(ctx.role, ctx.userId));
   const {tools,hasStudio,useStudio,useStudioBlog,useStudioSocial,creative}=emailRoute(ctx.direct?directTools(available):available,pathname,history);
+  const guidance=canOpenPath(ctx.role,"/brain") ? await brainReference(undefined,{
+    Email:useStudio,Blog:useStudioBlog,Social:useStudioSocial,
+  }) : "";
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -265,7 +263,7 @@ export async function* streamHelpAnswer(
   // for the page they're on changes as they move around, so it sits after
   // that breakpoint with the short cache (it only has to last a few clicks).
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailSkill+"\n\n"+niSkill+"\n\n"+sassySkill : "") + (useStudioBlog ? "\n\n"+blogSkill : "") + (useStudioSocial ? "\n\n"+socialSkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
+    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailWorkflow : "") + (useStudioBlog ? "\n\n"+blogSkill : "") + (useStudioSocial ? "\n\n"+socialSkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
   if (canOpenPath(ctx.role, "/automations/cohorts")) {
     system.push({ type: "text", text: "For a blast's failed, skipped or missing recipients, find the exact email_campaigns.id by subject and Central campaign_date (is_test=false unless requested). Query email_campaign_exceptions filtered by campaign_id. For Excel use export_report with that query, including email, customer_name, customer_ref, status, reason, reason_source, detail and also_sent. Keep missing addresses blank. Counts are customer records, and another copy may have been sent to a shared address. Distinguish inferred reasons and send decisions from confirmed delivery or later bounces. Link to /automations/cohorts?campaign=<id> using that id." });

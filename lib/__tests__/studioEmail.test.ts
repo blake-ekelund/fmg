@@ -76,6 +76,6 @@ describe("Studio email",()=>{
   it("keeps one email skill for each brand in Brain",()=>{
     const entries=topics.filter(t=>t.section==="Skills" && t.format==="Email");
     expect(entries.map(t=>t.id)).toEqual(["ni-email","sassy-email"]);
-    expect(entries.every(t=>t.builtIn?.includes("STUDIO EMAIL DESIGN"))).toBe(true);
+    expect(entries.every(t=>t.builtIn?.includes("## Check the finished email"))).toBe(true);
   });
 });
