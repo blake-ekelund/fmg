@@ -41,6 +41,7 @@ type Props = {
   slides: DesignSlide[] | null;
   media: SocialMedia[];
   caption: string;
+  facebookCaption?: string;
   igHandle: string | null;
   fbName: string | null;
 };
@@ -114,7 +115,7 @@ export default function PlatformPreview(p: Props) {
                 {pl === "instagram" ? (
                   <InstagramPost brand={p.brand} handle={handle} visuals={visuals} caption={p.caption} reel={p.postType === "reel"} />
                 ) : (
-                  <FacebookPost brand={p.brand} page={page} visuals={visuals} caption={p.caption} />
+                  <FacebookPost brand={p.brand} page={page} visuals={visuals} caption={p.facebookCaption??p.caption} />
                 )}
               </div>
             ))

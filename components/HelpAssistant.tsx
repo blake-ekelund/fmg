@@ -728,7 +728,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
             }
             else if ("review" in ev && viewer) {
               actions.push({label:ev.label,review:ev.review});
-              if (["email","blog"].includes((ev.review.details.design as {kind?:string}|undefined)?.kind??""))
+              if (["email","blog","social"].includes((ev.review.details.design as {kind?:string}|undefined)?.kind??""))
                 progress({step:"proposal",id:ev.review.id});
             }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });

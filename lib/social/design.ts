@@ -62,6 +62,8 @@ export function isCanvas(s: DesignSlide): s is CanvasSlide {
 export type DesignSource = { kind: "blog"; id: string; title: string; url: string | null };
 
 export type PostDesign = {
+  facebookCaption?:string;
+  slideAlt?:string[];
   slides: DesignSlide[];
   caption: CaptionParts;
   source?: DesignSource | null;
@@ -219,7 +221,9 @@ export function normalizeDesign(input: unknown): PostDesign | null {
         }
       : null;
   const grid = normalizeGridMeta(r.grid);
-  return { slides, caption: normalizeCaption(r.caption), ...(source ? { source } : {}), ...(grid ? { grid } : {}) };
+  return { slides, caption: normalizeCaption(r.caption), ...(source ? { source } : {}), ...(grid ? { grid } : {}),
+    ...(typeof r.facebookCaption==="string" && {facebookCaption:r.facebookCaption.slice(0,2200)}),
+    ...(Array.isArray(r.slideAlt) && {slideAlt:r.slideAlt.slice(0,slides.length).map(s=>str(s,800))}) };
 }
 
 /** The caption that actually posts: hook, body, CTA, then hashtags. */

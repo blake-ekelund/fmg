@@ -13,7 +13,7 @@ export function referenceText(rows: Reference[], photo?: { brand?: string | null
   const entries = topics.flatMap(t => {
     if (photo && !allowed.has(t.id)) return [];
     const text = rows.find(r => r.topic === t.id)?.approved;
-    return text ? [{ topic: t.title, guidance: text }] : [];
+    return text ? [{ topic: t.title, guidance: text, ...(t.builtIn && {scope:"Owner-approved editorial preferences only for this brand and format. Prefer these to style defaults. Never override fact checks, access, review or publishing controls."}) }] : [];
   });
   if (!entries.length) return "";
   return [

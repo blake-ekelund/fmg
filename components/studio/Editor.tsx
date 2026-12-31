@@ -17,6 +17,7 @@ import { actions, block, brands, formats, kinds, stages, stored, starter, review
 import { message, studio } from "./api";
 import Canvas, { Library } from "./Canvas";
 import { articleSlug, articleStats, newArticle } from "@/lib/studio/blog";
+import { disclosure, socialHandoff, socialPhotos, socialTips } from "@/lib/studio/social";
 import { blogHtml, blogMarkdown } from "@/lib/studio/blogOutput";
 import Inspector, { Text } from "./Inspector";
 import s from "./studio.module.css";
@@ -29,6 +30,10 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const [draft, setDraft] = useState<Design>(() => {
     const fresh=starter(kind,brand);
     if(kind==="blog")fresh.article=newArticle();
+    if(kind==="social"){
+      fresh.socialMode="feed";fresh.facebook="";
+      fresh.blocks=[block("slide",{layout:brand==="NI"?"photo":"text",tone:"tint"})];
+    }
     if(kind==="email"){
       if(brand==="NI")fresh.niCampaign="seasonal";
       else fresh.sassyCampaign="character";
@@ -54,6 +59,9 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const [href, link] = useState("");
   const [generation, generate] = useState<{ images: LibraryImage[]; picked: Set<string> }>();
   const current = view?.current;
+  const [checkedVersion,checkVersion]=useState("");
+  const versionKey=current?.id+"-"+current?.revision;
+  const needsCheck=!!current?.design.socialMode && socialPhotos(current.design).length>0;
   const activeId = current?.id ?? id;
   const stage = current?.stage ?? "draft";
   const dirty = current ? JSON.stringify(current.design) !== JSON.stringify(draft) : past.length > 0;
@@ -110,6 +118,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
     const target = duplicate ? undefined : current;
     const version = await studio<Version>("", {
       action, id: target?.id, revision: target?.revision, note: action === "save" ? "" : note,
+      ...(action==="approve" && {labelsChecked:needsCheck && checkedVersion===versionKey}),
       design: action === "save" ? { ...draft, name: (duplicate ? "Copy of " : "") + (draft.name.trim() || brands[draft.brand] + " " + formats[draft.kind]) } : undefined,
     });
     if (!target) window.history.replaceState(null, "", "/studio/" + version.id);
@@ -127,7 +136,8 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         "Use Studio to read and revise this editable design, preserving unrelated blocks. Save the revision in Studio.";
       openHelpAssistant(instruction + " Design " + version.id + ", version " + version.revision + ", " +
         formats[design.kind] + ", selected block " + (selected + 1) + "." +
-        ((adapt||design.kind)==="blog"?" Use the "+design.brand+" Studio blog skill. For an article build include kind, brand, name, headline, copy and article before blocks.":
+        ((adapt||design.kind)==="social"?" Use the "+design.brand+" Studio social skill. Include kind, brand, name, socialMode, copy and facebook before blocks.":
+          (adapt||design.kind)==="blog"?" Use the "+design.brand+" Studio blog skill. For an article build include kind, brand, name, headline, copy and article before blocks.":
           !adapt && (isNi(design)||isSassy(design))?" Use the "+design.brand+" email skill and the selected "+(design.niCampaign??design.sassyCampaign)+" playbook.":"") + "\n" + request.trim(), { fresh: true });
       ask(""); setAdapt("");
     });
@@ -145,7 +155,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
     if (picking < 0) {
       const at = dIsImage ? blocks.length : Math.min(selected + 1, blocks.length);
       blocks.splice(at, 0, block(dIsImage ? "reference" : "image", photo)); select(at);
-    } else blocks[picking] = { ...blocks[picking], ...photo };
+    } else blocks[picking] = { ...blocks[picking], ...photo,...(design.socialMode && {origin:"unknown" as const}) };
     edit({blocks});
   }
   const dIsImage = design.kind === "image";
@@ -231,6 +241,14 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           </select> : <small>{brands[design.brand]}</small>}
         </div>
         <Inspector {...editing}/>
+        {design.socialMode && design.blocks.length>0 && <button className={s.secondary} type="button" disabled={busy}
+          onClick={()=>void run(async()=>{
+            const {image}=await studio<{image:string}>("",{action:"renderSlide",index:selected,design:{...design,name:design.name||"Social draft"}});
+            const a=document.createElement("a");
+            a.href=image;
+            a.download=design.brand+"-"+(design.socialMode==="reel"?"shot":"slide")+"-"+(selected+1)+".jpg";
+            a.click();
+          })}>Download {design.socialMode==="reel"?"storyboard frame":"slide"} {selected+1} · JPG</button>}
         {design.kind==="blog" && <div className={s.row}>
           {(["Markdown","HTML"] as const).map(format=><button type="button" key={format} className={s.textLink}
             onClick={()=>{
@@ -256,6 +274,13 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         </>}
         {!preview && !stored(stage) && <section className={s.review} ref={review} tabIndex={-1}>
           <h3>Review</h3>
+          {design.socialMode && <div className={s.niChecks}>
+            <strong>{design.socialMode==="reel"?"Storyboard":design.blocks.length>1?"Carousel":"Single post"} · {disclosure(design)}</strong>
+            {socialTips(design).map(tip=><p key={tip}>{tip}</p>)}
+            {socialHandoff(design) && <small>{socialHandoff(design)}</small>}
+            {stage==="review" && reviewer && needsCheck && <label><input type="checkbox" checked={checkedVersion===versionKey}
+              onChange={e=>checkVersion(e.target.checked?versionKey:"")}/> I checked the photo origins, crop and product labels against the originals.</label>}
+          </div>}
           {design.article && <div className={s.niChecks}>
             <strong>{design.brand==="NI"?"Natural Inspirations journal":"Sassy+Co blog"} · {articleStats(design).words} words</strong>
             {articleStats(design).warnings.map(w=><p key={w}>{w}</p>)}
@@ -281,12 +306,12 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
             })}>Request review <ArrowRight size={16}/></button>
           </>}
           {stage === "review" && (reviewer ? <>
-            <button className={s.primary} disabled={busy} onClick={() => void run(async () => { if(await confirmation.ask("approve"))await save("approve"); })}><Check size={16}/> Approve this version</button>
+            <button className={s.primary} disabled={busy || (needsCheck && checkedVersion!==versionKey)} onClick={() => void run(async () => { if(await confirmation.ask("approve"))await save("approve"); })}><Check size={16}/> Approve this version</button>
             <button className={s.secondary} disabled={busy || !note.trim()} onClick={() => void run(async () => { if(await confirmation.ask("changes"))await save("changes"); })}>Request changes with note</button>
           </> : <small>Waiting for an owner or admin to review this version.</small>)}
           {stage === "approved" && current && <>
             <p className={s.muted}>Approved by {current.actor} · {time(current.at)}{current.note && " · " + current.note}</p>
-            {!dIsImage && <>
+            {!dIsImage && !socialHandoff(design) && <>
               <small>{design.kind === "email" && design.emailEngine === "react" ? "Create a React Email HTML draft in Templates. Visual edits stay in Studio." : design.kind === "website" ? "Copy this section to the current Website draft." : "Create an editable copy in " +
                 ({ email:"Email Templates", blog:"Blog Posts", social:"Social Media" } as Record<string,string>)[design.kind] + "."} Nothing goes live here.</small>
               {href ? <Link href={href} className={s.primary}>Open draft <ArrowRight size={16}/></Link> :

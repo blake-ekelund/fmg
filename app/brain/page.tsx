@@ -48,7 +48,12 @@ export default function Brain() {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    brainRequest<Book>().then(b => { if (live) setBook(b); })
+    brainRequest<Book>().then(b => {
+      if (!live) return;
+      const selected=new URLSearchParams(window.location.search).get("skill");
+      if(selected && b.pages.some(p=>p.builtIn && p.id===selected))setTopic(selected);
+      setBook(b);
+    })
       .catch(e => { if (live) setFailure(errorMessage(e)); });
     return () => { live = false; };
   }, [attempt]);
@@ -69,6 +74,10 @@ export default function Brain() {
     if (editing && !window.confirm("Leave the editor and discard unsaved changes?")) return;
     setEditing(false);
     setTopic(id);
+    const url=new URL(window.location.href);
+    if(book?.pages.some(p=>p.id===id && p.builtIn))url.searchParams.set("skill",id);
+    else url.searchParams.delete("skill");
+    window.history.replaceState(window.history.state,"",url);
   }
 
   return (
@@ -80,7 +89,7 @@ export default function Brain() {
           <p className="mt-1 text-sm text-ink-muted">Staff can save drafts. The owner decides what Sage uses.</p>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-ink-secondary">
-          <Sparkles size={16} className="text-brand-600" aria-hidden /> {approved} of {book.pages.length} active
+          <Sparkles size={16} className="text-brand-600" aria-hidden /> {book.pages.filter(p=>p.builtIn).length} built-in skills · {approved} approved notes
         </div>
       </div>
       <div role="group" aria-label="Brain sections" className="flex flex-wrap gap-1.5">
@@ -99,7 +108,8 @@ export default function Brain() {
               <span>
                 <span className="block text-sm font-semibold">{t.title}</span>
                 <span className={clsx("mt-1 block text-xs", isCurrent(t) ? "text-positive" : "text-ink-muted")}>
-                  {isCurrent(t) ? "Active" : t.current?.approved ? "Active with edits" : t.current ? "Draft" : "For review"}
+                  {t.builtIn ? (t.current?.approved ? (isCurrent(t)?"Built in · Notes active":"Built in · Notes with edits") : t.current?"Built in · Notes inactive":"Built in")
+                    : isCurrent(t) ? "Active" : t.current?.approved ? "Active with edits" : t.current ? "Draft" : "For review"}
                 </span>
               </span>
               <ChevronRight size={16} className="shrink-0 text-ink-muted" aria-hidden />
@@ -170,16 +180,28 @@ function TopicEditor({ page, canApprove, editing, setEditing, busy, setBusy, sav
           <div>
             <h2 className="text-xl font-semibold text-ink">{page.title}</h2>
             <p className="mt-1 text-xs text-ink-muted">
-              {row ? "Version " + row.revision + " · " + moment(row.saved_at) : "Starter draft · Awaiting review"}
+              {page.builtIn && "Built-in skill active · "}
+              {row ? (page.builtIn?"Notes v":"Version ") + row.revision + " · " + moment(row.saved_at) : page.builtIn?"No brand notes yet":"Starter draft · Awaiting review"}
             </p>
           </div>
           {!editing && <button className={secondary} onClick={() => edit(content)} disabled={busy}>
-            <Pencil size={15} /> Edit draft
+            <Pencil size={15} /> {page.builtIn?(row?"Edit brand notes":"Add brand notes"):"Edit draft"}
           </button>}
         </header>
+        {page.builtIn && <>
+          <details open={!editing && !row} className="rounded-xl border border-line bg-surface-muted p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-brand-800">Full built-in skill · Read only</summary>
+            <div className="mt-3 max-h-[48vh] space-y-4 overflow-y-auto whitespace-pre-wrap pr-3 text-sm leading-6 text-ink-secondary [overflow-wrap:anywhere]" tabIndex={0}>
+              {page.builtIn.trim().split(/\n\s*\n/).map((part,i)=><p key={i}>{part}</p>)}
+            </div>
+          </details>
+          <div><h3 className="font-semibold text-ink">Brand notes</h3>
+            <p className="mt-1 text-sm text-ink-muted">Only owner-approved notes guide Sage for this brand and format. Pausing notes keeps the built-in skill active.</p>
+          </div>
+        </>}
         {editing ? (
           <div className="space-y-3">
-            <label className="block text-sm font-medium text-ink">Shared draft
+            <label className="block text-sm font-medium text-ink">{page.builtIn?"Draft brand notes":"Shared draft"}
               <textarea autoFocus value={value} onChange={e => setValue(e.target.value)} disabled={busy} maxLength={1800}
                 className="mt-2 min-h-72 w-full rounded-xl border border-line-strong p-4 text-base font-normal leading-7 focus:outline-brand-500" />
             </label>
@@ -208,17 +230,17 @@ function TopicEditor({ page, canApprove, editing, setEditing, busy, setBusy, sav
               <p className="mt-3 whitespace-pre-wrap leading-6 text-ink-secondary [overflow-wrap:anywhere]">{row.approved}</p>
             </details>}
             <div className="flex flex-wrap items-center gap-3">
-              {canApprove && !confirm && !active && <button disabled={busy} className={primary}
-                onClick={() => { setConfirm("approve"); setMessage(""); }}><Check size={16} /> Approve for Sage</button>}
+              {canApprove && !confirm && !active && !!content && <button disabled={busy} className={primary}
+                onClick={() => { setConfirm("approve"); setMessage(""); }}><Check size={16} /> {page.builtIn?"Approve brand notes":"Approve for Sage"}</button>}
               {canApprove && !confirm && row?.approved && <button disabled={busy} className={secondary}
-                onClick={() => { setConfirm("pause"); setMessage(""); }}>Pause for Sage</button>}
+                onClick={() => { setConfirm("pause"); setMessage(""); }}>{page.builtIn?"Pause brand notes":"Pause for Sage"}</button>}
               {row && !confirm && <button disabled={busy} className={secondary} onClick={history}
                 aria-expanded={!!versions}><History size={16} /> History</button>}
               {link && <Link className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-600 hover:underline"
                 href={link.href}>Open {link.label}<ArrowUpRight size={15} /></Link>}
             </div>
             {confirm && <div className="space-y-3 rounded-xl border border-line p-4 text-sm" role="group" aria-label="Confirm change">
-              <p>{confirm === "approve" ? "Use this version" : "Stop using this topic"} in future staff Sage chats
+              <p>{page.builtIn?(confirm==="approve"?"Use these brand notes":"Stop using these brand notes"):confirm === "approve" ? "Use this version" : "Stop using this topic"} in future staff Sage chats
                 {usesPhoto ? " and applicable Higgsfield briefs" : ""}? Existing work stays unchanged.</p>
               <div className="flex flex-wrap gap-2">
                 <button className={primary} disabled={busy} onClick={() => save(confirm)}>
@@ -234,7 +256,7 @@ function TopicEditor({ page, canApprove, editing, setEditing, busy, setBusy, sav
                 <p className="my-3 whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{v.content}</p>
                 {v.content !== content && <button className={secondary} onClick={() => edit(v.content)}>Use as draft</button>}
               </details>)}
-              {content !== page.starter && <button className={secondary} onClick={() => edit(page.starter)}>Edit from starter</button>}
+              {page.starter && content !== page.starter && <button className={secondary} onClick={() => edit(page.starter)}>Edit from starter</button>}
             </div>}
           </>
         )}

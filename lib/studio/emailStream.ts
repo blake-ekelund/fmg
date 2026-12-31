@@ -19,6 +19,7 @@ export class EmailStream {
   private quoted = false;
   private escaped = false;
   private count = -1;
+  private lastFrame = "";
   private attempts = 0;
 
   push(delta:string) {
@@ -42,10 +43,17 @@ export class EmailStream {
         const input = object(JSON.parse(this.input + (part ? "]}}" : "")));
         if (input.action !== "create" && input.action !== "revise") continue;
         const d = object(input.design);
-        if ((d.kind !== "email" && d.kind !== "blog") || !Array.isArray(d.blocks) || d.blocks.length <= this.count) continue;
+        if(!Array.isArray(d.blocks) || (part && d.blocks.length<=this.count))continue;
+        const social=d.kind==="social" && (!!d.socialMode || d.blocks[0]?.type==="slide");
+        if(!social && d.kind!=="email" && d.kind!=="blog")continue;
         const cover=d.kind==="blog" && d.article ? object(d.article) : undefined;
-        const design = parseDesign({...d, name:d.name || (d.kind==="blog"?"Blog draft":"Email draft"),brief:"",
+        const design = parseDesign({...d, name:d.name || (social?"Social draft":d.kind==="blog"?"Blog draft":"Email draft"),brief:"",
           ...(d.kind==="blog" && {article:{image:cover?.image,alt:cover?.alt},alternates:undefined})});
+        // Some models finish the captions after the slides. Refresh just once
+        // for any late public fields, without duplicating an identical frame.
+        const snapshot=JSON.stringify(design);
+        if(snapshot===this.lastFrame)continue;
+        this.lastFrame=snapshot;
         this.count = design.blocks.length;
         frames.push(design);
       } catch { /* Still streaming, or invalid. Only the final tool call reports errors. */ }

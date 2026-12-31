@@ -34,6 +34,14 @@ Choose **Article preview** to read the draft on desktop or phone. Open **Alterna
 
 **Sources and review notes** stays with the team. Check the linked evidence, photography and product details before approval. Download the Markdown draft or HTML body from Studio. Approval allows a separate draft copy in Blog Posts. Scheduling and publishing still happen there.
 
+## Create social posts
+Ask Sage for a social post in either brand. New drafts use Studio unless you explicitly request the original Social Media editor. One slide creates a post. Add slides for a carousel. Choose **Preview both platforms** to check the Instagram and Facebook captions with the shared images.
+
+Check photo origins and label spelling. An approved feed design with original photography or designed slides can be copied to Social Media as a draft. AI images need manual disclosure on both platforms. Reels are storyboards for a video editor. No credits are spent and no posts are published by saving or approving.
+
+## Studio skills in Brain
+Open **Brain → Skills** and select the brand and format. The full built-in skill is read-only. Add brand notes, save a draft and ask the owner to approve it. Pausing those notes leaves the built-in skill active.
+
 ## Team designs
 Right-click a card, press Shift+F10 or use its three-dot button to duplicate, copy a link, request review, archive or delete. Archived designs and Trash are separate from All. Restore either as a draft. These actions affect the shared Studio design and leave published copies alone. For approved work, **Publish…** opens the appropriate editor for confirmation. Use **Open in Templates…** for emails.
 

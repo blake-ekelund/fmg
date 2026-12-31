@@ -154,9 +154,10 @@ async function publishInstagram(
 }
 
 async function publishFacebook(post: SocialPost, acct: BrandAccount): Promise<Published> {
-  if (post.post_type === "image") return fbPublishPhoto(acct, post.media[0].url, post.caption);
-  if (post.post_type === "carousel") return fbPublishAlbum(acct, post.media.map((m) => m.url), post.caption);
-  return fbPublishVideo(acct, post.media[0].url, post.caption);
+  const caption=post.design?.facebookCaption??post.caption;
+  if (post.post_type === "image") return fbPublishPhoto(acct, post.media[0].url, caption);
+  if (post.post_type === "carousel") return fbPublishAlbum(acct, post.media.map((m) => m.url), caption);
+  return fbPublishVideo(acct, post.media[0].url, caption);
 }
 
 /* ─── Claiming + one post ──────────────────────────────────────────── */

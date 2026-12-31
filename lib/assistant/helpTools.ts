@@ -959,7 +959,7 @@ const createSocialPost: HelpTool = {
   def: {
     name: "create_social_post",
     description:
-      "Create a social media post DRAFT (Instagram/Facebook) written and designed by AI — same as 'New post' with AI on the Social Media page. Nothing is posted or scheduled. Takes up to a minute.",
+      "Legacy Social Media editor. Use when specifically requested or Studio is unavailable. Create a social media post DRAFT (Instagram/Facebook) — same as 'New post' with AI on the Social Media page. Nothing is posted or scheduled. Takes up to a minute.",
     input_schema: {
       type: "object",
       properties: {

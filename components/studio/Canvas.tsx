@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ImagePlus, Plus, X, ArrowUp, ArrowDown, Copy, Trash2, GripVertical } from "lucide-react";
 import SlidePreview, { SlideFonts } from "@/components/marketing/social/SlidePreview";
+import PlatformPreview from "@/components/marketing/social/PlatformPreview";
 import { SLIDE_THEMES } from "@/lib/social/theme";
 import { isReference } from "@/lib/images/higgsfield";
 import { listImages } from "@/components/image-library/api";
@@ -148,6 +149,13 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
   const options = blocksFor[d.kind];
   return <>
     <SlideFonts/>
+    {d.socialMode && d.blocks.length>0 && <div className={s.tabs}>
+      <button type="button" onClick={()=>toggle(true)}>{d.socialMode==="reel"?"Preview storyboard":"Preview both platforms"}</button>
+      <PlatformPreview open={preview} onClose={()=>toggle(false)} brand={d.brand} platforms={["instagram","facebook"]}
+        slides={d.blocks.map(slideFor)} media={[]} postType={d.blocks.length>1?"carousel":"image"}
+        caption={d.copy} facebookCaption={d.facebook} igHandle={d.brand==="NI"?"NI · preview":"Sassy+Co · preview"}
+        fbName={d.brand==="NI"?"Natural Inspirations · preview":"Sassy+Co · preview"}/>
+    </div>}
     {format && !locked && format===active && <Suspense fallback={<p role="status">Opening React Email…</p>}>
       <FormatEmail block={format} cancel={()=>setFormat(undefined)} commit={updated=>{
         edit({blocks:d.blocks.map((b,i)=>i===selected?updated:b)});setFormat(undefined);
@@ -215,7 +223,8 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
           <ImagePlus size={32}/> Choose a reference photo</button> : <p className={s.empty}>Add a block above to begin.</p>)}
         {ni?<NiFooter d={d} canvas/>:sassy?<SassyFooter canvas/>:d.kind === "email" && <div style={{background:footer.bg,color:footer.ink,textAlign:"center",fontSize:13,padding:24}}>You’re receiving emails from {logo.name}. <u>Unsubscribe</u></div>}
       </div>
-      {single && d.copy && <div className={s.below}>{d.copy}</div>}
+      {single && d.copy && <div className={s.below}>{d.socialMode && <strong>Instagram<br/></strong>}{d.copy}</div>}
+      {d.socialMode && d.facebook && <div className={s.below}><strong>Facebook<br/></strong>{d.facebook}</div>}
       {children}
     </div>
     </>}

@@ -9,8 +9,14 @@ export function emailRoute(available:HelpTool[],pathname:string,history:HelpChat
   let legacy=false;
   let email=false;
   let blog=false, legacyBlog=false;
+  let social=false, legacySocial=false;
   const recent=history.filter(m=>m.role==="user").slice(-10);
   for(const {content} of recent) {
+    if(/\b(?:social|instagram|facebook|reels?|carousels?|ig post|fb post)\b/i.test(content))social=true;
+    if(/\b(?:new|another|make|build|draft|create|design|start)\b.{0,45}\b(?:social|instagram|facebook|carousel|reel|posts?)\b/i.test(content))legacySocial=false;
+    if(/\b(?:in|into|using|use|to|through)\s+(?:the\s+)?(?:(?:old|legacy|original|existing)\s+)?(?:social media (?:editor|page|wizard)|social editor|\/marketing\/social)\b/i.test(content)
+      && !/\b(?:why|did|went|not|avoid|never|don['’]?t)\b.{0,60}social/i.test(content)) legacySocial=true;
+    if (/\bstudio\b|\b(?:don['’]?t|do not|avoid|never|not)\b.{0,40}social/i.test(content)) legacySocial=false;
     if (/\b(?:blogs?|articles?|journal(?: entries| entry)?|character stor(?:y|ies))\b/i.test(content)) blog=true;
     if (/\b(?:new|another|make|build|write|draft|create|start)\b.{0,45}\b(?:blogs?|articles?|journal|character stor(?:y|ies))\b/i.test(content)) legacyBlog=false;
     // Only a user-directed destination can enable the parallel editor. A page,
@@ -28,10 +34,11 @@ export function emailRoute(available:HelpTool[],pathname:string,history:HelpChat
   }
   const useStudio=hasStudio && !legacy;
   const useStudioBlog=hasStudio && !legacyBlog;
+  const useStudioSocial=hasStudio && !legacySocial;
   return {
-    hasStudio, useStudio, useStudioBlog,
-    creative:hasStudio && (onStudio || (email && !legacy) || (blog && !legacyBlog)),
+    hasStudio, useStudio, useStudioBlog, useStudioSocial,
+    creative:hasStudio && (onStudio || (email && !legacy) || (blog && !legacyBlog) || (social && !legacySocial)),
     tools:available.filter(t=>!(useStudio && t.def.name==="create_email_template") &&
-      !(useStudioBlog && t.def.name==="create_blog_post")),
+      !(useStudioBlog && t.def.name==="create_blog_post") && !(useStudioSocial && t.def.name==="create_social_post")),
   };
 }

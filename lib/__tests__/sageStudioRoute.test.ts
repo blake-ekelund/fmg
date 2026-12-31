@@ -38,6 +38,20 @@ function round(input?:Record<string,unknown>){
 }
 
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks()});
+describe("Studio social destination",()=>{
+  const tools=[...available,{...available[0],def:{...available[0].def,name:"create_social_post"}}];
+  it.each(["Create a new social post","Instagram carousel","Facebook post","Plan a reel"])("routes %s through Studio",request=>{
+    const result=emailRoute(tools,"/marketing/social",[user(request),user("Build it")]);
+    expect(result.creative).toBe(true);
+    expect(result.tools.some(t=>t.def.name==="create_social_post")).toBe(false);
+  });
+  it("keeps the original writer on explicit request and for users without Studio access",()=>{
+    const legacy=user("Use the original Social Media editor");
+    expect(emailRoute(tools,"/",[legacy,user("Build it")]).useStudioSocial).toBe(false);
+    expect(emailRoute(tools,"/",[legacy,user("Create another Instagram post")]).useStudioSocial).toBe(true);
+    expect(emailRoute(tools.slice(1),"/studio",[user("Create a social post")]).tools).toEqual(tools.slice(1));
+  });
+});
 describe("Studio blog destination",()=>{
   const tools=[...available,{...available[0],def:{...available[0].def,name:"create_blog_post"}}];
   const route=(...prompts:string[])=>emailRoute(tools,"/marketing/blog",prompts.map(user));

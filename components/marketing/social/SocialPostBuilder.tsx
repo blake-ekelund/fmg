@@ -560,10 +560,14 @@ export default function SocialPostBuilder({ id }: { id: string }) {
         </div>
 
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h3 className="text-sm font-semibold text-gray-900">Caption</h3>
+            <h3 className="text-sm font-semibold text-gray-900">{design.facebookCaption!==undefined?"Instagram caption":"Caption"}</h3>
           <p className="mt-0.5 text-xs text-gray-500">The words posted under the slides, built from the parts below.</p>
           <fieldset disabled={locked} className="mt-4 min-w-0 disabled:opacity-70">
             <CaptionInspector caption={design.caption} onChange={setCaptionParts} compiled={effectiveCaption} platforms={platforms} />
+            {design.facebookCaption!==undefined && <label className="mt-4 block text-sm font-medium">Facebook caption
+              <textarea className="mt-2 w-full rounded-xl border border-gray-200 p-3" maxLength={2200} rows={5}
+                value={design.facebookCaption} onChange={e=>setDesign({...design,facebookCaption:e.target.value},"facebookCaption")}/>
+            </label>}
           </fieldset>
         </section>
         </>
@@ -605,6 +609,7 @@ export default function SocialPostBuilder({ id }: { id: string }) {
         slides={design?.slides ?? null}
         media={media}
         caption={effectiveCaption}
+        facebookCaption={design?.facebookCaption}
         igHandle={brandConn?.instagram?.username ?? null}
         fbName={brandConn?.facebook?.name ?? null}
       />

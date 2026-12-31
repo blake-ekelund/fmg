@@ -12,6 +12,19 @@ vi.mock("@/lib/email/server-auth", () => ({ requireInternalUser: auth }));
 vi.mock("@/lib/supabaseServer", () => ({ supabaseServer: { from } }));
 
 const url = "https://test.invalid/api/brain";
+it("shows all six Studio skills from Sage with a separate approval scope per brand and format",()=>{
+  const skills=topics.filter(t=>t.builtIn);
+  expect(skills.map(s=>s.id)).toEqual(["ni-email","ni-blog","ni-social","sassy-email","sassy-blog","sassy-social"]);
+  expect(skills.every(s=>s.starter==="" && s.section==="Skills" && s.builtIn!.length>1800)).toBe(true);
+  expect(skills[1].builtIn).not.toContain("The cast is fixed");
+  expect(skills[5].builtIn).not.toContain("NI SOCIAL •");
+  const rows=[{topic:"sassy-blog",approved:"A private brand note"},{topic:"ni-email",approved:null}];
+  const prompt=referenceText(rows);
+  expect(prompt).toContain("Sassy+Co · Blog");
+  expect(prompt).toContain("A private brand note");
+  expect(prompt).not.toContain("STUDIO BLOGS");
+  expect(referenceText(rows,{brand:"Sassy + Co"})).toBe("");
+});
 const starter = topics[0].starter;
 const send = (action: string, content = starter, revision = 0) => PUT(new Request(url, {
   method: "PUT", body: JSON.stringify({ action, content, revision, topic: topics[0].id, approved: "forged" }),

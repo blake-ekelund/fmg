@@ -1,6 +1,7 @@
 import { MAX_VARIATIONS, ratios } from "@/lib/images/higgsfield";
 import { articleProblem, newArticle, type Article } from "./blog";
 import { isBlogPurpose } from "@/lib/blog/meta";
+import { photoOrigins, photoSource, socialProblem } from "./social";
 import type { Slide } from "@/lib/social/design";
 import { campaigns, treatments, niProblem } from "./ni";
 import { sassyCampaigns, sassyTreatments, sassyProblem } from "./sassy";
@@ -34,6 +35,7 @@ export const tones = ["light", "tint", "dark"] as const;
 export const aligns = ["left", "center", "right"] as const;
 export type Run = { value:string; bold?:boolean; italic?:boolean; underline?:boolean };
 export type Block = {
+  origin?:typeof photoOrigins[number];
   treatment?: typeof treatments[number] | typeof sassyTreatments[number];
   textRuns?: Run[];
   detailRuns?: Run[];
@@ -50,6 +52,8 @@ export type Block = {
   align: typeof aligns[number];
 };
 export type Design = {
+  socialMode?:"feed"|"reel";
+  facebook?:string;
   article?: Article;
   niCampaign?: typeof campaigns[number];
   sassyCampaign?: typeof sassyCampaigns[number];
@@ -183,6 +187,8 @@ export function parseDesign(input: unknown): Design {
     const textRuns = kind==="email" && (panel || type==="text" || type==="heading") ? readRuns(b.textRuns,b.text) : undefined;
     const detailRuns = kind==="email" && panel ? readRuns(b.detailRuns,b.detail) : undefined;
     return block(type, {
+      ...(kind==="social" && !!b.image && !!d.socialMode && {origin:photoSource({
+        image:field(b.image,2000,"Photo"),origin:choice(b.origin??"unknown",photoOrigins)})}),
       ...(treatment && {treatment}),
       ...(textRuns && {textRuns}), ...(detailRuns && {detailRuns}),
       text: field(b.text, panel ? 100 : type === "slide" ? 140 : type === "button" ? 80 : type === "heading" ? 300 : type === "banner" || type === "statement" ? 160 : web ? 100 : 6000, "Block text"),
@@ -197,7 +203,10 @@ export function parseDesign(input: unknown): Design {
   const name = field(d.name, 120, "Design name").trim();
   if (!name) throw new StudioError("Name this design first.");
   return {
-    kind, brand, name, brief: field(d.brief, 4000, "Brief"), blocks,
+    kind, brand, name, brief: field(d.brief, 4000, "Brief"),
+    ...(kind==="social" && d.socialMode!==undefined && {
+      socialMode:choice(d.socialMode,["feed","reel"] as const),facebook:field(d.facebook,2200,"Facebook caption"),
+    }),
     ...(kind==="blog" && d.article!==undefined && {article:parseArticle(d.article),alternates}),
     ...(ni && {niCampaign:ni,alternates}),
     ...(sassy && {sassyCampaign:sassy,alternates}),
@@ -208,6 +217,8 @@ export function parseDesign(input: unknown): Design {
     copy: field(d.copy, kind === "social" ? 1800 : 2000, "Copy"),
     ratio: choice(d.ratio ?? init.ratio, ratios), page: field(d.page ?? "home", 80, "Page"),
     target: field(d.target, 100, "Section"), base: field(d.base, 64, "Page revision"),
+    // Keep captions, cover and mode ahead of the streamed blocks on edits.
+    blocks,
   };
 }
 
@@ -217,7 +228,7 @@ export function slideFor(b: Block, i: number): Slide {
 }
 
 export function reviewProblem(d: Design) {
-  const niIssue=niProblem(d)||sassyProblem(d)||articleProblem(d);
+  const niIssue=niProblem(d)||sassyProblem(d)||articleProblem(d)||socialProblem(d);
   if(niIssue)return niIssue;
   if (!d.blocks.length) return d.kind === "image" ? "Choose a reference photo." : "Add content first.";
   if (d.kind === "email" && !d.headline.trim()) return "Enter a subject line.";

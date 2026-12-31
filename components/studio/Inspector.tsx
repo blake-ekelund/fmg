@@ -10,6 +10,7 @@ import { message, studio } from "./api";
 import s from "./studio.module.css";
 import { newArticle, articleSlug, type Article } from "@/lib/studio/blog";
 import { BLOG_PURPOSES, starterTags } from "@/lib/blog/meta";
+import { photoSource } from "@/lib/studio/social";
 
 export function Text({ label, value, change, rows, max, placeholder }: {
   label: string; value: string; change: (value: string) => void; rows?: number; max: number; placeholder?: string;
@@ -138,9 +139,15 @@ export default function Inspector({ design: d, selected, edit, library, locked }
         change={v=>edit({alternates:options.map((item,n)=>n===i?v:item)})}/>
         {options[i] && <button type="button" className={s.textLink} onClick={()=>edit({headline:options[i],alternates:options.map((v,n)=>n===i?d.headline.slice(0,120):v)})}>{blog?"Use this title":"Use this subject"}</button>}</div>;
     })}</details>}
-    {!web && <Text label={email ? "Preview text" : blog ? "Introduction" : social ? "Caption" : "Higgsfield scene"}
+    {social && (d.socialMode ? <label className={s.field}>Social format
+      <select aria-label="Social format" value={d.socialMode} onChange={e=>edit({socialMode:e.target.value as Design["socialMode"]})}>
+        <option value="feed">Single post or carousel</option><option value="reel">Reel storyboard</option>
+      </select>
+    </label> : <button className={s.secondary} type="button" onClick={()=>edit({socialMode:"feed",facebook:""})}>Write separate captions</button>)}
+    {!web && <Text label={email ? "Preview text" : blog ? "Introduction" : d.socialMode?"Instagram caption":social ? "Caption" : "Higgsfield scene"}
       value={d.copy} change={copy => edit({copy})} rows={email ? 2 : d.kind === "image" ? 6 : 3} max={social ? 1800 : 2000}/>}
     {blog && <ArticleFields design={d} edit={edit} library={library}/>}
+    {d.socialMode && <Text label="Facebook caption" value={d.facebook??""} max={2200} rows={4} change={facebook=>edit({facebook})}/>}
     {d.kind === "image" && <>
       <Options label="Crop" value={d.ratio} options={ratios} change={ratio => edit({ ratio })}/>
       <Options label="Images requested" value={String(d.imageCount ?? 1)}
@@ -150,6 +157,16 @@ export default function Inspector({ design: d, selected, edit, library, locked }
     {b && <>
       <h3>{blockNames[b.type]} {d.blocks.length > 1 && <small> · {selected+1} of {d.blocks.length}</small>}</h3>
       {social && <Options label="Layout" options={layouts} value={b.layout} change={layout => update({layout})}/>}
+      {d.socialMode && hasPhoto && b.image && <>
+        <Text label="Photo alt text" value={b.alt} change={alt=>update({alt})} max={200}/>
+        <label className={s.field}>Photo origin
+          <select aria-label="Photo origin" value={photoSource(b)} disabled={/\/higgsfield\//i.test(b.image)} onChange={e=>update({origin:e.target.value as Block["origin"]})}>
+            <option value="unknown">Needs verification</option><option value="original">Original photograph</option>
+            <option value="ai">AI generated or edited</option>
+          </select>
+        </label>
+        {b.layout==="cover" && <button type="button" className={s.textLink} onClick={()=>update({image:"",alt:"",origin:undefined})}>Remove photo</button>}
+      </>}
       {ni && (b.type==="spotlight" || b.type==="text") && <Options label="Block style"
         options={b.type==="spotlight"?["standard","pair"] as const:["standard","scent","step","ingredient","signoff"] as const}
         value={b.treatment??"standard"} change={treatment=>update({treatment})}/>}

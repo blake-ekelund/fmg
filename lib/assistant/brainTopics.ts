@@ -1,13 +1,32 @@
-// Server-provided starting points. Nothing here becomes shared Sage context
-// until the owner approves that exact text from the Brain page.
+import { emailSkill } from "@/lib/studio/emailSkill";
+import { niSkill } from "@/lib/studio/niSkill";
+import { sassySkill } from "@/lib/studio/sassySkill";
+import { blogGuide } from "@/lib/studio/blogSkill";
+import { socialGuide } from "@/lib/studio/socialSkill";
+
+// Built-ins come from the same modules Sage uses. Only the separate brand
+// note participates in the owner's approval and version history.
 export type Topic = {
   id: string;
   section: "Company" | "Brands" | "Strategy" | "Skills" | "Knowledge & Examples";
   title: string;
   question: string;
   starter: string;
+  builtIn?: string;
   link?: string;
 };
+
+const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
+  const ni=brand==="NI";
+  const label=ni?"Natural Inspirations":"Sassy+Co";
+  return (["email","blog","social"] as const).map(kind=>({
+    id:(ni?"ni":"sassy")+"-"+kind,section:"Skills" as const,
+    title:label+" · "+(kind==="email"?"Email":kind==="blog"?"Blog":"Social"),
+    builtIn:kind==="blog"?blogGuide(brand):kind==="social"?socialGuide(brand):emailSkill+"\n\n"+(ni?niSkill:sassySkill),
+    question:"What should Sage do differently on "+label+" "+kind+" drafts? Include a specific example.",
+    starter:"",link:"/studio",
+  }));
+});
 
 export const topics: Topic[] = [
   {
@@ -60,6 +79,7 @@ For retail buyers, give a display or gifting idea suited to the store. Confirm a
 Help retail buyers put together a gift display that makes different personalities easy to shop.`,
     link: "/marketing/plan",
   },
+  ...studioSkills,
   {
     id: "email-design", section: "Skills", title: "Email art direction",
     question: "Which emails should Sage use as design references for each brand? What should a reader notice first?",

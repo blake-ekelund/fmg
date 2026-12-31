@@ -7,6 +7,7 @@ import { slugify } from "@/lib/blogPosts";
 import { emailBlocks } from "./email";
 export { emailBlocks };
 import { designFields } from "@/lib/social/server";
+import { socialHandoff } from "./social";
 import { slideFor, StudioError, type Design } from "./design";
 import { readVersion } from "./store";
 import { transferWebsite } from "./website";
@@ -19,7 +20,10 @@ export function destination(d: Design, id: string, user: string) {
       blocks: emailBlocks(d), preview_text: d.copy, purpose: [], description: "Created in Studio", from_name: "", sms_body: "" },
   };
   if (d.kind === "social") {
-    const design = { slides: d.blocks.map(slideFor), caption: { hook: "", body: d.copy, cta: "", hashtags: [] } };
+    const manual=socialHandoff(d);
+    if(manual)throw new StudioError(manual);
+    const design = { slides: d.blocks.map(slideFor), caption: { hook: "", body: d.copy, cta: "", hashtags: [] },
+      ...(d.socialMode && {facebookCaption:d.facebook,slideAlt:d.blocks.map(b=>b.alt || [b.kicker,b.text,b.detail,b.label].filter(Boolean).join(" "))}) };
     return { table: "social_posts", href: "/marketing/social/" + id,
       row: { ...base, title: d.name, brand: d.brand, design, platforms: ["instagram", "facebook"], ...designFields(design), created_by: user } };
   }

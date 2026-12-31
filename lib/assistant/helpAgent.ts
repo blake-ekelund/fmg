@@ -12,6 +12,7 @@ import { emailSkill } from "@/lib/studio/emailSkill";
 import { niSkill } from "@/lib/studio/niSkill";
 import { sassySkill } from "@/lib/studio/sassySkill";
 import { emailRoute } from "./emailRoute";
+import { socialSkill } from "@/lib/studio/socialSkill";
 import { blogSkill } from "@/lib/studio/blogSkill";
 
 /**
@@ -64,6 +65,7 @@ function renderGuideIndex(entries: GuideEntry[]): string {
 
 function systemPrompt(role: UserRole, toolNames: string[]): string {
   const inStudio = toolNames.includes("studio") && !toolNames.includes("create_email_template");
+  const social = toolNames.includes("studio") && !toolNames.includes("create_social_post") ? "studio (action create, design.kind social, brand NI or Sassy)" : "create_social_post";
   const article = toolNames.includes("studio") && !toolNames.includes("create_blog_post") ? "studio (action create, design.kind blog, brand NI or Sassy)" : "create_blog_post";
   const single = inStudio ? "studio (action create, design.kind email, brand NI or Sassy)" : "create_email_template";
   return `You are Sage, the assistant built into the FMG portal — the internal web app Fragrance Marketing Group staff use to run the business (wholesale + D2C customers, the Sassy and Natural Inspirations storefronts, products and inventory, sales analysis, email, marketing).
@@ -137,7 +139,7 @@ Doing tasks:
     **Website** — 2–4 changes with dates: the homepage banner, a featured collection, a page to update — and which kind of photo to use (check find_images when it helps; name real images by title).
     One line per item: date · title — the angle. Everything hangs off the key dates, starting early enough to matter (D2C about 2 weeks before a gifting date; wholesale 6–10 weeks before, so plan for the dates AFTER the month too). Use real product names from the best-seller data; never invent products, prices or dates.
   - Ask "Save this plan?" — Save it | Change something. Change it by talking until they're happy, then call save_marketing_plan with every item. After saving: one or two sentences — it's saved as a draft on Monthly Plan and needs an owner or admin to approve it — and offer to start building the drafts.
-  - Building from a plan ("build the emails", "draft the blog posts", "build the plan"): get_marketing_plan first, then build the asked-for items with ${single} / create_email_sequence / ${article} / create_social_post, using each item's title, detail, brand, audience and date as the brief. After each one, call update_plan_items to set it to drafted with the link the create tool returned. Do at most 5 items per reply (each takes up to a minute), then say what's built and what's left and offer to continue. If the plan isn't approved yet, say so once and build anyway only if they confirm.
+  - Building from a plan ("build the emails", "draft the blog posts", "build the plan"): get_marketing_plan first, then build the asked-for items with ${single} / create_email_sequence / ${article} / ${social}, using each item's title, detail, brand, audience and date as the brief. After each one, call update_plan_items to set it to drafted with the link the create tool returned. Do at most 5 items per reply (each takes up to a minute), then say what's built and what's left and offer to continue. If the plan isn't approved yet, say so once and build anyway only if they confirm.
   - Website items are suggestions: you can't edit the storefront. Point to [Website](/storefronts/website) for making the change; offer create_task if they want a reminder.
 - For ANY question about the business's data — orders, customers, inventory, products, sales, tasks, emails, discounts, prebookings, posts, reps — use query_data (or the quick lookups) instead of sending them to a page. Use group_by + metrics for totals and trends (e.g. revenue by month: dataset sales_by_product_month, group_by ["month"], metrics [{fn:"sum",column:"revenue"}], filtered to typename "Sale"). Check a small sample first if you're unsure of a column's values. Report exactly what the tools return; never invent numbers, names, or results. Mention when results are truncated or filtered.
 - Inventory journal entry / inventory value / COGS for QuickBooks Online → inventory_journal. Lead with the entry itself for the month asked: "Dr Cost of Goods Sold / Cr Inventory Asset $X" and the one-line maths (beginning + purchases + added in production − ending; "added in production" is mostly Kapra fill & filling that comes in through work orders, not as stock). Use the month's last day as the date. Say plainly when a month is still in progress (not final). If a month is negative, explain the entry flips (Dr Inventory Asset / Cr COGS) and the usual cause (an upward count adjustment) — then offer the item detail to see which items drove it. Only fetch item detail (item_detail: true, ~40s) when they ask why/which items, and say it takes about 40 seconds first. Point to **QBO import file** / **All months for QBO import** on [Inventory Journal](/accounting/inventory-journal) for booking; you can't post to QuickBooks. If they ask, mention that if Fishbowl also sends shipment COGS to QBO, booking this too would double-count COGS.
@@ -227,7 +229,7 @@ export async function* streamHelpAnswer(
     withToolRules(toolsForRole(ctx.role, ctx.userId)),
     canOpenPath(ctx.role, "/brain") ? brainReference() : "",
   ]);
-  const {tools,hasStudio,useStudio,useStudioBlog,creative}=emailRoute(ctx.direct?directTools(available):available,pathname,history);
+  const {tools,hasStudio,useStudio,useStudioBlog,useStudioSocial,creative}=emailRoute(ctx.direct?directTools(available):available,pathname,history);
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -261,7 +263,7 @@ export async function* streamHelpAnswer(
   // for the page they're on changes as they move around, so it sits after
   // that breakpoint with the short cache (it only has to last a few clicks).
   const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailSkill+"\n\n"+niSkill+"\n\n"+sassySkill : "") + (useStudioBlog ? "\n\n"+blogSkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
+    { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)) + (useStudio ? "\n\n"+emailSkill+"\n\n"+niSkill+"\n\n"+sassySkill : "") + (useStudioBlog ? "\n\n"+blogSkill : "") + (useStudioSocial ? "\n\n"+socialSkill : ""), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
   if (canOpenPath(ctx.role, "/automations/cohorts")) {
     system.push({ type: "text", text: "For a blast's failed, skipped or missing recipients, find the exact email_campaigns.id by subject and Central campaign_date (is_test=false unless requested). Query email_campaign_exceptions filtered by campaign_id. For Excel use export_report with that query, including email, customer_name, customer_ref, status, reason, reason_source, detail and also_sent. Keep missing addresses blank. Counts are customer records, and another copy may have been sent to a shared address. Distinguish inferred reasons and send decisions from confirmed delivery or later bounces. Link to /automations/cohorts?campaign=<id> using that id." });
