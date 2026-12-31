@@ -64,8 +64,15 @@ describe("parallel navigation", () => {
       const sections = getNavForRole(role, payments);
       const roots = sections[0].items.map(i => i.href);
       const studio = ["owner", "admin", "marketing"].includes(role);
-      const tail = ["/task-list", "/brain", "/apps", "/chat", ...(studio ? ["/studio"] : [])];
-      expect(roots.slice(-tail.length)).toEqual(tail);
+      expect(roots).toEqual([
+        ...(role === "sales" ? [] : ["/dashboard"]), "/task-list", "/chat",
+        ...(studio ? ["/studio"] : []), "/projects", "/brain",
+      ]);
+      expect(sections[0].items.map(i => i.label)).toEqual([
+        ...(role === "sales" ? [] : ["Dashboard"]), "Tasks", "Chat",
+        ...(studio ? ["Studio"] : []), "Project", "Brain",
+      ]);
+      expect(sections.flatMap(s => s.items).some(item => item.href === "/apps")).toBe(false);
       expect(canOpenPath(role, "/studio")).toBe(studio);
       expect(canOpenPath(role, "/apps")).toBe(true);
       const paths = appDirectory(sections).flatMap(g => g.items.map(i => i.href));

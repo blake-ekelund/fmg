@@ -2,7 +2,6 @@ import {
   LayoutDashboard,
   FolderKanban,
   Brain,
-  LayoutGrid,
   MessagesSquare,
   PenTool,
   TrendingUp,
@@ -91,27 +90,9 @@ export const navSections: readonly NavSection[] = [
         roles: [...FULL_ACCESS, "marketing", "operations"],
       },
       {
-        label: "Projects",
-        href: "/projects",
-        icon: FolderKanban,
-        roles: WORKSPACE_ROLES,
-      },
-      {
-        label: "Task List",
+        label: "Tasks",
         href: "/task-list",
         icon: KanbanSquare,
-        roles: WORKSPACE_ROLES,
-      },
-      {
-        label: "Brain",
-        href: "/brain",
-        icon: Brain,
-        roles: WORKSPACE_ROLES,
-      },
-      {
-        label: "Apps",
-        href: "/apps",
-        icon: LayoutGrid,
         roles: WORKSPACE_ROLES,
       },
       {
@@ -125,6 +106,18 @@ export const navSections: readonly NavSection[] = [
         href: "/studio",
         icon: PenTool,
         roles: ["owner", "admin", "marketing"],
+      },
+      {
+        label: "Project",
+        href: "/projects",
+        icon: FolderKanban,
+        roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Brain",
+        href: "/brain",
+        icon: Brain,
+        roles: WORKSPACE_ROLES,
       },
       // Key Dates (/key-dates) is NOT in the sidebar: Blake took it out on
       // 2026-12-05. It is a repository of the yearly deadlines that feeds the
@@ -588,6 +581,7 @@ export function getDefaultRoute(role: UserRole | null): string {
  */
 const EXTRA_ALLOWED: ReadonlyArray<{ href: string; roles?: UserRole[] }> = [
   { href: "/settings" }, // every signed-in user
+  { href: "/apps", roles: WORKSPACE_ROLES }, // Directory stays available by direct link.
   // Key Dates: the yearly deadlines behind the Task List and Sage. Off the
   // sidebar for now; every staff role sees them, owner / admin edits.
   { href: "/key-dates", roles: [...FULL_ACCESS, "sales", "marketing"] },
