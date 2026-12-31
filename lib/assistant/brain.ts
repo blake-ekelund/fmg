@@ -6,10 +6,12 @@ import { fullGuide } from "./skillSections";
 type Formats={Email:boolean;Blog:boolean;Social:boolean};
 
 type Reference = Pick<BrainRow, "topic" | "approved">;
+export type LoadedGuide={id:string;title:string;text:string;source:"approved"|"built-in"|"fallback"};
+type Observe=(guide:LoadedGuide)=>void;
 
 // The chat can handle either brand. A photo brief gets only the main SKU's
 // brand, never an example for another product or guidance for other skills.
-export function referenceText(rows: Reference[], photo?: { brand?: string | null }, formats?:Formats, copyIds: string[] = []) {
+export function referenceText(rows: Reference[], photo?: { brand?: string | null }, formats?:Formats, copyIds: string[] = [], observe?:Observe, outage=false) {
   const allowed = new Set(["company", "photo", "standards"]);
   if (photo?.brand === BRAND_NAMES.NI) allowed.add("ni");
   if (photo?.brand === BRAND_NAMES.Sassy) allowed.add("sassy");
@@ -20,6 +22,7 @@ export function referenceText(rows: Reference[], photo?: { brand?: string | null
     if(formats && t.format && !formats[t.format])return [];
     const approved=rows.find(r=>r.topic===t.id)?.approved;
     const text=t.builtIn && (approved || formats || t.copyAudience) ? fullGuide(t.builtIn,approved) : approved;
+    if(text)observe?.({id:t.id,title:t.title,text,source:approved?"approved":outage?"fallback":"built-in"});
     return text ? [{ topic:t.title, guidance:text }] : [];
   });
   if (!entries.length) return "";
@@ -29,15 +32,15 @@ export function referenceText(rows: Reference[], photo?: { brand?: string | null
   ].join("\n");
 }
 
-export async function brainReference(photo?: { brand?: string | null },formats?:Formats, copyIds: string[] = []) {
+export async function brainReference(photo?: { brand?: string | null },formats?:Formats, copyIds: string[] = [],observe?:Observe) {
   try {
     const { data, error } = await db.from("sage_brain_current").select("topic,approved").not("approved", "is", null)
       .abortSignal(AbortSignal.timeout(2500));
     if (error) throw error;
-    return referenceText(data ?? [], photo,formats,copyIds);
+    return referenceText(data ?? [], photo,formats,copyIds,observe);
   } catch {
     // A Brain outage must not block an existing conversation or photo brief.
     console.warn("Sage Brain unavailable, using built-in guidance.");
-    return referenceText([],photo,formats,copyIds);
+    return referenceText([],photo,formats,copyIds,observe,true);
   }
 }

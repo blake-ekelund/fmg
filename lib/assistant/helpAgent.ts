@@ -12,6 +12,8 @@ import { emailWorkflow } from "@/lib/studio/emailSkill";
 import { emailRoute } from "./emailRoute";
 import { socialSkill } from "@/lib/studio/socialSkill";
 import { blogSkill } from "@/lib/studio/blogSkill";
+import { askTool, watchSocial, work, workQuestion, type WorkEvent } from "./work";
+import { SocialWork, socialWorkflow } from "@/lib/studio/socialWork";
 
 /**
  * Sage — the in-app assistant. Explains how to use the FMG portal (grounded in
@@ -41,6 +43,7 @@ export type HelpChatMessage = { role: "user" | "assistant"; content: string };
 /** What the route streams to the widget, one JSON object per line. */
 export type HelpEvent =
   | EmailEvent
+  | WorkEvent
   | { t: "text"; v: string }
   | { t: "status"; v: string }
   /** Sent last: the usage-log id for this answer, so the widget can attach a thumbs up / down. */
@@ -228,10 +231,14 @@ export async function* streamHelpAnswer(
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
   const available=await withToolRules(toolsForRole(ctx.role, ctx.userId));
   const {tools,hasStudio,useStudio,useStudioBlog,useStudioSocial,creative}=emailRoute(ctx.direct?directTools(available):available,pathname,history);
+  const socialSession=useStudioSocial?new SocialWork():undefined;
+  let social=watchSocial(history)?socialSession:undefined;
+  if(social)yield social.start();
   const copyRequest=/^\/products\//.test(pathname) || history.filter(m=>m.role==="user").slice(-4).some(m=>/\b(product (?:copy|description)|shelf card|line sheet|wholesale copy|shopper copy|rewrite.{0,40}description)\b/i.test(m.content));
   const guidance=canOpenPath(ctx.role,"/brain") ? await brainReference(undefined,{
     Email:useStudio,Blog:useStudioBlog,Social:useStudioSocial,
-  }) : "";
+  },[],socialSession?.observe) : "";
+  if(social)yield* social.loaded(history.at(-1)?.content??"");
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -271,6 +278,7 @@ export async function* streamHelpAnswer(
     system.push({ type: "text", text: "For a blast's failed, skipped or missing recipients, find the exact email_campaigns.id by subject and Central campaign_date (is_test=false unless requested). Query email_campaign_exceptions filtered by campaign_id. For Excel use export_report with that query, including email, customer_name, customer_ref, status, reason, reason_source, detail and also_sent. Keep missing addresses blank. Counts are customer records, and another copy may have been sent to a shared address. Distinguish inferred reasons and send decisions from confirmed delivery or later bounces. Link to /automations/cohorts?campaign=<id> using that id." });
   }
   if (guidance) system.push({ type: "text", text: guidance });
+  if(social)system.push({type:"text",text:socialWorkflow});
   if (ctx.direct) system.push({type:"text",text:directInstructions});
   const canSeeHere = here && guideForRole(ctx.role).some((g) => g.path === here.path);
   if (here && canSeeHere) {
@@ -290,24 +298,32 @@ export async function* streamHelpAnswer(
       max_tokens: creative || copyRequest ? 8192 : 4096,
       output_config: { effort: creative || copyRequest ? "medium" : "low" },
       system,
-      tools: tools.map((t) => t.def),
+      tools: [...tools.map((t) => t.def),...(social?[askTool]:[])],
       messages,
     });
 
-    let wroteText = false;
+    let wroteText = false, answer="";
     const previews = new Map<number, EmailStream>();
     for await (const event of stream) {
       if (hasStudio && event.type === "content_block_start" && event.content_block.type === "tool_use" && event.content_block.name === "studio") {
-        previews.set(event.index,new EmailStream());
+        previews.set(event.index,new EmailStream(!!social));
       }
       if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
         const reader = previews.get(event.index);
         if (reader) for (const design of reader.push(event.delta.partial_json)) {
-          yield {t:"studio-email",v:{step:"preview",design}};
+          // A terse follow-up can resolve to a social design only after Sage
+          // opens it. The actual draft type also activates the same viewer.
+          if(!social && socialSession && design.kind==="social"){
+            social=socialSession;
+            yield social.start();
+          }
+          if(social && design.kind==="social")yield* social.preview(design);
+          else yield {t:"studio-email",v:{step:"preview",design}};
         }
       }
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         wroteText = true;
+        if(social)answer+=event.delta.text;
         yield { t: "text", v: event.delta.text };
       }
     }
@@ -322,19 +338,51 @@ export async function* streamHelpAnswer(
       ctx.usage.tokens.cacheWrite1h = (ctx.usage.tokens.cacheWrite1h ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0);
       ctx.usage.tokens.cacheRead += u.cache_read_input_tokens ?? 0;
     }
-    if (response.stop_reason !== "tool_use") return;
+    if (response.stop_reason !== "tool_use") {
+      if(social)yield social.finish(response.stop_reason==="max_tokens",/\?\s*$/.test(answer.split("[[next:")[0]));
+      return;
+    }
 
     // Keep text from successive rounds apart in the one chat bubble.
     if (wroteText) yield { t: "text", v: "\n\n" };
+    const ask=response.content.find(b=>b.type==="tool_use" && b.name===askTool.name);
+    if(social && ask?.type==="tool_use"){
+      yield {t:"text",v:workQuestion(ask.input)};
+      yield work({kind:"end",result:"input"});
+      return;
+    }
 
     messages.push({ role: "assistant", content: response.content });
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of response.content) {
       if (block.type !== "tool_use") continue;
-      if (hasStudio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
+      const input=(block.input??{}) as Record<string,unknown>;
+      if(!social && socialSession && block.name==="studio" && (input.design as {kind?:string}|undefined)?.kind==="social"){
+        social=socialSession;
+        yield social.start();
+      }
+      if(social){
+        yield* social.before(block.name,input);
+        const issue=yield* social.check(block.name,input);
+        if(issue){
+          results.push({type:"tool_result",tool_use_id:block.id,is_error:true,content:issue+" Correct this before saving or ask for missing information."});
+          continue;
+        }
+      }
+      if (!social && hasStudio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
         yield {t:"studio-email",v:{step:"lookup"}};
       yield { t: "status", v: toolStatus(tools, block.name) };
-      const out = await runHelpTool(tools, block.name, (block.input ?? {}) as Record<string, unknown>, ctx);
+      const out = await runHelpTool(tools, block.name, input, ctx);
+      if(!social && socialSession && block.name==="studio" && input.action==="read" &&
+         (out.result as {design?:{kind?:string}}|null)?.design?.kind==="social"){
+        social=socialSession;
+        yield social.start();
+      }
+      if(social){
+        yield* social.after(block.name,input,out.result,out.action);
+        if(block.name==="find_images" && out.result && typeof out.result==="object" && "images" in out.result)
+          out.result={...out.result,note:"For the social draft choose a verified match yourself. Ask only when a required image cannot be identified."};
+      }
       if (ctx.usage) {
         // Keep a durable marker for settlement queries, including generated reports
         // and exports, so a whole financial conversation stays restricted in the team log.
@@ -350,6 +398,7 @@ export async function* streamHelpAnswer(
     messages.push({ role: "user", content: results });
   }
 
+  if(social)yield social.finish(true);
   yield { t: "text", v: "That took too many steps — try breaking it into smaller requests." };
 }
 

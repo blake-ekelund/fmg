@@ -120,6 +120,7 @@ export default function LiveEmail({channel="fmg:studio-email"}:{channel?:string}
     };
     const handle = (event:Event) => {
       const item=(event as CustomEvent<EmailProgress>).detail;
+      if(item.step==="reset"){clearTimeout(timer);timer=undefined;queue.length=0;show(undefined);return;}
       if(item.step==="start" || item.step==="lookup") void import("@/lib/studio/reactEmail").catch(()=>{});
       if(item.step==="start"){clearTimeout(timer);timer=undefined;queue.length=0;}
       queue.push(item);

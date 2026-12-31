@@ -20,6 +20,9 @@ import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
 import LiveEmail from "@/components/studio/EmailPreview";
 import type { EmailProgress } from "@/lib/studio/emailStream";
+import { socialRequest, updateWork, type WorkState, type WorkEvent } from "@/lib/assistant/work";
+import { WatchSageWork } from "@/components/sage/WatchSageWork";
+import { SocialWorkPreview } from "@/components/studio/SocialWorkPreview";
 
 /**
  * Sage, the floating assistant bottom-right on every internal page. Staff ask
@@ -67,6 +70,7 @@ function publishRequest(c: PublishConfirm): { url: string; method: "PATCH" | "PO
   };
 }
 type ChatMessage = {
+  work?: WorkState;
   role: "user" | "assistant";
   content: string;
   actions?: ChatAction[];
@@ -141,6 +145,7 @@ function when(iso: string): string {
 }
 
 type HelpEvent =
+  | WorkEvent
   | import("@/lib/studio/emailStream").EmailEvent
   | { t: "text"; v: string }
   | { t: "status"; v: string }
@@ -171,6 +176,9 @@ const forApi = (m: ChatMessage) => ({
 });
 
 const STORAGE_KEY = "fmg-help-chat";
+// Activity belongs only to the current view. Existing Chat history retains
+// the answer and its review/link, without duplicating a private live preview.
+const transcript=(messages:ChatMessage[])=>messages.map(m=>m.work?{...m,work:undefined}:m);
 const OPEN_EVENT = "fmg:open-help";
 
 /** Open Sage from anywhere (e.g. the /help page), optionally asking a question. */
@@ -272,6 +280,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   const historyUrl=direct?directHistory:"/api/help/conversations";
   const historyHeaders=async()=>({...await authHeader(),...(viewer?{"x-fmg-viewer":viewer}:{})});
   const suggestions = direct ? [
+    ...(canOpenPath(profile?.access??null,"/studio")?["Create a D2C social post for Natural Inspirations featuring Agave Pear."]:[]),
     ...(canProject ? ["Prepare five lifestyle images for Agave Pear hand wash, rewrite the description and create a review task for Brooke."] : []),
     "Summarize my open tasks and help me decide what to do first.",
     "What can you do across my FMG apps?",
@@ -301,6 +310,9 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     setPendingFiles([]);
   };
   const [busy, setBusy] = useState(false);
+  const [queued,queueEdit]=useState("");
+  const latestWork=messages.at(-1)?.work;
+  const canSteer=busy && !!latestWork && !latestWork.result && !queued;
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   // The saved conversation this chat belongs to (null until its first save).
@@ -400,7 +412,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           version.current=c.updated_at;
           conversationIdRef.current=c.id;
           setConversationId(c.id);
-          setMessages(c.messages);
+          setMessages(transcript(c.messages));
         }
       }catch{
         if(live)setError("Couldn’t open your last Sage chat. Check History before continuing.");
@@ -428,7 +440,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           } | null)
         : null;
       if (saved) {
-        setMessages(saved.messages ?? []);
+        setMessages(transcript(saved.messages ?? []));
         setConversationId(saved.conversationId ?? null);
         if (saved.chatKey && saved.messages?.length) chatKeyRef.current = saved.chatKey;
       }
@@ -441,7 +453,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     // Only write once this user's copy has been restored (never under another key).
     if (busy || !storageKey || restoredFor !== storageKey) return;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ messages: messages.slice(-60), conversationId, chatKey: chatKeyRef.current }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ messages: transcript(messages.slice(-60)), conversationId, chatKey: chatKeyRef.current }));
     } catch {
       /* ignore */
     }
@@ -472,7 +484,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       const res = await fetch(historyUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await historyHeaders()) },
-        body: JSON.stringify({ id: conversationIdRef.current, messages: all, ...(viewer?{version:version.current}:{}) }),
+        body: JSON.stringify({ id: conversationIdRef.current, messages: transcript(all), ...(viewer?{version:version.current}:{}) }),
       });
       const j = (await res.json().catch(() => null)) as { id?: string | null; updated_at?:string;error?:string } | null;
       if (res.ok && j?.id) {
@@ -510,7 +522,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       conversationIdRef.current = j.conversation.id;
       clearFiles();
       setConversationId(j.conversation.id);
-      setMessages(j.conversation.messages ?? []);
+      setMessages(transcript(j.conversation.messages ?? []));
       setError(null);
       setView("chat");
     } catch (e) {
@@ -646,12 +658,17 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   }
 
   async function send(text: string) {
+    if(canSteer && text.trim()){
+      queueEdit(text.trim());
+      setInput("");
+      return;
+    }
     const attaching = pendingFiles;
     const names = attaching.map((f) => f.name);
     const q = text.trim() || (names.length ? `Here's ${names.join(", ")}.` : "");
     if (!q || busy || working || restoring) return;
     if (canProject && !names.length && (projectCommand(q) ||
-      (suggestsProject(q) && /\b(generate|create|prepare|make|plan|draft|rewrite|build)\b/i.test(q) && !q.endsWith("?")))) {
+      (!socialRequest(q) && suggestsProject(q) && /\b(generate|create|prepare|make|plan|draft|rewrite|build)\b/i.test(q) && !q.endsWith("?")))) {
       setProject(q.replace(/^\s*(?:@sage[\s,:]*|\/project\s*)/i,""));
       return;
     }
@@ -668,7 +685,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     let reply = "";
     let usageId: string | undefined;
     const actions: ChatAction[] = [];
-    const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}) });
+    let current:WorkState|undefined;
+    const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}), ...(current?{work:current}:{}) });
     try {
       const res = await fetch("/api/help/assistant", {
         method: "POST",
@@ -703,7 +721,11 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           } catch {
             continue;
           }
-          if (ev.t === "studio-email") {
+          if(ev.t==="work"){
+            if(ev.v.kind==="start")progress({step:"reset"});
+            setStatus(null);
+            current=updateWork(current,ev.v);
+          } else if (ev.t === "studio-email") {
             progress(ev.v);
           } else if (ev.t === "text") {
             reply += ev.v;
@@ -746,13 +768,18 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
         }
         setMessages([...next, built()]);
       }
+      if(current && !current.result){
+        current=updateWork(current,{kind:"end",result:"failed"});
+        setMessages([...next,built()]);
+      }
       if (!reply.trim() && !actions.length) throw new Error("Sage didn't send a reply. Try again.");
-      if(viewer)await persist([...next,built()]);
+      if(viewer || current)await persist([...next,built()]);
       else void persist([...next, built()]);
       announceDone(true, Date.now() - startedAt);
     } catch (e) {
       // Keep anything Sage already made — the draft exists even if the reply broke off.
-      const kept: ChatMessage[] = reply || actions.length ? [...next, built()] : next;
+      if(current && !current.result)current=updateWork(current,{kind:"end",result:"failed"});
+      const kept: ChatMessage[] = reply || actions.length || current ? [...next, built()] : next;
       setMessages(kept);
       if (kept.length > next.length) await persist(kept);
       const msg = e instanceof Error ? e.message : "Something went wrong.";
@@ -831,6 +858,18 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   loadRef.current = loadConversation;
   removeRef.current = removeConversation;
   resetRef.current = reset;
+
+  // Run a requested edit against the completed proposal or saved revision,
+  // never race the in-flight write. A blocker returns it to the composer.
+  useEffect(()=>{
+    if(!queued || busy)return;
+    queueEdit("");
+    if(!latestWork || error || !["review","saved"].includes(latestWork.result??"")){
+      setInput(queued);
+      return;
+    }
+    void sendRef.current("Revise the social draft just prepared. "+queued);
+  },[busy,queued,latestWork,error]);
 
   // Ask the pending question once the fresh chat has rendered empty.
   useEffect(() => {
@@ -947,6 +986,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   /** Start a new conversation (the current one stays in History). */
   function reset() {
+    queueEdit("");
     if(viewer){version.current=null;setInput("");}
     clearFiles();
     setMessages([]);
@@ -984,7 +1024,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       const actions=[...(m.actions||[])];
       actions[j]={...a,review:{...a.review,state,result}};
       if(link)actions.push(link);
-      return {...m,actions};
+      return {...m,actions,...(m.work?.reviewId===a.review.id?{work:{...m.work,result:state}}:{})};
     });
     setMessages(out);
     await persist(out);
@@ -1035,7 +1075,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl"}>
+        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:max-h-[calc(100dvh-2.5rem)] sm:rounded-3xl "+(latestWork && view==="chat"?"sm:h-[840px] sm:w-[min(660px,calc(100vw-40px))]":"sm:h-[640px] sm:w-[440px]")}>
           <div className={"flex flex-wrap items-center justify-between gap-1 " + (direct ? "chat-heading glass-table-head" : "border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-3 py-3")}>
             <div className="flex items-center gap-2">
               {direct && <Back onClick={direct.back}/>}
@@ -1172,8 +1212,11 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                     </span>
                   ))}
                 </div>
-              ) : m.content || m.actions?.length ? (
-                <div key={i} className="flex flex-col items-start gap-2">
+              ) : m.content || m.actions?.length || m.work ? (
+                <div key={i} className="flex min-w-0 flex-col items-start gap-2">
+                  {m.work && <WatchSageWork run={m.work} active={i===messages.length-1} status={i===messages.length-1?status:null}>
+                    {m.work.preview?.app==="social" && <SocialWorkPreview design={m.work.preview.design}/>}
+                  </WatchSageWork>}
                   {m.content && (
                     <div
                       className={"max-w-[92%] space-y-1.5 rounded-2xl rounded-bl-sm px-3 py-2 text-sm text-ink [&_strong]:font-semibold " + (direct ? "chat-answer" : "bg-surface-muted")}
@@ -1268,7 +1311,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
             {/* Sage's progress, as a reply bubble under the user's ask: "Thinking…"
                 until words arrive, or what it's doing while a tool runs. */}
-            {busy && (status || waiting) && (
+            {busy && !latestWork && (status || waiting) && (
               <div className="flex justify-start" aria-live="polite">
                 <div className="flex items-center gap-2 rounded-2xl rounded-bl-sm bg-surface-muted px-3 py-2 text-sm text-ink-muted">
                   <Loader2 size={14} className="shrink-0 animate-spin" />
@@ -1289,6 +1332,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 <span className="truncate">Reading {reading}… this can take up to a minute.</span>
               </div>
             )}
+            {queued && <div className="mb-2 flex items-center gap-2 rounded-xl bg-brand-50 p-2 text-xs text-brand-900">
+              <span className="min-w-0 flex-1 truncate">Next edit · {queued}</span>
+              <button type="button" className="underline" onClick={()=>{setInput(queued);queueEdit("")}}>Undo</button>
+            </div>}
             {pendingFiles.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {pendingFiles.map((f) => (
@@ -1332,6 +1379,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               </button>
               <textarea
                 ref={inputRef}
+                disabled={!!queued}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -1341,15 +1389,15 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                   }
                 }}
                 rows={1}
-                placeholder={direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
+                placeholder={canSteer?"Queue an edit for this draft…":latestWork?.result==="input"?"Answer Sage to continue…":direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
                 aria-label={direct?"Message Sage privately":"Ask Sage"}
                 maxLength={direct?4000:undefined}
                 className={direct ? "chat-field glass-input min-w-0 max-h-28 flex-1 resize-none px-3 py-2 placeholder:text-ink-muted" : "min-w-0 max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"}
               />
               <button
                 onClick={() => send(input)}
-                disabled={blocked || !!reading || (!input.trim() && !pendingFiles.length)}
-                aria-label="Send"
+                disabled={(blocked && !canSteer) || !!reading || (!input.trim() && !pendingFiles.length)}
+                aria-label={canSteer?"Queue edit":"Send"}
                 className={direct ? "glass-btn glass-btn-primary chat-send shrink-0" : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"}
               >
                 <Send size={16} />

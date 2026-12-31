@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
+import { updateWork, watchSocial, type WorkState } from "@/lib/assistant/work";
+import { SocialWork } from "@/lib/studio/socialWork";
+import { referenceText } from "@/lib/assistant/brain";
+import type { HelpTool } from "@/lib/assistant/helpTools";
+
+const {stream,run,select}=vi.hoisted(()=>({stream:vi.fn(),run:vi.fn(),select:vi.fn()}));
+vi.mock("@anthropic-ai/sdk",()=>({default:class {messages={stream}}}));
+vi.mock("@/lib/supabaseServer",()=>({supabaseServer:{from:()=>({select})}}));
+vi.mock("@/lib/assistant/sageMemory",()=>({listConversations:async()=>({items:[]})}));
+vi.mock("@/lib/assistant/toolRules",()=>({withToolRules:async(t:HelpTool[])=>t}));
+vi.mock("@/lib/help",()=>({guideForPath:()=>null,guideForRole:()=>[],sitemapForRole:()=>""}));
+vi.mock("@/lib/assistant/helpTools",()=>({toolsForRole:()=>available,runHelpTool:run,toolStatus:()=>"Working"}));
+const available:HelpTool[]=["studio","find_images"].map(name=>({
+  def:{name,input_schema:{type:"object"}},page:"*",status:"",run:async()=>({result:{}})
+}));
+const call=(input:Record<string,unknown>,name="studio")=>({type:"tool_use",name,input,id:name});
+function round(...blocks:ReturnType<typeof call>[]){
+  return {
+    async *[Symbol.asyncIterator](){
+      for(const [index,content_block] of blocks.entries()){
+        yield {type:"content_block_start",index,content_block};
+        const raw=JSON.stringify(content_block.input);
+        for(let i=0;i<raw.length;i+=13)yield {type:"content_block_delta",index,delta:{type:"input_json_delta",partial_json:raw.slice(i,i+13)}};
+      }
+    },
+    finalMessage:async()=>({stop_reason:blocks.length?"tool_use":"end_turn",content:blocks})
+  };
+}
+const photo="https://test.invalid/storage/v1/object/public/media-kit/pear.jpg";
+const post={kind:"social",brand:"NI",name:"Sink",socialMode:"feed",brief:"PRIVATE BRIEF",
+  copy:"A quiet moment. #sink #pear #handwash",facebook:"A quiet moment by the kitchen sink.",
+  blocks:[{type:"slide",layout:"photo",image:photo,alt:"Bottle",origin:"original"}]};
+const write=call({action:"create",socialRule:"Skip exclamation marks.",socialEdit:"The opener uses a period.",design:post});
+const brief="Make me a new social media post for D2C for NI";
+async function collect(direct=true,content=brief){
+  const events:HelpEvent[]=[];
+  let state:WorkState|undefined;
+  for await(const e of streamHelpAnswer({role:"owner",userId:"user",direct,origin:"https://test.invalid",authorization:"secret"},
+    direct?"/chat":"/studio",[{role:"user",content}])){
+    events.push(e);
+    if(e.t==="work")state=updateWork(state,e.v);
+  }
+  return {events,state,updates:events.flatMap(e=>e.t==="work"?[e.v]:[])};
+}
+beforeEach(()=>{
+  vi.stubEnv("ANTHROPIC_API_KEY","fixture");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://test.invalid");
+  select.mockImplementation(()=>({not:()=>({abortSignal:async()=>({data:[]})})}));
+});
+afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks()});
+describe("Watch Sage Work",()=>{
+  it.each([true,false])("streams verified lookups, captions then slides, checks and the real outcome (direct %s)",async direct=>{
+    stream.mockReturnValueOnce(round(call({action:"products",brand:"NI"}),call({query:"pear"},"find_images")))
+      .mockReturnValueOnce(round(write)).mockReturnValueOnce(round());
+    const action=direct?{label:"Review",review:{id:"proposal",details:{design:post},expires:"later"}}:{label:"Open",href:"/studio/draft"};
+    run.mockResolvedValueOnce({result:{found:[{part:"102-00-07",name:"Agave Pear",url:photo,extra:"confidential"}]}})
+      .mockResolvedValueOnce({result:{images:[{url:photo,title:"Pear still life"}]}})
+      .mockResolvedValueOnce({result:{},action});
+    const {state,events,updates}=await collect(direct);
+    expect(events[0].t).toBe("work");
+    expect(state?.result).toBe(direct?"review":"saved");
+    expect(state?.steps.some(s=>s.rule==="Skip exclamation marks.")).toBe(true);
+    const frames=updates.flatMap(e=>e.kind==="preview"?[e.preview.design]:[]);
+    expect(frames[0].copy).toBe(post.copy);
+    expect(frames[0].blocks).toHaveLength(0);
+    expect(frames.at(-1)?.blocks).toHaveLength(1);
+    const json=JSON.stringify(updates);
+    expect(json).toContain("102-00-07");
+    expect(json).toContain("Pear still life");
+    expect(json).not.toMatch(/PRIVATE BRIEF|confidential|secret/);
+    expect(events.some(e=>e.t==="studio-email")).toBe(false);
+    expect(stream.mock.calls[0][0].tools.some((t:{name:string})=>t.name==="ask_for_input")).toBe(true);
+  });
+  it("stops the entire tool batch at a question even after a proposed write",async()=>{
+    stream.mockReturnValueOnce(round(write,call({question:"Which brand?",choices:["NI","Sassy"]},"ask_for_input")));
+    const {state,events}=await collect(true,"Create a social post");
+    expect(state?.result).toBe("input");
+    expect(run).not.toHaveBeenCalled();
+    expect(events).toContainEqual({t:"text",v:"Which brand?\n[[next: NI | Sassy]]"});
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(watchSocial([{role:"user",content:"Create a social post"},{role:"assistant",content:"Which brand?"},{role:"user",content:"NI"}])).toBe(true);
+  });
+  it("rechecks rejected copy before any write and shows the revision",async()=>{
+    stream.mockReturnValueOnce(round(call({action:"create",design:{...post,copy:"Buy now!"}})))
+      .mockReturnValueOnce(round(write)).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/draft"}});
+    const {state}=await collect(false);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][2].design.copy).toBe(post.copy);
+    expect(JSON.stringify(state)).toContain("Previous opening");
+    expect(state?.result).toBe("saved");
+  });
+  it("does not attribute a made-up quote or replaced defaults to the approved skill",()=>{
+    const session=new SocialWork();
+    referenceText([{topic:"ni-social",approved:"## Tone\nUse a question."}],undefined,
+      {Email:false,Blog:false,Social:true},[],session.observe);
+    const updates=[...session.check("studio",write.input)];
+    expect(JSON.stringify(updates)).toContain("approved guidance");
+    expect(JSON.stringify(updates)).not.toContain("Skip exclamation");
+  });
+  it("uses matching built-in guidance after a Brain outage and does not claim success on tool failure",async()=>{
+    select.mockImplementation(()=>{throw new Error("unavailable")});
+    stream.mockReturnValueOnce(round(write)).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{error:"internal error details"}});
+    const {state}=await collect();
+    expect(JSON.stringify(state)).toContain("Brain unavailable");
+    expect(JSON.stringify(state)).not.toContain("internal error details");
+    expect(state?.result).toBe("failed");
+  });
+  it("merges partial edits with the read version, removing private fields",()=>{
+    const session=new SocialWork();
+    const read={action:"read",id:"x"};
+    const original=[...session.after("studio",read,{design:post,id:"x"})];
+    const edited=[...session.check("studio",{action:"revise",id:"x",design:{copy:"Another day."}})];
+    expect(JSON.stringify([...original,...edited])).not.toContain("PRIVATE BRIEF");
+    expect(JSON.stringify(edited)).toContain(post.facebook);
+    expect(JSON.stringify(edited)).toContain("Another day.");
+  });
+  it("leaves email, explicit legacy and unrelated work alone",async()=>{
+    expect(watchSocial([{role:"user",content:brief},{role:"user",content:"Create a task for Brooke"}])).toBe(false);
+    for(const q of ["Create an email","Use the original social editor to make a post","What is Facebook?"]){
+      stream.mockReturnValueOnce(round());
+      expect((await collect(false,q)).updates).toHaveLength(0);
+    }
+  });
+  it("keeps the Sassy guide and evidence separate from NI and shows an actual check without a model quote",()=>{
+    const session=new SocialWork();
+    referenceText([],undefined,{Email:false,Blog:false,Social:true},[],session.observe);
+    const frames=[...session.check("studio",{action:"create",design:{...post,brand:"Sassy"}})];
+    const json=JSON.stringify(frames);
+    expect(json).toContain("Sassy+Co · Social");
+    expect(json).toContain("Keep the first Instagram line under 125 characters.");
+    expect(json).not.toContain("Natural Inspirations · Social");
+  });
+  it("starts on a confirmed social artifact even for a terse instruction",async()=>{
+    stream.mockReturnValueOnce(round(write)).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/draft"}});
+    const {state}=await collect(false,"Rework it please");
+    expect(state?.preview?.app).toBe("social");
+    expect(state?.result).toBe("saved");
+  });
+  it("leaves an incomplete confirmation in Chat and never treats a pending review as saved",()=>{
+    let state=updateWork(undefined,{kind:"start",title:"Social post"});
+    state=updateWork(state,{kind:"end",result:"review",reviewId:"pending"});
+    expect(updateWork(state,{kind:"end",result:"saved"})).toEqual(state);
+    expect(state?.result).toBe("review");
+  });
+  it("continues the same social request after an answer and drafts without a second start prompt",async()=>{
+    stream.mockReturnValueOnce(round(write)).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/draft"}});
+    const events:HelpEvent[]=[];
+    for await(const ev of streamHelpAnswer({role:"owner",userId:"fixture",origin:"https://test.invalid",authorization:""},
+      "/studio",[{role:"user",content:"Create a social post"},{role:"assistant",content:"Which brand?"},{role:"user",content:"NI"}]))events.push(ev);
+    expect(events[0].t).toBe("work");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(events.at(-1)).toMatchObject({t:"work",v:{kind:"end",result:"saved"}});
+  });
+});

@@ -1,0 +1,181 @@
+import type { LoadedGuide } from "@/lib/assistant/brain";
+import type { ToolAction } from "@/lib/assistant/helpTools";
+import { work, type WorkEvent, type WorkStep } from "@/lib/assistant/work";
+import { countHashtags } from "@/lib/social/types";
+import { parseDesign, reviewProblem, type Brand, type Design } from "./design";
+import { disclosure, socialPhotos, socialTips } from "./social";
+
+export const socialWorkflow=`WATCH SAGE WORK — social drafting
+On a request to create or revise, work now. Never ask to get started, to approve a plan, or for optional preferences. Don't treat questions, reviews or requests for ideas as permission to save.
+Use the user's brand (NI = Natural Inspirations, Sassy = Sassy+Co), D2C unless specified, a feed post for Instagram and Facebook unless specified. Reuse the brief across replies. If the user left the topic open choose a fitting verified product or a useful brand story. State important defaults briefly.
+Use Studio products and find_images for matching real FMG photos. Select the strongest verified match yourself for this reversible draft even when several match. Never guess a SKU, provenance or required offer. If a photo is optional and unavailable, use a designed text slide. If a required fact, brand, photo or decision is missing after lookup, use ask_for_input alone, with one specific question. On their answer resume the unfinished work. A paid image needs separate human confirmation in the image workflow. Do not offer to run it here.
+Use the matching Brain Social skill. Include socialRule and socialEdit on the studio call for a visible example of how the draft reflects it. These fields are public. Do not include hidden reasoning, private notes or raw tool data. Write kind, brand, name, socialMode, audience, copy, facebook before blocks. For an existing draft, read first and revise the latest version in place, preserving untouched content. Correct fixable validation issues yourself. On conflict stop and ask. A pending private proposal is not saved. For changes to it prepare one replacement proposal, preserving everything else. Never re-create a successful draft or automatically approve, generate paid media, schedule or publish.`;
+
+type Data=Record<string,unknown>;
+const row=(v:unknown):Data=>v && typeof v==="object"&&!Array.isArray(v)?v as Data:{};
+const list=(v:unknown)=>Array.isArray(v)?v.map(row):[];
+const short=(v:unknown,n=100)=>typeof v==="string"?v.replace(/\s+/g," ").trim().slice(0,n):"";
+const step=(key:string,label:string,detail="",status:WorkStep["status"]="done",rule?:string)=>
+  work({kind:"step",step:{key,label,detail,status,...(rule?{rule}:{})}});
+const isBrand=(s:unknown):s is Brand=>s==="NI" || s==="Sassy";
+const compact=(s:string)=>s.replace(/\s+/g," ").trim();
+const title=(s:Data)=>short(s.title||s.altText||s.name,70);
+const first=(s:string)=>s.split("\n")[0].trim();
+const matches=(n:number)=>n+" "+(n===1?"match":"matches");
+
+// One instance per turn. Keep lookup results, private briefs and raw errors
+// server-side. A loaded guide, a cited rule and an automatic check are distinct.
+export class SocialWork {
+  private guides=new Map<string,LoadedGuide>();
+  private sources=new Map<string,string>();
+  private versions=new Map<string,Design>();
+  private last?:Design;
+  private brand?:Brand;
+  private serial=0;
+  private attempt=0;
+  private saved=false;
+  private pending?:string;
+  private failed=false;
+  private shown="";
+  private seenRule="";
+  observe=(g:LoadedGuide)=>{if(g.id.endsWith("-social"))this.guides.set(g.id,g)};
+
+  start(){return work({kind:"start",title:"Social post"})}
+  private *skill(brand:Brand):Generator<WorkEvent>{
+    if(this.brand===brand)return;
+    this.brand=brand;
+    const guide=this.guides.get(brand.toLowerCase()+"-social");
+    if(!guide)return;
+    const fallback=guide.source==="fallback";
+    yield step("skill",guide.title,fallback?"Brain unavailable. Using the built-in guide.":
+      guide.source==="approved"?"Loaded from Brain with approved guidance.":"Loaded the built-in Brain skill.",fallback?"attention":"done");
+  }
+  *loaded(prompt:string):Generator<WorkEvent>{
+    const ni=/\b(ni|natural inspirations)\b/i.test(prompt),sassy=/\bsassy\b/i.test(prompt);
+    if(ni!==sassy)yield* this.skill(ni?"NI":"Sassy");
+    else if(this.guides.size)yield step("guides","Social skills loaded","Waiting for the draft’s brand.");
+  }
+  *preview(d:Design):Generator<WorkEvent>{
+    if(d.kind!=="social")return;
+    yield* this.skill(d.brand);
+    const design={...d,brief:""};
+    const key=JSON.stringify(design);
+    if(this.shown===key)return;
+    this.shown=key;
+    yield work({kind:"preview",preview:{app:"social",design}});
+  }
+  *before(name:string,input:Data):Generator<WorkEvent>{
+    this.serial++;
+    const action=input.action;
+    if(name==="studio" && isBrand(input.brand))yield* this.skill(input.brand);
+    const label=name==="find_images"?"Searching the Image Library":name!=="studio"?"":action==="products"?
+      "Checking the catalog":action==="read"?"Opening the design":action==="list"?"Finding Studio drafts":"";
+    if(label)yield step("lookup"+this.serial,label,"","running");
+  }
+  *check(name:string,input:Data):Generator<WorkEvent,string>{
+    if(name!=="studio" || !["create","revise"].includes(String(input.action)))return "";
+    const change=row(input.design);
+    const original=input.action==="revise"?this.versions.get(String(input.id)) : undefined;
+    if((original?.kind??change.kind)!=="social")return "";
+    const id=String(++this.attempt);
+    this.failed=true;
+    let draft:Design;
+    try{
+      draft=parseDesign({...original,...change,...(!original && change.socialMode===undefined?{socialMode:"feed"}:{})});
+    }catch{
+      yield step("check"+id,"Draft needs a correction","Checking the slide fields and FMG image links.","attention");
+      return "Invalid social design. Check the full Studio schema, including slide text length, public FMG photos and captions. Read before revising.";
+    }
+    yield* this.preview(draft);
+    const guide=this.guides.get(draft.brand.toLowerCase()+"-social");
+    const limit="Keep the first Instagram line under 125 characters.";
+    const hasLimit=guide?.text.includes(limit) && first(draft.copy).length<125;
+    const cited=short(input.socialRule,220);
+    const valid=cited.length>=10 && guide && compact(guide.text).includes(cited) && short(input.socialEdit,230);
+    const quote=valid?cited:hasLimit?limit:"";
+    const edit=valid|| (hasLimit?"The opening line uses "+first(draft.copy).length+" characters.":"");
+    if(guide && quote.length>=10 && compact(guide.text).includes(quote) && edit && quote+edit!==this.seenRule){
+      this.seenRule=quote+edit;
+      yield step("rule"+id,"Sage’s edit · "+guide.title,edit,"done",quote);
+    }
+    const photos=socialPhotos(draft);
+    const matched=photos.map(b=>this.sources.get(b.image)).filter(Boolean);
+    if(photos.length)yield step("photo"+id,disclosure(draft),[...new Set(matched)].slice(0,3).join(" · ")||
+      "Check the label and framing against the original.");
+    const previous=this.last??original;
+    if(previous && previous.brand===draft.brand){
+      const changed=[previous.copy!==draft.copy?"Instagram":"",previous.facebook!==draft.facebook?"Facebook":"",
+        JSON.stringify(previous.blocks)!==JSON.stringify(draft.blocks)?"slides":""].filter(Boolean);
+      if(changed.length)yield step("revision"+id,"Changed "+changed.join(" · "),
+        first(previous.copy)!==first(draft.copy)?"Previous opening — “"+short(first(previous.copy),125)+"”":"Updated the draft.");
+    }
+    this.last=draft;
+    const issue=!draft.socialMode?"Choose feed or reel and supply distinct captions.":reviewProblem(draft);
+    if(issue){
+      yield step("check"+id,"Studio flagged a problem",issue,"attention");
+      return issue;
+    }
+    const tips=socialTips(draft);
+    const extra=draft.brand==="NI" && guide?.text.includes("Skip exclamation marks.") && /!/.test(draft.copy+(draft.facebook??""));
+    if(extra)tips.unshift("Remove exclamation marks from the Natural Inspirations captions.");
+    const metrics="Instagram opening · "+first(draft.copy).length+" characters · "+countHashtags(draft.copy)+" hashtags. Separate Facebook copy.";
+    yield step("check"+id,"Caption and slide checks",metrics);
+    if(tips.length)yield step("tips"+id,"Review notes",tips.join(" "),"attention");
+    if(extra)return tips[0];
+    yield step("write"+id,"Preparing the Studio draft","","running");
+    return "";
+  }
+  private track(v:Data,label:string){
+    if(typeof v.url==="string" && label)this.sources.set(v.url,label);
+  }
+  *after(name:string,input:Data,result:unknown,action?:ToolAction):Generator<WorkEvent>{
+    const r=row(result), key="lookup"+this.serial;
+    if(name==="find_images" || (name==="studio" && ["read","list","products"].includes(String(input.action)))){
+      if(r.error){yield step(key,"Lookup unsuccessful","Sage can try another source.","attention");return}
+      if(name==="find_images"){
+        const images=list(r.images);
+        for(const image of images)this.track(image,title(image));
+        yield step(key,"Image Library · "+matches(images.length),images.slice(0,3).map(title).filter(Boolean).join(" · ")||"No named matches.");
+      }else if(input.action==="products"){
+        const products=list(r.found);
+        const labels=products.map(p=>{
+          const label=[short(p.part),short(p.name,60)].filter(Boolean).join(" · ");
+          this.track(p,label);
+          for(const image of list(p.additional))this.track(image,title(image)||label);
+          return label;
+        });
+        yield step(key,"Catalog · "+matches(products.length),labels.join(" / ")||"No confirmed products.");
+      }else if(input.action==="read"){
+        const d=row(r.design);
+        if(d.kind==="social"){
+          try{
+            const design=parseDesign(d);
+            this.versions.set(String(r.id??input.id),design);
+            yield* this.preview(design);
+          }catch{/* Invalid saved content is never previewed. */}
+        }
+        yield step(key,"Opened Studio draft",short(d.name));
+      }else yield step(key,"Studio drafts found",list(result).map(title).slice(0,3).join(" · "));
+    }
+    if(name!=="studio" || !["create","revise"].includes(String(input.action)) ||
+      (row(input.design).kind!=="social" && !this.versions.has(String(input.id))))return;
+    const id="write"+this.attempt;
+    if(action && "review" in action){
+      this.pending=action.review.id;
+      this.failed=false;
+      yield step(id,"Private proposal ready","Review in Chat before saving to the shared Studio.");
+    }else if(action && "href" in action && action.href.startsWith("/studio/")){
+      this.saved=true;
+      this.failed=false;
+      yield step(id,"Saved in Studio","Editable draft · Nothing published.");
+    }else{
+      this.failed=true;
+      yield step(id,"Save not confirmed","Check the draft before trying again.","failed");
+    }
+  }
+  finish(failed=false,question=false){
+    const result=failed?"failed":this.failed?(question?"input":"failed"):
+      this.pending?"review":this.saved?"saved":question?"input":"finished";
+    return work({kind:"end",result,reviewId:this.pending});
+  }
+}

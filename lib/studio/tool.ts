@@ -24,7 +24,7 @@ const schema = {
     niCampaign:{type:"string",enum:campaigns,description:"NI email playbook and editorial theme. Include on new NI emails and rebuilds."},
     sassyCampaign:{type:"string",enum:sassyCampaigns,description:"Sassy+Co playbook. Include on new Sassy emails and rebuilds."},
     alternates:{type:"array",items:string,maxItems:2,description:"Two alternate subjects or article titles"},
-    audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email or blog audience" },
+    audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email, blog or social audience" },
     facebook:{type:"string",description:"Distinct Facebook message. copy holds the full Instagram caption."},
     socialMode:{type:"string",enum:["feed","reel"]},
     article:{type:"object",description:"Studio blog details. checks and source notes stay private.",properties:{
@@ -61,6 +61,8 @@ export const studioTool: HelpTool = {
         topics:{type:"array",items:{type:"string",enum:Object.keys(reading)},minItems:1,maxItems:3},
         products: {type:"array", items:string, minItems:1, maxItems:5},
         audience: {type:"string",enum:["d2c","wholesale","both"]},
+        socialRule:{type:"string",description:"For social, quote a short exact excerpt from the applicable brand’s Social skill. No other source."},
+        socialEdit:{type:"string",description:"One short, public description of a visible creative choice in the draft illustrating that rule. No internal notes."},
         project_id: {type:"string",description:"For create only, link the new draft to this verified shared FMG project."},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
         design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },

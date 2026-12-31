@@ -1,6 +1,7 @@
 import { object, parseDesign, type Design } from "./design";
 
 export type EmailProgress =
+  | { step:"reset" }
   | { step:"start" }
   | { step:"lookup" }
   | { step:"preview"; design:Design }
@@ -14,6 +15,7 @@ export type EmailEvent = {t:"studio-email"; v:EmailProgress};
 // block boundaries, then re-parse through the same allowlist as a real draft.
 // Nothing in this reader writes to the database or exposes raw tool input.
 export class EmailStream {
+  constructor(private readonly earlySocial=false){}
   private input = "";
   private depth = 0;
   private quoted = false;
@@ -36,6 +38,21 @@ export class EmailStream {
       if (ch === '"') { this.quoted = true; continue; }
       if (ch === "{" || ch === "[") this.depth++;
       if (ch === "}" || ch === "]") this.depth--;
+      // Social captions can finish well before the first slide. Re-use the
+      // same allowlisted parser and never surface a partial string or brief.
+      if(this.earlySocial && this.depth===2 && ch==="," && this.count<0 && this.attempts<55){
+        try{
+          this.attempts++;
+          const partial=object(JSON.parse(this.input.slice(0,-1)+"}}"));
+          if(!["create","revise"].includes(String(partial.action)))continue;
+          const d=object(partial.design);
+          if(d.kind!=="social" || !d.socialMode || !d.copy || d.blocks)continue;
+          const design=parseDesign({...d,name:d.name||"Social draft",brief:"",blocks:[]});
+          const snapshot=JSON.stringify(design);
+          if(snapshot!==this.lastFrame){frames.push(design);this.lastFrame=snapshot}
+        }catch{/* Incomplete or invalid. */}
+        continue;
+      }
       const part = this.depth === 3 && (ch === "}" || ch === "[");
       if (!part && !(this.depth === 0 && ch === "}")) continue;
       if (++this.attempts > 70) break;

@@ -120,6 +120,9 @@ function Home() {
           </select>
           <button type="submit" className="glass-btn glass-btn-primary" disabled={!brief.trim()}>Create with Sage <ArrowRight size={16} aria-hidden /></button>
         </div>
+        {kind==="social" && <p className="mt-2 px-1 text-xs text-ink-muted">
+          <strong>Watch Sage Work</strong> opens automatically with live captions, slides and skill checks.
+        </p>}
       </form>
     </FragranceHero>
     <div className={s.row}><h2>Start from scratch</h2><span className={s.muted}>{brands[brand]}</span></div>

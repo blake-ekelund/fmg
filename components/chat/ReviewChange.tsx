@@ -17,7 +17,7 @@ export default function ReviewChange({label,review,disabled,working,choose}:{
 }){
   return <section className="w-full max-w-lg space-y-2 rounded-xl border border-line bg-surface p-3 text-sm">
     <strong className="text-brand-900">{label}</strong>
-    <details open={!review.state}>
+    <details open={!review.state && (review.details.design as {kind?:string}|undefined)?.kind!=="social"}>
       <summary className="cursor-pointer text-xs text-ink-muted">Review details</summary>
       <div className="my-2 max-h-56 overflow-y-auto rounded-lg bg-brand-50 p-3"><Value value={review.details}/></div>
     </details>
