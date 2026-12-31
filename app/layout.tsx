@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import "./workspace.css";
 import clsx from "clsx";
 import { Analytics } from "@vercel/analytics/next"
 

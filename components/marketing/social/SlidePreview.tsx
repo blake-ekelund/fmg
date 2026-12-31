@@ -29,7 +29,7 @@ export default function SlidePreview({
 }) {
   const scale = width / SLIDE_W;
   return (
-    <div style={{ width, height: SLIDE_H * scale, overflow: "hidden", position: "relative", flexShrink: 0 }}>
+    <div data-fmg-preview="" style={{ width, height: SLIDE_H * scale, overflow: "hidden", position: "relative", flexShrink: 0 }}>
       <div style={{ width: SLIDE_W, height: SLIDE_H, transform: `scale(${scale})`, transformOrigin: "top left", position: "absolute" }}>
         {isCanvas(slide) ? (
           <CanvasView slide={slide} index={index} total={total} textureSrc={textureUrl} />

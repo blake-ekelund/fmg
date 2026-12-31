@@ -259,6 +259,7 @@ export default function CanvasStage(p: Props) {
   return (
     <div
       ref={stageRef}
+      data-fmg-preview=""
       className="relative select-none"
       style={{ width: p.width, height: H * scale, touchAction: "none" }}
       onPointerDown={() => {

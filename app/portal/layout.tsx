@@ -27,7 +27,7 @@ import { useUser } from "@/components/UserContext";
 import { getDefaultRoute } from "@/components/navConfig";
 import Logo, { LogoMark } from "@/components/ui/Logo";
 import AssistantWidget from "@/components/portal/AssistantWidget";
-import FragranceTheme from "@/components/FragranceTheme";
+import FragranceTheme, { FragranceTrim } from "@/components/FragranceTheme";
 import PortalTopBar from "@/components/portal/PortalTopBar";
 
 /** Where the sidebar's collapsed state is remembered, per browser. */
@@ -232,6 +232,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
       {/* Phones: one bar with the brand and a menu button. */}
       <header className="glass sticky top-0 z-20 border-b border-white/70 md:hidden">
+        <FragranceTrim />
         <div className="flex h-16 items-center gap-4 px-4">
           <Link href={tabHref("/portal")} className="flex shrink-0 items-center gap-3">
             <LogoMark size={36} className="rounded-[10px]" />
@@ -298,7 +299,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         </div>
       )}
 
-      <main className="w-full flex-1 px-4 py-6 md:px-8 md:py-8">
+      <main data-fmg-app="" className="w-full flex-1 px-4 py-6 md:px-8 md:py-8">
         {/* Keyed on the route: each page fades and rises in (.page-enter). */}
         <div key={pathname} className="page-enter w-full">{children}</div>
       </main>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { FragranceTrim } from "@/components/FragranceTheme";
 import { Bell, HelpCircle, LogOut, Mail, MessageSquare, Sparkles, type PortalIcon } from "@/components/portal/icons";
 import { portalGet, portalHref, type PortalSummary } from "@/components/portal/api";
 
@@ -107,6 +108,7 @@ export default function PortalTopBar({
 
   return (
     <header className="glass sticky top-0 z-30 hidden h-18 items-center justify-between gap-6 border-b border-brand-900/10 px-8 md:flex">
+      <FragranceTrim />
       <div className="flex min-w-0 items-center gap-3">
         <span className="text-[12px] font-semibold uppercase tracking-[0.2em] text-ink-muted">Rep Portal</span>
         {previewAgency && (

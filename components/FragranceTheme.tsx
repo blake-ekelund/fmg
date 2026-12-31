@@ -3,6 +3,13 @@
 import { useEffect } from "react";
 import { useUser } from "@/components/UserContext";
 import { useFragrance } from "@/components/dashboard/DashboardHero";
+import FragranceArt from "@/components/dashboard/FragranceArt";
+
+/** The dashboard's own illustration, confined to the edge of the app bar. */
+export function FragranceTrim() {
+  const { hue } = useFragrance();
+  return <span className="fragrance-trim" aria-hidden="true"><FragranceArt hue={hue} /></span>;
+}
 
 /**
  * Carries the fragrance out to the whole shell: the backdrop behind the glass,

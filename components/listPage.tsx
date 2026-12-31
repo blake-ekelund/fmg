@@ -17,16 +17,13 @@ import { FilterIcon } from "@/components/ui/filterIcon";
 /** Page wrapper padding/spacing — same as /products. */
 export const listPageCls = "space-y-3 px-4 py-4 md:px-8 md:py-5";
 
-export const selectCls =
-  "shrink-0 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300";
+export const selectCls = "glass-input max-w-full px-3 font-medium";
 
 /** Small secondary toolbar button (Sync, Export…). */
-export const toolbarBtnCls =
-  "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50";
+export const toolbarBtnCls = "glass-btn shrink-0";
 
 /** Primary toolbar button (New …), pushed to the right of the toolbar. */
-export const primaryBtnCls =
-  "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-gray-800 disabled:opacity-50";
+export const primaryBtnCls = "glass-btn glass-btn-primary shrink-0";
 
 /**
  * Segmented control for switching a page between views. A `count` shows a
@@ -44,7 +41,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex shrink-0 rounded-lg border border-gray-200 bg-gray-50 p-0.5">
+    <div role="tablist" aria-label={label} className="glass-seg max-w-full overflow-x-auto">
       {options.map((o) => {
         const on = value === o.key;
         return (
@@ -54,10 +51,7 @@ export function Segmented<T extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.key)}
-            className={clsx(
-              "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition",
-              on ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800",
-            )}
+            className="glass-btn"
           >
             {o.label}
             {o.count ? (
@@ -86,13 +80,13 @@ export function SearchBox({
 }) {
   return (
     <div className="relative min-w-[200px] max-w-[420px] flex-1">
-      <Search size={13} className={clsx("pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 transition-colors", value ? "text-sky-600" : "text-gray-400")} />
+      <Search size={15} className={clsx("pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 transition-colors", value ? "text-brand-700" : "text-ink-muted")} />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-7 text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-300"
+        className="glass-input w-full pl-9 pr-8 placeholder:text-ink-muted"
       />
       {value ? (
         <button
@@ -148,7 +142,7 @@ export function FilterSelect({
 export function TableHead({ cols }: { cols: { label: string; className?: string }[] }) {
   return (
     <thead>
-      <tr className="border-b border-gray-100 text-left text-[10px] uppercase tracking-wider text-gray-400">
+      <tr className="glass-table-head text-left text-[10px] uppercase tracking-wider text-ink-muted">
         {cols.map((c, i) => (
           <th key={i} className={clsx("px-3 py-2 font-medium", c.className)}>
             {c.label}
@@ -206,7 +200,7 @@ export function TableMessage({
       <tr>
         <td colSpan={cols}>
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-            <div className="mb-3 rounded-full bg-gray-100 p-3 text-gray-400">{icon}</div>
+            <div className="mb-3 rounded-2xl bg-brand-100 p-3 text-brand-700">{icon}</div>
             <p className="text-sm font-medium text-gray-900">{title}</p>
             {children ? <div className="mt-1 max-w-md text-sm text-gray-500">{children}</div> : null}
           </div>

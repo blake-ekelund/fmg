@@ -62,7 +62,7 @@ export default function StorefrontPreview({
 
   if (brand === "NI") {
     return (
-      <article className="mx-auto max-w-3xl px-6 py-12">
+      <article data-fmg-preview="" className="mx-auto max-w-3xl px-6 py-12">
         {tags[0] ? (
           <span className="block text-xs font-medium uppercase tracking-[0.3em] text-[#A8895A]">
             {tags[0]}
@@ -82,7 +82,7 @@ export default function StorefrontPreview({
   }
 
   return (
-    <article className="mx-auto max-w-3xl px-6 py-12">
+    <article data-fmg-preview="" className="mx-auto max-w-3xl px-6 py-12">
       <time className="block text-[11px] uppercase tracking-[0.25em] text-[#1a1a1a]/45">{dateLabel}</time>
       <h1 className="mt-2 text-balance text-4xl font-black uppercase leading-[0.95] tracking-tight text-[#1a1a1a] md:text-5xl">
         {title || "Untitled post"}

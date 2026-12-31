@@ -16,6 +16,7 @@ import SupportInboxButton from "./SupportInboxButton";
 import { useUser } from "./UserContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { usePageMetaValue } from "./PageMeta";
+import { FragranceTrim } from "./FragranceTheme";
 
 const BRAND_OPTIONS: { value: BrandFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -45,6 +46,7 @@ export function useNavTitle(): string {
 }
 
 export default function TopBar() {
+  const pathname = usePathname();
   const { brand, setBrand } = useBrand();
   const navTitle = useNavTitle();
   const meta = usePageMetaValue();
@@ -66,6 +68,7 @@ export default function TopBar() {
   return (
     <>
       <header className="sticky top-0 z-30 hidden md:flex items-center justify-between h-18 px-8 glass border-b border-brand-900/10">
+        {pathname !== "/dashboard" && pathname !== "/chat" && <FragranceTrim />}
         {/* Left: page title + one-sentence description (from <PageMeta>) */}
         <div className="min-w-0 flex-1 pr-6">
           <h1 className="truncate text-[17px] font-semibold leading-tight text-ink tracking-tight">

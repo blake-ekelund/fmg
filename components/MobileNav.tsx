@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { FragranceTrim } from "./FragranceTheme";
 import { useRouter, usePathname } from "next/navigation";
 import {
   Menu,
@@ -155,13 +156,14 @@ export default function MobileNav({ payments }: { payments: boolean }) {
   return (
     <div className="md:hidden">
       {/* Top bar */}
-      <div className="fixed top-0 inset-x-0 z-50 h-16 px-5 bg-brand-900 flex items-center justify-between">
+      <div className="glass fmg-mobile-bar fixed top-0 inset-x-0 z-50 h-16 px-4 flex items-center justify-between gap-2 border-b border-brand-900/10">
+        <FragranceTrim />
         <div className="flex min-w-0 items-center gap-3">
-          <Logo inverse size={28} />
+          <Logo markOnly size={30} />
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold leading-tight text-white">{title}</div>
+            <div className="fmg-mobile-title truncate leading-tight text-ink">{title}</div>
             {meta.description && (
-              <div className="truncate text-[11px] leading-snug text-white/60">{meta.description}</div>
+              <div className="truncate text-[11px] leading-snug text-ink-muted">{meta.description}</div>
             )}
           </div>
         </div>
@@ -170,7 +172,7 @@ export default function MobileNav({ payments }: { payments: boolean }) {
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
           onClick={toggleMenu}
-          className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition"
+          className="glass-btn glass-btn-icon shrink-0"
         >
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
@@ -178,7 +180,7 @@ export default function MobileNav({ payments }: { payments: boolean }) {
 
       {/* Overlay menu */}
       {open && (
-        <div className="fixed inset-0 top-16 z-40 bg-brand-900 overflow-y-auto overscroll-contain">
+        <div className="fmg-mobile-menu fixed inset-0 top-16 z-40 bg-brand-900 overflow-y-auto overscroll-contain">
           <nav className="px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
             {/* Brand: the same site-wide All / NI / Sassy switch as the desktop
                 top bar, which phones don't show. Stays on the current page. */}

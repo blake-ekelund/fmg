@@ -45,14 +45,36 @@ const onPickedChange = (changed: () => void) => {
     window.removeEventListener("storage", changed);
   };
 };
-const never = () => () => {};
+// Keep a workspace left open overnight in sync, even if the device slept
+// through local midnight. Advance by a calendar day so DST stays correct.
+function onDayChange(changed: () => void) {
+  let timer: number;
+  function schedule() {
+    window.clearTimeout(timer);
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    timer = window.setTimeout(refresh, next.getTime() - now.getTime() + 100);
+  }
+  function refresh() {
+    changed();
+    schedule();
+  }
+  schedule();
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("pageshow", refresh);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("pageshow", refresh);
+  };
+}
 
 /** The fragrance in use, and how to pick another (null = back to the day's). */
 export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: string | null) => void } {
   // Both come from the browser, which the server can't know: it renders the
   // first fragrance and the browser corrects it on arrival.
   const picked = useSyncExternalStore(onPickedChange, readPicked, () => null);
-  const day = useSyncExternalStore(never, () => new Date().getDay() % HUES.length, () => 0);
+  const day = useSyncExternalStore(onDayChange, () => new Date().getDay() % HUES.length, () => 0);
   const pick = (name: string | null) => {
     try {
       if (name) window.localStorage.setItem(STORE, name);
