@@ -8,6 +8,9 @@ import PageMeta from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { chatFetch, useTeamChat } from "@/components/chat/TeamChatProvider";
 import RoomChat from "@/components/chat/RoomChat";
+import { ChatCatalog } from "@/components/chat/ChatProducts";
+import MyStatus from "@/components/chat/MyStatus";
+import { statusDetail,statusOf } from "@/lib/chat";
 import SupportChat, { supportStatus, useTickets } from "@/components/chat/SupportChat";
 import { Avatar, Back, errorText, field, primary, secondary } from "@/components/chat/ui";
 import { directPeer, nameOf, roomTitle, ticketName, type Inbox, type Room } from "@/lib/chat";
@@ -53,7 +56,7 @@ function NewRoom({ kind, inbox, open, back }: {
         {inbox.people.filter(p => p.id !== inbox.me).map(p => <label key={p.id} className={row}>
           <input type="checkbox" className="size-4" checked={members.includes(p.id)}
             onChange={e => setMembers(e.target.checked ? [...members, p.id] : members.filter(id => id !== p.id))} />
-          <Avatar name={p.name} online={p.online} /> {p.name}
+          <Avatar name={p.name} status={statusOf(p)} /> {p.name}
         </label>)}
       </fieldset>}
       {error && <div role="alert" className="text-sm text-critical">{error}</div>}
@@ -76,7 +79,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
   const ticket = selected?.type === "ticket" ? tickets?.find(t => t.id === selected.id) : undefined;
   const matches = (s: string) => s.toLowerCase().includes(search.toLowerCase().trim());
   const people = inbox.people.filter(p => p.id !== inbox.me);
-  const online = people.filter(p => p.online).length;
+  const online = people.filter(p => statusOf(p)==="Online").length;
   const rows = inbox.rooms.filter(r => matches(roomTitle(r, inbox) + " " + r.description));
   const activeTickets = tickets?.filter(t => matches([t.name,t.subject,t.store,supportStatus(t)].join(" ")));
   const open = (id: string) => { select({type:"room",id}); setSearch(""); void refresh(); };
@@ -148,11 +151,17 @@ function Workspace({ inbox }: {inbox: Inbox}) {
             const dm = inbox.rooms.find(r => r.kind === "direct" && directPeer(r, inbox.me) === p.id);
             return <button key={p.id} disabled={starting} className={clsx(row, dm && dm.id === room?.id && highlight)}
               onClick={() => direct(p.id)}>
-              <Avatar name={p.name} online={p.online}/><span className="min-w-0 flex-1 truncate">{p.name}</span>
-              {dm?.unread ? <span className={counter}>{dm.unread}</span> : <span className="text-xs text-ink-muted">{p.online ? "Online" : "Offline"}</span>}
+              <Avatar name={p.name} status={statusOf(p)}/><span className="min-w-0 flex-1" title={statusDetail(p)}>
+                <span className="block truncate">{p.name}</span>
+                {(p.note || p.returnOn) && <span className="block truncate text-xs text-ink-muted">{statusDetail(p)}</span>}</span>
+              {dm?.unread ? <span className={counter}>{dm.unread}</span> : !p.note && !p.returnOn && <span className="text-xs text-ink-muted">{statusOf(p)}</span>}
             </button>;
           })}
           {search && !people.some(p => matches(p.name)) && <p className="px-2 text-xs text-ink-muted">No matching teammates</p>}
+        </section>
+        <section className="space-y-2 border-t border-line pt-3">
+          <h2 className={subheading+" px-2"}>How you appear to the team</h2>
+          <MyStatus me={inbox.people.find(p=>p.id===inbox.me)}/>
         </section>
       </aside>
       <section className={clsx("min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:flex",selected ? "flex" : "hidden")}>
@@ -184,5 +193,5 @@ export default function ChatPage() {
   if (!inbox) return <div className="p-6 text-sm text-ink-muted" role="status">
     {offline ? <button className={secondary} onClick={() => void refresh()}>Chat is unavailable · Retry</button> : "Opening team chat…"}
   </div>;
-  return <Workspace key={inbox.me} inbox={inbox} />;
+  return <ChatCatalog key={inbox.me}><Workspace inbox={inbox} /></ChatCatalog>;
 }

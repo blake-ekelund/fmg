@@ -6,9 +6,15 @@ import { CheckCheck, ExternalLink, LockKeyhole, Send, StickyNote } from "lucide-
 import { onSupportPing } from "@/lib/supportRealtime";
 import { ticketName, timeOf, type Ticket } from "@/lib/chat";
 import { chatFetch } from "./TeamChatProvider";
+import { useChatTools } from "./useChatTools";
+import { Attachments,useAttachments } from "./Attachments";
+import { ProductMessage } from "./ChatProducts";
+import MessageActions from "./MessageActions";
+import type { ChatFile,Reaction } from "@/lib/chatFiles";
 import { Back, Body, errorText, field, primary, secondary } from "./ui";
 
 type Entry = {
+  author_id?:string; team_files?:ChatFile[]; reactions?:Reaction[]; team_edited_at?:string;
   id: string; created_at: string; author_name?: string; content: string;
   role: "note" | "agent" | "assistant" | "system" | "user";
   attachments?: { url: string | null; name?: string }[];
@@ -63,6 +69,13 @@ export default function SupportChat({ ticket, back, reload }: {
   const version = useRef(0);
   const draft = drafts[mode];
   const note = mode === "note";
+  const requestId=useRef<string | null>(null);
+  function editNote(value:string) {
+    requestId.current=null;
+    setDrafts(old=>({...old,note:value}));
+  }
+  const tools=useChatTools(drafts.note,editNote,busy,ticket.id);
+  const files=useAttachments({ticket:ticket.id},busy,()=>{requestId.current=null;},note && !confirm && !closed);
 
   const load = useCallback(async () => {
     if (document.hidden) return;
@@ -88,10 +101,14 @@ export default function SupportChat({ ticket, back, reload }: {
 
   async function submit(action: "note" | "reply" | "close") {
     if (busy || closed || (action !== "note" && action !== confirm)) return;
+    if (action==="note" && tools.label) {tools.run();return;}
     setBusy(true); setError("");
     try {
+      if (action==="note") requestId.current??=crypto.randomUUID();
+      const attachmentData=action==="note" ? {requestId:requestId.current,files:await files.upload(requestId.current!)} : {};
       await chatFetch(url, action === "close" ? { teamView: true, action: "status", status: "closed" }
-        : { teamView: true, action, text: drafts[action].trim() });
+        : { teamView: true, action, text: drafts[action].trim(),...attachmentData });
+      if (action==="note") {files.clear();requestId.current=null;}
       setConfirm(null);
       if (action === "close") { setClosed(true); await reload(); back(); return; }
       setDrafts(d => ({ ...d, [action]: "" })); setMode("note"); follow.current = true;
@@ -116,7 +133,7 @@ export default function SupportChat({ ticket, back, reload }: {
       </button>
       </div>
     </header>
-    <div ref={feed} onScroll={e => { const el=e.currentTarget; follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<70; }}
+    <div ref={feed} {...files.drag} onScroll={e => { const el=e.currentTarget; follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<70; }}
       className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Ticket messages">
       {!loaded && !failed && <p>Loading ticket…</p>}
       {entries.map(m => <div key={m.id} className={m.role === "note" ? "rounded-xl bg-accent-50 p-3" : "px-3 py-1"}>
@@ -124,14 +141,18 @@ export default function SupportChat({ ticket, back, reload }: {
           {m.role === "note" && <><LockKeyhole size={14}/> Team only · </>}
           {m.role === "user" ? ticket.name || "Customer" : m.role === "assistant" ? "Store assistant" :
             m.role === "system" ? "Ticket update" : m.author_name || "Team member"}
-          <span className="text-xs font-normal text-ink-muted">{timeOf(m.created_at)}</span>
+          <span className="text-xs font-normal text-ink-muted">{timeOf(m.created_at)}{m.team_edited_at && " · edited"}</span>
         </div>
-        <Body text={m.content || ""} />
+        {m.role==="note" ? <><ProductMessage text={m.content || ""}/>
+          <Attachments files={m.team_files} message={m.id} scope={{ticket:ticket.id}}/></> : <Body text={m.content || ""} />}
         {m.attachments?.map((a,i) => a.url?.startsWith("https://") && <a key={i} href={a.url} target="_blank" rel="noreferrer"
           className="block break-words text-sm text-brand-600 underline">{a.name || "View photo"}</a>)}
+        <MessageActions id={m.id} scope={{ticket:ticket.id}} text={m.content || ""} author={m.role==="note"?m.author_id:undefined}
+          reactions={m.reactions} task={()=>tools.startTask("Follow up on support ticket")} reload={()=>void load()}/>
       </div>)}
     </div>
-    <div className="shrink-0 space-y-2 border-t border-line p-3">
+    {tools.dialog}
+    <div className="max-h-[53dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" {...files.drag}>
       {failed && <button className={secondary} onClick={() => void load()}>Ticket unavailable · Retry</button>}
       {error && <p className="text-sm text-critical" role="alert">{error}</p>}
       {closed ? <p>Ticket closed.</p> : confirm ? <div className="space-y-2">
@@ -146,13 +167,16 @@ export default function SupportChat({ ticket, back, reload }: {
           <button disabled={busy} aria-pressed={note} className={note ? primary : secondary} onClick={() => setMode("note")}><StickyNote size={15} /> Team note</button>
           <button disabled={busy} aria-pressed={!note} className={!note ? primary : secondary} onClick={() => setMode("reply")}>Customer reply</button>
         </div>
+        {note && <>{files.tray}<ProductMessage text={draft} preview/></>}
         <textarea className={field + (note ? " bg-accent-50" : "")} rows={2} maxLength={4000} value={draft} disabled={busy || !loaded}
           aria-label={note ? "Private team note" : "Reply to customer"} placeholder={note ? "Only FMG staff will see this note" : "Write a customer-facing reply"}
-          onChange={e => setDrafts({ ...drafts, [mode]: e.target.value })} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-ink-muted">{note ? "Internal · Only the team sees notes" : "Customer-facing · Review before sending"}</span>
-          <button className={primary} disabled={busy || !draft.trim() || !loaded || failed}
-            onClick={() => note ? submit("note") : setConfirm("reply")}><Send size={14} />{note ? "Add team note" : "Review reply"}</button>
+          onPaste={e=>{if (note && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
+          onChange={e => note ? editNote(e.target.value) : setDrafts({ ...drafts, reply: e.target.value })} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {note ? !tools.label && <>{files.button}{tools.tools}</> :
+            <span className="text-xs text-ink-muted">Customer-facing · Review before sending</span>}
+          <button className={primary+" ml-auto"} disabled={busy || (!draft.trim() && !(note && files.has)) || !loaded || failed}
+            onClick={() => note ? submit("note") : setConfirm("reply")}><Send size={14} />{note ? tools.label || "Add team note" : "Review reply"}</button>
         </div>
       </>}
     </div>

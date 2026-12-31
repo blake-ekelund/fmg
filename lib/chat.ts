@@ -1,10 +1,19 @@
-export type Person = { id: string; name: string; online: boolean };
+import type { ChatFile, Reaction } from "./chatFiles";
+export const statuses = {online:"Online",away:"Away",busy:"Busy",pto:"PTO"} as const;
+export type Person = { id: string; name: string; online: boolean; availability?:keyof typeof statuses; note?:string; returnOn?:string | null };
+export const statusOf = (p?:Person) => p?.availability && p.availability!=="online" ? statuses[p.availability] : p?.online ? "Online" : "Offline";
+export const statusDetail = (p?:Person) => [statusOf(p),p?.note,p?.returnOn && "Back "+new Date(p.returnOn+"T12:00:00")
+  .toLocaleDateString("en-US",{month:"short",day:"numeric"})].filter(Boolean).join(" · ");
 export type Room = {
   id: string; kind: "board" | "direct" | "group"; title: string; description: string;
-  members: string[]; last: number | null; unread: number;
+  members: string[]; last: number | null; unread: number; revision?:number;
 };
 export type Inbox = { me: string; people: Person[]; rooms: Room[]; signal: string };
+// Only internal conversations belong on the Chat badge. Support continues
+// to use the customer service alert and the portal notification bell.
+export const unreadChats = (rooms:Pick<Room,"unread">[]) => rooms.filter(r=>r.unread>0).length;
 export type ChatMessage = {
+  files?:ChatFile[]; reactions?:Reaction[]; edited_at?:string | null;
   id: number; body: string; author: string; sage: boolean; created_at: string; reply_to: number | null;
 };
 export type Ticket = {

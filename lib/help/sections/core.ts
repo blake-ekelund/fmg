@@ -12,7 +12,19 @@ export const coreGuide: GuideEntry[] = [
     summary: "See who is online, message teammates privately, create groups or boards, and collaborate on open support tickets.",
     body: `
 ## Direct messages and groups
-Choose a teammate under **Direct messages** to message them, even when offline. Online means a visible staff portal tab checked in during the last 85 seconds. **New group** creates a private conversation with you and at least two selected teammates. Membership is fixed. The Chat badge counts unread internal messages. Press Shift + Enter for a new line on desktop.
+Choose a teammate under **Direct messages** to message them, even when offline. **New group** creates a private conversation with you and at least two selected teammates. Membership is fixed. Type normally to send a message or choose **Reply** to quote a specific one. Press Shift + Enter for a new line on desktop. Private chats briefly show who is typing. Unsent text stays private.
+
+The sidebar badge counts conversations with unread messages and disappears at zero. Only customer service chats trigger other portal alerts. Below **Direct messages**, select **How you appear to the team** to change your status, add a note or set a return date. Online means a visible portal tab checked in within 85 seconds. Away, Busy and PTO stay visible until you change them or your return date begins in Central time.
+
+## Reactions, edits and files
+Choose the smile next to any message, including your own. Click a reaction again to remove yours. Use the three dots on your message to edit or delete it. Deleting removes the original, attached files and reactions. Replies stay in the conversation. Only the requester can remove a Sage post. Customer replies keep their original record.
+
+Use the paperclip, drag and drop or paste a screenshot. Attach up to five files, 50 MB each. Images, video, audio, Office documents, PDF, CSV, text and ZIP are supported. Files upload when you send. In support, staff files go in **Team note**. Reactions on tickets are internal too.
+
+## Tasks and products
+Choose **Task** for a new task or the list icon under a message to start with that text. Try **/task Review the new display** or **/schedule Check product photos**. Choose a teammate and due date or set a weekly, monthly, quarterly or yearly schedule. Check the first date before saving. Task List is shared, so review any private details. Manage schedules in **Task List → Repeating**.
+
+Choose **Product** or try **/product/102-00-07** or **/product agave pear**. Choose a result to add its link to your draft. You can add more products and a note before sending. Product cards use the current catalog and require Products access. Support keeps product tools in team notes.
 
 ## Message boards and Sage
 Choose **New board** to create a discussion visible to everyone on the FMG team. Choose the reply arrow to quote a message. **Ask Sage** (or start with @Sage) prepares a private preview using that board’s last 15 messages, the selected message and approved Brain guidance. **Post as Sage** shares that response under Sage’s name with credit to the requester. Previews expire after 15 minutes. Sage does not join private conversations or support tickets through this feature.

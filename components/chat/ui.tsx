@@ -6,12 +6,13 @@ export const secondary = button + " border border-line-strong bg-surface text-br
 export const field = "block w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-base text-ink focus:outline-brand-500";
 export const errorText = (e: unknown) => e instanceof Error ? e.message : "Please try again.";
 
-export function Avatar({ name, online, sage }: { name: string; online?: boolean; sage?: boolean }) {
+export function Avatar({ name, online, sage, status }: { name: string; online?: boolean; sage?: boolean; status?: string }) {
+  const label=status || (online===undefined ? "" : online ? "Online" : "Offline");
+  const tone=label==="Online" ? "bg-positive" : label==="Busy" ? "bg-critical" : label==="Away" ? "bg-warning" : label==="PTO" ? "bg-violet-500" : "bg-line-strong";
   return <span className={"relative grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold " +
     (sage ? "bg-accent-100 text-brand-800" : "bg-brand-100 text-brand-700")}>
     {sage ? <Sparkles size={17} /> : name.slice(0,1).toUpperCase()}
-    {online !== undefined && <span aria-label={online ? "Online" : "Offline"} title={online ? "Online" : "Offline"}
-      className={"absolute bottom-0 right-0 size-3 rounded-full border-2 border-surface " + (online ? "bg-positive" : "bg-line-strong")} />}
+    {label && <span aria-label={label} title={label} className={"absolute bottom-0 right-0 size-3 rounded-full border-2 border-surface " + tone} />}
   </span>;
 }
 

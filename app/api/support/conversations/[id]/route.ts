@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
+import { fileLabel } from "@/lib/chatFiles";
+import { verifiedFiles } from "@/lib/chatFilesServer";
+import { uuid } from "@/lib/chat";
+import { canOpenPath } from "@/components/navConfig";
+import type { UserRole } from "@/components/UserContext";
 
 export const runtime = "nodejs";
 
@@ -26,6 +31,8 @@ const MAX_REPLY = 4000;
 
 type PostBody = {
   teamView?: boolean;
+  files?:unknown;
+  requestId?:string;
   action?: "reply" | "note" | "status" | "claim" | "check_resolved" | "typing";
   text?: string;
   /** For action "typing": true while the rep is typing a reply, false to clear. */
@@ -99,7 +106,9 @@ export async function GET(
       .limit(500)
       .returns<Array<Record<string, unknown> & { attachments?: unknown }>>();
   // `kind` arrives with migration 20261114060000, `attachments` with 20261114030000.
-  let { data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments, kind`);
+  const team = new URL(request.url).searchParams.get("teamView")==="1" && canOpenPath(user.access as UserRole,"/chat");
+  const extra = team ? ",author_id,team_files,team_edited_at,reactions:fmg_chat_reactions(actor,emoji)" : "";
+  let { data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments, kind`+extra);
   if (msgErr) ({ data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments`));
   if (msgErr) ({ data: messages } = await loadMessages(BASE_COLS));
 
@@ -204,6 +213,10 @@ export async function POST(
 
   const body = (await request.json().catch(() => ({}))) as PostBody;
   const action = body.action ?? "reply";
+  if ((body.files !== undefined || body.requestId !== undefined) && (action!=="note" || !body.teamView ||
+      !canOpenPath(user.access as UserRole,"/chat") || !uuid(body.requestId))) {
+    return NextResponse.json({error:"Internal notes only."},{status:400});
+  }
 
   const { data: conversation } = await supabaseServer
     .from("support_conversations")
@@ -331,19 +344,27 @@ export async function POST(
     return NextResponse.json({ ok: true, status: next });
   }
 
-  const text = String(body.text ?? "").trim().slice(0, MAX_REPLY);
+  const files = await verifiedFiles(body.files,{ticket:id},user.id,body.requestId);
+  if (!files) return NextResponse.json({error:"Invalid note attachments."},{status:400});
+  const text = String(body.text ?? "").trim().slice(0, MAX_REPLY) || (files.length ? fileLabel(files.length) : "");
   if (!text) {
     return NextResponse.json({ error: "Nothing to send" }, { status: 400 });
   }
 
   const name = await agentName(user.id);
   const { error: insertErr } = await supabaseServer.from("support_messages").insert({
+    ...(action==="note" && body.requestId ? {id:body.requestId,team_files:files} : {}),
     conversation_id: id,
     role: action === "note" ? "note" : "agent",
     content: text,
     author_id: user.id,
     author_name: name,
   });
+  if (insertErr?.code==="23505" && action==="note" && body.requestId) {
+    const prior=await supabaseServer.from("support_messages").select("id").eq("id",body.requestId)
+      .eq("role","note").eq("author_id",user.id).eq("conversation_id",id).eq("content",text).maybeSingle();
+    if (prior.data) return NextResponse.json({ok:true});
+  }
   if (insertErr) {
     return NextResponse.json({ error: insertErr.message }, { status: 500 });
   }

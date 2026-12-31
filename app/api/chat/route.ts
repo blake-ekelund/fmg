@@ -5,11 +5,14 @@ import { requireInternalUser } from "@/lib/email/server-auth";
 import { canOpenPath } from "@/components/navConfig";
 import type { UserRole } from "@/components/UserContext";
 import { brainReference } from "@/lib/assistant/brain";
+import { typingTag } from "@/lib/chatTyping";
+import { fileLabel } from "@/lib/chatFiles";
+import { verifiedFiles } from "@/lib/chatFilesServer";
 import { canReadRoom, membersFor, messageId, uuid, type Room } from "@/lib/chat";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-const messages = "id,body,author,sage,created_at,reply_to";
+const messages = "id,body,author,sage,created_at,reply_to,files,edited_at,reactions:fmg_chat_reactions(actor,emoji)";
 const json = (data: unknown, status = 200) => NextResponse.json(data, {
   status, headers: { "Cache-Control": "private, no-store" },
 });
@@ -57,9 +60,10 @@ export async function GET(req: Request) {
     if (params.has("before") && !messageId(before)) return fail("Invalid page.");
     let query = db.from("fmg_chat_messages").select(messages).eq("room_id", room.id);
     if (before) query = query.lt("id", before);
-    const { data, error } = await query.order("id", { ascending: false }).limit(61);
+    const size = Math.min(500, Math.max(60, Math.floor(Number(params.get("size")) || 60)));
+    const { data, error } = await query.order("id", { ascending: false }).limit(size+1);
     if (error) return retry();
-    return json({ messages: data.slice(0,60).reverse(), older: data.length > 60 });
+    return json({ messages: data.slice(0,size).reverse(), older: data.length > size });
   } catch { return retry(); }
 }
 
@@ -126,6 +130,27 @@ async function preview(actor: string, room: {id: string; title: string}, instruc
   } catch { return fail("Sage could not draft that reply. Nothing was posted.", 503); }
 }
 
+// Only notify recent private participants, via their own inbox. No writes,
+// conversation history, unread changes, or user-supplied identity/content.
+async function typing(actor: string, room: Pick<Room,"id"|"kind"|"members">, active: unknown) {
+  if (room.kind === "board" || typeof active !== "boolean") return denied();
+  const at = Date.now();
+  const { data, error } = await db.from("fmg_chat_presence").select("signal")
+    .in("person",room.members.filter(id => id !== actor))
+    .gt("seen_at",new Date(at - 85000).toISOString());
+  if (error) return retry();
+  if (!data.length) return json({ ok:true });
+  const messages = await Promise.all(data.map(async ({ signal }) => ({
+    topic: "fmg-inbox:" + signal, event:"typing", private:false,
+    payload: { tag:await typingTag(signal,room.id,actor), active, at },
+  })));
+  const result = await fetch(process.env.NEXT_PUBLIC_SUPABASE_URL + "/realtime/v1/api/broadcast", {
+    method:"POST", headers:{apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, "Content-Type":"application/json"},
+    body:JSON.stringify({messages}), signal:AbortSignal.timeout(2000),
+  });
+  return result.ok ? json({ok:true}) : retry();
+}
+
 export async function POST(req: Request) {
   const user = await staff(req);
   if (!user) return denied();
@@ -144,6 +169,7 @@ export async function POST(req: Request) {
     if (action === "create") return await create(user.id, input);
     const room = await roomFor(user.id, input.room);
     if (!room) return denied();
+    if (action === "typing") return await typing(user.id,room,input.active);
     if (!["send","preview","postSage"].includes(action)) return fail("Unknown action.");
     if (action !== "send" && room.kind !== "board") return denied();
     let body = text(input.body);
@@ -165,15 +191,19 @@ export async function POST(req: Request) {
       body = data.body;
       reply = data.reply_to;
     }
+    const files = sage ? [] : await verifiedFiles(input.files,{room:room.id},user.id,requestId);
+    if (!files) return fail("Could not verify the attachments. Remove them and try again.");
+    if (!body && files.length) body=fileLabel(files.length);
     if (!body || body.length > 5000) return fail("Enter a message up to 5,000 characters.");
     const saved = await db.from("fmg_chat_messages").insert({
-      room_id: room.id, author: user.id, request_id: requestId, body, sage, reply_to: reply,
+      room_id: room.id, author: user.id, request_id: requestId, body, sage, reply_to: reply, files,
     }).select(messages).single();
     if (!saved.error) return json({ message: saved.data });
     if (saved.error.code !== "23505") return retry();
     const prior = await db.from("fmg_chat_messages").select(messages)
       .eq("author",user.id).eq("room_id",room.id).eq("request_id",requestId).maybeSingle();
-    return prior.data && prior.data.sage === sage && prior.data.body === body && prior.data.reply_to === reply
+    return prior.data && prior.data.sage === sage && prior.data.body === body && prior.data.reply_to === reply &&
+      JSON.stringify((prior.data.files || []).map((f:{path:string})=>f.path))===JSON.stringify(files.map(f=>f.path))
       ? json({ message: prior.data }) : fail("The message has already changed. Please retry.",409);
   } catch { return retry(); }
 }

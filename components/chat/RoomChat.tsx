@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, Hash, LockKeyhole, Reply, Send, Sparkles, X } from "lucide-react";
+import { ArrowDown, Hash, LockKeyhole, Send, Sparkles, X } from "lucide-react";
+import { statusDetail } from "@/lib/chat";
+import { command } from "@/lib/chatActions";
+import { ProductMessage } from "./ChatProducts";
+import { useChatTools } from "./useChatTools";
+import { useTyping } from "./useTyping";
+import { Attachments, useAttachments } from "./Attachments";
+import MessageActions from "./MessageActions";
 import { boardRequest, directPeer, mergeMessages, nameOf, roomTitle, timeOf, type ChatMessage, type Inbox, type Room } from "@/lib/chat";
 import { chatFetch, useTeamChat } from "./TeamChatProvider";
 import { Avatar, Back, Body, errorText, field, primary, secondary } from "./ui";
@@ -16,7 +23,8 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
   const [loaded, setLoaded] = useState(false);
   const [older, setOlder] = useState(false);
   const [paging, setPaging] = useState(false);
-  const [reply, setReply] = useState<ChatMessage | null>(null);
+  const [replyId, setReply] = useState<number | null>(null);
+  const reply = replyId && items.find(m=>m.id===replyId) || null;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,27 +44,44 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
   const author = (m: ChatMessage) => m.sage ? "Sage" : nameOf(inbox, m.author);
   const latest = items.at(-1)?.id;
   const url = "/api/chat?room=" + room.id;
+  const {typing,indicate}=useTyping(room,inbox);
+  const tools=useChatTools(draft,edit,busy);
+  const files=useAttachments({room:room.id},busy,()=>{requestId.current=null;},!asking);
+  const applied=useRef<string>("");
+  const revision=String(room.revision || 0)+"-"+attempt;
+  const reload=()=>{setAttempt(a=>a+1);void refresh();};
 
   useEffect(() => {
     let live = true;
     const retry = () => setAttempt(a => a + 1);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    void chatFetch<Page>(url).then(data => {
+    const replace=revision!==applied.current;
+    async function load() {
+      const count=replace ? Math.max(60,items.length) : 60;
+      const data=await chatFetch<Page>(url+"&size="+Math.min(500,count));
+      while (live && data.older && data.messages.length<count) {
+        const next=await chatFetch<Page>(url+"&before="+data.messages[0].id+"&size="+Math.min(500,count-data.messages.length));
+        data.messages.unshift(...next.messages);data.older=next.older;
+      }
+      return data;
+    }
+    void load().then(data => {
       if (!live) return;
       // If we missed an entire window while offline, start from the latest
       // page so Earlier messages can still reach every intervening post.
       const gap = data.older && latest !== undefined && data.messages[0]?.id > latest;
-      setItems(old => mergeMessages(gap ? [] : old, data.messages));
-      if (!loaded || gap) setOlder(data.older);
+      applied.current=revision;
+      setItems(old => mergeMessages(gap || replace ? [] : old, data.messages));
+      if (!loaded || gap || replace) setOlder(data.older);
       setLoaded(true); setFailed(false);
     }).catch(() => {
       if (!live) return;
       setFailed(true); timer = setTimeout(retry, 8000);
     });
     return () => { live = false; clearTimeout(timer); };
-    // Re-read only when the inbox has a different last message or on retry.
+    // Refresh the whole loaded window only on revisions or manual retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, room.last, attempt]);
+  }, [url, room.last, revision]);
 
   const mark = useCallback(() => {
     if (!document.hasFocus() || document.hidden || !follow.current || !room.unread ||
@@ -91,11 +116,14 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
     changeDraft(value); setPreview(null); requestId.current = null; setError("");
   }
   function target(message: ChatMessage | null) {
-    setReply(message); setPreview(null); requestId.current = null;
+    setReply(message?.id ?? null); setPreview(null); requestId.current = null;
     composer.current?.focus();
   }
   async function send() {
-    if (busy || !draft.trim() || !loaded) return;
+    if (busy || (!draft.trim() && !files.has) || !loaded) return;
+    indicate(false);
+    if (tools.label) { tools.run(); return; }
+    if (asking && files.has) {setError("Remove attachments before asking Sage.");return;}
     setBusy(true); setError("");
     const common = { room: room.id, replyTo: reply?.id ?? null };
     try {
@@ -107,12 +135,13 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
         return;
       }
       requestId.current ??= crypto.randomUUID();
+      const uploaded=await files.upload(requestId.current);
       const { message } = await chatFetch<{ message: ChatMessage }>("/api/chat", preview
         ? { ...common, action: "postSage", requestId: preview.id }
-        : { ...common, action: "send", requestId: requestId.current, body: draft });
+        : { ...common, action: "send", requestId: requestId.current, body: draft, files:uploaded });
       follow.current = true; setBelow(false);
       setItems(old => mergeMessages(old, [message]));
-      edit(""); setReply(null); void refresh();
+      edit(""); files.clear(); setReply(null); void refresh();
       requestAnimationFrame(() => composer.current?.focus());
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
@@ -127,11 +156,11 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
         <p className="line-clamp-2 break-words text-xs text-ink-muted" title={room.description || undefined}>
           {isBoard ? "All FMG staff" + (room.description ? " · " + room.description : "")
             : room.kind === "group" ? "Private · " + room.members.map(id => nameOf(inbox,id)).join(", ")
-            : "Private · " + (peer?.online ? "Online" : "Offline")}
+            : "Private · " + statusDetail(peer)}
         </p>
       </div>
     </header>
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1" {...files.drag}>
       <div ref={feed} role="log" aria-label="Messages" className="h-full space-y-5 overflow-y-auto p-4 [overflow-anchor:none] md:p-6"
         onScroll={e => {
           const el = e.currentTarget;
@@ -153,13 +182,15 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
               <div className="mb-1 flex flex-wrap items-center gap-x-2">
                 <strong className="text-sm font-semibold text-brand-900">{author(m)}</strong>
                 {m.sage && <span className="text-xs text-ink-muted">Requested by {nameOf(inbox,m.author)}</span>}
-                <span className="text-xs text-ink-muted">{timeOf(m.created_at)}</span>
+                <span className="text-xs text-ink-muted">{timeOf(m.created_at)}{m.edited_at && " · edited"}</span>
               </div>
               {m.reply_to && <p className="mb-1 truncate border-l-2 border-brand-200 pl-2 text-xs text-ink-muted">
                 {parent ? author(parent) + " · " + parent.body : "Reply to an earlier message"}</p>}
-              <Body text={m.body} />
+              <ProductMessage text={m.body} />
+              <Attachments files={m.files} message={m.id} scope={{room:room.id}}/>
+              <MessageActions scope={{room:room.id}} id={m.id} author={m.author} text={m.body} reactions={m.reactions}
+                sage={m.sage} task={()=>tools.startTask(m.body)} reply={()=>{if(!busy)target(m);}} reload={reload}/>
             </div>
-            <button disabled={busy} className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-brand-50" aria-label={"Reply to " + author(m)} title="Reply" onClick={() => target(m)}><Reply size={16} /></button>
           </div>;
         })}
       </div>
@@ -168,7 +199,10 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
         follow.current=true; setBelow(false); mark();
       }}><ArrowDown size={15} /> Latest</button>}
     </div>
-    <div className="shrink-0 space-y-2 border-t border-line p-3">
+    {tools.dialog}
+    <div className="max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto border-t border-line p-3" {...files.drag}>
+      {typing && <p role="status" className="text-xs font-medium text-brand-600">{typing}</p>}
+      {files.tray}
       {reply && <div className="flex items-center gap-2 text-sm text-ink-muted">
         <span className="min-w-0 flex-1 truncate">Replying to {author(reply)} · {reply.body}</span>
         <button disabled={busy} onClick={() => target(null)} className="p-2" aria-label="Cancel reply"><X size={16}/></button>
@@ -185,21 +219,24 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft }: Prop
         </div>
       </div> : <>
         {asking && <p className="text-xs leading-5 text-brand-700">Private request · Sage uses the latest 15 board posts, any selected reply and approved Brain guidance. Review before posting.</p>}
+        {!asking && <ProductMessage text={draft} preview/>}
         <textarea ref={composer} rows={2} className={field + " max-h-40 resize-y"} value={draft} disabled={busy}
           maxLength={5000} aria-label={asking ? "Request for Sage" : "Message"}
           placeholder={isBoard ? "Post to the team or start with @Sage" : "Write a private message"}
-          onChange={e => edit(e.target.value)} onKeyDown={e => {
+          onPaste={e=>{if (!asking && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
+          onBlur={()=>indicate(false)}
+          onChange={e => {edit(e.target.value);indicate(!!e.target.value.trim() && !command(e.target.value));}} onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !matchMedia("(pointer: coarse)").matches) {
               e.preventDefault(); void send();
             }
           }} />
-        <div className="flex items-center justify-between gap-2">
-          {isBoard && !asking ? <button className={secondary} disabled={busy} onClick={() => {
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!asking && !tools.label && <>{files.button}{tools.tools}</>}
+          {isBoard && !asking && !tools.label && !files.has && <button className={secondary} disabled={busy} onClick={() => {
             edit("@Sage " + draft); composer.current?.focus();
-          }}><Sparkles size={16}/> Ask Sage</button> :
-            <span className="text-xs text-ink-muted">{asking ? "Preview first" : "Only participants can read this"}</span>}
-          <button className={primary} disabled={!loaded || busy || !draft.trim() || (asking && !draft.replace(/^\s*@sage[\s,:]*/i,"").trim())} onClick={send}>
-            <Send size={15}/> {busy ? (asking ? "Drafting…" : "Sending…") : asking ? "Preview reply" : isBoard ? "Post" : "Send"}
+          }}><Sparkles size={16}/> Ask Sage</button>}
+          <button className={primary+" ml-auto"} disabled={!loaded || busy || (!draft.trim() && !files.has) || (asking && !draft.replace(/^\s*@sage[\s,:]*/i,"").trim())} onClick={send}>
+            <Send size={15}/> {busy ? (asking ? "Drafting…" : "Sending…") : tools.label || (asking ? "Preview reply" : isBoard ? "Post" : "Send")}
           </button>
         </div>
       </>}

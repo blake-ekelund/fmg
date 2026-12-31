@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import type { Inbox } from "@/lib/chat";
+import { unreadChats, type Inbox } from "@/lib/chat";
+import type { TypingEvent } from "@/lib/chatTyping";
 
 export async function chatFetch<T>(path: string, body?: object): Promise<T> {
   const { data } = await supabaseBrowser().auth.getSession();
@@ -22,8 +23,10 @@ export async function chatFetch<T>(path: string, body?: object): Promise<T> {
 }
 
 type Refresh = (readRoom?: string, readId?: number) => Promise<void>;
-const Context = createContext<{ inbox: Inbox | null; refresh: Refresh; offline: boolean }>({
-  inbox: null, refresh: async () => {}, offline: false,
+type Listener = (event: TypingEvent) => void;
+const Context = createContext<{ inbox: Inbox | null; refresh: Refresh; offline: boolean;
+  onTyping: (fn:Listener) => () => void }>({
+  inbox: null, refresh: async () => {}, offline: false, onTyping: () => () => {},
 });
 export const useTeamChat = () => useContext(Context);
 
@@ -34,6 +37,11 @@ export function TeamChatProvider({ actor, children }: { actor: string | null; ch
   const version = useRef(0);
   const inbox = actor && value?.me === actor ? value : null;
   const signal = inbox?.signal;
+  const listeners = useRef(new Set<Listener>());
+  const onTyping = useCallback((fn: Listener) => {
+    listeners.current.add(fn);
+    return () => { listeners.current.delete(fn); };
+  }, []);
 
   const refresh = useCallback(async (readRoom?: string, readId?: number) => {
     if (!actor || document.hidden) return;
@@ -68,20 +76,26 @@ export function TeamChatProvider({ actor, children }: { actor: string | null; ch
     // Payloads never supply message data or authority. Coalesce bursts.
     const channel = sb.channel("fmg-inbox:" + signal).on("broadcast", { event: "refresh" }, () => {
       if (!timer) timer = setTimeout(() => { timer = undefined; void refresh(); }, 180);
-    }).subscribe();
+    }).on("broadcast", { event: "typing" }, ({payload}) => {
+      if (!document.hidden && typeof payload?.tag === "string" && typeof payload.active === "boolean"
+          && Number.isSafeInteger(payload.at)) {
+        for (const listener of listeners.current) listener(payload);
+      }
+    }).subscribe(status => { if (status === "SUBSCRIBED") void refresh(); });
     return () => { clearTimeout(timer); void sb.removeChannel(channel); };
   }, [signal, refresh]);
 
-  return <Context.Provider value={{ inbox, refresh, offline }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ inbox, refresh, offline, onTyping }}>{children}</Context.Provider>;
 }
 
 export function ChatBadge({ compact = false }: {compact?: boolean}) {
   const { inbox } = useTeamChat();
-  const n = inbox?.rooms.reduce((sum, room) => sum + room.unread, 0) ?? 0;
+  const n = unreadChats(inbox?.rooms || []);
   if (!n) return null;
-  return <span aria-label={n + " unread messages"} title={n + " unread messages"}
-    className={compact ? "absolute right-0.5 top-1 h-2 w-2 rounded-full bg-accent-400"
-      : "ml-auto rounded-full bg-accent-300 px-2 py-0.5 text-xs font-semibold text-brand-950"}>
-    {compact ? null : n > 99 ? "99+" : n}
+  const label=n+" unread chat"+(n===1?"":"s");
+  return <span aria-label={label} title={label}
+    className={compact ? "absolute right-0 top-0 min-w-4 rounded-full bg-accent-300 px-1 text-center text-[11px] font-semibold leading-4 text-brand-950"
+      : "ml-auto shrink-0 rounded-full bg-accent-300 px-2 py-0.5 text-xs font-semibold text-brand-950"}>
+    {n>99 ? "99+" : n}
   </span>;
 }
