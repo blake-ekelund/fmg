@@ -91,6 +91,21 @@ export function useFragrance(): { hue: Hue; picked: string | null; pick: (name: 
 export const hueVars = (hue: Hue) =>
   ({ "--hue-pale": hue.pale, "--hue-mid": hue.mid, "--hue-deep": hue.deep }) as React.CSSProperties;
 
+/** Shared illustrated panel. Only the art remounts when the fragrance changes,
+ * so a brief in progress keeps its text, selection and focus. */
+export function FragranceHero({ hue, className = "", children }: {
+  hue: Hue;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <header className={`dash-ni-hero ${className}`.trim()}>
+      <FragranceArt key={hue.name} hue={hue} />
+      <div className="dash-ni-hero-body">{children}</div>
+    </header>
+  );
+}
+
 export default function DashboardHero({
   greeting,
   name,
@@ -110,40 +125,36 @@ export default function DashboardHero({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="dash-ni-hero">
-      {/* Keyed on the fragrance, so a new pick grows in afresh. */}
-      <FragranceArt key={hue.name} hue={hue} />
-      <div className="dash-ni-hero-body">
-        {/* The date and the fragrance chips share a line, to keep the card short. */}
-        <div className="dash-ni-hero-top">
-          <p className="dash-ni-eyebrow">{date}</p>
-          <div className="dash-ni-swatches" role="group" aria-label="Dashboard fragrance">
-            {HUES.map((h) => (
-              <button
-                key={h.name}
-                type="button"
-                title={h.name}
-                aria-label={h.name}
-                aria-pressed={hue.name === h.name}
-                onClick={() => onPick(h.name)}
-                style={{ background: h.mid }}
-              />
-            ))}
-            {picked ? (
-              <button type="button" className="dash-ni-swatch-reset" onClick={() => onPick(null)}>
-                Change daily
-              </button>
-            ) : (
-              <span className="dash-ni-swatch-note">{hue.name} · changes daily</span>
-            )}
-          </div>
+    <FragranceHero hue={hue}>
+      {/* The date and the fragrance chips share a line, to keep the card short. */}
+      <div className="dash-ni-hero-top">
+        <p className="dash-ni-eyebrow">{date}</p>
+        <div className="dash-ni-swatches" role="group" aria-label="Dashboard fragrance">
+          {HUES.map((h) => (
+            <button
+              key={h.name}
+              type="button"
+              title={h.name}
+              aria-label={h.name}
+              aria-pressed={hue.name === h.name}
+              onClick={() => onPick(h.name)}
+              style={{ background: h.mid }}
+            />
+          ))}
+          {picked ? (
+            <button type="button" className="dash-ni-swatch-reset" onClick={() => onPick(null)}>
+              Change daily
+            </button>
+          ) : (
+            <span className="dash-ni-swatch-note">{hue.name} · changes daily</span>
+          )}
         </div>
-        <h1 className="dash-ni-title">
-          {greeting}
-          {name ? `, ${name}` : ""}
-        </h1>
-        {children}
       </div>
-    </header>
+      <h1 className="dash-ni-title">
+        {greeting}
+        {name ? `, ${name}` : ""}
+      </h1>
+      {children}
+    </FragranceHero>
   );
 }
