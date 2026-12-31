@@ -1,4 +1,5 @@
 "use client";
+import ProductIdentity from "./ProductIdentity";
 
 import { TableSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1024,12 +1025,7 @@ export default function ProductListPage() {
                       className="block h-4 w-4 cursor-pointer rounded border-gray-300"
                     />
                   </td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-gray-600 whitespace-nowrap">
-                    {p.part}
-                  </td>
-                  <td className="px-3 py-2.5 font-medium text-gray-900 max-w-[220px] truncate">
-                    {p.display_name}
-                  </td>
+                  <ProductIdentity part={p.part} name={p.display_name}/>
                   <td className="px-3 py-2.5">
                     <span
                       className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium"

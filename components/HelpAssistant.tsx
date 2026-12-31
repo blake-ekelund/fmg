@@ -20,9 +20,9 @@ import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
 import LiveEmail from "@/components/studio/EmailPreview";
 import type { EmailProgress } from "@/lib/studio/emailStream";
-import { socialRequest, updateWork, type WorkState, type WorkEvent } from "@/lib/assistant/work";
+import { socialRequest, type WorkEvent } from "@/lib/assistant/work";
+import { recordWork as updateWork, type Recording as WorkState } from "@/lib/assistant/workPlayback";
 import { WatchSageWork } from "@/components/sage/WatchSageWork";
-import { SocialWorkPreview } from "@/components/studio/SocialWorkPreview";
 
 /**
  * Sage, the floating assistant bottom-right on every internal page. Staff ask
@@ -323,6 +323,15 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   // chat's questions together. A new chat gets a new key.
   const chatKeyRef = useRef<string>(newChatKey());
   const [view, setView] = useState<"chat" | "history">("chat");
+  const [wide,setWide]=useState(false);
+  useEffect(()=>{
+    const screen=window.matchMedia("(min-width: 1100px)");
+    const update=()=>setWide(screen.matches);
+    update();
+    screen.addEventListener("change",update);
+    return ()=>screen.removeEventListener("change",update);
+  },[]);
+  const beside=!direct && wide && !!latestWork && view==="chat";
   const [history, setHistory] = useState<{ ready: boolean; items: HistoryItem[]; error?: string } | null>(null);
   // A reply landed while the panel was closed — the launcher says so.
   const [hasUnread, setHasUnread] = useState(false);
@@ -576,8 +585,21 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   }, [viewer]);
 
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages, busy, open, status]);
+    const list=scrollRef.current;
+    if(!list || !open || view!=="chat")return;
+    const card=latestWork && !beside && !["input","failed","cancelled"].includes(latestWork.result??"")
+      ?list.querySelector<HTMLElement>("[data-watch-active=true]"):null;
+    if(!card){list.scrollTop=list.scrollHeight;return}
+    // Keep the controls in view as the app loads and the answer streams in.
+    const align=()=>{list.scrollTop+=card.getBoundingClientRect().top-list.getBoundingClientRect().top-12};
+    align();
+    const observer=new ResizeObserver(align);
+    observer.observe(card);
+    const detach=()=>observer.disconnect();
+    list.addEventListener("wheel",detach,{passive:true});
+    list.addEventListener("touchstart",detach,{passive:true});
+    return ()=>{detach();list.removeEventListener("wheel",detach);list.removeEventListener("touchstart",detach)};
+  }, [messages, busy, open, status, latestWork, beside, view]);
 
   useEffect(() => {
     if (open && !restoring && !viewer) inputRef.current?.focus();
@@ -1033,6 +1055,11 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   return (
     <>
+      {beside && open && createPortal(
+        <aside className="fixed bottom-5 right-[478px] z-[61] max-h-[calc(100dvh-40px)] w-[min(740px,calc(100vw-500px))] overflow-auto rounded-[20px] bg-surface/90 shadow-overlay">
+          <WatchSageWork key={messages.length} run={latestWork} active status={status}
+            href={messages.at(-1)?.actions?.flatMap(a=>"href" in a && a.href.startsWith("/studio/")?[a.href]:[])[0]}/>
+        </aside>,document.body)}
       {/* The frosted DM panel creates a containing block for fixed children.
           Keep the floating Studio preview positioned against the viewport. */}
       {open && !/^\/studio(?:\/|$)/.test(pathname) && canOpenPath(profile?.access ?? null,"/studio") &&
@@ -1075,7 +1102,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:max-h-[calc(100dvh-2.5rem)] sm:rounded-3xl "+(latestWork && view==="chat"?"sm:h-[840px] sm:w-[min(660px,calc(100vw-40px))]":"sm:h-[640px] sm:w-[440px]")}>
+        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:max-h-[calc(100dvh-2.5rem)] sm:rounded-3xl "+(latestWork && !beside && view==="chat"?"sm:h-[840px] sm:w-[min(660px,calc(100vw-40px))]":"sm:h-[640px] sm:w-[440px]")}>
           <div className={"flex flex-wrap items-center justify-between gap-1 " + (direct ? "chat-heading glass-table-head" : "border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-3 py-3")}>
             <div className="flex items-center gap-2">
               {direct && <Back onClick={direct.back}/>}
@@ -1214,9 +1241,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 </div>
               ) : m.content || m.actions?.length || m.work ? (
                 <div key={i} className="flex min-w-0 flex-col items-start gap-2">
-                  {m.work && <WatchSageWork run={m.work} active={i===messages.length-1} status={i===messages.length-1?status:null}>
-                    {m.work.preview?.app==="social" && <SocialWorkPreview design={m.work.preview.design}/>}
-                  </WatchSageWork>}
+                  {m.work && !(beside && i===messages.length-1) && <WatchSageWork run={m.work} active={i===messages.length-1} status={i===messages.length-1?status:null}
+                    href={m.actions?.flatMap(a=>"href" in a && a.href.startsWith("/studio/")?[a.href]:[])[0]}/>}
                   {m.content && (
                     <div
                       className={"max-w-[92%] space-y-1.5 rounded-2xl rounded-bl-sm px-3 py-2 text-sm text-ink [&_strong]:font-semibold " + (direct ? "chat-answer" : "bg-surface-muted")}

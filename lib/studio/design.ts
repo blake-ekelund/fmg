@@ -115,6 +115,9 @@ export function field(value: unknown, max: number, name: string) {
   if (typeof value !== "string" || value.length > max || value.includes("\0")) throw new StudioError(name + " must be text up to " + max + " characters.");
   return value;
 }
+export function publicStudioPhoto(raw:unknown){
+  try{return link(raw,true)||undefined}catch{return undefined}
+}
 function link(raw: unknown, photo: boolean) {
   const s = field(raw, photo ? 2000 : 500, photo ? "Photo" : "Link").trim();
   if (!s) return "";

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
 import { updateWork, watchSocial, type WorkState } from "@/lib/assistant/work";
 import { SocialWork } from "@/lib/studio/socialWork";
+import { recordWork, type Recording } from "@/lib/assistant/workPlayback";
 import { referenceText } from "@/lib/assistant/brain";
 import { artworkFor } from "@/lib/assistant/artworkSkills";
 import type { HelpTool } from "@/lib/assistant/helpTools";
@@ -98,8 +99,13 @@ describe("Watch Sage Work",()=>{
     referenceText([{topic:"ni-social",approved:"## Tone\nUse a question."}],undefined,
       {Email:false,Blog:false,Social:true},[],session.observe);
     const updates=[...session.check("studio",write.input)];
-    expect(JSON.stringify(updates)).toContain("approved guidance");
-    expect(JSON.stringify(updates)).not.toContain("Skip exclamation");
+    // The master brand guide independently discusses exclamation marks.
+    // Verify the actual approved Social text and the rule attributed to it.
+    const steps=updates.flatMap(({v})=>v.kind==="step"?[v.step]:[]);
+    const skill=steps.find(s=>s.key==="skill");
+    expect(skill?.detail).toContain("approved guidance");
+    expect(skill?.view).toMatchObject({app:"Brain",id:"ni-social",text:"## Tone\nUse a question."});
+    expect(steps.some(s=>s.rule?.includes("Skip exclamation"))).toBe(false);
   });
   it("uses matching built-in guidance after a Brain outage and does not claim success on tool failure",async()=>{
     select.mockImplementation(()=>{throw new Error("unavailable")});
@@ -184,5 +190,33 @@ describe("Watch Sage Work",()=>{
     expect(events[0].t).toBe("work");
     expect(run).toHaveBeenCalledTimes(1);
     expect(events.at(-1)).toMatchObject({t:"work",v:{kind:"end",result:"saved"}});
+  });
+  it("retains real app results in a burst and builds the slide in readable stages",async()=>{
+    const design={...post,blocks:[{...post.blocks[0],layout:"cover",text:"A quiet sink."}]};
+    stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Agave Pear"]}),call({query:"Agave Pear"},"find_images")))
+      .mockReturnValueOnce(round(call({action:"create",design}))).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{found:[{part:"102-00-07",name:"Agave Pear",url:photo}]}})
+      .mockResolvedValueOnce({result:{images:[{title:"By the sink",url:photo},{title:"Blocked",url:"https://other.invalid/test.jpg"}]}})
+      .mockResolvedValueOnce({result:{},action:{href:"/studio/example",label:"Open"}});
+    const {updates}=await collect(false);
+    const play=()=>updates.reduce<Recording|undefined>(recordWork,undefined);
+    const frames=play()!.frames;
+    expect(frames.slice(0,5).map(f=>f.view.app==="Brain"?f.view.id:f.view.app)).toEqual(["ni","ni-social","ni-artwork","Products","Image Library"]);
+    expect(frames.flatMap(f=>f.view.app==="Studio"?[f.view.layer]:[])).toEqual(["empty","photo","slide","instagram","facebook","complete"]);
+    expect(JSON.stringify(frames)).toContain("By the sink");
+    expect(JSON.stringify(frames)).not.toMatch(/other.invalid|PRIVATE BRIEF/);
+    expect(play()!.frames).toEqual(frames);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+  it("opens only a reviewed Higgsfield plan with a real source and halts before a bundled save",async()=>{
+    const plan={title:"Pear",prompt:"Soft light at a stone sink.",refs:[photo],ratio:"4:5"};
+    stream.mockReturnValueOnce(round(call({action:"products",brand:"NI"})))
+      .mockReturnValueOnce(round(write,call(plan,"prepare_higgsfield")));
+    run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}});
+    const {state,updates}=await collect();
+    expect(state).toMatchObject({result:"input",plan});
+    expect(updates.reduce<Recording|undefined>(recordWork,undefined)?.frames.at(-1)?.view.app).toBe("Higgsfield");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(new SocialWork().photoPlan(plan)).toBeUndefined();
   });
 });

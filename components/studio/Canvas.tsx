@@ -23,6 +23,15 @@ import s from "./studio.module.css";
 
 const FormatEmail = lazy(()=>import("./FormatEmail"));
 
+export function LibraryGrid<T extends {path:string;url:string;thumb?:string;title?:string|null;productPart?:string|null}>({items,choose,selected}:{
+  items:T[];choose?:(p:T)=>void;selected?:string;
+}){
+  return <div className={s.photos}>{items.map(p=><button type="button" key={p.path} disabled={!choose}
+    data-chosen={!!selected && selected===p.url} onClick={()=>choose?.(p)}>
+    <img src={p.thumb || p.url} alt="" loading="lazy"/>{p.title || p.productPart || p.path.split("/").pop()}
+  </button>)}</div>;
+}
+
 export function Library({ reference, choose, close }: {
   reference: boolean; choose: (image: Pick<LibraryImage,"title"|"url"|"altText">) => void; close: () => void;
 }) {
@@ -52,9 +61,7 @@ export function Library({ reference, choose, close }: {
     <input type="search" placeholder="Search by product, SKU, folder or title" aria-label="Search Image Library" value={query}
       onChange={e => { search(e.target.value); increase(40); }}/>
     {error ? <p role="alert">{error}</p> : !matches ? <p>Loading photos…</p> : !matches.length ? <p>No matching photos.</p> : <>
-      <div className={s.photos}>{matches.slice(0, count).map(p => <button key={p.path} onClick={() => choose(p)}>
-        <img src={p.thumb || p.url} alt="" loading="lazy"/>{p.title || p.productPart || p.path.split("/").pop()}
-      </button>)}</div>
+      <LibraryGrid items={matches.slice(0,count)} choose={choose}/>
       {count < matches.length && <button className={s.secondary} onClick={() => increase(count + 40)}>Show more photos</button>}
     </>}
     </>}
@@ -65,7 +72,7 @@ function Photo({ b, ratio }: { b: Block; ratio?: string }) {
   return b.image ? <img style={ratio ? { aspectRatio: ratio.replace(":", "/"), objectFit: "contain" } : undefined}
     src={b.image} alt={b.alt} /> : <span className={s.placeholder}><ImagePlus size={24}/> Choose a photo</span>;
 }
-function Slide({ design, i }: { design: Design; i: number }) {
+export function Slide({ design, i }: { design: Design; i: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(300);
   useEffect(() => {

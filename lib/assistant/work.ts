@@ -3,7 +3,15 @@
 import type { Design } from "@/lib/studio/design";
 
 export type WorkPreview = { app:"social"; design:Design };
+export type AssetMatch={title:string;url?:string;part?:string};
+export type PhotoPlan={title:string;prompt:string;ratio:"4:5"|"9:16";refs:string[]};
+export type AppView=
+  | {app:"Higgsfield";plan:PhotoPlan}
+  | {app:"Brain";id:string;title:string;text:string;focus?:string}
+  | {app:"Products"|"Image Library";query:string;items:AssetMatch[]}
+  | {app:"Studio";design:Design;index:number;layer:"empty"|"photo"|"slide"|"instagram"|"facebook"|"complete"};
 export type WorkStep = {
+  view?:AppView;
   key:string;
   label:string;
   detail?:string;
@@ -14,10 +22,12 @@ export type WorkResult = "input"|"review"|"saved"|"finished"|"failed"|"cancelled
 export type WorkUpdate =
   | {kind:"start"; title:string}
   | {kind:"step"; step:WorkStep}
-  | {kind:"preview"; preview:WorkPreview}
+  | {kind:"photo"; plan:PhotoPlan}
+  | {kind:"preview"; preview:WorkPreview; existing?:boolean}
   | {kind:"end"; result:WorkResult; reviewId?:string};
 export type WorkEvent = { t:"work"; v:WorkUpdate };
 export type WorkState = {
+  plan?:PhotoPlan;
   title:string;
   steps:WorkStep[];
   preview?:WorkPreview;
@@ -29,6 +39,7 @@ export const work=(v:WorkUpdate):WorkEvent=>({t:"work",v});
 export function updateWork(previous:WorkState|undefined, change:WorkUpdate):WorkState|undefined{
   if(change.kind==="start")return {title:change.title,steps:[]};
   if(!previous || previous.result)return previous;
+  if(change.kind==="photo")return {...previous,preview:undefined,plan:change.plan};
   if(change.kind==="preview")return {...previous,preview:change.preview};
   if(change.kind==="step"){
     const steps=previous.steps.filter(step=>step.key!==change.step.key);

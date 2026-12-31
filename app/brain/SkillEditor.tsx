@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, History, Pencil, Plus, RotateCcw } from "lucide-react";
 import type { BrainPage, BrainRow } from "@/lib/assistant/brainTopics";
@@ -17,6 +17,30 @@ function Reader({text}:{text:string}){
     {skillParts(text).map((part,i)=><div key={i}><h4 className="font-semibold">{part.title}</h4>
       <p className="whitespace-pre-wrap">{part.body}</p></div>)}
   </div>;
+}
+
+export function SkillSections({text,expanded,expand,edit,busy,focus}:{
+  text:string;expanded:number[];expand:(v:number[])=>void;edit?:(i:number)=>void;busy?:boolean;focus?:string;
+}){
+  const id=useId();
+  const groupId=edit?"skill-part":id;
+  return (
+      <div className={edit?"mt-5 space-y-3":"space-y-2"}>
+        {skillParts(text).map((part,i)=>{
+          const open=expanded.includes(i);
+          return <section key={i} data-section={i} className="overflow-hidden rounded-xl border border-line">
+            <h3><button className="flex min-h-[56px] w-full items-center justify-between gap-3 bg-brand-50 px-4 py-3 text-left text-[length:max(18px,1.125rem)] font-semibold text-brand-900 hover:bg-brand-100"
+              aria-expanded={open} aria-controls={groupId+"-"+i} onClick={()=>expand(open?expanded.filter(n=>n!==i):[...expanded,i])}>
+              {part.title}<ChevronDown size={22} className={open?"shrink-0 rotate-180":"shrink-0"}/>
+            </button></h3>
+            <div data-skill-text="" id={groupId+"-"+i} hidden={!open} className="space-y-3 p-4">
+              {part.body.split(/\n+/).map((line,n)=><p key={n} data-focused={!!focus && line.toLowerCase().includes(focus.toLowerCase())} className="text-[length:max(18px,1.125rem)] leading-[1.65] text-ink [overflow-wrap:anywhere]">{line}</p>)}
+              {edit && <button disabled={busy} className={secondary} onClick={()=>edit(i)} aria-label={"Edit "+part.title}><Pencil size={17}/> Edit this section</button>}
+            </div>
+          </section>;
+        })}
+      </div>
+  );
 }
 
 type Props={
@@ -159,21 +183,7 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
         </details>)}
         {current!==defaults && <button className={secondary} onClick={()=>start(defaults)}>Edit from original</button>}
       </div>}
-      <div className="mt-5 space-y-3">
-        {skillParts(current).map((part,i)=>{
-          const open=expanded.includes(i);
-          return <section key={i} className="overflow-hidden rounded-xl border border-line">
-            <h3><button className="flex min-h-[56px] w-full items-center justify-between gap-3 bg-brand-50 px-4 py-3 text-left text-[length:max(18px,1.125rem)] font-semibold text-brand-900 hover:bg-brand-100"
-              aria-expanded={open} aria-controls={"skill-part-"+i} onClick={()=>expand(open?expanded.filter(n=>n!==i):[...expanded,i])}>
-              {part.title}<ChevronDown size={22} className={open?"shrink-0 rotate-180":"shrink-0"}/>
-            </button></h3>
-            <div data-skill-text="" id={"skill-part-"+i} hidden={!open} className="space-y-3 p-4">
-              {part.body.split(/\n+/).map((line,n)=><p key={n} className="text-[length:max(18px,1.125rem)] leading-[1.65] text-ink [overflow-wrap:anywhere]">{line}</p>)}
-              <button disabled={busy} className={secondary} onClick={()=>start(current,i)} aria-label={"Edit "+part.title}><Pencil size={17}/> Edit this section</button>
-            </div>
-          </section>;
-        })}
-      </div>
+      <SkillSections text={current} expanded={expanded} expand={expand} busy={busy} edit={i=>start(current,i)}/>
       <div className="mt-5 flex flex-wrap gap-3">
         <button className={secondary} onClick={interview} disabled={busy}>Interview with Sage</button>
         {link && <Link className={secondary} href={link.href}>Open {link.label}</Link>}

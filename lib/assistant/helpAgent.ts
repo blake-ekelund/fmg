@@ -13,7 +13,8 @@ import { emailRoute } from "./emailRoute";
 import { socialSkill } from "@/lib/studio/socialSkill";
 import { blogSkill } from "@/lib/studio/blogSkill";
 import { askTool, watchSocial, work, workQuestion, type WorkEvent } from "./work";
-import { SocialWork, socialWorkflow } from "@/lib/studio/socialWork";
+import { SocialWork, socialWorkflow, photoPlanTool } from "@/lib/studio/socialWork";
+import { canGenerate } from "@/lib/images/higgsfield";
 import { artworkFor, requestedBrand } from "./artworkSkills";
 
 /**
@@ -299,7 +300,7 @@ export async function* streamHelpAnswer(
       max_tokens: creative || copyRequest ? 8192 : 4096,
       output_config: { effort: creative || copyRequest ? "medium" : "low" },
       system,
-      tools: [...tools.map((t) => t.def),...(social?[askTool]:[])],
+      tools: [...tools.map((t) => t.def),...(social?[askTool]:[]),...(social && canGenerate(ctx.role)?[photoPlanTool]:[])],
       messages,
     });
 
@@ -353,6 +354,14 @@ export async function* streamHelpAnswer(
       return;
     }
 
+    const photo=response.content.find(b=>b.type==="tool_use" && b.name===photoPlanTool.name);
+    if(social && photo?.type==="tool_use" && canGenerate(ctx.role)){
+      const plan=social.photoPlan(photo.input);
+      if(plan)yield work({kind:"photo",plan});
+      yield {t:"text",v:plan?"I prepared one Higgsfield image for review. Open the brief to approve credit use. The result stays in AI Images until you move it.":"Which catalog product should I use as the reference? I need a verified FMG photo before opening Higgsfield."};
+      yield work({kind:"end",result:"input"});
+      return;
+    }
     messages.push({ role: "assistant", content: response.content });
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const block of response.content) {
