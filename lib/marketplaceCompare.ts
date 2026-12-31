@@ -144,7 +144,12 @@ export type Fmg = {
   short: string | null;
   long: string | null;
   photos: number;
+  siteCopy?: Partial<Record<"markettime"|"faire",string>>;
 };
+
+export function listingDescription(f: Fmg | undefined, site:"markettime"|"faire"){
+  return f?.siteCopy?.[site] ?? f?.long;
+}
 
 async function page<T>(table: string, columns: string, order: string, finishedGoodsOnly = false): Promise<T[]> {
   const out: T[] = [];
@@ -161,7 +166,7 @@ async function page<T>(table: string, columns: string, order: string, finishedGo
 
 /** FMG's finished goods with their copy, keyed by upper-cased part number. */
 export async function loadFmg(): Promise<Map<string, Fmg>> {
-  const [products, copy, assets] = await Promise.all([
+  const [products, copy, assets, listings] = await Promise.all([
     page<{
       part: string;
       display_name: string | null;
@@ -180,8 +185,17 @@ export async function loadFmg(): Promise<Map<string, Fmg>> {
       "part",
     ),
     page<{ part: string; storage_path: string }>("media_kit_assets", "part, storage_path", "storage_path"),
+    page<{part:string;site:"markettime"|"faire";description:string|null;shopper_text:string|null}>(
+      "sage_copy_listings","part,site,description,shopper_text","part"),
   ]);
   const copyBy = new Map(copy.map((c) => [c.part, c]));
+  const siteCopy=new Map<string,NonNullable<Fmg["siteCopy"]>>();
+  for(const l of listings){
+    // An approved marketplace description is independent. A storefront-only
+    // change retains the prior source until the normal catalog editor changes it.
+    if(l.shopper_text!==null && l.shopper_text!==copyBy.get(l.part)?.long_description)continue;
+    siteCopy.set(l.part,{...siteCopy.get(l.part),[l.site]:l.description??""});
+  }
   const photos = new Map<string, number>();
   for (const a of assets) photos.set(a.part, (photos.get(a.part) ?? 0) + 1);
   const out = new Map<string, Fmg>();
@@ -200,6 +214,7 @@ export async function loadFmg(): Promise<Map<string, Fmg>> {
       upc: p.barcode,
       short: copyBy.get(p.part)?.short_description ?? null,
       long: copyBy.get(p.part)?.long_description ?? null,
+      siteCopy:siteCopy.get(p.part),
       photos: photos.get(p.part) ?? 0,
     });
   }
@@ -215,7 +230,7 @@ function markettimeListing(item: Record<string, unknown>, f: Fmg | undefined, ex
   const hasMain = item.hasImage === "1" || !!item.primaryImageUrl;
   const checks: FieldCheck[] = [
     infoText("name", "Name", f?.name, item.name, NAME_NOTE),
-    textCheck("description", "Description", f?.long, item.description),
+    textCheck("description", "Description", listingDescription(f,"markettime"), item.description),
     numberCheck("wholesale", "Wholesale price", "money", f?.wholesale, item.unitPrice),
     numberCheck("retail", "Retail price", "money", f?.msrp, item.retailPrice),
     numberCheck("minimum", "Minimum order (vs our case pack)", "number", f?.casePack, item.minimumQuantity),
@@ -262,7 +277,7 @@ function faireListing(hit: FaireHit, f: Fmg | undefined, alsoOn: string[]): Site
   const short = plainText(f?.short);
   const checks: FieldCheck[] = [
     infoText("name", "Name", f?.name, p.name, NAME_NOTE),
-    textCheck("description", "Description", f?.long, p.description),
+    textCheck("description", "Description", listingDescription(f,"faire"), p.description),
     short.length > 75
       ? infoText("short", "Short description", f?.short, p.short_description, `Faire allows 75 characters; FMG's is ${short.length}.`)
       : textCheck("short", "Short description", f?.short, p.short_description),

@@ -9,15 +9,17 @@ type Reference = Pick<BrainRow, "topic" | "approved">;
 
 // The chat can handle either brand. A photo brief gets only the main SKU's
 // brand, never an example for another product or guidance for other skills.
-export function referenceText(rows: Reference[], photo?: { brand?: string | null }, formats?:Formats) {
+export function referenceText(rows: Reference[], photo?: { brand?: string | null }, formats?:Formats, copyIds: string[] = []) {
   const allowed = new Set(["company", "photo", "standards"]);
   if (photo?.brand === BRAND_NAMES.NI) allowed.add("ni");
   if (photo?.brand === BRAND_NAMES.Sassy) allowed.add("sassy");
   const entries = topics.flatMap(t => {
     if (photo && !allowed.has(t.id)) return [];
+    if(copyIds.length && /^(ni|sassy)(-|$)/.test(t.id) && !copyIds.some(id=>id.split("-")[0]===t.id.split("-")[0]))return [];
+    if(t.copyAudience && !copyIds.includes(t.id)) return [];
     if(formats && t.format && !formats[t.format])return [];
     const approved=rows.find(r=>r.topic===t.id)?.approved;
-    const text=t.builtIn && (approved || formats) ? fullGuide(t.builtIn,approved) : approved;
+    const text=t.builtIn && (approved || formats || t.copyAudience) ? fullGuide(t.builtIn,approved) : approved;
     return text ? [{ topic:t.title, guidance:text }] : [];
   });
   if (!entries.length) return "";
@@ -27,15 +29,15 @@ export function referenceText(rows: Reference[], photo?: { brand?: string | null
   ].join("\n");
 }
 
-export async function brainReference(photo?: { brand?: string | null },formats?:Formats) {
+export async function brainReference(photo?: { brand?: string | null },formats?:Formats, copyIds: string[] = []) {
   try {
     const { data, error } = await db.from("sage_brain_current").select("topic,approved").not("approved", "is", null)
       .abortSignal(AbortSignal.timeout(2500));
     if (error) throw error;
-    return referenceText(data ?? [], photo,formats);
+    return referenceText(data ?? [], photo,formats,copyIds);
   } catch {
     // A Brain outage must not block an existing conversation or photo brief.
     console.warn("Sage Brain unavailable, using built-in guidance.");
-    return referenceText([],photo,formats);
+    return referenceText([],photo,formats,copyIds);
   }
 }

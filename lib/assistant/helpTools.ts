@@ -1,3 +1,4 @@
+import {getProductCopy, draftProductCopy, partFromPath} from "./copyTools";
 import type Anthropic from "@anthropic-ai/sdk";
 import { studioTool } from "@/lib/studio/tool";
 import { projectRead, projectWrite } from "@/lib/projects/tools";
@@ -2627,102 +2628,6 @@ const updatePlanItems: HelpTool = {
 /* Changes to things that already exist (confirmed in chat first)     */
 /* ------------------------------------------------------------------ */
 
-const COPY_FIELD_NAMES = ["shortDescription", "longDescription", "benefits", "ingredients", "howToUse"] as const;
-const COPY_FIELD_LABELS: Record<(typeof COPY_FIELD_NAMES)[number], string> = {
-  shortDescription: "Short description",
-  longDescription: "Long description",
-  benefits: "Benefits",
-  ingredients: "Ingredients",
-  howToUse: "How to use",
-};
-
-/** The part number in a /products/<part> path, when the user is on a product page. */
-const partFromPath = (pathname?: string) => {
-  const m = /^\/products\/([^/?#]+)/.exec(pathname ?? "");
-  return m ? decodeURIComponent(m[1]) : "";
-};
-
-const getProductCopy: HelpTool = {
-  page: "/products",
-  status: "Reading the product's copy…",
-  def: {
-    name: "get_product_copy",
-    description:
-      "Read a product's storefront copy — the text shoppers see on its page (short description, long description, benefits, ingredients, how to use) — and its fragrance notes (top, mid, dry). Pass the part number; when the user is on a product page (/products/<part>) and says \"this product\", omit it. Look the part up with query_data (dataset products) when they give a name. Always read the current copy before proposing a change to it.",
-    input_schema: { type: "object", properties: { part: { type: "string", description: "Fishbowl part number, e.g. NI-HC-LAV-4" } } },
-  },
-  async run(input, ctx) {
-    const part = str(input.part, 80) || partFromPath(ctx.pathname);
-    if (!part) return { result: { error: "Which product? Ask for its name or part number, then look the part up." } };
-    const out = await callApi<{ part: string; name: string; found: boolean; copy: Record<string, string>; notes: Record<string, string> }>(
-      ctx,
-      "GET",
-      `/api/products/copy?part=${encodeURIComponent(part)}`,
-    );
-    if (!out.found) return { result: { error: `No product with part number ${part}. Look it up with query_data (dataset products).` } };
-    return {
-      result: { part: out.part, name: out.name, copy: out.copy, fragrance_notes: out.notes, can_change: canEditCatalog(ctx.role) },
-      action: { label: `Open ${out.name}`, href: `/products/${encodeURIComponent(out.part)}` },
-    };
-  },
-};
-
-const updateProductCopy: HelpTool = {
-  page: "/products",
-  status: "Saving the product's copy…",
-  changesCatalog: true,
-  def: {
-    name: "update_product_copy",
-    description:
-      "Change one or more of a product's storefront copy fields — the same text the product page's Details tab edits. This is LIVE: the stores show the new text within about a minute. So: read the current copy with get_product_copy, show the user the exact new text for each field you'd change, and call this ONLY after they have said yes to that text. Send only the fields that change. Plain text, or simple formatting with <p>, <strong>, <em>, <ul>, <li>. You cannot change a product's name, price, photos or stock here.",
-    input_schema: {
-      type: "object",
-      properties: {
-        part: { type: "string", description: "Fishbowl part number." },
-        changes: {
-          type: "object",
-          description: "field → the full new text for that field (it replaces what's there).",
-          properties: Object.fromEntries(COPY_FIELD_NAMES.map((f) => [f, { type: "string", description: COPY_FIELD_LABELS[f] }])),
-        },
-      },
-      required: ["part", "changes"],
-    },
-  },
-  async run(input, ctx) {
-    const part = str(input.part, 80) || partFromPath(ctx.pathname);
-    if (!part) return { result: { saved: false, error: "Which product? A part number is needed." } };
-    const changes = (input.changes && typeof input.changes === "object" ? input.changes : {}) as Record<string, unknown>;
-    const fields = COPY_FIELD_NAMES.filter((f) => typeof changes[f] === "string");
-    if (!fields.length) return { result: { saved: false, error: "Nothing to change — say which field and the new text." } };
-
-    // The product must exist: the copy table would happily save text for a typo'd part.
-    const { data: product } = await supabaseServer.from("inventory_products").select("part, display_name").eq("part", part).maybeSingle();
-    const found = product as { part: string; display_name: string | null } | null;
-    if (!found) return { result: { saved: false, error: `No product with part number ${part}. Look it up with query_data first.` } };
-
-    const saved: string[] = [];
-    const failed: string[] = [];
-    for (const field of fields) {
-      try {
-        await callApi(ctx, "PATCH", "/api/products/copy", { part, field, value: String(changes[field]).slice(0, 20000) });
-        saved.push(COPY_FIELD_LABELS[field]);
-      } catch (e) {
-        failed.push(`${COPY_FIELD_LABELS[field]}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    return {
-      result: {
-        saved: saved.length > 0,
-        product: found.display_name || part,
-        fields_saved: saved,
-        ...(failed.length ? { fields_failed: failed } : {}),
-        tell_the_user: "The stores pick up the new text within about a minute.",
-      },
-      action: { label: `Open ${found.display_name || part}`, href: `/products/${encodeURIComponent(part)}` },
-    };
-  },
-};
-
 const setFragranceNotes: HelpTool = {
   page: "/products",
   status: "Saving the fragrance notes…",
@@ -3558,7 +3463,7 @@ const STATIC_TOOLS: HelpTool[] = [
   getSalesOrder,
   siteInventory,
   getProductCopy,
-  updateProductCopy,
+  draftProductCopy,
   setFragranceNotes,
   checkEmailConnection,
   updateDiscountCode,

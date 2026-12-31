@@ -14,7 +14,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { createClaim, duplicateResponse, previousCreates, previousProductId, refusedCreate } from "@/lib/marketplaceListingAttempts";
 import { markettimeIdentity } from "@/lib/markettime";
-import { faireHitsBySku, forgetMarketplaceCompare, loadFmg, plainText } from "@/lib/marketplaceCompare";
+import { faireHitsBySku, forgetMarketplaceCompare, listingDescription, loadFmg, plainText } from "@/lib/marketplaceCompare";
 import {
   createFaireProduct,
   deleteFaireListing,
@@ -188,7 +188,7 @@ function prepare(site: PushSite, sku: string, read: Read, { fmg, stock }: Catalo
   const source: ListingSource = {
     sku: f.part,
     name: f.name,
-    description: f.long,
+    description: listingDescription(f,site) ?? null,
     short: f.short,
     wholesale: f.wholesale,
     retail: f.msrp,

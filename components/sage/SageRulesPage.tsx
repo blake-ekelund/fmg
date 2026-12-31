@@ -49,6 +49,7 @@ const NAMES: Record<string, string> = {
   create_discount_code: "Create a discount code",
   update_discount_code: "Change a discount code",
   get_product_copy: "Read a product's copy",
+  draft_product_copy: "Prepare product copy for review",
   update_product_copy: "Change a product's copy",
   set_fragrance_notes: "Set fragrance notes",
   check_email_connection: "Check an Outlook connection",

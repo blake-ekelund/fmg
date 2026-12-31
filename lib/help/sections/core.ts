@@ -107,7 +107,10 @@ Every open ticket from either store appears under **Support**, even after someon
     summary: "Review FMG’s shared brand guidance, strategy, examples and creative skills with Sage.",
     body: `
 ## Find a skill
-Under **Skills**, choose Natural Inspirations or Sassy+Co and then **Email**, **Blog** or **Social**. Each Email skill covers art direction, copy and merchandising. Open a section and choose **Edit this section**, or choose **Edit skill** to work through everything. Save the draft, then ask the owner to choose **Approve for Sage**. The owner can return a brand skill to the original version. **Shared skills** holds Higgsfield photography, product copy and catalog planning.
+Under **Skills**, choose Natural Inspirations or Sassy+Co and then **Email**, **Blog**, **Social**, **Product copy · Shoppers** or **Product copy · Wholesale**. Each Email skill covers art direction, copy and merchandising. Open a section and choose **Edit this section**, or choose **Edit skill** to work through everything. Save the draft, then ask the owner to choose **Approve for Sage**. The owner can return a brand skill to the original version. **Shared skills** holds Higgsfield photography and catalog planning.
+
+## Review product copy
+Ask Sage for shopper or wholesale copy, or both. Give the product name or number. Sage checks FMG details and uses the matching brand skill. Review the proposed wording next to the current wording. Confirm any flagged facts before approving. Each destination has its own draft. Only the storefront publishing button changes live product fields. Other versions stay separate for handoff.
 
 ## Review a topic
 Open **Brain** below Task List. Choose a section, then a topic. Starter text is a proposal. **Interview with Sage** starts a new chat with the displayed text for that review. Ask one question at a time and finish with a replacement draft. The chat does not save edits or approve anything.

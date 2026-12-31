@@ -39,7 +39,7 @@ const changes=new Map([
   ["create_email_automation","Create disabled automation"],["create_email_template","Create email draft"],
   ["update_email_template","Edit email draft"],["create_report","Save report"],["update_report","Update report"],
   ["save_marketing_plan","Save marketing plan"],["update_plan_items","Update marketing plan"],
-  ["update_product_copy","Publish live product copy"],["set_fragrance_notes","Publish live fragrance notes"],
+  ["draft_product_copy","Save product copy for review"],["set_fragrance_notes","Publish live fragrance notes"],
 ]);
 export const canReview=(name:string,input:Record<string,unknown>)=>changes.has(name) &&
   (name!=="studio" || input.action==="create" || input.action==="revise");

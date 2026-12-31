@@ -30,7 +30,8 @@ vi.mock("@/lib/marketplacePush", () => ({
   finishLog: async (id: string, patch: Row) => Object.assign(w.logs.find((r) => r.id === id)!, patch),
 }));
 vi.mock("@/lib/marketplaceLiveStore", () => ({ markSent: async () => undefined }));
-vi.mock("@/lib/marketplaceCompare", () => ({
+vi.mock("@/lib/marketplaceCompare", async importOriginal => ({
+  listingDescription: (await importOriginal<typeof import("@/lib/marketplaceCompare")>()).listingDescription,
   forgetMarketplaceCompare: vi.fn(), plainText: (v: string) => v || "", faireHitsBySku: () => new Map(),
   loadFmg: async () => new Map([["A", { part: "A", name: "Soap", long: "Wash", wholesale: 12, msrp: 25, casePack: 6,
     upc: "816141018862", photos: 1, archived: w.archived }]]),

@@ -89,6 +89,12 @@ async function syncSite(
   }
 
   const decision = decideLive(SITE_NAME[site], plan.lines, rows.map((r) => ({ field: r.field, lastValue: r.last_value })));
+  // Independent copy is pushed only from the site's own review, never as
+  // a side effect of saving another field on the product.
+  if(plan.separateDescription && decision.send.includes("description")){
+    decision.send=decision.send.filter(field=>field!=="description");
+    decision.holds.push({field:"description",label:FIELD_LABEL.description,reason:"Review this separate description on the Marketplaces tab before sending."});
+  }
   await markSettled(site, sku, decision.settled);
   result.held = decision.holds.map((h) => ({ label: h.label, reason: h.reason }));
   await markHeld(site, sku, decision.holds);

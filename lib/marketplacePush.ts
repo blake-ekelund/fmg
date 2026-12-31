@@ -21,7 +21,7 @@
  * holds what the push left there.
  */
 import { supabaseServer } from "@/lib/supabaseServer";
-import { faireHitsBySku, forgetMarketplaceCompare, loadFmg, plainText } from "@/lib/marketplaceCompare";
+import { faireHitsBySku, forgetMarketplaceCompare, listingDescription, loadFmg, plainText } from "@/lib/marketplaceCompare";
 import {
   getMarketTimeItem,
   listMarketTimeItems,
@@ -55,6 +55,7 @@ import { markSent, turnOff } from "@/lib/marketplaceLiveStore";
 export type ListingRef = { recordID: number } | { productId: string; variantId: string };
 
 export type PushPlan = {
+  separateDescription?: boolean;
   site: PushSite;
   sku: string;
   product: string;
@@ -182,7 +183,8 @@ export async function buildPushPlan(site: PushSite, sku: string): Promise<PushPl
     title: target.title,
     status: target.status,
     ref: target.ref,
-    lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
+    separateDescription:f.siteCopy?.[site]!==undefined,
+    lines: planLines(site, { description: plainText(listingDescription(f,site)), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
     readAt: new Date().toISOString(),
   };
 }
@@ -208,7 +210,8 @@ export async function buildAllPushPlans(site: PushSite): Promise<PushPlan[]> {
       title: target.title,
       status: target.status,
       ref: target.ref,
-      lines: planLines(site, { description: plainText(f.long), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
+      separateDescription:f.siteCopy?.[site]!==undefined,
+      lines: planLines(site, { description: plainText(listingDescription(f,site)), wholesale: f.wholesale, retail: f.msrp, upc: f.upc }, target.now),
       readAt,
     });
   }

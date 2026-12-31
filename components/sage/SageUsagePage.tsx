@@ -94,6 +94,7 @@ const TOOL_WORDS: Record<string, string> = {
   create_discount_code: "Created a discount code",
   update_discount_code: "Changed a discount code",
   get_product_copy: "Read a product's copy",
+  draft_product_copy: "Prepared product copy for review",
   update_product_copy: "Changed a product's copy",
   set_fragrance_notes: "Set a product's fragrance notes",
   check_email_connection: "Checked their Outlook connection",

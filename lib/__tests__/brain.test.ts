@@ -14,7 +14,7 @@ vi.mock("@/lib/supabaseServer", () => ({ supabaseServer: { from } }));
 
 const url = "https://test.invalid/api/brain";
 it("shows all six Studio skills from Sage with a separate approval scope per brand and format",()=>{
-  const skills=topics.filter(t=>t.builtIn);
+  const skills=topics.filter(t=>t.format);
   expect(skills.map(s=>s.id)).toEqual(["ni-email","ni-blog","ni-social","sassy-email","sassy-blog","sassy-social"]);
   expect(skills.every(s=>s.starter==="" && s.section==="Skills" && s.builtIn!.length>1800)).toBe(true);
   expect(skills[1].builtIn).not.toContain("Meet the characters");
@@ -27,13 +27,13 @@ it("shows all six Studio skills from Sage with a separate approval scope per bra
   expect(referenceText(rows,{brand:"Sassy + Co"})).toBe("");
 });
 const starter = topics[0].starter;
-const retired=["email-design","email-writing","social"];
-it("groups the nine remaining skills and only reads active topics",()=>{
+const retired=["email-design","email-writing","social","copy"];
+it("groups the twelve skills and only reads active topics",()=>{
   const skills=topics.filter(t=>t.section==="Skills");
   expect(skills.map(t=>t.skillGroup)).toEqual([
-    ...Array(3).fill("Natural Inspirations"),...Array(3).fill("Sassy+Co"),...Array(3).fill("Shared skills"),
+    ...Array(5).fill("Natural Inspirations"),...Array(5).fill("Sassy+Co"),...Array(2).fill("Shared skills"),
   ]);
-  expect(skills.filter(t=>!t.builtIn).map(t=>t.id)).toEqual(["photo","copy","catalog"]);
+  expect(skills.filter(t=>!t.builtIn).map(t=>t.id)).toEqual(["photo","catalog"]);
   expect(referenceText(retired.map(topic=>({topic,approved:"Old approved guidance"})))).toBe("");
   for(const brand of ["ni","sassy"]){
     const email=skills.find(t=>t.id===brand+"-email")?.builtIn;

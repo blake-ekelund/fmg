@@ -1,3 +1,4 @@
+import { productCopyGuide, copySkillId, type CopyAudience } from "./productCopySkills";
 import { emailSkill } from "@/lib/studio/emailSkill";
 import { niSkill } from "@/lib/studio/niSkill";
 import { cast, sassySkill } from "@/lib/studio/sassySkill";
@@ -13,6 +14,7 @@ export type Topic = {
   starter: string;
   builtIn?: string;
   skillGroup?: "Natural Inspirations" | "Sassy+Co" | "Shared skills";
+  copyAudience?: CopyAudience;
   format?: "Email" | "Blog" | "Social";
   link?: string;
 };
@@ -21,7 +23,7 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
   const ni=brand==="NI";
   const label:NonNullable<Topic["skillGroup"]>=ni?"Natural Inspirations":"Sassy+Co";
   const formats={email:"Email",blog:"Blog",social:"Social"} as const;
-  return (["email","blog","social"] as const).map(kind=>({
+  const creative = (["email","blog","social"] as const).map(kind=>({
     id:(ni?"ni":"sassy")+"-"+kind,section:"Skills" as const,
     skillGroup:label,format:formats[kind],title:label+" · "+formats[kind],
     builtIn:kind==="blog"?blogGuide(brand):kind==="social"?socialGuide(brand):
@@ -29,6 +31,13 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
     question:"What should Sage do differently on "+label+" "+kind+" drafts? Include a specific example.",
     starter:"",link:"/studio",
   }));
+  const copy = (["shopper","wholesale"] as const).map(copyAudience => ({
+    id:copySkillId(brand,copyAudience), section:"Skills" as const, skillGroup:label, copyAudience,
+    title:label+" · Product copy · "+(copyAudience==="shopper"?"Shoppers":"Wholesale"),
+    builtIn:productCopyGuide(brand,copyAudience), starter:"", link:"/products",
+    question:"How should Sage describe "+label+" products for "+(copyAudience==="shopper"?"shoppers":"retail buyers")+"? Give a specific example.",
+  }));
+  return [...creative,...copy];
 });
 
 export const topics: Topic[] = [
@@ -94,18 +103,6 @@ Describe the light, camera angle, surface and props. Leave room for any words th
 Compare the packaging, proportions, colors and every word on the label with the original.
 Use scent cues without implying ingredients. Keep new work in AI Images until someone chooses to move it.`,
     link: "/marketing/ai-images",
-  },
-  {
-    id: "copy", section: "Skills", skillGroup: "Shared skills", title: "Product copy",
-    question: "Which benefits and terms are approved for the product, and what should we avoid?",
-    starter: `## Describe the product
-Check the product name, size, format, scent and confirmed benefits. Use the name customers see on the package.
-Write a headline, a short description and one useful detail. Keep retailer notes out of public copy.
-
-## Check the details
-A scent name alone cannot establish an ingredient. Flag unsupported claims.
-Keep approved lines intact and show proposed changes before applying them.`,
-    link: "/products",
   },
   {
     id: "catalog", section: "Skills", skillGroup: "Shared skills", title: "Catalog planning",
