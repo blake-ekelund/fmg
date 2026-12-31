@@ -4,6 +4,7 @@ import { renderStudioEmail } from "@/lib/studio/reactEmail";
 import { transfer } from "@/lib/studio/transfer";
 import { renderRawHtmlEmail } from "@/lib/email/rawHtml";
 import { emailBlocks } from "@/lib/studio/email";
+import { isProductContextPhoto } from "@/lib/studio/products";
 
 const {readVersion,insert}=vi.hoisted(()=>({readVersion:vi.fn(),insert:vi.fn()}));
 vi.mock("@/lib/supabaseServer",()=>({supabaseServer:{from:()=>({insert})}}));
@@ -17,6 +18,12 @@ const email={...starter("email","NI"),name:"Travel edit",headline:"Something sma
 ]};
 beforeEach(()=>{vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://test.invalid");vi.resetAllMocks();});
 afterEach(()=>vi.unstubAllEnvs());
+it("keeps hand crème application photography and excludes back labels and infographics",()=>{
+  expect(isProductContextPhoto({title:"Eucalyptus Mini Hand Creme Application",alt_text:"Hands applying a dollop of Natural Inspirations Eucalyptus Mini Hand Creme to the back of one hand."})).toBe(true);
+  expect(isProductContextPhoto({title:"Eucalyptus Mini Hand Creme Back Label"})).toBe(false);
+  expect(isProductContextPhoto({alt_text:"Back of a Natural Inspirations Eucalyptus Mini Hand Creme tube with green botanical label."})).toBe(false);
+  expect(isProductContextPhoto({title:"Benefits infographic"})).toBe(false);
+});
 it.each(["NI","Sassy"] as const)("renders real %s React Email sections, responsive copy and safe merge fields",async brand=>{
   const raw=await renderStudioEmail({...email,brand});
   expect(raw).toContain("fmg-stack");

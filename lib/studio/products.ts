@@ -39,6 +39,13 @@ async function shop(brand:Brand) {
   return productLinks(brand,listings);
 }
 
+export function isProductContextPhoto(img:{title?:string|null;alt_text?:string|null}) {
+  // "Applying crème to the back of one hand" is an application photo.
+  // Look for back-of-package language, never the word "back" in isolation.
+  const words = [img.title,img.alt_text].filter(Boolean).join(" ");
+  return !/\b(?:back[- ](?:label|panel|view|packaging)|rear[- ](?:label|panel|view)|ingredients?|infographic|back of (?:[^.,]{0,85} )?(?:bottle|tube|box|pouch|packaging|carton|container|jar|product))\b/i.test(words);
+}
+
 export async function studioProducts(names:string[], brand:Brand, audience:PriceAudience) {
   const [photos, links] = await Promise.all([
     findProductPhotos(names.map(n=>n.replace(/\bcream\b/gi,"creme")), brand === "NI" ? "ni" : "sassy", audience, 5),
@@ -48,8 +55,7 @@ export async function studioProducts(names:string[], brand:Brand, audience:Price
     const prefix = "media-kit:inventory_products/"+item.part+"/";
     const {data} = await db.from("email_asset_meta").select("path,title,alt_text").like("path",prefix+"%").limit(30);
     const images = (data ?? []) as {path:string; title:string; alt_text:string}[];
-    const additional = images.filter(img=>img.path.startsWith(prefix+"other/") &&
-      !/back label|ingredients|infographic|back of/i.test(img.title+" "+img.alt_text)).slice(0,3)
+    const additional = images.filter(img=>img.path.startsWith(prefix+"other/") && isProductContextPhoto(img)).slice(0,3)
       .map(img=>({url:db.storage.from("media-kit").getPublicUrl(img.path.slice(10)).data.publicUrl,
         alt:img.alt_text?.slice(0,200),title:img.title?.slice(0,120)}));
     return {...item,frontAlt: images.find(img=>item.url.endsWith(img.path.slice(10)))?.alt_text?.slice(0,200),
