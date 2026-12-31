@@ -1,6 +1,7 @@
 import { object, parseDesign, type Design } from "./design";
 
 export type EmailProgress =
+  | { step:"start" }
   | { step:"lookup" }
   | { step:"preview"; design:Design }
   | { step:"saved"; href:string }

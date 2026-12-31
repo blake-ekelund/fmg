@@ -43,7 +43,14 @@ export function emailBlocks(d: Design): EmailBlock[] {
       align, borderRadius:p.radius, fontSize:15, padding,
     });
     const type = (id: string, text: string, size: number, pad: number, heading = false): EmailBlock => {
-      const value = escapeHtml(text).replace(/\n/g,"<br>");
+      const runs = id.endsWith("detail") ? b.detailRuns : id.endsWith("eyebrow") ? undefined : b.textRuns;
+      const value = (runs?.map(r=>r.value).join("") === text ? runs.map(r=>{
+        let value=escapeHtml(r.value);
+        if (r.bold) value="<strong>"+value+"</strong>";
+        if (r.italic) value="<em>"+value+"</em>";
+        if (r.underline) value="<u>"+value+"</u>";
+        return value;
+      }).join("") : escapeHtml(text)).replace(/\n/g,"<br>");
       return { id, type:"text", html:"<p>" + (heading && !ni ? "<strong>"+value+"</strong>" : value) + "</p>",
         fontSize:size, fontFamily:heading && ni ? "serif" : "sans", textAlign:align,
         textColor:size < 14 ? p.small : p.ink, bgColor:p.bg, padding:pad };

@@ -55,7 +55,9 @@ export async function writeDesign(input: Record<string, unknown>, actor: Actor):
   if (old && input.revision !== old.revision) throw stale();
   const stage = nextStage(old?.stage ?? "draft", action, actor.role, actor.sage, note);
   // Review decisions always carry the stored design, never client-supplied content.
-  const design: Design = old && action !== "save" ? old.design : parseDesign({ ...old?.design, ...object(input.design) });
+  const design: Design = old && action !== "save" ? old.design : parseDesign({
+    ...old?.design, ...(old?.design.kind === "email" && {emailEngine:old.design.emailEngine ?? "blocks"}), ...object(input.design),
+  });
   if (old && (design.kind !== old.design.kind || design.brand !== old.design.brand))
     throw new StudioError("Create a separate design for a different brand or format.");
   const id = old?.id ?? crypto.randomUUID();

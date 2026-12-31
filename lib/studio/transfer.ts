@@ -49,6 +49,11 @@ export async function transfer(id: string, revision: unknown, user: string) {
   if (v.revision !== revision || v.stage !== "approved") throw new StudioError("Open the latest approved version before copying.", 409);
   if (v.design.kind === "website") return transferWebsite(v.design, user, v.output_id);
   const { table, row, href } = destination(v.design, v.output_id, user);
+  if (v.design.kind === "email" && v.design.emailEngine === "react") {
+    const { renderStudioEmail } = await import("./reactEmail");
+    Object.assign(row, {source:"html",raw_html:await renderStudioEmail(v.design),blocks:[],
+      description:"React Email · Studio version "+v.revision+" · /studio/"+v.id});
+  }
   const { error } = await db.from(table).insert(row);
   if (error) {
     if (error.code === "23505") {

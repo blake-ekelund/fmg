@@ -98,22 +98,23 @@ function Home() {
     [c.name, c.actor, formats[c.kind], brands[c.brand], c.brand, c.excerpt].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <div className={s.home}>
     <PageMeta description="Create with Sage and review designs with your team." />
-    <section className={s.hero}>
+    <section className={s.hero + " glass-card"}>
       <h1>What would you like to create?</h1>
-      <form className={s.composer} onSubmit={e => {
+      <form className={s.composer + " glass-card"} onSubmit={e => {
         e.preventDefault();
+        if (kind==="email" && brief.trim()) window.dispatchEvent(new CustomEvent("fmg:studio-email",{detail:{step:"start"}}));
         if (brief.trim()) openHelpAssistant("Create a new Studio " + formats[kind] + " for " + brands[brand] +
           ". Save it as an editable Studio draft. My brief is\n" + brief.trim(), { fresh: true });
       }}>
         <textarea aria-label="Design brief for Sage" maxLength={4000} rows={2} placeholder={samples[kind]} value={brief} onChange={e => setBrief(e.target.value)} />
         <div className={s.row}>
-          <select aria-label="Brand" value={brand} onChange={e => setBrand(e.target.value as Brand)}>
+          <select className="glass-btn" aria-label="Brand" value={brand} onChange={e => setBrand(e.target.value as Brand)}>
             {(Object.keys(brands) as Brand[]).map(b => <option key={b} value={b}>{brands[b]}</option>)}
           </select>
-          <select aria-label="Design format" value={kind} onChange={e => setKind(e.target.value as Kind)}>
+          <select className="glass-btn" aria-label="Design format" value={kind} onChange={e => setKind(e.target.value as Kind)}>
             {kinds.map(k => <option key={k} value={k}>{formats[k]}</option>)}
           </select>
-          <button className={s.primary} disabled={!brief.trim()}><Sparkles size={16}/> Create with Sage <ArrowUp size={16}/></button>
+          <button className="glass-btn glass-btn-primary" disabled={!brief.trim()}><Sparkles size={16}/> Create with Sage <ArrowUp size={16}/></button>
         </div>
       </form>
     </section>
@@ -121,7 +122,7 @@ function Home() {
     <div className={s.choices}>
       {kinds.map(k => {
         const Icon = icons[k];
-        return <Link key={k} prefetch={false} href={"/studio/new?kind=" + k + "&brand=" + brand}>
+        return <Link className="glass-card" key={k} prefetch={false} href={"/studio/new?kind=" + k + "&brand=" + brand}>
           <div className={s.art} data-kind={k}><Cover kind={k}/></div>
           <span><Icon size={17}/>{formats[k]}<ChevronRight size={16} /></span>
         </Link>;
@@ -129,21 +130,21 @@ function Home() {
     </div>
     <div className={s.row}>
       <h2>Team designs</h2>
-      <label className={s.search}><Search size={16}/><input type="search" placeholder="Search designs" aria-label="Search designs" value={query} onChange={e => search(e.target.value)} /></label>
-      <button className={s.icon} aria-label="Refresh designs" onClick={() => reload(n => n + 1)}><RefreshCw size={16}/></button>
+      <label className={s.search + " glass-input"}><Search size={16}/><input type="search" placeholder="Search designs" aria-label="Search designs" value={query} onChange={e => search(e.target.value)} /></label>
+      <button className="glass-btn" aria-label="Refresh designs" onClick={() => reload(n => n + 1)}><RefreshCw size={16}/></button>
     </div>
-    <div className={s.tabs}>
-      {(["", "review", "changes", "draft", "approved", "archived", "trash"] as const).map(key => <button key={key} aria-pressed={stage === key} onClick={() => { filter(key); notify(""); }}>
+    <div className={s.filters}><div className="glass-seg" role="group" aria-label="Design status">
+      {(["", "review", "changes", "draft", "approved", "archived", "trash"] as const).map(key => <button className="glass-btn" key={key} aria-pressed={stage === key} onClick={() => { filter(key); notify(""); }}>
         {key ? stages[key] : "All"} {cards && <span>{cards.filter(c => key ? c.stage === key : !stored(c.stage)).length}</span>}
       </button>)}
-    </div>
+    </div></div>
     {menu && <DesignMenu {...menu} close={msg => { open(undefined); if (msg) { notify(msg); reload(n => n+1); } }}/>}
     {notice && <p role="status" className={s.notice}>{notice}<button aria-label="Dismiss" onClick={() => notify("")}>×</button></p>}
     {error && <p className={s.error} role="alert">{error} <button onClick={() => reload(n => n + 1)}>Retry</button></p>}
     {!error && !cards && <p className={s.empty}>Loading designs…</p>}
     {cards && !rows.length && <p className={s.empty}>{stage || query ? "No designs match this view." : "Your first saved design will appear here."}</p>}
     <div className={s.cards}>
-      {rows.map(c => <article key={c.id} onContextMenu={e => {
+      {rows.map(c => <article className="glass-card" key={c.id} onContextMenu={e => {
         e.preventDefault();
         open({card:c, x:e.clientX, y:e.clientY});
       }} onKeyDown={e => {
@@ -164,7 +165,7 @@ function Home() {
           <small>{c.sage ? "Sage for " : ""}{c.actor} · {new Date(c.at).toLocaleDateString(undefined, {month:"short",day:"numeric"})}</small>
         </div>
         </Link>
-        <button className={s.more} aria-label={"Actions for " + c.name} aria-haspopup="dialog" onClick={e => {
+        <button className={s.more + " glass-btn"} aria-label={"Actions for " + c.name} aria-haspopup="dialog" onClick={e => {
           const rect = e.currentTarget.getBoundingClientRect();
           open({card:c, x:rect.right-216, y:rect.bottom+4});
         }}>•••</button>

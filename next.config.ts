@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["react-email", "@react-email/render"],
   // The social slide renderer reads its fonts and textures from disk
   // (lib/social/renderSlides.tsx); ship them with the routes that render.
   outputFileTracingIncludes: {

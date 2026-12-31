@@ -28,7 +28,10 @@ export const limits = { email: 60, blog: 60, social: 10, image: 10, website: 1 }
 export const layouts = ["cover", "product", "text", "cta", "photo", "quote"] as const;
 export const tones = ["light", "tint", "dark"] as const;
 export const aligns = ["left", "center", "right"] as const;
+export type Run = { value:string; bold?:boolean; italic?:boolean; underline?:boolean };
 export type Block = {
+  textRuns?: Run[];
+  detailRuns?: Run[];
   type: BlockType;
   text: string;
   detail: string;
@@ -42,6 +45,7 @@ export type Block = {
   align: typeof aligns[number];
 };
 export type Design = {
+  emailEngine?: "react" | "blocks";
   kind: Kind;
   brand: Brand;
   audience: "d2c" | "wholesale" | "both";
@@ -78,7 +82,7 @@ export function starter(kind: Kind, brand: Brand): Design {
     social: [block("slide", { tone: "tint" })],
     blog: [block("text")], image: [], website: [brand === "NI" ? block("statement") : block("banner", { tone: "tint" })],
   };
-  return { kind, brand, audience: "d2c", name: "", brief: "", headline: "", copy: "", ratio: "4:5", page: "home", target: "", base: "", blocks: start[kind] };
+  return { kind, brand, ...(kind==="email" ? {emailEngine:"react" as const} : {}), audience: "d2c", name: "", brief: "", headline: "", copy: "", ratio: "4:5", page: "home", target: "", base: "", blocks: start[kind] };
 }
 
 export class StudioError extends Error {
@@ -115,6 +119,18 @@ function link(raw: unknown, photo: boolean) {
     throw new StudioError(photo ? "Choose a public FMG Image Library or product photo." : "Use an https link or a site path starting with /.");
   }
 }
+// Store a small allowlist of formatting on plain text. A rewrite in the
+// inspector or by Sage invalidates only the runs whose source text changed.
+function readRuns(value:unknown, source:unknown) {
+  if (value===undefined) return;
+  if (!Array.isArray(value) || value.length>300) throw new StudioError("Simplify the formatting in this block.");
+  const runs:Run[] = value.map(item=>{
+    const r = object(item);
+    return {value:field(r.value,6000,"Formatted copy"), ...(r.bold===true ? {bold:true}:{}),
+      ...(r.italic===true ? {italic:true}:{}), ...(r.underline===true ? {underline:true}:{})};
+  });
+  if (runs.some(r=>r.bold || r.italic || r.underline) && runs.map(r=>r.value).join("")===source) return runs;
+}
 export function parseDesign(input: unknown): Design {
   const d = object(input);
   const kind = choice(d.kind, kinds);
@@ -132,7 +148,10 @@ export function parseDesign(input: unknown): Design {
     const type = choice(b.type, blocksFor[kind]);
     const web = kind === "website";
     const panel = type === "hero" || type === "spotlight";
+    const textRuns = kind==="email" && (panel || type==="text" || type==="heading") ? readRuns(b.textRuns,b.text) : undefined;
+    const detailRuns = kind==="email" && panel ? readRuns(b.detailRuns,b.detail) : undefined;
     return block(type, {
+      ...(textRuns && {textRuns}), ...(detailRuns && {detailRuns}),
       text: field(b.text, panel ? 100 : type === "slide" ? 140 : type === "button" ? 80 : type === "heading" ? 300 : type === "banner" || type === "statement" ? 160 : web ? 100 : 6000, "Block text"),
       detail: field(b.detail, type === "statement" ? 600 : web ? 1200 : 400, "Supporting text"),
       label: field(b.label, web ? 40 : 80, "Label"),
@@ -146,6 +165,7 @@ export function parseDesign(input: unknown): Design {
   if (!name) throw new StudioError("Name this design first.");
   return {
     kind, brand, name, brief: field(d.brief, 4000, "Brief"), blocks,
+    ...(kind==="email" && {emailEngine:choice(d.emailEngine ?? "react",["react","blocks"] as const)}),
     ...(kind === "image" && typeof count === "number" ? { imageCount: count } : {}),
     audience: choice(d.audience ?? "d2c", ["d2c", "wholesale", "both"] as const),
     headline: field(d.headline, 240, "Headline"),

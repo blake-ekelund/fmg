@@ -161,7 +161,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       <button className={s.secondary} disabled={busy} onClick={() => {
         if (!dirty || window.confirm("Discard your unsaved changes and load the latest version?")) { setRefreshing(true); reload(n => n + 1); }
       }}>Load latest</button></div>}
-    {history && <section className={s.timeline}>
+    {history && <section className={s.timeline + " glass-card"}>
       <div className={s.row}><h3>Version history</h3>{preview && <button className={s.secondary} onClick={() => compare(undefined)}>Return to current</button>}</div>
       <div>{view?.history.map(h => <button key={h.revision} aria-pressed={(preview ?? current)?.revision === h.revision} disabled={busy}
         onClick={() => void run(async () => {
@@ -174,10 +174,10 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         undo([...past, draft]); setDraft(preview.design); redo([]); compare(undefined);
       }}>Use this version as my draft</button>}</div>}
     <div className={s.workspace}>
-      <div className={s.canvas}>
+      <div className={s.canvas + " glass-card"}>
         <Canvas {...editing}/>
       </div>
-      <aside className={s.panel}>
+      <aside className={s.panel + " glass-card"}>
         {!preview && !stored(stage) && <>
           {stage === "changes" && changeNote && <p className={s.feedback}><strong>{changeNote.actor} requested changes</strong>{changeNote.note}</p>}
           {stage === "review" && current?.note && <p className={s.feedback}><strong>{current.actor} wrote</strong>{current.note}</p>}
@@ -229,7 +229,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           {stage === "approved" && current && <>
             <p className={s.muted}>Approved by {current.actor} · {time(current.at)}{current.note && " · " + current.note}</p>
             {!dIsImage && <>
-              <small>{design.kind === "website" ? "Copy this section to the current Website draft." : "Create an editable copy in " +
+              <small>{design.kind === "email" && design.emailEngine === "react" ? "Create a React Email HTML draft in Templates. Visual edits stay in Studio." : design.kind === "website" ? "Copy this section to the current Website draft." : "Create an editable copy in " +
                 ({ email:"Email Templates", blog:"Blog Posts", social:"Social Media" } as Record<string,string>)[design.kind] + "."} Nothing goes live here.</small>
               {href ? <Link href={href} className={s.primary}>Open draft <ArrowRight size={16}/></Link> :
                 <button className={s.primary} disabled={busy} onClick={() => void run(async () => {

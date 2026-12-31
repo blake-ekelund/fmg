@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ImagePlus, Plus, X, ArrowUp, ArrowDown, Copy, Trash2, GripVertical } from "lucide-react";
 import SlidePreview, { SlideFonts } from "@/components/marketing/social/SlidePreview";
 import { SLIDE_THEMES } from "@/lib/social/theme";
@@ -13,7 +13,10 @@ import GeneratedPhotos from "./GeneratedPhotos";
 import { masthead, palette } from "@/lib/studio/email";
 import { knownLogoSize } from "@/lib/email/brandLogo";
 import { EmailPreview } from "./EmailPreview";
+import { EmailCopy } from "./EmailCopy";
 import s from "./studio.module.css";
+
+const FormatEmail = lazy(()=>import("./FormatEmail"));
 
 export function Library({ reference, choose, close }: {
   reference: boolean; choose: (image: Pick<LibraryImage,"title"|"url"|"altText">) => void; close: () => void;
@@ -80,8 +83,8 @@ function Content({ design, index }: { design: Design; index: number }) {
     return <div className={split ? s.section : s.intro} style={{...style, textAlign:split?"left":b.align,flexDirection:b.align==="right"?"row-reverse":"row"}}>
       {(split || b.image) && <Photo b={b}/>}
       <div>{b.kicker && <small style={{color:p.small}}>{b.kicker.toUpperCase()}</small>}
-        <h3 style={{fontSize:split ? 26 : 36}}>{b.text || "Your headline"}</h3>
-        {b.detail && <p>{b.detail}</p>}{b.label && cta(b.label)}
+        <h3 style={{fontSize:split ? 26 : 36}}>{b.text ? <EmailCopy b={b}/> : "Your headline"}</h3>
+        {b.detail && <p><EmailCopy b={b} field="detail"/></p>}{b.label && cta(b.label)}
       </div>
     </div>;
   }
@@ -94,7 +97,7 @@ function Content({ design, index }: { design: Design; index: number }) {
   </div>;
   const blog = design.kind === "blog";
   return <div className={s.block} style={blog ? { color: SLIDE_THEMES[design.brand].tones.light.ink, background: "#fff" } : style}>
-    {b.type === "button" ? cta(b.text) : b.type === "heading" ? <h3>{b.text || "Your headline"}</h3> : <p>{b.text || "Write your copy here"}</p>}
+    {b.type === "button" ? cta(b.text) : b.type === "heading" ? <h3>{b.text ? <EmailCopy b={b}/> : "Your headline"}</h3> : <p>{b.text ? <EmailCopy b={b}/> : "Write your copy here"}</p>}
   </div>;
 }
 
@@ -106,6 +109,7 @@ export type Editing = {
 export default function Canvas({ design: d, selected, select, edit, locked, library, children }: Editing & { children?: ReactNode }) {
   const [drag, setDrag] = useState<number>();
   const [typing, setTyping] = useState<number>();
+  const [format, setFormat] = useState<Block>();
   const [preview, toggle] = useState(false);
   const logo = masthead(d.brand);
   const footer = palette(d.brand,"dark");
@@ -116,7 +120,8 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
   function openBlock(i: number) {
     if (locked) return;
     const b = d.blocks[i];
-    if (b.type === "image" || b.type === "reference") library(i);
+    if (d.kind==="email" && (b.type==="hero" || b.type==="spotlight" || b.textRuns?.length)) setFormat(b);
+    else if (b.type === "image" || b.type === "reference") library(i);
     else if (["text", "heading", "button"].includes(b.type)) setTyping(i);
   }
   function move(from: number, to: number) {
@@ -135,9 +140,16 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
   const options = blocksFor[d.kind];
   return <>
     <SlideFonts/>
+    {format && !locked && format===active && <Suspense fallback={<p role="status">Opening React Email…</p>}>
+      <FormatEmail block={format} cancel={()=>setFormat(undefined)} commit={updated=>{
+        edit({blocks:d.blocks.map((b,i)=>i===selected?updated:b)});setFormat(undefined);
+      }}/>
+    </Suspense>}
     {d.kind==="email" && <div className={s.tabs}>
       <button aria-pressed={!preview} onClick={()=>toggle(false)}>Canvas</button>
       <button aria-pressed={preview} onClick={()=>toggle(true)}>Email preview</button>
+      {!locked && !preview && active && ["hero","spotlight","heading","text"].includes(active.type) &&
+        <button onClick={()=>setFormat(active)}>Format copy</button>}
     </div>}
     {d.kind==="email" && preview ? <EmailPreview design={d}/> : <>
     {!locked && d.kind !== "website" && <div className={s.toolbar}>
@@ -171,7 +183,7 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
             style={{textAlign: b.align, fontSize: b.type === "heading" ? "2rem" : "1.0625rem",
               fontFamily: b.type === "heading" ? "Georgia, serif" : "inherit",
               background:theme.tones[b.tone].bg, color:theme.tones[b.tone].ink}}
-            onChange={e => edit({blocks: d.blocks.map((row, j) => i === j ? {...row,text:e.target.value} : row)})}
+            onChange={e => edit({blocks: d.blocks.map((row, j) => i === j ? {...row,text:e.target.value,textRuns:undefined} : row)})}
             onBlur={() => setTyping(undefined)} onKeyDown={e => {
               if (e.key === "Escape" || (e.key === "Enter" && b.type === "button")) { e.preventDefault(); setTyping(undefined); }
             }}/> :

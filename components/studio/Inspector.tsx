@@ -65,9 +65,13 @@ export default function Inspector({ design: d, selected, edit, library, locked }
   const email = d.kind === "email", blog = d.kind === "blog", web = d.kind === "website", social = d.kind === "social";
   const panel = b && ["hero", "spotlight"].includes(b.type);
   const hasPhoto = b && (panel || ["image", "reference", "feature"].includes(b.type) || (social && ["photo", "cover", "product"].includes(b.layout)));
-  const update = (patch: Partial<Block>) => edit({ blocks: d.blocks.map((v, i) => i === selected ? { ...v, ...patch } : v) });
+  const update = (patch: Partial<Block>) => edit({ blocks: d.blocks.map((v, i) => i === selected ? { ...v,
+    ...(patch.text!==undefined && {textRuns:undefined}), ...(patch.detail!==undefined && {detailRuns:undefined}), ...patch } : v) });
   return <fieldset disabled={locked} className={s.inspector}>
     {web && <Website d={d} edit={edit}/>}
+    {email && <label className={s.field}>Email layout<select value={d.emailEngine ?? "blocks"} onChange={e => edit({emailEngine:e.target.value as Design["emailEngine"]})}>
+      <option value="react">React Email</option><option value="blocks">Templates blocks</option>
+    </select></label>}
     {email && <label className={s.field}>Audience<select value={d.audience} onChange={e => edit({ audience: e.target.value as Design["audience"] })}>
       <option value="d2c">Consumers</option><option value="wholesale">Wholesale</option><option value="both">Both</option>
     </select></label>}
