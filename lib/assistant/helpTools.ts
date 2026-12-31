@@ -67,6 +67,8 @@ import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/
 
 export type ToolContext = {
   direct?: boolean;
+  /** Staff profile from the verified session, never from the conversation. */
+  firstName?: string;
   role: UserRole;
   userId: string;
   /** Origin of the incoming request, for server-to-server calls to our own routes. */

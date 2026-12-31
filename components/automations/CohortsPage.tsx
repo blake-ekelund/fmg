@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import CampaignRecipients from "./CampaignRecipients";
 import Link from "next/link";
 import {
   Layers,
@@ -90,7 +91,7 @@ function shortDate(iso: string | null): string {
   const d = new Date(iso);
   return isNaN(d.getTime())
     ? "—"
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
 }
 
 export default function CohortsPage() {
@@ -111,6 +112,7 @@ export default function CohortsPage() {
       ]);
       const cohortJson = await cohortRes.json();
       const campaignJson = await campaignRes.json();
+      if (!campaignRes.ok) setError(campaignJson?.error ?? "Campaigns could not load.");
       if (!cohortRes.ok) {
         setError(cohortJson?.error ?? `Failed (${cohortRes.status})`);
         return;
@@ -219,6 +221,9 @@ export default function CohortsPage() {
 
   return (
     <div className={listPageCls}>
+      <Suspense fallback={null}>
+        <CampaignRecipients authHeader={authHeader} />
+      </Suspense>
       <PageMeta
         title="Campaign results"
         description="Every campaign blast and automation batch, and what came of it."
@@ -374,16 +379,12 @@ export default function CohortsPage() {
                         className="px-3 py-2 text-right tabular-nums text-ink"
                         title={
                           r.kind === "campaign"
-                            ? `${r.sent} delivered · ${r.skipped} skipped · ${r.failed} failed`
+                            ? `${r.sent} sent · ${r.skipped} skipped · ${r.failed} failed`
                             : `${r.size} customers · ${r.sent} emails sent`
                         }
                       >
                         {r.size}
-                        {r.kind === "campaign" && r.skipped + r.failed > 0 && (
-                          <span className="ml-1 text-[10px] text-ink-subtle">
-                            (+{r.skipped + r.failed})
-                          </span>
-                        )}
+                        <NotSentLink row={r} />
                       </td>
                       <RateCell n={r.opened} of={r.size} />
                       <RateCell n={r.clicked} of={r.size} />
@@ -430,6 +431,7 @@ export default function CohortsPage() {
                   </span>
                 </div>
 
+                <NotSentLink row={r} />
                 <div className="mt-2">
                   <MixBar row={r} />
                 </div>
@@ -465,6 +467,17 @@ export default function CohortsPage() {
 }
 
 /* ─── Pieces ─── */
+
+function NotSentLink({ row }: { row: ResultRow }) {
+  const total = row.failed + row.skipped;
+  if (row.kind !== "campaign" || !total) return null;
+  return <Link replace scroll={false}
+    href={`/automations/cohorts?campaign=${row.key.slice("campaign:".length)}`}
+    aria-label={`${total} not sent for ${row.subtitle}. View ${row.failed} failed and ${row.skipped} skipped`}
+    className="mt-1 block whitespace-nowrap text-xs font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900">
+    {total.toLocaleString("en-US")} not sent
+  </Link>;
+}
 
 function KindChip({ kind }: { kind: "cohort" | "campaign" }) {
   return kind === "campaign" ? (

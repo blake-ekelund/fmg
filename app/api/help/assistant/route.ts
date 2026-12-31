@@ -95,6 +95,7 @@ export async function POST(request: Request) {
     direct,
     role: user.access as UserRole,
     userId: user.id,
+    firstName: direct ? user.firstName : undefined,
     origin: new URL(request.url).origin,
     authorization: request.headers.get("authorization") ?? "",
     conversationId: typeof body.conversationId === "string" ? body.conversationId : null,

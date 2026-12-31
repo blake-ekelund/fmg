@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { directTools, directInstructions } from "./direct";
+import { directTools, directInstructions, directIdentity } from "./direct";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath, guideForRole, sitemapForRole, type GuideEntry } from "@/lib/help";
 import { runHelpTool, toolStatus, toolsForRole, type ToolAction, type ToolContext } from "./helpTools";
@@ -255,6 +255,9 @@ export async function* streamHelpAnswer(
   const system: Anthropic.TextBlockParam[] = [
     { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
+  if (canOpenPath(ctx.role, "/automations/cohorts")) {
+    system.push({ type: "text", text: "For a blast's failed, skipped or missing recipients, find the exact email_campaigns.id by subject and Central campaign_date (is_test=false unless requested). Query email_campaign_exceptions filtered by campaign_id. For Excel use export_report with that query, including email, customer_name, customer_ref, status, reason, reason_source, detail and also_sent. Keep missing addresses blank. Counts are customer records, and another copy may have been sent to a shared address. Distinguish inferred reasons and send decisions from confirmed delivery or later bounces. Link to /automations/cohorts?campaign=<id> using that id." });
+  }
   const hasStudio = tools.some(t=>t.def.name === "studio");
   const studio = /^\/studio(?:\/|$)/.test(pathname) && hasStudio;
   const studioRequest = hasStudio && /\bstudio\b/i.test(history.at(-1)?.content ?? "");
@@ -269,6 +272,9 @@ export async function* streamHelpAnswer(
       cache_control: { type: "ephemeral" },
     });
   }
+
+  // Personal context belongs after both shared prompt cache breakpoints.
+  if (ctx.direct) system.push({ type: "text", text: directIdentity(ctx.firstName) });
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const stream = client.messages.stream({

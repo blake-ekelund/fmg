@@ -224,7 +224,7 @@ Click the trash icon in the header and confirm. This removes its enrollments and
     title: "Campaign Results",
     section: "Email",
     summary:
-      "One table of every campaign blast and automation batch with open, click, win-back, no-action and unsubscribe results.",
+      "Outcomes for campaign blasts and automation batches. Search failed and skipped campaign recipients and download Excel with reasons.",
     body: `## What it's for
 See how your sends performed. It combines one-off **Campaign** blasts (designed templates sent from the customer lists) and **Automation** batches into one list, newest first. Each customer counts once, in their most-committed outcome. Visible to owner, admin and marketing.
 
@@ -240,7 +240,10 @@ See how your sends performed. It combines one-off **Campaign** blasts (designed 
 Choose **All automation batches** or a specific automation in the dropdown. (An automation's **Compare batches** link also brings you here.)
 
 ### See just your blasts
-Choose **Campaign blasts**. For campaigns, hover **Reached** to see delivered / skipped / failed counts; skipped + failed show as "(+N)".
+Choose **Campaign blasts**. Hover **Reached** to see sent, skipped and failed counts.
+
+### Find recipients who were skipped or failed
+Select **N not sent** for a campaign. Search by name, email or customer reference, or filter by status and reason. **Download Excel** includes all failed and skipped records for that send regardless of filters. Live campaigns also include a list of unique addresses without a recorded send. A duplicate may have another copy sent to the same inbox. Blank addresses mean there was no email on file. Older suppression reasons marked inferred are estimates. Sent means submitted to the provider and does not confirm delivery.
 
 ### Include test sends
 Tick **Show N test sends**. Test rows are highlighted and tagged "Test".

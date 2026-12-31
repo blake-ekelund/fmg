@@ -7,7 +7,7 @@ import { renderBlocksToEmailHtml } from "@/lib/email/renderBlocks";
 import { renderRawHtmlEmail } from "@/lib/email/rawHtml";
 import { renderTextEmail } from "@/lib/email/renderText";
 import { primaryEmail, parseEmailAddresses } from "@/lib/email/addresses";
-import { findSuppressed, normalizeEmail } from "@/lib/email/unsubscribe";
+import { suppressionSources, normalizeEmail } from "@/lib/email/unsubscribe";
 import type { EmailBlock } from "@/components/templates/types";
 
 export const runtime = "nodejs";
@@ -167,9 +167,10 @@ export async function POST(request: Request) {
   await loadContactsChunked(contacts, "customer_contact_summary", "customerid", wholesale, "wholesale");
   await loadContactsChunked(contacts, "d2c_customer_contact", "person_key", d2c, "d2c");
 
-  const suppressed = await findSuppressed(
+  const suppressed = await suppressionSources(
     [...contacts.values()].map((c) => c.email ?? "").filter(Boolean),
-  );
+  ).catch(() => null);
+  if (!suppressed) return NextResponse.json({ error: "Could not check email suppressions. No send queued." }, { status: 503 });
 
   const { data: jobRow, error: jobErr } = await supabaseServer
     .from("email_send_jobs")
@@ -223,9 +224,10 @@ export async function POST(request: Request) {
       skippedNoEmail++;
       return { ...base, status: "skipped", error_text: "No email address on file" };
     }
-    if (suppressed.has(normalizeEmail(email))) {
+    const source = suppressed.get(normalizeEmail(email));
+    if (source) {
       skippedUnsubscribed++;
-      return { ...base, status: "skipped", error_text: "Unsubscribed" };
+      return { ...base, status: "skipped", error_text: "Suppressed", suppression_source: source };
     }
     // In a test run every copy goes to the tester, so a shared customer
     // address is not a duplicate delivery — keep all copies.

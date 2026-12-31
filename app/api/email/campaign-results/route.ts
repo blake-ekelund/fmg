@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import { normalizeEmail } from "@/lib/email/unsubscribe";
+import { canOpenPath } from "@/components/navConfig";
+import type { UserRole } from "@/components/UserContext";
 
 export const runtime = "nodejs";
 
@@ -46,6 +48,8 @@ type CampaignRow = {
 export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  if (!canOpenPath(user.access as UserRole, "/automations/cohorts"))
+    return NextResponse.json({ error: "Campaign Results access required" }, { status: 403 });
 
   /* 1. Jobs, newest first. Includes legacy Outlook sends — they recorded the
         same job/recipient/message rows. */

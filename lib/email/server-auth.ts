@@ -54,6 +54,7 @@ function tokenClaims(token: string): Record<string, unknown> {
 
 export type AuthProfile = {
   id: string;
+  firstName?: string;
   email: string | null;
   /** Null for anyone who isn't staff or a rep: store sign-ups have a profile too. */
   access: string | null;
@@ -106,6 +107,7 @@ export async function getAuthProfile(request: Request): Promise<AuthProfile | nu
   if (access) actor.id = row.id;
   return {
     id: row.id,
+    firstName: row.first_name?.trim() || undefined,
     email: row.email ?? user.email,
     access,
     rep_agency_code: row.rep_agency_code ?? null,

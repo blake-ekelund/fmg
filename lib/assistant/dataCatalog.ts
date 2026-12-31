@@ -26,6 +26,8 @@ type Dataset = {
   /** column → short description (empty string when the name says it all). */
   columns: Record<string, string>;
   defaultOrder: { column: string; ascending?: boolean };
+  /** Unique tiebreaker for paging rows with repeated names and outcomes. */
+  orderKey?: string;
   /** Restrict to the newest inventory snapshot (inventory_snapshot_items). */
   latestInventorySnapshot?: boolean;
   /** A stored (materialized) copy to read instead of `source` when it exists,
@@ -465,23 +467,41 @@ const DATASETS: Record<string, Dataset> = {
   },
   email_campaigns: {
     title: "Email campaign sends",
-    description: "One-off email blasts (Campaign Results): target/sent/failed counts per send.",
-    source: "email_send_jobs",
+    description: "One-off blasts in Campaign Results. Filter is_test=false unless testing. Use id to look up email_campaign_exceptions.",
+    source: "email_campaign_sends",
     page: "/automations/cohorts",
     columns: {
+      id: "campaign_id in email_campaign_exceptions",
+      campaign_date: "Central date",
+      is_test: "",
       subject_template: "subject",
       brand: "",
       transport: "",
       status: "",
       target_count: "",
       sent_count: "",
-      failed_count: "",
+      failed_count: "total not sent, includes skipped AND failed",
       started_at: "",
       completed_at: "",
       created_at: "",
       error_summary: "",
     },
     defaultOrder: { column: "created_at", ascending: false },
+  },
+  email_campaign_exceptions: {
+    title: "Campaign recipients not sent",
+    description: "One row per failed or skipped customer in a blast. Filter campaign_id by email_campaigns.id. These are send decisions, not subsequent delivery events.",
+    source: "email_campaign_exceptions",
+    page: "/automations/cohorts",
+    columns: {
+      customer_name: "", email: "at send time, blank if missing",
+      status: "failed | skipped", reason: "", reason_source: "send log or inferred for old suppressions",
+      detail: "send error or original skip text", also_sent: "true if another copy was sent to the same address",
+      customer_type: "wholesale | d2c", customer_ref: "", subject: "", brand: "",
+      campaign_date: "Central date", is_test: "", campaign_id: "", recipient_id: "",
+    },
+    defaultOrder: { column: "status", ascending: true },
+    orderKey: "recipient_id",
   },
   automations: {
     title: "Email automations",
@@ -603,6 +623,8 @@ export function datasetInfo(name: string): { title: string; description: string;
 /* The date a report's period filters on. Datasets without one (stock, products,
    customer lists) are snapshots — the period doesn't apply to them. */
 const DATE_COLUMNS: Record<string, string> = {
+  email_campaigns: "campaign_date",
+  email_campaign_exceptions: "campaign_date",
   sales_by_product_month: "month",
   sales_by_product_day: "day",
   sales_orders: "datecompleted",
@@ -727,7 +749,7 @@ async function onSource<T>(
       missingFast.add(d.fast.source);
     }
   }
-  return fn(d.source, null);
+  return fn(d.source, d.orderKey ?? null);
 }
 
 /** Validate a spec against the catalog and the role. Throws a readable error. */

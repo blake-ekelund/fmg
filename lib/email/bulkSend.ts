@@ -30,7 +30,7 @@ import { splitContactName } from "@/lib/email/mergeFields";
 import { applyDiscountSample, mintDiscountTokens } from "@/lib/email/discountTokens";
 import { primaryEmail } from "@/lib/email/addresses";
 import {
-  findSuppressed,
+  suppressionSources,
   listUnsubscribeHeaders,
   normalizeEmail,
   unsubscribeFooterHtml,
@@ -190,9 +190,16 @@ async function processOneJob(job: Job, deadlineMs: number, result: BulkWorkerRes
     // Re-check suppression per chunk — an unsubscribe that lands mid-job must
     // stop that person's email even though enqueue already filtered once. On a
     // test run the person actually receiving mail is the tester, so check them.
-    const suppressed = await findSuppressed(
+    const suppressed = await suppressionSources(
       job.test_email ? [job.test_email] : claimed.map((r) => r.customer_email),
-    );
+    ).catch(() => null);
+    if (!suppressed) {
+      // These rows have never entered sendOne. Release just this claim for
+      // the next worker instead of mailing unchecked or reporting a failure.
+      await supabaseServer.from("email_send_job_recipients").update({ claimed_at: null })
+        .in("id", claimed.map(r => r.id)).eq("status", "pending");
+      return;
+    }
 
     await runWithConcurrency(claimed, SEND_CONCURRENCY, async (r) => {
       try {
@@ -264,7 +271,7 @@ async function sendOne(
     senderVars: Record<string, string | null>;
     bodyHasOwnUnsubscribe: boolean;
     contact: ContactRow | null;
-    suppressed: Set<string>;
+    suppressed: Map<string, string>;
     result: BulkWorkerResult;
   },
 ): Promise<void> {
@@ -273,12 +280,14 @@ async function sendOne(
   const testEmail = job.test_email;
   const deliverTo = testEmail ?? r.customer_email;
 
-  if (suppressed.has(normalizeEmail(deliverTo))) {
+  const source = suppressed.get(normalizeEmail(deliverTo));
+  if (source) {
     await supabaseServer
       .from("email_send_job_recipients")
       .update({
         status: "skipped",
-        error_text: testEmail ? "Test address is unsubscribed" : "Unsubscribed",
+        error_text: testEmail ? "Test address suppressed" : "Suppressed",
+        suppression_source: source,
       })
       .eq("id", r.id);
     result.skipped++;

@@ -92,19 +92,26 @@ export function listUnsubscribeHeaders(
  * PostgREST puts the IN() list in the URL.
  */
 export async function findSuppressed(emails: string[]): Promise<Set<string>> {
-  const out = new Set<string>();
+  return new Set((await suppressionSources(emails)).keys());
+}
+
+/** Snapshot why an address was blocked while making the send decision.
+ * A later bounce, complaint or resubscription can change the live list. */
+export async function suppressionSources(emails: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
   const cleaned = [...new Set(emails.map(normalizeEmail).filter(Boolean))];
   if (cleaned.length === 0) return out;
 
   const CHUNK = 200;
   for (let i = 0; i < cleaned.length; i += CHUNK) {
     const slice = cleaned.slice(i, i + CHUNK);
-    const { data } = await supabaseServer
+    const { data, error } = await supabaseServer
       .from("email_unsubscribes")
-      .select("email")
+      .select("email,source")
       .in("email", slice);
-    for (const r of (data ?? []) as Array<{ email: string }>) {
-      out.add(normalizeEmail(r.email));
+    if (error) throw new Error("Could not verify email suppressions. No send attempted for this batch.");
+    for (const r of (data ?? []) as Array<{ email: string; source?: string | null }>) {
+      out.set(normalizeEmail(r.email), r.source || "unknown");
     }
   }
   return out;

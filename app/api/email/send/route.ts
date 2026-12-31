@@ -24,7 +24,7 @@ import { renderTextEmail } from "@/lib/email/renderText";
 import { splitContactName } from "@/lib/email/mergeFields";
 import type { EmailBlock } from "@/components/templates/types";
 import {
-  findSuppressed,
+  suppressionSources,
   listUnsubscribeHeaders,
   normalizeEmail,
   unsubscribeFooterHtml,
@@ -315,9 +315,10 @@ export async function POST(request: Request) {
   // a bulk commercial send, so honouring the suppression list is not optional —
   // and the list is keyed by address, so an opt-out made as a D2C shopper also
   // suppresses the same person's wholesale contact.
-  const suppressed = await findSuppressed(
+  const suppressed = await suppressionSources(
     [...contacts.values()].map((c) => c.email ?? "").filter(Boolean),
-  );
+  ).catch(() => null);
+  if (!suppressed) return NextResponse.json({ error: "Could not check email suppressions. No send queued." }, { status: 503 });
 
   // Open the job row. Sending happens after the response (see after() below),
   // so the browser gets the job id at once and can follow it from a toast.
@@ -368,8 +369,9 @@ export async function POST(request: Request) {
     if (!contact || !contact.email) {
       return { ...base, status: "skipped", error_text: "No email address on file" };
     }
-    if (suppressed.has(normalizeEmail(contact.email))) {
-      return { ...base, status: "skipped", error_text: "Unsubscribed" };
+    const source = suppressed.get(normalizeEmail(contact.email));
+    if (source) {
+      return { ...base, status: "skipped", error_text: "Suppressed", suppression_source: source };
     }
     queuedRows.push({ id, r, contact });
     return { ...base, status: "pending", error_text: null };
