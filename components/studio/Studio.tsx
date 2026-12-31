@@ -12,7 +12,6 @@ import { brands, formats, kinds, stages, stored, type Brand, type Card, type Kin
 import DesignMenu, { type Placement } from "./DesignMenu";
 import { message, studio } from "./api";
 import Editor from "./Editor";
-import LiveEmail from "./EmailPreview";
 import s from "./studio.module.css";
 
 const icons = { email: Mail, social: LayoutPanelTop, image: ImagePlus, website: PanelsTopLeft, blog: Newspaper };
@@ -106,7 +105,6 @@ function Home() {
       <h1 className="dash-ni-title">What would you like to create?</h1>
       <form className={s.composer} onSubmit={e => {
         e.preventDefault();
-        if (kind==="email" && brief.trim()) window.dispatchEvent(new CustomEvent("fmg:studio-email",{detail:{step:"start"}}));
         if (brief.trim()) openHelpAssistant("Create a new Studio " + formats[kind] + " for " + brands[brand] +
           ". Save it as an editable Studio draft. My brief is\n" + brief.trim(), { fresh: true });
       }}>
@@ -120,9 +118,6 @@ function Home() {
           </select>
           <button type="submit" className="glass-btn glass-btn-primary" disabled={!brief.trim()}>Create with Sage <ArrowRight size={16} aria-hidden /></button>
         </div>
-        {kind==="social" && <p className="mt-2 px-1 text-xs text-ink-muted">
-          <strong>Work live with Sage</strong> in the apps. Pause or give direction before the draft saves.
-        </p>}
       </form>
     </FragranceHero>
     <div className={s.row}><h2>Start from scratch</h2><span className={s.muted}>{brands[brand]}</span></div>
@@ -185,7 +180,6 @@ export default function Studio({ id, kind = "email", brand = "NI" }: { id?: stri
   const { profile, viewingAs } = useUser();
   if (viewingAs || !canOpenPath(profile?.access ?? null, "/studio")) return <p className="p-6">Use your own Studio account to create and review designs.</p>;
   return <div className={s.studio}>
-    <LiveEmail/>
     {id ? <Editor id={id} kind={kind} brand={brand} reviewer={profile?.access === "owner" || profile?.access === "admin"}/> : <Home/>}
   </div>;
 }

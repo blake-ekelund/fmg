@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
+import { streamChatAnswer, streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
 import { updateWork, watchSocial, type WorkState } from "@/lib/assistant/work";
 import { SocialWork } from "@/lib/studio/socialWork";
-import {controlled,type LivePoint} from "@/lib/assistant/live";
-import { recordWork, type Recording } from "@/lib/assistant/workPlayback";
 import { referenceText } from "@/lib/assistant/brain";
 import { artworkFor } from "@/lib/assistant/artworkSkills";
 import type { HelpTool } from "@/lib/assistant/helpTools";
@@ -53,34 +51,30 @@ beforeEach(()=>{
   select.mockImplementation(()=>({not:()=>({abortSignal:async()=>({data:[]})})}));
 });
 afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks()});
-describe("Watch Sage Work",()=>{
-  it.each(["save","search","none"] as const)("does not run tools past a live %s stop",async stop=>{
+describe("Social drafting",()=>{
+  it.each([true,false])("works without a viewer, sends only the result and performs one write (direct %s)",async direct=>{
     stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Pear"]})))
       .mockReturnValueOnce(round(write,write));
-    run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}})
-      .mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/test"}});
-    const signal=new AbortController().signal;
-    const events=streamHelpAnswer({role:"owner",userId:"fixture",live:true,signal,origin:"https://test.invalid",authorization:""},
-      "/studio",[{role:"user",content:brief}]);
-    const points:LivePoint[]=[];
-    let state:WorkState|undefined;
-    const close=vi.fn(async()=>{});
-    const flow=controlled(events,{open:async()=>String(points.length),close,wait:async()=>points.at(-1)!==stop},signal);
-    for await(const e of flow){
-      if(e.t==="gate"){
-        points.push(e.point);
-        if(e.point==="search")expect(run).not.toHaveBeenCalled();
-        if(e.point==="save"){
-          expect(state?.app?.app).toBe("Studio");
-          expect(run).toHaveBeenCalledTimes(1);
-        }
-      }
-      if(e.t==="work")state=updateWork(state,e.v);
-    }
-    expect(points.slice(0,4)).toEqual(["skill","skill","skill","search"]);
-    expect(close).toHaveBeenCalledTimes(points.length);
-    expect(run).toHaveBeenCalledTimes(stop==="search"?0:stop==="save"?1:2);
-    expect(state?.result).toBe(stop==="none"?"saved":"cancelled");
+    const action=direct?{label:"Review",review:{id:"proposal",details:{design:post},expires:"later"}}:{label:"Open",href:"/studio/test"};
+    run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}}).mockResolvedValueOnce({result:{},action});
+    const events=[];
+    for await(const event of streamChatAnswer({role:"owner",userId:"fixture",direct,origin:"https://test.invalid",authorization:""},
+      direct?"/chat":"/studio",[{role:"user",content:brief}]))events.push(event);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(events.every(e=>["action","text","status"].includes(e.t))).toBe(true);
+    expect(events.filter(e=>e.t==="action")).toEqual([{t:"action",...action}]);
+    expect(events.at(-1)).toMatchObject({t:"text",v:expect.stringContaining(direct?"private draft":"Saved")});
+  });
+  it("retains paid image review without a walkthrough or a write",async()=>{
+    const plan={title:"Pear",prompt:"Morning light",refs:[photo],ratio:"4:5"};
+    stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Pear"]})))
+      .mockReturnValueOnce(round(write,call(plan,"prepare_higgsfield")));
+    run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}});
+    const events=[];
+    for await(const event of streamChatAnswer({role:"owner",userId:"fixture",direct:true,origin:"https://test.invalid",authorization:""},
+      "/chat",[{role:"user",content:brief}]))events.push(event);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(events.filter(e=>e.t!=="status")).toEqual([{t:"photo",plan},{t:"text",v:expect.stringContaining("review")}]);
   });
   it.each([true,false])("streams verified lookups, captions then slides, checks and the real outcome (direct %s)",async direct=>{
     stream.mockReturnValueOnce(round(call({action:"products",brand:"NI"}),call({query:"pear"},"find_images")))
@@ -225,7 +219,7 @@ describe("Watch Sage Work",()=>{
     expect(run).toHaveBeenCalledTimes(1);
     expect(events.at(-1)).toMatchObject({t:"work",v:{kind:"end",result:"saved"}});
   });
-  it("retains real app results in a burst and builds the slide in readable stages",async()=>{
+  it("validates the draft against the loaded skills and FMG image sources",async()=>{
     const design={...post,blocks:[{...post.blocks[0],layout:"cover",text:"A quiet sink."}]};
     stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Agave Pear"]}),call({query:"Agave Pear"},"find_images")))
       .mockReturnValueOnce(round(call({action:"create",design}))).mockReturnValueOnce(round());
@@ -233,13 +227,10 @@ describe("Watch Sage Work",()=>{
       .mockResolvedValueOnce({result:{images:[{title:"By the sink",url:photo},{title:"Blocked",url:"https://other.invalid/test.jpg"}]}})
       .mockResolvedValueOnce({result:{},action:{href:"/studio/example",label:"Open"}});
     const {updates}=await collect(false);
-    const play=()=>updates.reduce<Recording|undefined>(recordWork,undefined);
-    const frames=play()!.frames;
-    expect(frames.slice(0,5).map(f=>f.view.app==="Brain"?f.view.id:f.view.app)).toEqual(["ni","ni-social","ni-artwork","Products","Image Library"]);
-    expect(frames.flatMap(f=>f.view.app==="Studio"?[f.view.layer]:[])).toEqual(["empty","photo","slide","instagram","facebook","complete"]);
-    expect(JSON.stringify(frames)).toContain("By the sink");
-    expect(JSON.stringify(frames)).not.toMatch(/other.invalid|PRIVATE BRIEF/);
-    expect(play()!.frames).toEqual(frames);
+    const views=updates.flatMap(u=>u.kind==="step" && u.step.view?[u.step.view]:[]);
+    expect(views.slice(0,5).map(v=>v.app==="Brain"?v.id:v.app)).toEqual(["ni","ni-social","ni-artwork","Products","Image Library"]);
+    expect(JSON.stringify(views)).toContain("By the sink");
+    expect(JSON.stringify(views)).not.toMatch(/other.invalid|PRIVATE BRIEF/);
     expect(run).toHaveBeenCalledTimes(3);
   });
   it("opens only a reviewed Higgsfield plan with a real source and halts before a bundled save",async()=>{
@@ -249,7 +240,7 @@ describe("Watch Sage Work",()=>{
     run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}});
     const {state,updates}=await collect();
     expect(state).toMatchObject({result:"input",plan});
-    expect(updates.reduce<Recording|undefined>(recordWork,undefined)?.frames.at(-1)?.view.app).toBe("Higgsfield");
+    expect(updates.some(u=>u.kind==="photo")).toBe(true);
     expect(run).toHaveBeenCalledTimes(1);
     expect(new SocialWork().photoPlan(plan)).toBeUndefined();
   });

@@ -12,7 +12,7 @@ const {from,auth,log,stream,allowed,runner,sourceFor}=vi.hoisted(()=>({
 }));
 vi.mock("@/lib/email/server-auth",()=>({requireInternalUser:auth}));
 vi.mock("@/lib/supabaseServer",()=>({supabaseServer:{from}}));
-vi.mock("@/lib/assistant/helpAgent",()=>({helpAssistantConfigured:()=>true,streamHelpAnswer:stream}));
+vi.mock("@/lib/assistant/helpAgent",()=>({helpAssistantConfigured:()=>true,streamChatAnswer:stream}));
 vi.mock("@/lib/assistant/helpTools",()=>({toolsForRole:allowed,runHelpTool:runner}));
 vi.mock("@/lib/chatProjectServer",()=>({sourceFor}));
 vi.mock("@/lib/assistant/sageUsage",()=>({newTally:()=>({tools:[]}),logSageUsage:log}));

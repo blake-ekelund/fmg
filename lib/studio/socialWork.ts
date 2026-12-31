@@ -6,7 +6,7 @@ import type { PhotoPlan } from "@/lib/assistant/work";
 import { parseDesign, publicStudioPhoto, reviewProblem, type Brand, type Design } from "./design";
 import { disclosure, socialPhotos, socialTips } from "./social";
 
-export const socialWorkflow=`WATCH SAGE WORK — social drafting
+export const socialWorkflow=`SOCIAL DRAFTING
 On a request to create or revise, work now. Never ask to get started, to approve a plan, or for optional preferences. Don't treat questions, reviews or requests for ideas as permission to save.
 Use the user's brand (NI = Natural Inspirations, Sassy = Sassy+Co), D2C unless specified, a feed post for Instagram and Facebook unless specified. Reuse the brief across replies. If the user left the topic open choose a fitting verified product or a useful brand story. State important defaults briefly.
 Use Studio products and find_images for matching real FMG photos. Choose a verified match yourself for this draft. Never guess a SKU, provenance or required offer. When a new scene is requested or needed and a real product reference exists, use prepare_higgsfield alone after the lookup. It prepares one image for the user's review, never spends credits. If a photo is optional and unavailable use a designed text slide. If a required fact, brand, reference or decision is missing after lookup, use ask_for_input alone, with one specific question. On their answer resume the unfinished work. Paid images require a human click and stay in AI Images until deliberately moved.

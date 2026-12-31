@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import {controlled,type Gate} from "@/lib/assistant/live";
-import {checkpoints} from "@/lib/assistant/liveServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import {
   helpAssistantConfigured,
-  streamHelpAnswer,
+  streamChatAnswer,
   type HelpChatMessage,
-  type HelpEvent,
+  type ChatEvent,
 } from "@/lib/assistant/helpAgent";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath } from "@/lib/help";
@@ -22,7 +20,7 @@ export const maxDuration = 300;
  *
  * Body: { messages: { role, content }[], pathname: string, conversationId?: string,
  *         chatId?: string, attachments?: { name, text }[] }
- * Returns: NDJSON stream of HelpEvent — {t:"text"|"status", v} and
+ * Returns: NDJSON stream of ChatEvent — {t:"text"|"status", v} and
  * {t:"action", label, href} for each draft Sage creates.
  *
  * Internal staff only. The role comes from the session (never the body) and
@@ -57,12 +55,11 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
   if (!helpAssistantConfigured()) {
-    const off: HelpEvent = { t: "text", v: "Sage isn't switched on yet (the server is missing its AI key). Ask Blake to enable it." };
+    const off: ChatEvent = { t: "text", v: "Sage isn't switched on yet (the server is missing its AI key). Ask Blake to enable it." };
     return new Response(JSON.stringify(off) + "\n", { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } });
   }
 
   const body = (await request.json().catch(() => ({}))) as {
-    live?:unknown;
     direct?: unknown;
     viewer?: unknown;
     messages?: unknown;
@@ -96,7 +93,6 @@ export async function POST(request: Request) {
 
   const ctx = {
     direct,
-    live:body.live===true,
     signal:request.signal,
     role: user.access as UserRole,
     userId: user.id,
@@ -114,7 +110,7 @@ export async function POST(request: Request) {
   // Made by the widget, one per chat: groups this chat's questions in the usage log.
   const chatId = typeof body.chatId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.chatId) ? body.chatId : null;
   const encoder = new TextEncoder();
-  const send = (e: HelpEvent|Gate) => encoder.encode(JSON.stringify(e) + "\n");
+  const send = (e: ChatEvent) => encoder.encode(JSON.stringify(e) + "\n");
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let answer = "";
@@ -122,9 +118,7 @@ export async function POST(request: Request) {
       // Workbooks Sage offered in this answer, kept for the Sage Usage page.
       const files: UsageFile[] = [];
       try {
-        const answerStream=streamHelpAnswer(ctx,pathname,messages);
-        const events=ctx.live?controlled(answerStream,checkpoints(user.id,request.signal,startedAt),request.signal):answerStream;
-        for await (const event of events) {
+        for await (const event of streamChatAnswer(ctx,pathname,messages)) {
           if(request.signal.aborted)break;
           if (event.t === "text") answer += event.v;
           else if (event.t === "action" && "download" in event) {

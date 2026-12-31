@@ -15,7 +15,7 @@ export type EmailEvent = {t:"studio-email"; v:EmailProgress};
 // block boundaries, then re-parse through the same allowlist as a real draft.
 // Nothing in this reader writes to the database or exposes raw tool input.
 export class EmailStream {
-  constructor(private readonly earlySocial=false,private readonly live=false){}
+  constructor(private readonly earlySocial=false){}
   private input = "";
   private depth = 0;
   private quoted = false;
@@ -74,21 +74,6 @@ export class EmailStream {
         this.count = design.blocks.length;
         frames.push(design);
       } catch { /* Still streaming, or invalid. Only the final tool call reports errors. */ }
-    }
-    // For the live editor only, expose real incoming caption tokens. Reparse
-    // and validate the partial tool input. Never stream a brief, URL or raw JSON.
-    if(this.live && this.depth===2 && this.quoted && !this.escaped && this.count<0 &&
-      /"(?:copy|facebook)"\s*:\s*"(?:[^"\\]|\\.)*$/.test(this.input.slice(-6000))){
-      try{
-        const tool=object(JSON.parse(this.input+'" }}'));
-        const d=object(tool.design);
-        if(tool.action==="create" && d.kind==="social" && d.socialMode && !d.blocks &&
-          typeof d.name==="string" && typeof d.copy==="string"){
-          const draft=parseDesign({...d,brief:"",blocks:[]});
-          const snapshot=JSON.stringify(draft);
-          if(snapshot!==this.lastFrame){frames.push(draft);this.lastFrame=snapshot}
-        }
-      }catch{/* Invalid or incomplete token. */}
     }
     return frames;
   }

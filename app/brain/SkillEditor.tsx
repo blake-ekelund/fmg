@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import {useSageApp} from "@/components/sage/liveApp";
 import { Check, ChevronDown, History, Pencil, Plus, RotateCcw } from "lucide-react";
 import type { BrainPage, BrainRow } from "@/lib/assistant/brainTopics";
 import { fullGuide, skillLimit, skillParts, skillText, type SkillPart } from "@/lib/assistant/skillSections";
@@ -63,8 +62,6 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
   const defaults=page.builtIn??page.starter;
   const documentFor=(text?:string|null)=>page.builtIn?fullGuide(defaults,text):text??defaults;
   const current=documentFor(row?.content);
-  const app=useSageApp()?.view;
-  const reading=app?.app==="Brain" && app.id===page.id?app:undefined;
   const live=(row?.approved || page.builtIn) ? documentFor(row?.approved) : "";
   useEffect(()=>{
     if(window.matchMedia("(max-width: 1023px)").matches)heading.current?.scrollIntoView({block:"start"});
@@ -110,13 +107,6 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
     finish();
   }
 
-  if(reading){
-    const selected=Math.max(0,skillParts(reading.text).findIndex(p=>reading.focus && p.body.toLowerCase().includes(reading.focus.toLowerCase())));
-    return <article data-sage-ready="true" className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-2xl font-semibold text-brand-900">{reading.title}</h2>
-      <SkillSections text={reading.text} expanded={[selected]} expand={expand} focus={reading.focus}/>
-    </article>;
-  }
   const controls=<div className="flex flex-wrap items-center gap-3">
     <button className={primary} disabled={busy || !ready} onClick={()=>submit("draft")}><Check size={20}/>{busy?"Saving…":"Save draft"}</button>
     <button className={secondary} disabled={busy} onClick={()=>{setParts(skillParts(current));setEditing(false);finish();}}>Cancel</button>

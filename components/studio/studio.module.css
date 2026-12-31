@@ -156,11 +156,6 @@
 .feedback{font-size:14px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 .feedback strong{display:block}
 .editor{padding:16px;max-width:1700px;margin:auto}
-.liveEditor .canvas{position:static}
-.liveEditor .stage{max-height:none;min-height:0;padding:12px}
-.liveEditor .paper[data-format=social]{max-width:min(420px,40dvh)}
-.liveEditor .panel{overflow:visible;max-height:none}
-.liveEditor .top{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 .top{margin-bottom:14px}
 .top input{padding:7px 9px;flex:1 1 190px;font-weight:600;font-size:17px;border:1px solid transparent;border-radius:9px}
 .top input:enabled:hover{background:white;border-color:var(--edge)}
@@ -212,17 +207,10 @@
 .intro small{font-size:12px;letter-spacing:.13em}
 .intro :is(h3,p,.cta){margin-top:10px}
 .emailPreview{width:100%;min-width:0;text-align:center;background:#f4f4f5;border-radius:12px;overflow:hidden}
-.emailPreview>.row,.live>.row{background:white;padding:10px 12px;border-bottom:1px solid var(--edge);flex-wrap:nowrap}
+.emailPreview>.row{background:white;padding:10px 12px;border-bottom:1px solid var(--edge);flex-wrap:nowrap}
 .inbox{text-align:left;display:grid;flex:1;min-width:0}
 .inbox>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .emailPreview iframe{display:block;margin:auto;max-width:100%;height:clamp(230px,calc(100dvh - 270px),810px);border:0}
-.live{position:fixed;right:484px;bottom:20px;z-index:61;width:min(664px,calc(100vw - 504px));background:white;box-shadow:0 14px 56px #062b4340;border-radius:18px;overflow:hidden;border:1px solid var(--edge)}
-.live .emailPreview iframe{height:clamp(145px,calc(100dvh - 195px),650px)}
-@media(max-width:920px){
-  .live{top:8px;bottom:auto;left:8px;right:8px;width:auto}
-  .live .emailPreview iframe{height:min(57dvh,calc(100dvh - 175px))}
-  .live .primary{padding:5px 8px;font-size:13px}
-}
 @media(max-width:650px){
   .paper[data-format=email] .section{display:block;padding:18px}
   .paper[data-format=email] .section img{width:100%;margin-bottom:14px}

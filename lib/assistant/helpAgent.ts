@@ -224,7 +224,7 @@ function attachedFiles(files: ToolContext["attachments"]): string {
  * so the route can turn it into a friendly error.
  */
 export async function* streamHelpAnswer(
-  ctx: ToolContext & {live?:boolean; signal?:AbortSignal},
+  ctx: ToolContext & {signal?:AbortSignal; background?:boolean},
   pathname: string,
   history: HelpChatMessage[],
 ): AsyncGenerator<HelpEvent> {
@@ -301,15 +301,15 @@ export async function* streamHelpAnswer(
       max_tokens: creative || copyRequest ? 8192 : 4096,
       output_config: { effort: creative || copyRequest ? "medium" : "low" },
       system,
-      tools: [...tools.filter(t=>!social || !ctx.live || liveReads.has(t.def.name)).map((t) => t.def),...(social?[askTool]:[]),...(social && canGenerate(ctx.role)?[photoPlanTool]:[])],
+      tools: [...tools.filter(t=>!social || socialTools.has(t.def.name)).map((t) => t.def),...(social?[askTool]:[]),...(social && canGenerate(ctx.role)?[photoPlanTool]:[])],
       messages,
     },ctx.signal?{signal:ctx.signal}:undefined);
 
     let wroteText = false, answer="";
     const previews = new Map<number, EmailStream>();
     for await (const event of stream) {
-      if (hasStudio && event.type === "content_block_start" && event.content_block.type === "tool_use" && event.content_block.name === "studio") {
-        previews.set(event.index,new EmailStream(!!social,!!social && !!ctx.live));
+      if (!ctx.background && hasStudio && event.type === "content_block_start" && event.content_block.type === "tool_use" && event.content_block.name === "studio") {
+        previews.set(event.index,new EmailStream(!!social));
       }
       if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
         const reader = previews.get(event.index);
@@ -373,9 +373,9 @@ export async function* streamHelpAnswer(
         yield social.start();
       }
       const save=block.name==="studio" && (input.action==="create" || input.action==="revise");
-      if(social && ctx.live && (!liveReads.has(block.name) || block.name==="studio" && (save?
+      if(social && (!socialTools.has(block.name) || block.name==="studio" && (save?
          !social.isSocialSave(input):!["list","read","products"].includes(String(input.action))))){
-        results.push({type:"tool_result",tool_use_id:block.id,is_error:true,content:"Live social work can only look up data and prepare one social draft. Read an existing social design before revising it."});
+        results.push({type:"tool_result",tool_use_id:block.id,is_error:true,content:"Social drafting can only look up data and prepare one social draft. Read an existing social design before revising it."});
         continue;
       }
       if(social){
@@ -386,7 +386,7 @@ export async function* streamHelpAnswer(
           continue;
         }
       }
-      if (!social && hasStudio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
+      if (!ctx.background && !social && hasStudio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
         yield {t:"studio-email",v:{step:"lookup"}};
       yield { t: "status", v: toolStatus(tools, block.name) };
       ctx.signal?.throwIfAborted();
@@ -411,7 +411,7 @@ export async function* streamHelpAnswer(
         if (out.action) ctx.usage.actions++;
       }
       if (out.action) yield { t: "action", ...out.action };
-      if(ctx.live && social && save){
+      if(social && save){
         // Never continue a batch past a write, even after a network error.
         yield {t:"text",v:out.action?(ctx.direct?"Your private draft is ready. Review it here before saving to Studio.":"Saved the editable social draft in Studio. Nothing was published."):
           "I couldn’t confirm the save. Check Studio before retrying."};
@@ -427,9 +427,20 @@ export async function* streamHelpAnswer(
   yield { t: "text", v: "That took too many steps — try breaking it into smaller requests." };
 }
 
+// Keep internal validation events out of the chat stream. A paid photo
+// proposal still needs the user's explicit decision in Higgsfield.
+export type ChatEvent=Exclude<HelpEvent,WorkEvent|EmailEvent> | {t:"photo";plan:import("./work").PhotoPlan};
+export async function* streamChatAnswer(ctx:ToolContext & {signal?:AbortSignal},pathname:string,history:HelpChatMessage[]):AsyncGenerator<ChatEvent>{
+  for await(const event of streamHelpAnswer({...ctx,background:true},pathname,history)){
+    if(event.t==="work"){
+      if(event.v.kind==="photo")yield {t:"photo",plan:event.v.plan};
+    }else if(event.t!=="studio-email")yield event;
+  }
+}
+
 /** The model Sage answers with (the usage log prices its estimates at this model's rates). */
 export const SAGE_MODEL = MODEL;
-const liveReads=new Set(["studio","find_images","get_inventory","get_product_copy","read_guide","get_projects","get_marketing_plan","get_key_dates"]);
+const socialTools=new Set(["studio","find_images","get_inventory","get_product_copy","read_guide","get_projects","get_marketing_plan","get_key_dates"]);
 
 const promptTokenCache = new Map<string, number>();
 /**

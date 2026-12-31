@@ -1,33 +1,13 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, Monitor, Smartphone, Sparkles, X } from "lucide-react";
+import { Monitor, Smartphone } from "lucide-react";
 import { renderBlocksToEmailHtml } from "@/lib/email/renderBlocks";
 import { emailBlocks } from "@/lib/studio/email";
 import { renderRawHtmlEmail } from "@/lib/email/rawHtml";
-import type { EmailProgress } from "@/lib/studio/emailStream";
-import { blockNames, type Design } from "@/lib/studio/design";
+import type { Design } from "@/lib/studio/design";
 import s from "./studio.module.css";
 import { articleStats } from "@/lib/studio/blog";
 import { blogHtml } from "@/lib/studio/blogOutput";
 import { escapeHtml } from "@/lib/blog/render";
-import SlidePreview, { SlideFonts } from "@/components/marketing/social/SlidePreview";
-import { slideFor } from "@/lib/studio/design";
-import { disclosure } from "@/lib/studio/social";
-
-function SocialPreview({design:d}:{design:Design}){
-  const n=d.blocks.length;
-  return <div style={{padding:16,maxHeight:"60dvh",overflowY:"auto",overflowWrap:"anywhere"}}>
-    <SlideFonts/>
-    <div style={{display:"flex",flexWrap:"wrap",gap:16}}>
-      {n>0 && <SlidePreview slide={slideFor(d.blocks[n-1],n-1)} brand={d.brand} width={230} index={n} total={n}/>}
-      <div style={{flex:"1 1 230px",whiteSpace:"pre-wrap",minWidth:0}}>
-        <strong>Instagram</strong><p>{d.copy}</p><br/>
-        <strong>Facebook</strong><p>{d.facebook}</p><br/>
-        <small>{disclosure(d)}</small>
-      </div>
-    </div>
-  </div>;
-}
-
 export function BlogPreview({design:d,live=false}:{design:Design;live?:boolean}) {
   const [phone,toggle]=useState(false);
   const ni=d.brand==="NI";
@@ -87,64 +67,4 @@ export function EmailPreview({design, live = false}:{design:Design; live?:boolea
         }
       }}/>}
   </div>;
-}
-
-type Build = { starting?:boolean; design?:Design; href?:string; ended?:boolean; minimized?:boolean; proposal?:string };
-
-export default function LiveEmail({channel="fmg:studio-email"}:{channel?:string}) {
-  const [build, show] = useState<Build>();
-  useEffect(()=>{
-    // A network packet can contain several actual completed blocks. Keep
-    // those frames readable without inventing any work or saving partials.
-    const queue:EmailProgress[]=[];
-    let timer:ReturnType<typeof setTimeout>|undefined;
-    const advance = () => {
-      timer=undefined;
-      const item=queue.shift();
-      if (!item) return;
-      show(old=>{
-        if (item.step==="start") return {starting:true};
-        if (item.step === "lookup") return {minimized:old?.ended ? false : old?.minimized};
-        if (item.step === "preview") return {design:item.design,minimized:old?.ended ? false : old?.minimized};
-        if (item.step==="resolved") {
-          if (!old || old.proposal!==item.id) return old;
-          return item.href ? {...old,proposal:undefined,href:item.href} : undefined;
-        }
-        if (!old || old.ended) return old;
-        if (item.step==="proposal") return old.design ? {...old,proposal:item.id,ended:true} : undefined;
-        if (item.step === "saved") return old.design ? {...old,href:item.href,ended:true} : undefined;
-        return old.design ? {...old,ended:true} : undefined;
-      });
-      if(item.step==="preview") timer=setTimeout(advance,Math.max(100,920/(1+queue.length/5)));
-      else if(queue.length) advance();
-    };
-    const handle = (event:Event) => {
-      const item=(event as CustomEvent<EmailProgress>).detail;
-      if(item.step==="reset"){clearTimeout(timer);timer=undefined;queue.length=0;show(undefined);return;}
-      if(item.step==="start" || item.step==="lookup") void import("@/lib/studio/reactEmail").catch(()=>{});
-      if(item.step==="start"){clearTimeout(timer);timer=undefined;queue.length=0;}
-      queue.push(item);
-      if (!timer) advance();
-    };
-    window.addEventListener(channel,handle);
-    return ()=>{clearTimeout(timer);window.removeEventListener(channel,handle);};
-  },[channel]);
-  if (!build) return null;
-  const {design,href,ended,minimized} = build;
-  const count = design?.blocks.length ?? 0;
-  const blog=design?.kind==="blog";
-  const social=design?.kind==="social";
-  const status = href ? "Saved in Studio" : build.proposal ? "Review in Chat to save in Studio" : ended ? "Preview only · check Sage’s reply" :
-    build.starting ? "Reading your brief…" : !design ? "Looking up products and photos…" : social ? (count?"Drawing slide "+count:"Writing captions") : count ? "Added " + blockNames[design.blocks[count-1].type].toLowerCase() + " · " + count + (count===1?" block":" blocks") : blog ? "Writing the introduction" : "Setting the subject and preview";
-  return <aside className={s.studio+" "+s.live} aria-label={social?"Sage social builder":blog?"Sage blog builder":"Sage email builder"}>
-    <div className={s.row}>
-      <Sparkles size={18}/>
-      <div className={s.inbox}><strong>{ended ? (social?"Sage · Social":blog?"Sage · Blog":"Sage · Email") : "Sage is building"}</strong><small role="status">{status}</small></div>
-      {href && <a className={s.primary} href={href}>Open draft</a>}
-      {design && <button className={s.icon} aria-label={minimized?"Show preview":"Minimize preview"}
-        onClick={()=>show({...build,minimized:!minimized})}>{minimized?<ChevronUp size={17}/>:<ChevronDown size={17}/>}</button>}
-      {(ended || !design) && <button className={s.icon} aria-label="Close preview" onClick={()=>show(undefined)}><X size={17}/></button>}
-    </div>
-    {design && !minimized && (social?<SocialPreview design={design}/>:blog?<BlogPreview design={design} live={!ended}/>:<EmailPreview design={design} live={!ended}/>)}
-  </aside>;
 }
