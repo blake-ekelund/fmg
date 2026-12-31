@@ -26,6 +26,23 @@ it("shows all six Studio skills from Sage with a separate approval scope per bra
   expect(referenceText(rows,{brand:"Sassy + Co"})).toBe("");
 });
 const starter = topics[0].starter;
+const retired=["email-design","email-writing","social"];
+it("groups the nine remaining skills and only reads active topics",()=>{
+  const skills=topics.filter(t=>t.section==="Skills");
+  expect(skills.map(t=>t.skillGroup)).toEqual([
+    ...Array(3).fill("Natural Inspirations"),...Array(3).fill("Sassy+Co"),...Array(3).fill("Shared skills"),
+  ]);
+  expect(skills.filter(t=>!t.builtIn).map(t=>t.id)).toEqual(["photo","copy","catalog"]);
+  expect(referenceText(retired.map(topic=>({topic,approved:"Old approved guidance"})))).toBe("");
+  for(const brand of ["ni","sassy"]){
+    const email=skills.find(t=>t.id===brand+"-email")?.builtIn;
+    expect(email).toContain("ART DIRECTION AND MERCHANDISING");
+    expect(email).toContain("With images blocked");
+    const social=skills.find(t=>t.id===brand+"-social")?.builtIn;
+    expect(social).toContain("one audience and one goal");
+    expect(social).toContain("Check offer dates");
+  }
+});
 const send = (action: string, content = starter, revision = 0) => PUT(new Request(url, {
   method: "PUT", body: JSON.stringify({ action, content, revision, topic: topics[0].id, approved: "forged" }),
 }));
@@ -72,6 +89,14 @@ describe("shared draft lifecycle", () => {
     } }) }));
   });
 
+  it.each(retired)("removes %s from Brain and rejects edits from stale clients", async topic=>{
+    const result=await (await GET(new Request(url))).json();
+    expect(result.pages.map((p:{id:string})=>p.id)).not.toContain(topic);
+    expect((await PUT(new Request(url,{method:"PUT",body:JSON.stringify({
+      topic,action:"draft",revision:0,content:"Old open tab",
+    })}))).status).toBe(400);
+    expect(insert).not.toHaveBeenCalled();
+  });
   it("starts with reviewable, inactive topics and never trusts client approval fields", async () => {
     const result = await (await GET(new Request(url))).json();
     expect(result.pages).toHaveLength(topics.length);
@@ -112,12 +137,13 @@ it("keeps drafts, other brands and unrelated skills out of a photo brief", () =>
   const rows = topics.map(t => ({ topic: t.id, approved: "approved-" + t.id + "." }));
   expect(referenceText([])).toBe("");
   expect(referenceText([{topic: "company", approved: null}])).toBe("");
-  expect(referenceText(rows)).toContain("approved-social.");
+  expect(referenceText(rows)).toContain("approved-ni-social.");
+  expect(referenceText(rows)).toContain("approved-sassy-social.");
   const ni = referenceText(rows, { brand: "Natural Inspirations" });
   expect(ni).toContain("approved-ni.");
   expect(ni).toContain("approved-photo.");
   expect(ni).not.toContain("approved-sassy");
-  expect(ni).not.toContain("approved-social.");
+  expect(ni).not.toContain("approved-ni-social.");
   expect(referenceText(rows, { brand: "Sassy + Co" })).not.toContain("approved-ni.");
   expect(referenceText(rows, {})).not.toContain("approved-ni.");
 });

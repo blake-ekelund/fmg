@@ -51,7 +51,7 @@ export default function Brain() {
     brainRequest<Book>().then(b => {
       if (!live) return;
       const selected=new URLSearchParams(window.location.search).get("skill");
-      if(selected && b.pages.some(p=>p.builtIn && p.id===selected))setTopic(selected);
+      if(selected && b.pages.some(p=>p.section==="Skills" && p.id===selected))setTopic(selected);
       setBook(b);
     })
       .catch(e => { if (live) setFailure(errorMessage(e)); });
@@ -68,6 +68,7 @@ export default function Brain() {
   const page = book.pages.find(p => p.id === topic) ?? book.pages[0];
   const sections = [...new Set(book.pages.map(p => p.section))];
   const inSection = book.pages.filter(p => p.section === page.section);
+  const groups = [...new Set(inSection.map(p => p.skillGroup))];
   const approved = book.pages.filter(p => p.current?.approved).length;
   function choose(id: string) {
     if (topic === id || busy) return;
@@ -75,7 +76,7 @@ export default function Brain() {
     setEditing(false);
     setTopic(id);
     const url=new URL(window.location.href);
-    if(book?.pages.some(p=>p.id===id && p.builtIn))url.searchParams.set("skill",id);
+    if(book?.pages.some(p=>p.id===id && p.section==="Skills"))url.searchParams.set("skill",id);
     else url.searchParams.delete("skill");
     window.history.replaceState(window.history.state,"",url);
   }
@@ -89,7 +90,7 @@ export default function Brain() {
           <p className="mt-1 text-sm text-ink-muted">Staff can save drafts. The owner decides what Sage uses.</p>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-ink-secondary">
-          <Sparkles size={16} className="text-brand-600" aria-hidden /> {book.pages.filter(p=>p.builtIn).length} built-in skills · {approved} approved notes
+          <Sparkles size={16} className="text-brand-600" aria-hidden /> {book.pages.filter(p=>p.builtIn).length} built-in skills · {approved} approved {approved===1?"note":"notes"}
         </div>
       </div>
       <div role="group" aria-label="Brain sections" className="flex flex-wrap gap-1.5">
@@ -101,19 +102,28 @@ export default function Brain() {
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(230px,0.34fr)_minmax(0,1fr)]">
         <div role="group" aria-label="Topics" className="space-y-1.5 rounded-2xl border border-line bg-surface p-2 shadow-card">
-          {inSection.map(t => (
-            <button key={t.id} disabled={busy} aria-pressed={t.id === topic} onClick={() => choose(t.id)}
-              className={clsx("flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition",
-                t.id === topic ? "bg-brand-50 text-brand-800" : "text-ink hover:bg-surface-muted")}>
-              <span>
-                <span className="block text-sm font-semibold">{t.title}</span>
-                <span className={clsx("mt-1 block text-xs", isCurrent(t) ? "text-positive" : "text-ink-muted")}>
-                  {t.builtIn ? (t.current?.approved ? (isCurrent(t)?"Built in · Notes active":"Built in · Notes with edits") : t.current?"Built in · Notes inactive":"Built in")
-                    : isCurrent(t) ? "Active" : t.current?.approved ? "Active with edits" : t.current ? "Draft" : "For review"}
-                </span>
-              </span>
-              <ChevronRight size={16} className="shrink-0 text-ink-muted" aria-hidden />
-            </button>
+          {groups.map(group => (
+            <div key={group ?? page.section} role={group ? "group" : undefined} aria-label={group}
+              className="border-line not-first:border-t not-first:pt-2">
+              {group && <h3 className="px-3 pt-2 pb-1 text-sm font-semibold text-brand-900">{group}</h3>}
+              <div className={clsx("grid gap-1", group && group!=="Shared skills" && "grid-cols-3 lg:grid-cols-1")}>
+                {inSection.filter(t=>t.skillGroup===group).map(t => (
+                  <button key={t.id} disabled={busy} aria-label={t.format ? t.title : undefined}
+                    aria-pressed={t.id === page.id} onClick={() => choose(t.id)}
+                    className={clsx("flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition",
+                      t.id === page.id ? "bg-brand-100 text-brand-900" : "text-ink hover:bg-surface-muted")}>
+                    <span>
+                      <span className="block text-sm font-semibold">{t.format ?? t.title}</span>
+                      <span className={clsx("mt-1 block text-xs", isCurrent(t) ? "text-positive" : "text-ink-muted")}>
+                        {t.builtIn ? (t.current?.approved ? (isCurrent(t)?"Notes active":"Notes with edits") : t.current?"Notes inactive":"Built in")
+                          : isCurrent(t) ? "Active" : t.current?.approved ? "Active with edits" : t.current ? "Draft" : "For review"}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className={clsx("shrink-0 text-ink-muted",t.format && "hidden lg:block")} aria-hidden />
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         <TopicEditor key={page.id} page={page} canApprove={book.canApprove && profile?.access === "owner" && !viewingAs}

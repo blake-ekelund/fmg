@@ -72,6 +72,10 @@ describe("Studio email",()=>{
     expect(productLinks("NI",[item]).get("120-00-02")).toBeUndefined();
     expect(productLinks("NI",[item,{...item,handle:"gift-set"}]).get("120-00-01")).toBeNull();
     expect(productLinks("NI",[{...item,handle:"../other"}]).size).toBe(0);
-    expect(topics.filter(t=>t.section==="Skills" && t.id.startsWith("email-"))).toHaveLength(2);
+  });
+  it("keeps one email skill for each brand in Brain",()=>{
+    const entries=topics.filter(t=>t.section==="Skills" && t.format==="Email");
+    expect(entries.map(t=>t.id)).toEqual(["ni-email","sassy-email"]);
+    expect(entries.every(t=>t.builtIn?.includes("STUDIO EMAIL DESIGN"))).toBe(true);
   });
 });

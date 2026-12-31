@@ -23,7 +23,7 @@ For NI review, check the phone and desktop previews, offer and mailing address. 
 
 Ask Sage for a new standalone email from Dashboard, Chat or any other page. If you have Studio access, the draft goes to Studio by default. A private Chat proposal needs your confirmation before it is shared. To create directly in Email Templates, ask Sage to save it in Email Templates. Sequences and automations keep their own workflows.
 
-Sage looks up product photos and verified shop links. The preview appears as Sage builds the email. You can minimize it, switch to a phone view or open the saved draft. A preview alone is temporary. Check the subject, scent, size, alt text and destination before requesting review. On the canvas add a **Hero** for an opening line or a **Product spotlight** to pair a real photo with a description and button. **Email preview** uses the Templates renderer. Owners can tailor email art direction and copy in Brain under Skills.
+Sage looks up product photos and verified shop links. The preview appears as Sage builds the email. You can minimize it, switch to a phone view or open the saved draft. A preview alone is temporary. Check the subject, scent, size, alt text and destination before requesting review. On the canvas add a **Hero** for an opening line or a **Product spotlight** to pair a real photo with a description and button. **Email preview** uses the Templates renderer. Edit design, copy and merchandising notes under the brand’s **Email** skill in Brain.
 
 New drafts use React Email. Choose a heading, body, hero or product spotlight and click **Format copy** to edit emphasis. Choose **Email preview** to see the desktop and phone layouts. An approved React Email design opens in Templates as an HTML copy. Keep the Studio original for visual edits. For editable Templates blocks choose **Templates blocks** under **Email layout** before review. Older designs retain this option.
 
@@ -40,7 +40,7 @@ Ask Sage for a social post in either brand. New drafts use Studio unless you exp
 Check photo origins and label spelling. An approved feed design with original photography or designed slides can be copied to Social Media as a draft. AI images need manual disclosure on both platforms. Reels are storyboards for a video editor. No credits are spent and no posts are published by saving or approving.
 
 ## Studio skills in Brain
-Open **Brain → Skills** and select the brand and format. The full built-in skill is read-only. Add brand notes, save a draft and ask the owner to approve it. Pausing those notes leaves the built-in skill active.
+Open **Brain → Skills** and select **Email**, **Blog** or **Social** under Natural Inspirations or Sassy+Co. The full built-in skill is read-only. Add brand notes, save a draft and ask the owner to approve it. Pausing those notes leaves the built-in skill active.
 
 ## Team designs
 Right-click a card, press Shift+F10 or use its three-dot button to duplicate, copy a link, request review, archive or delete. Archived designs and Trash are separate from All. Restore either as a draft. These actions affect the shared Studio design and leave published copies alone. For approved work, **Publish…** opens the appropriate editor for confirmation. Use **Open in Templates…** for emails.
@@ -106,6 +106,9 @@ Every open ticket from either store appears under **Support**, even after someon
     section: "",
     summary: "Review FMG’s shared brand guidance, strategy, examples and creative skills with Sage.",
     body: `
+## Find a skill
+Under **Skills**, choose Natural Inspirations or Sassy+Co and then **Email**, **Blog** or **Social**. Each Email skill covers art direction, copy and merchandising. Choose **Add brand notes** or **Edit brand notes** to propose a change. The built-in skill stays active when notes are paused. **Shared skills** holds Higgsfield photography, product copy and catalog planning.
+
 ## Review a topic
 Open **Brain** below Task List. Choose a section, then a topic. Starter text is a proposal. **Interview with Sage** starts a new chat with the displayed text for that review. Ask one question at a time and finish with a replacement draft. The chat does not save edits or approve anything.
 
