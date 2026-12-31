@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDraft } from "./useDraft";
+import { useReadReceipts } from "./useReadReceipts";
+import GroupSettings from "./GroupSettings";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDown, Hash, LockKeyhole, Send, Sparkles, X } from "lucide-react";
 import { personalRoom,statusDetail } from "@/lib/chat";
 import { useMentions } from "./Mentions";
@@ -22,16 +25,20 @@ import { Avatar, Back, Body, errorText, field, primary, secondary } from "./ui";
 
 type Page = { messages: ChatMessage[]; older: boolean };
 type Preview = { id: string; body: string };
-type Props = { room: Room; inbox: Inbox; back: () => void; draft: string; changeDraft: (value: string) => void;
+type Props = { room: Room; inbox: Inbox; back: () => void;
   thread?:number;openThread:(message?:number)=>void };
 
-export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,openThread }: Props) {
+export default function RoomChat({ room, inbox, back,thread,openThread }: Props) {
   const { refresh } = useTeamChat();
   const [items, setItems] = useState<ChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [older, setOlder] = useState(false);
   const [paging, setPaging] = useState(false);
-  const [replyId, setReply] = useState<number | null>(null);
+  const store=useDraft(inbox.me,"room:"+room.id+":"+(thread??"main"));
+  const draft=store.text;
+  const replyId=store.replyTo;
+  const rosterChanged=room.kind==="group" && !!store.id && store.version!==room.groupVersion;
+  const unread=new Set(room.unreadIds);
   const reply = replyId && items.find(m=>m.id===replyId) || null;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,8 +50,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
   const composer = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const prepend = useRef<number | null>(null);
-  const requestId = useRef<string | null>(null);
-  const reading = useRef(0);
+  useReadReceipts(feed,room,items);
   const isBoard = room.kind === "board";
   const {profile}=useUser();
   const {allowed}=useCatalog();
@@ -64,7 +70,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
   const mentions=useMentions(composer,draft,edit,busy,room);
   const {typing,indicate}=useTyping(room,inbox);
   const tools=useChatTools(draft,edit,busy);
-  const files=useAttachments({room:room.id},busy,()=>{requestId.current=null;},!asking);
+  const files=useAttachments({room:room.id},busy,batch=>store.attach(batch,room.groupVersion),!asking,store.files());
   const applied=useRef<string>("");
   const revision=String(room.revision || 0)+"-"+attempt;
   const reload=()=>{setAttempt(a=>a+1);void refresh();};
@@ -101,12 +107,6 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, room.last, revision]);
 
-  const mark = useCallback(() => {
-    if (thread || !document.hasFocus() || document.hidden || !follow.current || !room.unread ||
-        !latest || latest !== room.last || reading.current === latest) return;
-    reading.current = latest;
-    void refresh(room.id, latest).finally(() => { reading.current = 0; });
-  }, [room, latest, refresh,thread]);
   useEffect(() => {
     const el = feed.current;
     if (!el) return;
@@ -119,12 +119,6 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
     } else if (follow.current) el.scrollTop = el.scrollHeight;
     else if (latest) setBelow(true);
   }, [items, latest,thread]);
-  useEffect(() => {
-    const tick = window.requestAnimationFrame(mark);
-    window.addEventListener("focus", mark);
-    return () => { window.cancelAnimationFrame(tick); window.removeEventListener("focus", mark); };
-  }, [mark]);
-
   async function earlier() {
     setPaging(true); setError("");
     try {
@@ -135,14 +129,14 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
     finally { setPaging(false); }
   }
   function edit(value: string) {
-    changeDraft(value); setPreview(null); requestId.current = null; setError("");
+    store.edit(value,room.groupVersion); setPreview(null); setError("");
   }
   function target(message: ChatMessage | null) {
-    setReply(message?.id ?? null); setPreview(null); requestId.current = null;
+    store.target(message?.id,room.groupVersion); setPreview(null);
     composer.current?.focus();
   }
   async function send() {
-    if (busy || (!draft.trim() && !files.has) || !loaded) return;
+    if (busy || rosterChanged || store.missingFiles || (!!replyId && !reply) || (!draft.trim() && !files.has) || !loaded) return;
     indicate(false);mentions.cancel();
     if(planning && !preview){
       if(!canProject){setError("Product projects require a team board and access to Products and AI Images.");return;}
@@ -161,14 +155,13 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
         setPreview(result);
         return;
       }
-      requestId.current ??= crypto.randomUUID();
-      const uploaded=await files.upload(requestId.current);
+      const uploaded=await files.upload(store.id);
       const { message } = await chatFetch<{ message: ChatMessage }>("/api/chat", preview
         ? { ...common, action: "postSage", requestId: preview.id }
-        : { ...common, action: "send", requestId: requestId.current, body: draft, files:uploaded });
+        : { ...common, action: "send", requestId:store.id, body:draft, files:uploaded, groupVersion:room.groupVersion });
       follow.current = true; setBelow(false);
       setItems(old => mergeMessages(old, [message]));
-      edit(""); files.clear(); setReply(null); void refresh();
+      store.clear(store.id);setPreview(null);files.clear();void refresh();
       requestAnimationFrame(() => composer.current?.focus());
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
@@ -186,10 +179,19 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
             : "Private · " + statusDetail(peer)}
         </p>
       </div>
+      {room.kind==="group" && <GroupSettings room={room} inbox={inbox} back={back}/>}
       {isBoard && <ProjectLink kind="board" target={room.id} compact />}
       {canProject && <button className={secondary+" shrink-0"} disabled={busy} title="Product project" aria-label="Product project" onClick={()=>setProject(true)}>
         <Sparkles size={15}/><span className="hidden lg:inline">Product brief</span></button>}
     </header>
+    {!thread && !!room.unreadIds?.length && <div className="flex items-center justify-between gap-3 bg-brand-50 px-4 py-1 text-xs text-brand-800">
+      <span>{room.unread} unread{room.mentions?" · "+room.mentions+" mentions":""}</span>
+      <button type="button" className="min-h-8 font-semibold underline" onClick={()=>{
+        const id=room.unreadIds![0];
+        const bubble=feed.current?.querySelector('[data-message="'+id+'"]');
+        if(bubble)bubble.scrollIntoView({block:"center"});else openThread(id);
+      }}>Go to first unread</button>
+    </div>}
     {canProject && project && <ProductProject inbox={inbox} room={room.id}
       instruction={instruction} context={reply?.body || (thread?items[0]?.body:"") || ""} close={()=>setProject(false)}/>}
     <div className="relative min-h-0 flex-1" {...files.drag}>
@@ -197,7 +199,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
         onScroll={e => {
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70;
-          if (follow.current) { setBelow(false); mark(); }
+          if (follow.current) { setBelow(false); }
         }}>
         {older && <button className={secondary} disabled={paging} onClick={earlier}>{paging ? "Loading…" : "Earlier messages"}</button>}
         {!loaded && !failed && <p className="text-sm text-ink-muted">Loading messages…</p>}
@@ -209,15 +211,16 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
         {items.map((m,i) => {
           const parent = m.reply_to && items.find(entry => entry.id === m.reply_to);
           if (!thread && m.thread_only && m.reply_to) {
-            if(items[i+1]?.thread_only && items[i+1].reply_to===m.reply_to)return null;
+            if(!unread.has(m.id) && items[i+1]?.thread_only && items[i+1].reply_to===m.reply_to)return null;
             return <button key={m.id} className="block w-full truncate rounded-lg bg-brand-50 px-3 py-2 text-left text-sm text-brand-800" onClick={()=>openThread(m.id)}>
-              {m.mentions?.includes(inbox.me)?"@ You · ":""}{author(m)} replied in a thread · {parent?parent.body:"View discussion"}</button>;
+              {unread.has(m.id) && <strong>Unread · </strong>}{m.mentions?.includes(inbox.me)?"@ You · ":""}{author(m)} replied in a thread · {parent?parent.body:"View discussion"}</button>;
           }
           return <div key={m.id} data-message={m.id} className={"flex items-start gap-3 "+(thread===m.id?"rounded-xl bg-brand-50 p-3":"")}>
             <Avatar name={author(m)} photo={inbox.people.find(p=>p.id===m.author)?.avatar} sage={m.sage} />
             <div className="@container/message grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1">
               <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">
                 <strong className="text-sm font-semibold text-brand-900">{author(m)}</strong>
+                {unread.has(m.id) && <span className="text-xs font-medium text-brand-700">Unread</span>}
                 {m.mentions?.includes(inbox.me) && <span className="rounded bg-accent-100 px-1.5 text-xs text-brand-900" title="Mentioned you">
                   <span className="hidden @sm/message:inline">Mentioned you</span><span className="@sm/message:hidden">@</span></span>}
                 {m.sage && <span className="text-xs text-ink-muted">Requested by {nameOf(inbox,m.author)}</span>}
@@ -242,13 +245,16 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
       </div>
       {below && <button className={primary + " absolute bottom-2 left-1/2 -translate-x-1/2"} onClick={() => {
         if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-        follow.current=true; setBelow(false); mark();
+        follow.current=true; setBelow(false);
       }}><ArrowDown size={15} /> Latest</button>}
     </div>
     {tools.dialog}
     <div className="chat-compose glass-table-foot max-h-[58dvh] shrink-0 space-y-2 overflow-y-auto p-3" hidden={!!thread && !items.length} {...files.drag}>
       {typing && <p role="status" className="text-xs font-medium text-brand-600">{typing}</p>}
       {files.tray}
+      {rosterChanged && <p className="text-sm text-warning" role="alert">This group changed. Check the members before sending. <button className="underline" onClick={()=>store.review(room.groupVersion!)}>I’ve checked the group</button></p>}
+      {store.missingFiles && <p className="text-sm" role="alert">Please reattach your files after reloading, or <button className="underline" onClick={()=>store.attach([])}>continue without files</button>.</p>}
+      {!!replyId && !reply && loaded && <p className="text-sm" role="alert">The message you were replying to isn’t loaded. <button className="underline" onClick={()=>target(null)}>Remove reply link</button></p>}
       {reply && <div className="flex items-center gap-2 text-sm text-ink-muted">
         <span className="min-w-0 flex-1 truncate">Replying to {author(reply)} · {reply.body}</span>
         <button disabled={busy} onClick={() => target(null)} className="p-2" aria-label="Cancel reply"><X size={16}/></button>
@@ -284,7 +290,7 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
           {isBoard && !planning && !asking && !tools.label && !files.has && <button className={secondary} disabled={busy} onClick={() => {
             edit("@Sage " + draft); composer.current?.focus();
           }}><Sparkles size={16}/> Ask Sage</button>}
-          <button className={primary+" ml-auto"} disabled={!loaded || busy || (!draft.trim() && !files.has) || (asking && !draft.replace(/^\s*@sage[\s,:]*/i,"").trim())} onClick={send}>
+          <button className={primary+" ml-auto"} disabled={!loaded || busy || rosterChanged || store.missingFiles || (!!replyId && !reply) || (!draft.trim() && !files.has) || (asking && !draft.replace(/^\s*@sage[\s,:]*/i,"").trim())} onClick={send}>
             <Send size={15}/> {busy ? (asking ? "Drafting…" : "Sending…") : planning ? "Open project" : tools.label || (asking ? "Preview reply" : thread?"Reply in thread":isBoard ? "Post" : "Send")}
           </button>
         </div>

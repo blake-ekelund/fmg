@@ -178,7 +178,30 @@ export async function POST(req: Request) {
   if (!input || typeof input !== "object") return fail("Invalid request.");
   const { action, requestId } = input;
   try {
+    if (action==="group") {
+      const leaving=input.leave===true;
+      const title=text(input.title).replace(/\s+/g," ");
+      if(!uuid(input.room) || !Number.isSafeInteger(input.version) || input.version<0 ||
+        (!leaving && (!title || title.length>72 || !uuid(input.owner) || !Array.isArray(input.members)
+          || !input.members.every(uuid) || !input.members.includes(input.owner) || !input.members.includes(user.id))))
+        return fail("Check the group name, owner and members.");
+      const {data,error}=await db.rpc("fmg_chat_group",{
+        p_room:input.room,p_actor:user.id,p_version:input.version,p_leave:leaving,
+        p_name:leaving?null:title,p_members:leaving?[]:input.members,p_owner:leaving?null:input.owner,
+      });
+      if(error || !data)return retry();
+      if(data.error==="denied")return denied();
+      if(data.error==="changed")return fail("Someone changed this group. Reopen the member list.",409);
+      if(data.error==="transfer")return fail("Choose another group owner before leaving.");
+      return data.ok?json({ok:true}):fail("Choose active teammates and a current member as owner.");
+    }
     if (action === "inbox") {
+      if(input.readIds!==undefined){
+        if(!uuid(input.readRoom) || !Array.isArray(input.readIds) || input.readIds.length>100 || !input.readIds.every(messageId))
+          return fail("Invalid read receipt.");
+        const {data,error}=await db.rpc("fmg_chat_ack",{p_actor:user.id,p_room:input.readRoom,p_ids:input.readIds});
+        return error?retry():json(data);
+      }
       const { data, error } = await db.rpc("fmg_chat_inbox", {
         p_actor: user.id,
         p_read_room: uuid(input.readRoom) ? input.readRoom : null,
@@ -218,8 +241,10 @@ export async function POST(req: Request) {
     const saved = await db.from("fmg_chat_messages").insert({
       room_id: room.id, author: user.id, request_id: requestId, body, sage, reply_to: reply, files,
       thread_only:!!reply && input.thread===true,
+      ...(room.kind==="group" && {group_version:Number.isSafeInteger(input.groupVersion)?input.groupVersion:0}),
     }).select(messages).single();
     if (!saved.error) return json({ message: saved.data });
+    if (saved.error.code==="P4001")return fail("The group changed. Check who will see this message before retrying.",409);
     if (saved.error.code !== "23505") return retry();
     const prior = await db.from("fmg_chat_messages").select(messages)
       .eq("author",user.id).eq("room_id",room.id).eq("request_id",requestId).maybeSingle();

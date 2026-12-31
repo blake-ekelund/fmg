@@ -6,12 +6,25 @@ export const statusDetail = (p?:Person) => [statusOf(p),p?.note,p?.returnOn && "
   .toLocaleDateString("en-US",{month:"short",day:"numeric"})].filter(Boolean).join(" · ");
 export type Room = {
   id: string; kind: "board" | "direct" | "group"; title: string; description: string;
+  creator?:string; groupVersion?:number; unreadIds?:number[];
   members: string[]; last: number | null; unread: number; revision?:number; mentions?:number;
 };
 export type Inbox = { me: string; people: Person[]; rooms: Room[]; signal: string };
 // Only internal conversations belong on the Chat badge. Support continues
 // to use the customer service alert and the portal notification bell.
 export const unreadChats = (rooms:Pick<Room,"unread">[]) => rooms.filter(r=>r.unread>0).length;
+// A long message can fill more than a screen. Require half of the space
+// available to it, clipping the feed itself to the browser viewport.
+type Bounds = Pick<DOMRectReadOnly, "top" | "bottom" | "left" | "right">;
+export function visibleInFeed(row: Bounds, feed: Bounds, width: number, height: number) {
+  const top = Math.max(feed.top, 0), bottom = Math.min(feed.bottom, height);
+  const left = Math.max(feed.left, 0), right = Math.min(feed.right, width);
+  const h = Math.min(row.bottom - row.top, bottom - top);
+  const w = Math.min(row.right - row.left, right - left);
+  return h > 0 && w > 0 &&
+    Math.min(row.bottom, bottom) - Math.max(row.top, top) >= h / 2 &&
+    Math.min(row.right, right) - Math.max(row.left, left) >= w / 2;
+}
 export type ChatMessage = {
   mentions?:string[]; thread_only?:boolean; saved?:boolean; pinned?:boolean;
   files?:ChatFile[]; reactions?:Reaction[]; edited_at?:string | null;

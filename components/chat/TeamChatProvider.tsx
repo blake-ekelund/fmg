@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { clearDrafts } from "./useDraft";
 import { usePathname } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { unreadChats, type Inbox } from "@/lib/chat";
@@ -16,13 +17,13 @@ export async function chatFetch<T>(path: string, body?: object): Promise<T> {
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) throw new Error(
-    response.status === 409 && path.startsWith("/api/support/") ? "This ticket was closed." :
+    path.startsWith("/api/support/") && result?.error && [400,409,503].includes(response.status) ? result.error :
     (path.startsWith("/api/chat") || path==="/api/studio" || path==="/api/images/higgsfield") && result?.error || "Couldn't reach the conversation. Please retry.",
   );
   return result;
 }
 
-type Refresh = (readRoom?: string, readId?: number) => Promise<void>;
+type Refresh = (readRoom?: string, readIds?: number[]) => Promise<void>;
 type Listener = (event: TypingEvent) => void;
 const Context = createContext<{ inbox: Inbox | null; refresh: Refresh; offline: boolean;
   onTyping: (fn:Listener) => () => void }>({
@@ -37,17 +38,23 @@ export function TeamChatProvider({ actor, children }: { actor: string | null; ch
   const version = useRef(0);
   const inbox = actor && value?.me === actor ? value : null;
   const signal = inbox?.signal;
+  useEffect(()=>{
+    const {data}=supabaseBrowser().auth.onAuthStateChange(event=>{
+      if(event==="SIGNED_OUT"){clearDrafts();setValue(null);}
+    });
+    return ()=>data.subscription.unsubscribe();
+  },[]);
   const listeners = useRef(new Set<Listener>());
   const onTyping = useCallback((fn: Listener) => {
     listeners.current.add(fn);
     return () => { listeners.current.delete(fn); };
   }, []);
 
-  const refresh = useCallback(async (readRoom?: string, readId?: number) => {
+  const refresh = useCallback(async (readRoom?: string, readIds?: number[]) => {
     if (!actor || document.hidden) return;
     const ticket = ++version.current;
     try {
-      const result = await chatFetch<Inbox>("/api/chat", { action: "inbox", readRoom, readId });
+      const result = await chatFetch<Inbox>("/api/chat", { action: "inbox", readRoom, readIds });
       if (ticket !== version.current || result.me !== actor) return;
       setValue(result); setOffline(false);
     } catch {

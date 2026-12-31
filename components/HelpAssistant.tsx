@@ -16,6 +16,7 @@ import { projectCommand } from "@/lib/chatProject";
 import { canGenerate } from "@/lib/images/higgsfield";
 import { canOpenPath } from "@/components/navConfig";
 import { Back } from "@/components/chat/ui";
+import { draftStore, useDraft } from "@/components/chat/useDraft";
 import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
 import { TurnReply, recoverMessages, runningTurn, interrupted, TURN_STALE, type TurnEvent, type TurnMessage as ChatMessage } from "@/lib/assistant/turn";
@@ -253,7 +254,6 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
-  const [input, setInput] = useState("");
   // Files attached in this chat (name → text), and the ones waiting to go with the next message.
   const filesRef = useRef<Map<string, string>>(new Map());
   const [pendingFiles, setPendingFiles] = useState<Attachment[]>([]);
@@ -287,6 +287,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   const [status, setStatus] = useState<string | null>(null);
   // The saved conversation this chat belongs to (null until its first save).
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const draftScope=viewer?"sage:dm:":"sage:ask:";
+  const composer=useDraft(viewer || userId,draftScope+(conversationId||"new"));
+  const input=composer.text;
+  const setInput=(text:string)=>composer.edit(text);
   const conversationIdRef = useRef<string | null>(null);
   conversationIdRef.current = conversationId;
   // One key per chat, sent with every question so the usage log can show a
@@ -391,6 +395,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     try { if(activeKey)active=JSON.parse(sessionStorage.getItem(activeKey)??"null"); } catch {}
     if(active?.id) {
       setResume(active);
+      setRestoring(false);
+    } else if(viewer && draftStore(viewer,"sage:dm:new").read().text){
       setRestoring(false);
     } else if(viewer) {
       setRestoring(true);
@@ -570,7 +576,6 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       if(mine!==epoch.current)return;
       if (!j.conversation) throw new Error("That conversation couldn't be found.");
       clearFiles();
-      setInput("");
       showChat(j.conversation);
       if(runningTurn(j.conversation.messages))remember(id);
       setError(null);
@@ -587,6 +592,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     try {
       const res=await fetch(`${historyUrl}?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: await historyHeaders() });
       if(!res.ok)throw new Error();
+      const removed=draftStore(viewer || userId,draftScope+id);
+      removed.clear(removed.read().id);
       if(!viewer)historyChanged();
     } catch {
       if(viewer)setError("Couldn’t remove that conversation. Check History.");
@@ -991,7 +998,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     detach();
     remember(null);
     setRestoring(false);
-    setInput("");
+    if(!conversationId)setInput("");
     clearFiles();
     setMessages([]);
     setError(null);

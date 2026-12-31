@@ -14,8 +14,9 @@ export const runtime = "nodejs";
  * One storefront chat conversation.
  *
  *   GET  — the full transcript, including the tool calls behind each bot reply
- *          and internal notes. Opening a thread marks it read.
- *   POST — act on it. Four actions, deliberately small:
+ *          and internal notes. Only the assigned rep clears the inbox flag.
+ *   POST — act on it. Customer replies, resolution checks and ownership
+ *          changes go through the same versioned ticket transaction.
  *            reply  — a message the SHOPPER sees, in the widget, on its next
  *                     poll. Sending one also takes the conversation ('human'),
  *                     which is what silences the bot.
@@ -32,6 +33,8 @@ const MAX_REPLY = 4000;
 
 type PostBody = {
   teamView?: boolean;
+  version?: number;
+  takeFrom?: string;
   files?:unknown;
   requestId?:string;
   action?: "reply" | "note" | "status" | "claim" | "check_resolved" | "typing";
@@ -74,6 +77,8 @@ export async function GET(
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
+  if(!canOpenPath(user.access as UserRole,"/customer-service"))
+    return NextResponse.json({error:"Customer Service access required."},{status:403});
   const { id } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
@@ -103,7 +108,7 @@ export async function GET(
       .from("support_messages")
       .select(cols)
       .eq("conversation_id", id)
-      .order("seq", { ascending: true })
+      .order("seq", { ascending: false })
       .limit(500)
       .returns<Array<Record<string, unknown> & { attachments?: unknown }>>();
   // `kind` arrives with migration 20261114060000, `attachments` with 20261114030000.
@@ -112,6 +117,8 @@ export async function GET(
   let { data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments, kind`+extra);
   if (msgErr) ({ data: messages, error: msgErr } = await loadMessages(`${BASE_COLS}, attachments`));
   if (msgErr) ({ data: messages } = await loadMessages(BASE_COLS));
+  if(!messages)return NextResponse.json({error:"Could not load the conversation."},{status:503});
+  messages.reverse();
   const focused = new URL(request.url).searchParams.get("focus");
   if (team && uuid(focused) && messages && !messages.some(m=>m.id===focused)) {
     const result = await supabaseServer.from("support_messages").select(`${BASE_COLS}, attachments, kind`+extra)
@@ -146,14 +153,12 @@ export async function GET(
     };
   });
 
-  // Opening the thread is what "read" means here — there's no separate
-  // acknowledge step, and an agent who opened it has seen it.
   // Opening the team discussion must not acknowledge a customer for the assigned agent.
-  if (conversation.agent_unread && new URL(request.url).searchParams.get("teamView") !== "1") {
+  if (conversation.agent_unread && !team && conversation.assigned_to===user.id) {
     await supabaseServer
       .from("support_conversations")
       .update({ agent_unread: false })
-      .eq("id", id);
+      .eq("assigned_to",user.id).eq("reply_version",conversation.reply_version).eq("id", id);
   }
 
   // The rest of this shopper's history. Tickets roll over deliberately (a
@@ -200,7 +205,7 @@ export async function GET(
     : [];
 
   return NextResponse.json({
-    conversation: { ...conversation, agent_unread: false },
+    conversation: { ...conversation, agent_unread: team || conversation.assigned_to!==user.id ? conversation.agent_unread : false },
     messages: team ? await withMarks(withPhotos as (typeof withPhotos[number] & {id:string})[],user.id,true) : withPhotos,
     related: related ?? [],
   });
@@ -219,12 +224,37 @@ export async function POST(
   }
 
   const body = (await request.json().catch(() => ({}))) as PostBody;
-  const action = body.action ?? "reply";
-  if ((body.files !== undefined || body.requestId !== undefined) && (action!=="note" || !body.teamView ||
-      !canOpenPath(user.access as UserRole,"/chat") || !uuid(body.requestId))) {
+  const action = body.action;
+  if(!canOpenPath(user.access as UserRole,"/customer-service"))
+    return NextResponse.json({error:"Customer Service access required."},{status:403});
+  if(body.teamView && !canOpenPath(user.access as UserRole,"/chat"))
+    return NextResponse.json({error:"Chat access required."},{status:403});
+  if(body.files!==undefined && (action!=="note" || !body.teamView || !uuid(body.requestId)))
     return NextResponse.json({error:"Internal notes only."},{status:400});
+  if(action==="reply" || action==="check_resolved" || action==="claim" || action==="status"){
+    if(typeof body.version!=="number" || !Number.isSafeInteger(body.version) || body.version<0)
+      return NextResponse.json({error:"Refresh the ticket before continuing."},{status:409});
+    const posting=action==="reply" || action==="check_resolved";
+    const text=String(body.text??"").trim() || (action==="check_resolved"?"Has everything been resolved for you? Just let me know below.":"");
+    if((posting && (!uuid(body.requestId) || !text)) || text.length>(action==="check_resolved"?500:MAX_REPLY) ||
+        (action==="status" && !["bot","closed","needs_human"].includes(body.status||"")) ||
+        (body.takeFrom!==undefined && (!uuid(body.takeFrom) || action!=="claim")))
+      return NextResponse.json({error:"Check the ticket action and message length."},{status:400});
+    const name=await agentName(user.id);
+    const {data,error}=await supabaseServer.rpc("fmg_ticket_action",{
+      p_ticket:id,p_actor:user.id,p_action:action,p_version:body.version,p_request:posting?body.requestId:null,
+      p_text:text,p_name:name,p_status:action==="status"?body.status:null,p_take_from:body.takeFrom??null,
+    });
+    if(error || !data)return NextResponse.json({error:"Couldn’t confirm the update. Refresh before retrying."},{status:503});
+    if(!data.ok){
+      const reason=data.error==="pending"?"A resolution question is already waiting for the customer.":data.error==="closed"?"This ticket was closed.":data.error==="assigned"?
+        "Another teammate owns this ticket. Take it over before replying.":"This ticket changed. Review the latest messages before continuing.";
+      return NextResponse.json({error:reason},{status:data.error==="missing"?404:409});
+    }
+    return NextResponse.json({...data,authorName:name,buttons:action==="check_resolved"});
   }
-
+  if((action!=="typing" && action!=="note") || (action==="note" && !uuid(body.requestId)))
+    return NextResponse.json({error:"Refresh this ticket before continuing."},{status:400});
   const { data: conversation } = await supabaseServer
     .from("support_conversations")
     .select("id, status")
@@ -249,108 +279,6 @@ export async function POST(
     return NextResponse.json({ ok: true });
   }
 
-  if (action === "check_resolved") {
-    // "Has this been resolved?" A message the customer sees like any reply,
-    // but marked so their chat shows Yes / No buttons under it. Asking it
-    // takes the thread, and makes the asker the rep the survey rates.
-    const name = await agentName(user.id);
-    const text =
-      String(body.text ?? "").trim().slice(0, 500) ||
-      "Has everything been resolved for you? Just let me know below.";
-    const row = {
-      conversation_id: id,
-      role: "agent",
-      content: text,
-      author_id: user.id,
-      author_name: name,
-    };
-    let { error: insErr } = await supabaseServer
-      .from("support_messages")
-      .insert({ ...row, kind: "resolution_check" });
-    let buttons = true;
-    if (insErr) {
-      // Before the migration: still ask, the customer just types the answer.
-      ({ error: insErr } = await supabaseServer.from("support_messages").insert(row));
-      buttons = false;
-    }
-    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
-
-    await supabaseServer
-      .from("support_conversations")
-      .update({
-        status: "human",
-        assigned_to: user.id,
-        agent_unread: false,
-        last_message_at: new Date().toISOString(),
-      })
-      .eq("id", id);
-    await supabaseServer
-      .from("support_conversations")
-      .update({ csat_agent_id: user.id, customer_resolved: null })
-      .eq("id", id);
-    return NextResponse.json({ ok: true, status: "human", buttons });
-  }
-
-  if (action === "claim") {
-    await supabaseServer
-      .from("support_conversations")
-      .update({ status: "human", assigned_to: user.id, agent_unread: false })
-      .eq("id", id);
-    // Taking a resolved ticket back un-resolves it (separate: pre-migration safe).
-    await supabaseServer
-      .from("support_conversations")
-      .update({ resolved_at: null, resolved_by: null, resolution: null })
-      .eq("id", id);
-    return NextResponse.json({ ok: true, status: "human" });
-  }
-
-  if (action === "status") {
-    const next = body.status;
-    if (!next || !["bot", "needs_human", "human", "closed"].includes(next)) {
-      return NextResponse.json({ error: "Unknown status" }, { status: 400 });
-    }
-    await supabaseServer
-      .from("support_conversations")
-      .update({
-        status: next,
-        // Handing it back to the bot releases the thread, so the widget stops
-        // showing a person's name in the header.
-        ...(next === "bot" || next === "closed" ? { assigned_to: null } : {}),
-      })
-      .eq("id", id);
-
-    // Who resolved it and when (migration 20261114050000). This drives the
-    // board → Archive move 12h later, so it's set on close and cleared on any
-    // other move. Its own update, so an unmigrated database still changes status.
-    await supabaseServer
-      .from("support_conversations")
-      .update(
-        next === "closed"
-          ? {
-              resolved_at: new Date().toISOString(),
-              resolved_by: "agent",
-              resolution: String(body.text ?? "").trim().slice(0, 300) || null,
-            }
-          : { resolved_at: null, resolved_by: null, resolution: null },
-      )
-      .eq("id", id);
-
-    await supabaseServer.from("support_messages").insert({
-      conversation_id: id,
-      role: "system",
-      content:
-        next === "bot"
-          ? "Handed back to the concierge."
-          : next === "closed"
-            ? "Conversation closed."
-            : `Status set to ${next}.`,
-      author_id: user.id,
-      author_name: await agentName(user.id),
-    });
-
-    return NextResponse.json({ ok: true, status: next });
-  }
-
   const files = await verifiedFiles(body.files,{ticket:id},user.id,body.requestId);
   if (!files) return NextResponse.json({error:"Invalid note attachments."},{status:400});
   const text = String(body.text ?? "").trim().slice(0, MAX_REPLY) || (files.length ? fileLabel(files.length) : "");
@@ -360,9 +288,9 @@ export async function POST(
 
   const name = await agentName(user.id);
   const { error: insertErr } = await supabaseServer.from("support_messages").insert({
-    ...(action==="note" && body.requestId ? {id:body.requestId,team_files:files} : {}),
+    id:body.requestId,team_files:files,
     conversation_id: id,
-    role: action === "note" ? "note" : "agent",
+    role: "note",
     content: text,
     author_id: user.id,
     author_name: name,
@@ -376,28 +304,5 @@ export async function POST(
     return NextResponse.json({ error: insertErr.message }, { status: 500 });
   }
 
-  if (action === "note") {
-    // A note is bookkeeping, not activity: it must not bump the thread up the
-    // inbox as though the customer had written, and it must not take it.
-    return NextResponse.json({ ok: true });
-  }
-
-  // Replying IS taking the conversation. There's no world where a person
-  // answers and the bot should keep talking underneath them, so this is one
-  // action rather than a claim the agent has to remember.
-  await supabaseServer
-    .from("support_conversations")
-    .update({
-      status: "human",
-      assigned_to: user.id,
-      agent_unread: false,
-      last_message_at: new Date().toISOString(),
-    })
-    .eq("id", id);
-  await supabaseServer
-    .from("support_conversations")
-    .update({ resolved_at: null, resolved_by: null, resolution: null })
-    .eq("id", id);
-
-  return NextResponse.json({ ok: true, status: "human", authorName: name });
+  return NextResponse.json({ ok: true });
 }

@@ -10,8 +10,8 @@ import { errorText, primary, secondary } from "./ui";
 
 const actionURL="/api/chat/actions";
 
-export function useAttachments(scope:Scope,busy:boolean,changed:()=>void,enabled=true) {
-  const [files,setFiles]=useState<File[]>([]);
+export function useAttachments(scope:Scope,busy:boolean,changed:(files:File[])=>void,enabled=true,initial:File[]=[]) {
+  const [files,setFiles]=useState<File[]>(initial);
   const [error,setError]=useState("");
   const [progress,setProgress]=useState("");
   const [over,setOver]=useState(false);
@@ -24,7 +24,7 @@ export function useAttachments(scope:Scope,busy:boolean,changed:()=>void,enabled
     if (files.length+batch.length>maxFiles) { setError("Attach up to five files per message.");return; }
     const bad=batch.find(f=>!fileInfo(f.name,f.size));
     if (bad) {setError(bad.name+" can’t be attached. Choose an image, video, audio, PDF, Office, CSV, text or ZIP file up to 50 MB.");return;}
-    changed();setFiles([...files,...batch]);setError("");
+    changed([...files,...batch]);setFiles([...files,...batch]);setError("");
   }
   const drag={
     onDragOver:(e:DragEvent)=>{
@@ -68,7 +68,7 @@ export function useAttachments(scope:Scope,busy:boolean,changed:()=>void,enabled
     {files.length>0 && <div className="max-h-28 space-y-1 overflow-y-auto">
       {files.map((f,i)=><div key={i} className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-1 text-sm">
         <Paperclip size={14}/><span className="min-w-0 flex-1 truncate">{f.name}</span><span className="text-xs">{fileSize(f.size)}</span>
-        <button className="p-2" disabled={busy} onClick={()=>{changed();setFiles(files.filter((_,j)=>j!==i));setError("");}}
+        <button className="p-2" disabled={busy} onClick={()=>{const rest=files.filter((_,j)=>j!==i);changed(rest);setFiles(rest);setError("");}}
           aria-label={"Remove "+f.name}><X size={15}/></button>
       </div>)}
       <p className="text-xs text-ink-muted" role="status">{progress || "Up to five files · 50 MB each · Uploaded when sent"}</p>

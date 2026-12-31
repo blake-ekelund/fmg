@@ -50,7 +50,7 @@ function NewRoom({ kind, inbox, open, back }: {
     <div className="mx-auto max-w-lg space-y-5 px-5 py-6">
       <p className="rounded-xl bg-brand-50 p-4 text-sm leading-6 text-brand-800">
         {board ? "Everyone on the FMG team can read and post here. You can ask Sage to contribute."
-          : "Only you and the people you select can read this group. Choose at least two teammates. Membership is fixed once created."}
+          : "Only you and the people you select can read this group. Choose at least two teammates. As owner, you can rename this group, change members or transfer ownership later."}
       </p>
       <label className="block text-sm font-medium">{board ? "Board name" : "Group name"}
         <input maxLength={72} className={field + " mt-2"} value={title} onChange={e => setTitle(e.target.value)} />
@@ -88,7 +88,6 @@ function Workspace({ inbox }: {inbox: Inbox}) {
   const focus=selected?.type==="room"?selected.focus:undefined;
   const ticketFocus=selected?.type==="ticket"?selected.focus:undefined;
   const [search, setSearch] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const room = selected?.type === "room" ? inbox.rooms.find(r => r.id === selected.id) : undefined;
@@ -194,13 +193,12 @@ function Workspace({ inbox }: {inbox: Inbox}) {
           <HelpAssistant direct={{inbox,back,active:sage}}/>
         </div>}
         {sage ? null : selected?.type === "new" ? <NewRoom key={selected.kind} kind={selected.kind} inbox={inbox} open={open} back={back} />
-          : ticket ? <SupportChat key={ticket.id+(ticketFocus||"")} ticket={ticket} focus={ticketFocus} reload={reload} back={back} />
-          : room ? <RoomChat key={room.id+(focus||"")} room={room} inbox={inbox} back={back} thread={focus}
+          : ticket ? <SupportChat key={ticket.id+":"+(ticketFocus||"")} ticket={ticket} focus={ticketFocus} reload={reload} back={back} />
+          : room ? <RoomChat key={room.id+":"+(focus||"")} room={room} inbox={inbox} back={back} thread={focus}
             openThread={n=>select({type:"room",id:room.id,focus:n})}
-            draft={drafts[room.id+":"+(focus||"")] ?? ""}
-            changeDraft={value => setDrafts(old => ({ ...old, [room.id+":"+(focus||"")]:value }))} />
+ />
           : selected ? <div className="flex items-center gap-3 p-4"><Back onClick={back}/>
-            {selected.type === "ticket" ? "Ticket closed or no longer open." : "This conversation is unavailable or still loading."}
+            {selected.type === "ticket" ? "Ticket closed or no longer open." : "This conversation is loading or you no longer have access."}
           </div>
           : <div className="m-auto max-h-full w-full max-w-xl overflow-y-auto p-6 text-center">
             <div className="chat-emblem mx-auto mb-4 grid size-16 place-items-center rounded-2xl text-brand-700">

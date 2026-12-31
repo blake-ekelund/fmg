@@ -1,5 +1,7 @@
 "use client";
 
+import { useDraft } from "@/components/chat/useDraft";
+import { useUser } from "@/components/UserContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -74,6 +76,7 @@ const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(1)}%` :
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 type Conversation = {
+  reply_version:number;
   id: string;
   store: "sassy" | "ni";
   session_key: string;
@@ -369,10 +372,21 @@ export default function ConversationsPage() {
   const [related, setRelated] = useState<Related[]>([]);
   const [threadMissing, setThreadMissing] = useState(false);
 
-  const [draft, setDraft] = useState("");
+  const {profile}=useUser();
+  const [sendError,setSendError]=useState("");
+  const activeTicket=useRef<string|null>(null);
+  const loadNumber=useRef(0);
   const [sending, setSending] = useState(false);
   const [asking, setAsking] = useState(false);
   const [isNote, setIsNote] = useState(false);
+  const drafts=useDraft(profile?.id??null,openId?"ticket:"+openId+(isNote?":note":":reply"):"");
+  const draft=drafts.text;
+  const setDraft=(text:string)=>drafts.edit(text,threadOf?.reply_version);
+  const taken=!!threadOf?.assigned_to && threadOf.assigned_to!==profile?.id;
+  const changed=!!drafts.id && !isNote && drafts.version!==threadOf?.reply_version;
+  const pendingQuestion=threadOf?.customer_resolved==null && [...thread].reverse()
+    .find(m=>m.role!=="note" && m.role!=="system")?.kind==="resolution_check";
+  const held=sending || asking || !profile?.id || (!isNote && (changed || taken)) || !!drafts.attached;
   const [copied, setCopied] = useState<string | null>(null);
 
   // AI help with the reply: three ready-made replies to where the chat is now,
@@ -403,12 +417,21 @@ export default function ConversationsPage() {
   useEffect(() => setPage(0), [debounced, storeFilter]);
 
   async function postTo(id: string, body: Record<string, unknown>) {
+    try{
     const res = await fetch(`/api/support/conversations/${id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await authHeader()) },
       body: JSON.stringify(body),
     });
+    if(body.action!=="typing" && !res.ok){
+      const result=await res.json().catch(()=>null);
+      if(activeTicket.current===id)setSendError(res.status===409 || res.status===400 ? result?.error || "Review this ticket." : "Couldn’t save. Check the conversation before retrying.");
+    }
     return res.ok;
+    }catch{
+      if(activeTicket.current===id && body.action!=="typing")setSendError("Connection lost. Check the latest messages before retrying.");
+      return false;
+    }
   }
 
   // "Rep is typing" for the customer's chat. While a REPLY (never a note) is
@@ -483,11 +506,14 @@ export default function ConversationsPage() {
   }, [storeFilter]);
 
   const loadThread = useCallback(async (id: string) => {
+    if(id!==activeTicket.current)return;
+    const seq=++loadNumber.current;
     try {
       const res = await fetch(`/api/support/conversations/${id}`, {
         headers: await authHeader(),
       });
       const json = await res.json();
+      if(seq!==loadNumber.current || id!==activeTicket.current)return;
       if (res.ok) {
         setThread(json.messages ?? []);
         setThreadOf(json.conversation ?? null);
@@ -563,11 +589,12 @@ export default function ConversationsPage() {
   // A newly opened thread starts from a clean slate, and the address bar
   // follows it so the link can be shared.
   useEffect(() => {
+    activeTicket.current=openId;
+    setSendError("");
     setThreadOf(null);
     setThread([]);
     setRelated([]);
     setThreadMissing(false);
-    setDraft("");
     setIsNote(false);
     setNewBelow(false);
     scrolledFor.current = null;
@@ -714,6 +741,7 @@ export default function ConversationsPage() {
       });
       const json = await res.json().catch(() => null);
       if (res.ok && typeof json?.reply === "string") {
+        if(openId!==activeTicket.current || drafts.read().id!==drafts.id)return;
         setDraft(json.reply);
         setModifyText("");
         composerRef.current?.focus();
@@ -726,47 +754,34 @@ export default function ConversationsPage() {
   }
 
   async function send() {
-    const text = draft.trim();
-    if (!text || sending || !openId) return;
-    setSending(true);
-    const ok = await postTo(openId, { action: isNote ? "note" : "reply", text });
-    if (ok) {
-      setDraft("");
-      atBottom.current = true; // what you just sent should be in view
-      await loadThread(openId);
-      void reload();
-      if (!isNote) setVersion((v) => v + 1);
+    const text=draft.trim();
+    if(!text || held || !openId || threadOf?.id!==openId)return;
+    setSendError("");setSending(true);
+    const ok=await postTo(openId,{action:isNote?"note":"reply",text,requestId:drafts.id,version:threadOf.reply_version});
+    if(ok){
+      drafts.clear(drafts.id);
+      if(activeTicket.current===openId)atBottom.current=true;
+      if(!isNote)setVersion(v=>v+1);
     }
-    setSending(false);
+    await loadThread(openId);void reload();setSending(false);
   }
 
-  /** Send "has this been resolved?" — the customer gets Yes / No buttons. */
   async function askResolved() {
-    if (!openId || asking) return;
-    setAsking(true);
-    await postTo(openId, { action: "check_resolved", text: draft.trim() || undefined });
-    setDraft("");
-    await loadThread(openId);
-    void reload();
-    setAsking(false);
+    if(!openId || threadOf?.id!==openId || held || isNote || pendingQuestion)return;
+    setSendError("");setAsking(true);
+    const ok=await postTo(openId,{action:"check_resolved",text:draft.trim()||undefined,
+      requestId:drafts.id||crypto.randomUUID(),version:threadOf.reply_version});
+    if(ok)drafts.clear(drafts.id);
+    await loadThread(openId);void reload();setAsking(false);
   }
 
-  /**
-   * Move a ticket to a queue. Optimistic, so it lands instantly; the next
-   * reload corrects it if the server disagreed. "In progress" is a claim
-   * (assigns it to you and silences the AI), not just a status.
-   */
-  async function move(id: string, status: Status) {
-    const resolution =
-      status === "closed"
-        ? { resolved_at: new Date().toISOString(), resolved_by: "agent" as const }
-        : { resolved_at: null, resolved_by: null };
-    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status, ...resolution } : r)));
-    if (threadOf?.id === id) setThreadOf({ ...threadOf, status, ...resolution });
-    await postTo(id, status === "human" ? { action: "claim" } : { action: "status", status });
-    if (openId === id) await loadThread(id);
-    void reload();
-    setVersion((v) => v + 1);
+  async function move(id:string,status:Status) {
+    if(sending || asking || threadOf?.id!==id)return;
+    if(taken && (status!=="human" || !window.confirm("Take over this ticket from "+(agents[threadOf.assigned_to!]||"another teammate")+"?")))return;
+    setSendError("");setSending(true);
+    await postTo(id,{version:threadOf.reply_version,...(status==="human"?
+      {action:"claim",...(taken && {takeFrom:threadOf.assigned_to})}:{action:"status",status})});
+    await loadThread(id);void reload();setVersion(v=>v+1);setSending(false);
   }
 
   function copy(text: string) {
@@ -951,7 +966,7 @@ export default function ConversationsPage() {
               Back to the inbox
             </button>
           </div>
-        ) : !threadOf ? (
+        ) : !threadOf || threadOf.id!==openId ? (
           <div className="flex-1 p-4">
             <ListSkeleton rows={6} label="Loading conversation…" />
           </div>
@@ -995,7 +1010,7 @@ export default function ConversationsPage() {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap justify-end gap-2">
-                  {threadOf.status === "human" ? (
+                  {taken ? <button className="glass-btn" disabled={sending || asking} onClick={()=>move(threadOf.id,"human")}>Take over</button> : threadOf.status === "human" ? (
                     <>
                       <button
                         type="button"
@@ -1008,11 +1023,11 @@ export default function ConversationsPage() {
                       <button
                         type="button"
                         onClick={() => void askResolved()}
-                        disabled={asking}
+                        disabled={held || isNote || pendingQuestion}
                         className="glass-btn"
-                        title="Asks the customer if it's resolved. They get Yes / No buttons; Yes closes it and asks them to rate you. Uses what's in the reply box as the question, if anything."
+                        title={pendingQuestion ? "Waiting for the customer’s response" : "Ask whether the issue is resolved. Any text in the reply box becomes the question."}
                       >
-                        <CircleHelp size={15} /> <span className="hidden lg:inline">{asking ? "Asking…" : "Ask if resolved"}</span>
+                        <CircleHelp size={15} /> <span className="hidden lg:inline">{asking ? "Asking…" : pendingQuestion ? "Question sent" : "Ask if resolved"}</span>
                       </button>
                       <button
                         type="button"
@@ -1064,6 +1079,9 @@ export default function ConversationsPage() {
               </div>
             </div>
 
+            {sendError && <p role="alert" className="px-4 py-2 text-sm text-critical">{sendError}</p>}
+            {changed && !taken && <p role="alert" className="px-4 py-2 text-sm text-warning">This ticket changed. Your reply is still here. <button type="button" className="underline" onClick={()=>drafts.review(threadOf.reply_version)}>I’ve reviewed the latest conversation</button></p>}
+            {drafts.attached && <p className="px-4 py-2 text-sm">Finish this note with attachments in Chat.</p>}
             <div
               ref={scrollRef}
               onScroll={(e) => {
@@ -1193,6 +1211,8 @@ export default function ConversationsPage() {
                 >
                   <textarea
                     ref={composerRef}
+                    disabled={sending || asking}
+                    maxLength={4000}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1241,7 +1261,7 @@ export default function ConversationsPage() {
                     <button
                       type="button"
                       onClick={() => void send()}
-                      disabled={!draft.trim() || sending}
+                      disabled={!draft.trim() || held}
                       className={isNote ? "glass-btn shrink-0" : "glass-btn glass-btn-primary shrink-0"}
                       style={isNote ? { background: "#d97706", color: "#fff", borderColor: "#d97706" } : undefined}
                     >

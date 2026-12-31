@@ -6,6 +6,7 @@ import { CheckCheck, ExternalLink, LockKeyhole, Send, StickyNote } from "lucide-
 import { onSupportPing } from "@/lib/supportRealtime";
 import { ticketName, timeOf, type Ticket } from "@/lib/chat";
 import { chatFetch,useTeamChat } from "./TeamChatProvider";
+import { useDraft } from "./useDraft";
 import { useMentions } from "./Mentions";
 import { Avatar } from "./ui";
 import { useChatTools } from "./useChatTools";
@@ -22,7 +23,7 @@ type Entry = {
   role: "note" | "agent" | "assistant" | "system" | "user";
   attachments?: { url: string | null; name?: string }[];
 };
-type Thread = { conversation: {status: string}; messages: Entry[] };
+type Thread = { conversation: {status: string;assigned_to:string|null;reply_version:number}; messages: Entry[] };
 
 export function useTickets() {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
@@ -66,23 +67,29 @@ export default function SupportChat({ ticket, back, reload,focus }: {
   const [failed, setFailed] = useState(false);
   const [closed, setClosed] = useState(false);
   const [mode, setMode] = useState<"note" | "reply">("note");
-  const [drafts, setDrafts] = useState({ note: "", reply: "" });
-  const [confirm, setConfirm] = useState<"reply" | "close" | null>(null);
+  const [info,setInfo]=useState<Thread["conversation"]>();
+  const [confirm, setConfirm] = useState<"reply" | "close" | "claim" | null>(null);
+  const [reviewed,setReviewed]=useState<number>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const feed = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const version = useRef(0);
-  const draft = drafts[mode];
   const note = mode === "note";
-  const requestId=useRef<string | null>(null);
-  function editNote(value:string) {
-    requestId.current=null;
-    setDrafts(old=>({...old,note:value}));
+  const notes=useDraft(inbox?.me??null,"ticket:"+ticket.id+":note");
+  const replies=useDraft(inbox?.me??null,"ticket:"+ticket.id+":reply");
+  const draft=note?notes.text:replies.text;
+  const owner=info?.assigned_to;
+  const other=!!owner && owner!==inbox?.me;
+  const ownerName=inbox?.people.find(p=>p.id===owner)?.name??"Another teammate";
+  const changed=!!replies.id && info && replies.version!==info.reply_version;
+  const editNote=(value:string)=>notes.edit(value);
+  const tools=useChatTools(notes.text,editNote,busy,ticket.id);
+  const mentions=useMentions(composer,notes.text,editNote,busy);
+  const files=useAttachments({ticket:ticket.id},busy,notes.attach,note && !confirm && !closed,notes.files());
+  function review(action:"reply"|"close"|"claim"){
+    setError("");setReviewed(info?.reply_version);setConfirm(action);
   }
-  const tools=useChatTools(drafts.note,editNote,busy,ticket.id);
-  const mentions=useMentions(composer,drafts.note,editNote,busy);
-  const files=useAttachments({ticket:ticket.id},busy,()=>{requestId.current=null;},note && !confirm && !closed);
 
   const load = useCallback(async () => {
     if (document.hidden) return;
@@ -91,6 +98,7 @@ export default function SupportChat({ ticket, back, reload,focus }: {
       const data = await chatFetch<Thread>(url + "?teamView=1"+(focus?"&focus="+focus:""));
       if (n !== version.current) return;
       if (data.conversation.status === "closed") { setClosed(true); void reload(); return; }
+      setInfo(data.conversation);
       setEntries(data.messages); setLoaded(true); setFailed(false);
     } catch { if (n === version.current) setFailed(true); }
   }, [url, reload,focus]);
@@ -109,22 +117,29 @@ export default function SupportChat({ ticket, back, reload,focus }: {
     }else if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [entries,focus]);
 
-  async function submit(action: "note" | "reply" | "close") {
-    if (busy || closed || (action !== "note" && action !== confirm)) return;
+  async function submit(action: "note" | "reply" | "close" | "claim") {
+    if (busy || closed || !info || (action !== "note" && action !== confirm)) return;
+    if(action!=="note" && reviewed!==info.reply_version){
+      setConfirm(null);setError("The ticket changed. Review it again before continuing.");return;
+    }
     if (action==="note" && tools.label) {tools.run();return;}
     setBusy(true); setError("");
     try {
-      if (action==="note") requestId.current??=crypto.randomUUID();
-      const attachmentData=action==="note" ? {requestId:requestId.current,files:await files.upload(requestId.current!)} : {};
-      await chatFetch(url, action === "close" ? { teamView: true, action: "status", status: "closed" }
-        : { teamView: true, action, text: drafts[action].trim(),...attachmentData });
-      if (action==="note") {files.clear();mentions.cancel();requestId.current=null;}
+      const data=action==="note"?
+        {action,text:notes.text.trim(),requestId:notes.id,files:await files.upload(notes.id)}:
+        action==="reply"?{action,text:replies.text.trim(),requestId:replies.id}:
+        action==="claim"?{action,...(owner?{takeFrom:owner}:{})}:{action:"status",status:"closed"};
+      await chatFetch(url,{...data,teamView:true,version:info.reply_version});
+      if(action==="note"){files.clear();mentions.cancel();notes.clear(notes.id);}
+      if(action==="reply")replies.clear(replies.id);
       setConfirm(null);
-      if (action === "close") { setClosed(true); await reload(); back(); return; }
-      setDrafts(d => ({ ...d, [action]: "" })); setMode("note"); follow.current = true;
-      await Promise.all([load(), reload()]);
-    } catch (e) { setError(errorText(e)); void reload(); }
-    finally { setBusy(false); }
+      if(action==="close"){setClosed(true);await reload();back();return;}
+      if(action!=="claim")setMode("note");
+      follow.current=true;
+      await Promise.all([load(),reload()]);
+    } catch(e) {
+      setConfirm(null);setError(errorText(e));await Promise.all([load(),reload()]);
+    } finally { setBusy(false); }
   }
 
   return <>
@@ -138,7 +153,9 @@ export default function SupportChat({ ticket, back, reload,focus }: {
       <Link href={"/customer-service?open=" + ticket.id} className={secondary} title="Open the full customer service ticket">
         Full ticket <ExternalLink size={14} />
       </Link>
-      <button disabled={busy || !loaded || closed} className={secondary} onClick={() => setConfirm("close")}>
+      {info && info.status!=="closed" && (other || !owner) && <button disabled={busy || failed} className={secondary}
+        onClick={()=>review("claim")}>{other?"Take over from "+ownerName:"Claim ticket"}</button>}
+      <button disabled={busy || !loaded || closed || other || failed} className={secondary} onClick={() => review("close")}>
         <CheckCheck size={16} /> Close ticket
       </button>
       </div>
@@ -172,28 +189,31 @@ export default function SupportChat({ ticket, back, reload,focus }: {
     <div className="chat-compose glass-table-foot max-h-[53dvh] shrink-0 space-y-2 overflow-y-auto p-3" {...files.drag}>
       {failed && <button className={secondary} onClick={() => void load()}>Ticket unavailable · Retry</button>}
       {error && <p className="text-sm text-critical" role="alert">{error}</p>}
+      {note && notes.missingFiles && <p role="alert" className="text-sm">Please reattach your files after reloading, or <button className="underline" onClick={()=>notes.attach([])}>continue without files</button>.</p>}
+      {other && <p className="text-sm">{ownerName} is handling this ticket. You can still leave a team note.</p>}
       {closed ? <p>Ticket closed.</p> : confirm ? <div className="space-y-2">
-        <p className="text-sm font-semibold">{confirm === "close" ? "Close this ticket for the whole team?" : "Send this reply to the customer and take the conversation?"}</p>
-        {confirm === "reply" && <div className="max-h-28 overflow-y-auto"><Body text={drafts.reply} /></div>}
+        <p className="text-sm font-semibold">{confirm==="claim" ? (other?"Take responsibility for this ticket from "+ownerName+"?":"Assign this ticket to yourself and pause AI replies?") : confirm === "close" ? "Close this ticket for the whole team?" : "Send this reply to the customer and take the conversation?"}</p>
+        {confirm === "reply" && <div className="max-h-28 overflow-y-auto"><Body text={replies.text} /></div>}
         <div className="flex flex-wrap gap-2">
-          <button className={primary} disabled={busy} onClick={() => submit(confirm)}>{confirm === "close" ? "Confirm close" : "Send to customer"}</button>
+          <button className={primary} disabled={busy} onClick={() => submit(confirm)}>{confirm==="claim"?"Confirm assignment":confirm === "close" ? "Confirm close" : "Send to customer"}</button>
           <button className={secondary} disabled={busy} onClick={() => setConfirm(null)}>Cancel</button>
         </div>
       </div> : <>
         <div className="flex flex-wrap gap-1">
-          <button disabled={busy} aria-pressed={note} className={note ? primary : secondary} onClick={() => setMode("note")}><StickyNote size={15} /> Team note</button>
-          <button disabled={busy} aria-pressed={!note} className={!note ? primary : secondary} onClick={() => setMode("reply")}>Customer reply</button>
+          <button disabled={busy} aria-pressed={note} className={note ? primary : secondary} onClick={() => setMode("note")}><StickyNote size={15} /> Team note{notes.text || notes.attached?" · Draft":""}</button>
+          <button disabled={busy} aria-pressed={!note} className={!note ? primary : secondary} onClick={() => setMode("reply")}>Customer reply{replies.text?" · Draft":""}</button>
         </div>
+        {!note && changed && <p role="alert" className="text-sm text-amber-800">This ticket changed while you were writing. Your reply is saved here. {!other && <button type="button" className="underline" onClick={()=>replies.review(info.reply_version)}>I’ve reviewed the latest conversation</button>}</p>}
         {note && <>{files.tray}<ProductMessage text={draft} preview/>{mentions.menu}</>}
         <textarea ref={composer} className={field + (note ? " chat-note" : "")} rows={2} maxLength={4000} value={draft} disabled={busy || !loaded}
           aria-label={note ? "Private team note" : "Reply to customer"} placeholder={note ? "Only FMG staff will see this note" : "Write a customer-facing reply"}
           onPaste={e=>{if (note && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
-          onChange={e => note ? mentions.change(e.target) : setDrafts({ ...drafts, reply: e.target.value })} />
+          onChange={e => note ? mentions.change(e.target) : replies.edit(e.target.value,info?.reply_version)} />
         <div className="flex flex-wrap items-center gap-1.5">
           {note ? !tools.label && <>{files.button}{mentions.button}{tools.tools}</> :
             <span className="text-xs text-ink-muted">Customer-facing · Review before sending</span>}
-          <button className={primary+" ml-auto"} disabled={busy || (!draft.trim() && !(note && files.has)) || !loaded || failed}
-            onClick={() => note ? submit("note") : setConfirm("reply")}><Send size={14} />{note ? tools.label || "Add team note" : "Review reply"}</button>
+          <button className={primary+" ml-auto"} disabled={busy || (note?notes.missingFiles:other || !!changed) || (!draft.trim() && !(note && files.has)) || !loaded || failed}
+            onClick={() => note ? submit("note") : review("reply")}><Send size={14} />{note ? tools.label || "Add team note" : "Review reply"}</button>
         </div>
       </>}
     </div>
