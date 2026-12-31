@@ -727,7 +727,7 @@ A read-only orientation page for the owner: how the portal works and where every
 
 ## What's on the page
 - **Who runs what** — Hosting (Vercel), Database & login (Supabase), Business data (Fishbowl), Fulfillment (Point B Solutions), the code (GitHub repository), and Full documentation (/docs in the repo).
-- **The systems, in plain English** — Fishbowl, Point B / Synapse, Shopify, Faire, MarketTime, Email (Resend + Outlook), Slack, Carrier tracking.
+- **The systems, in plain English** — Fishbowl, Point B / Synapse, Faire, MarketTime, Email (Resend + Outlook), Carrier tracking.
 - **What happens automatically** — inventory & sales refresh, storefront orders into Fishbowl, shipping & delivery emails, marketing email.
 - **The full documentation** — chapter checklist (done vs planned) and a link to the **Technical Roadmap**.
 - **Key contacts** — primary developer, Point B contact, hosting, Fishbowl vendor.
@@ -971,7 +971,7 @@ Click **Review now**. It takes up to a minute and tells you how many new ideas i
 A read-only reference for in-flight integration work, currently the Point B / Synapse 3PL connection. Owner and admin only.
 
 ## What's on the page
-- **Roadmap** — numbered steps with a status (In progress, Planned, Investigate): replace the LilyPad connector, sync Fishbowl inventory with Point B, evaluate the Shopify integration.
+- **Roadmap** — numbered steps with a status (In progress, Planned, Investigate): replace the LilyPad connector and sync Fishbowl inventory with Point B.
 - **Point B / Synapse at a glance** — account and connector facts.
 - **Polling & manifest schedule** (Central time).
 - **Order → ship lifecycle** — each step marked as automatic or done by a person (e.g. clicking **Ship** in Fishbowl).
@@ -1007,14 +1007,14 @@ Nothing here can be edited in the app, and products cannot be created from the p
     title: "Integrations",
     section: "System",
     summary:
-      "See when Fishbowl last fed data into the portal, run a sync on demand, check the Slack assistant, and upload data by hand as a fallback.",
+      "See when Fishbowl last fed data into the portal, run a sync on demand and upload data by hand as a fallback.",
     body: `## What it's for
 Shows the systems that feed data into the portal and when they last did. Owner and admin only. It isn't in the sidebar — open it from the profile menu at the top right (**Integrations**).
 
 ## What's on the page
 - **Upload data** (desktop only): **Inventory snapshot** (manual fallback for Point B availability) or **Sales orders + items** (manual fallback if Fishbowl is down).
 - **Fishbowl** card: Connected / Not connected, and for each feed (Sales orders, Inventory) the last pull, status, what was pulled, when the next one runs, and **Sync now**.
-- **Slack** card: whether the Slack connection and the AI assistant are ready, questions answered, and setup steps if not.
+- **See all integrations in Brain** opens the service directory. Find a service by business use, check available status and edit Sage’s guide. The owner approves changes.
 
 ## How to…
 ### Refresh Fishbowl data now

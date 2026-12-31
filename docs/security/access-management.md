@@ -57,7 +57,7 @@ When someone leaves, or no longer needs access for their job, **all of their
 access is removed within 24 hours** of them leaving or of FMG being told.
 
 1. An owner or admin removes them on Settings → Team and records when they left. Their FMG access (role, two-step sign-in, connected mailbox) is removed at that moment.
-2. FMG opens a checklist of every other system: Microsoft 365, Fishbowl, QuickBooks, Amazon Seller Central, Faire, MarketTime, Point B, Stripe, Shopify, Slack, Facebook/Instagram/Canva, GitHub/Vercel/Supabase, shared logins (passwords changed), and company devices returned.
+2. FMG opens a checklist of every other system: Microsoft 365, Fishbowl, QuickBooks, Amazon Seller Central, Faire, MarketTime, Point B, Stripe, other external store or messaging accounts, Facebook/Instagram/Canva, GitHub/Vercel/Supabase, shared logins (passwords changed), and company devices returned.
 3. Each line is marked Closed or Didn't have it, with the time and who marked it. FMG shows how much of the 24 hours is left and reminds owners until the checklist is finished.
 
 The record (`staff_offboardings`) keeps when the person left, when FMG access

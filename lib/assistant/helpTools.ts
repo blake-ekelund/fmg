@@ -1334,7 +1334,7 @@ const createDiscountCode: HelpTool = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Read-only data lookups (shared with the Slack assistant)           */
+/* Read-only data lookups for internal staff                          */
 /* ------------------------------------------------------------------ */
 
 const DATA_PAGES: Record<string, string> = {

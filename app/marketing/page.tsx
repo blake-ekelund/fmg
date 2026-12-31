@@ -8,14 +8,12 @@ import TabNav, { type Tab } from "@/components/ui/TabNav";
 
 import MarketingOverviewSection from "@/components/marketing/overview/overview";
 import MarketingContentSection from "@/components/marketing/content-calendar/index";
-import MarketingShopifySection from "@/components/marketing/shopify/shopify";
 import MarketingShareSection from "@/components/marketing/photo-share/PhotoSharePage";
 import SocialMediaSection from "@/components/marketing/social-media/SocialMediaSection";
 
 type MarketingSection =
   | "overview"
   | "content-calendar"
-  | "shopify"
   | "photo-share"
   | "social-media";
 
@@ -23,7 +21,6 @@ const TABS: Tab<MarketingSection>[] = [
   { value: "overview", label: "Overview" },
   { value: "content-calendar", label: "Calendar" },
   { value: "social-media", label: "Social Media" },
-  { value: "shopify", label: "Analytics" },
   { value: "photo-share", label: "Photo Share" },
 ];
 
@@ -61,7 +58,6 @@ export default function MarketingPage() {
       <div>
         {section === "overview" && <MarketingOverviewSection />}
         {section === "content-calendar" && <MarketingContentSection />}
-        {section === "shopify" && <MarketingShopifySection />}
         {section === "social-media" && <SocialMediaSection />}
         {section === "photo-share" && <MarketingShareSection />}
       </div>

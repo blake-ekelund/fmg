@@ -3,8 +3,6 @@ import type { DayPromo } from "./CalendarView";
 import {
   Instagram,
   Facebook,
-
-  ShoppingBag,
   Mail,
   Tag,
 } from "lucide-react";
@@ -25,10 +23,6 @@ const PLATFORM_META: Record<
     icon: Facebook,
     className: "bg-blue-100 text-blue-700",
   },
-  Shopify: {
-    icon: ShoppingBag,
-    className: "bg-emerald-100 text-emerald-700",
-  },
   "Subscriber-List": {
     icon: Mail,
     className: "bg-purple-100 text-purple-700",
@@ -43,7 +37,6 @@ const STATUS_DOT: Record<ContentStatus, string> = {
 
 export default function CalendarDay({
   day,
-  dateISO,
   items,
   promos = [],
   past,

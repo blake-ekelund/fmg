@@ -108,6 +108,7 @@ export type SecurityData = {
     incidents: { id: string; reference: string; detected: string; due: string; notified: string | null }[];
     transport: "https" | "http" | "unknown";
     credentialsConfigured: boolean;
+    listingSetup: string;
   };
 };
 

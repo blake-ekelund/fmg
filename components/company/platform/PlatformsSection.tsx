@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
   Plus,
   ExternalLink,
@@ -13,7 +13,6 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import clsx from "clsx";
 
 import { supabase } from "@/lib/supabaseClient";
 
@@ -39,19 +38,25 @@ export default function PlatformsSection() {
   const [editItem, setEditItem] = useState<CompanyPlatform | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CompanyPlatform | null>(null);
 
-  const load = useCallback(async () => {
+  const [revision, setRevision] = useState(0);
+  function load() {
     setLoading(true);
-    const { data } = await supabase
-      .from("company_platforms")
-      .select("*")
-      .order("name");
-    setRows((data as CompanyPlatform[]) ?? []);
-    setLoading(false);
-  }, []);
+    setRevision(n => n + 1);
+  }
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let current = true;
+    void supabase
+      .from("company_platforms")
+      .select("*")
+      .order("name")
+      .then(({data}) => {
+        if (!current) return;
+        setRows((data as CompanyPlatform[]) ?? []);
+        setLoading(false);
+      });
+    return () => { current = false; };
+  }, [revision]);
 
   function openAdd() {
     setEditItem(null);
@@ -354,7 +359,7 @@ function PlatformModal({
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Shopify, QuickBooks, Supabase"
+              placeholder="e.g. Faire, QuickBooks, Supabase"
               className="w-full rounded-lg border border-brand-900/10 bg-white/75 px-3 py-2 text-sm placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500/25"
             />
           </div>

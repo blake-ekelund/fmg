@@ -4,25 +4,8 @@
 import { useEffect, useState } from "react";
 import { useBrand } from "@/components/BrandContext";
 
-type ShopifyOverview = {
-  current: {
-    sessions: number;
-    orders: number;
-    revenue: number;
-    aov: number;
-    conversion: number;
-  };
-  delta: {
-    sessions: number | null;
-    orders: number | null;
-    revenue: number | null;
-    aov: number | null;
-    conversion: number | null;
-  };
-};
-
 type ContentItem = {
-  id: string; // ✅ add this
+  id: string;
   publish_date: string;
   platform: string;
   content_type: string;
@@ -32,26 +15,24 @@ type ContentItem = {
 
 export function useMarketingOverview() {
   const { brand } = useBrand();
-  const [shopify, setShopify] = useState<ShopifyOverview | null>(null);
-  const [upcomingContent, setUpcomingContent] = useState<ContentItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<{brand: typeof brand; items: ContentItem[]}>();
 
   useEffect(() => {
-    setLoading(true);
-
+    const controller = new AbortController();
     const params = brand !== "all" ? `?brand=${brand}` : "";
-    fetch(`/api/marketing/overview${params}`)
+    fetch(`/api/marketing/overview${params}`, {signal: controller.signal})
       .then((r) => r.json())
       .then((json) => {
-        setShopify(json.shopify ?? null);
-        setUpcomingContent(json.upcomingContent ?? []);
+        if (!controller.signal.aborted) setResult({brand, items: json.upcomingContent ?? []});
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({brand, items: []});
+      });
+    return () => controller.abort();
   }, [brand]);
 
   return {
-    shopify,
-    upcomingContent,
-    loading,
+    upcomingContent: result?.brand === brand ? result.items : [],
+    loading: result?.brand !== brand,
   };
 }

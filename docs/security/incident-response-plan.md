@@ -22,7 +22,7 @@ Policy for Selling Partner API (SP-API) developers.
 **Systems:** the FMG Portal (a Next.js app on Vercel, with its database, file
 storage and logins on Supabase), the Sassy and Natural Inspirations storefronts,
 the company's Fishbowl, QuickBooks, Stripe, Faire, MarketTime, Point B, Resend,
-Microsoft 365 and Slack accounts, the source code on GitHub, and the laptops and
+Microsoft 365 and other external accounts, the source code on GitHub, and the laptops and
 phones staff use to reach any of them.
 
 **Information:** everything FMG holds about customers, orders, products, staff

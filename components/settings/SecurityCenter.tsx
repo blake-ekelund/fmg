@@ -437,7 +437,7 @@ export default function SecurityCenter() {
               and again when registering the app.
             </p>
             <p>
-              {admin.credentialsConfigured ? "Credentials configured. Amazon access unverified." : "Awaiting credentials."}{" "}
+              {admin.listingSetup}{" "}
               The connection check reads listing summaries only. Publishing is off. Inventory stays in Amazon.
               Pricing, orders, customer data and payments are excluded from the API connection.
             </p>

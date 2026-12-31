@@ -1,7 +1,7 @@
 import { supabaseServer } from "@/lib/supabaseServer";
 import { accessReviewStatus, accessRoster } from "@/lib/accessReview";
 import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
-import { amazonConfigured } from "@/lib/amazonSpApi";
+import { amazonSetup } from "@/lib/amazonSetup";
 import { passwordDaysLeft } from "@/lib/passwordPolicy";
 import {
   actionRecord,
@@ -47,6 +47,7 @@ export async function securityOverview(me: Actor): Promise<SecurityData> {
   const latest = rows.find((r) => ["approved", "draft"].includes(r.kind));
   const controls = rows.find((r) => r.kind === "controls");
   const transport = process.env.FISHBOWL_API_URL?.split(":")[0]?.toLowerCase();
+  const listing = amazonSetup();
   result.private = {
     plan: planForEditor(
       latest,
@@ -57,7 +58,8 @@ export async function securityOverview(me: Actor): Promise<SecurityData> {
     controlsId: controls?.id ?? null,
     reviewDue: review.dueAt,
     transport: transport === "http" || transport === "https" ? transport : "unknown",
-    credentialsConfigured: amazonConfigured(),
+    credentialsConfigured: listing.configured,
+    listingSetup: listing.detail,
     staff: staff.map((p) => ({
       name: p.name,
       access: p.access,

@@ -48,13 +48,6 @@ export const services = [
     controls: [products, ["Amazon payments", "/accounting/amazon-payments"], ["Security plan", "/settings?section=security", "owner"]],
   },
   {
-    key: "shopify", name: "Shopify", uses: ["sales", "marketing"],
-    summary: "Look up collections and discounts for the linked Shopify store.",
-    check: "Confirm the store, collection and customer audience first. Check discount dates and restrictions in the source store. Keep Shopify promotions separate from FMG storefront promotions.",
-    search: "shop collections coupons ecommerce", match: /\bshopify\b/i,
-    controls: [["Storefront discounts", "/storefronts/discounts"], ["Email templates", "/templates"]],
-  },
-  {
     key: "fishbowl", name: "Fishbowl", uses: ["shipping", "sales", "accounting"],
     summary: "Review sales orders, inventory snapshots and accounting mappings.",
     check: "Check the date of the last successful import. Separate estimates from sales orders. For stock questions, compare the same SKU and location with Point B before explaining a difference or promising a ship date.",
@@ -133,13 +126,6 @@ export const services = [
     check: "Check the signed-in mailbox, recipients, thread and attachments. Keep personal email separate from marketing campaigns. Draft the reply for review and confirm before sending.",
     search: "office 365 inbox mail", match: /\b(?:outlook|microsoft (?:mail|365|graph)|my (?:mailbox|inbox))\b/i,
     controls: [["Email connection", "/settings?section=email-connection"]],
-  },
-  {
-    key: "slack", name: "Slack", uses: ["team"],
-    summary: "Work with Sage in Slack and check the team’s setup.",
-    check: "Confirm the workspace, channel and intended recipients. Keep private details out of shared channels. Prepare a draft and ask before posting a message.",
-    search: "channel messages assistant", match: /\bslack\b/i,
-    controls: [["Slack setup", "/integrations#slack"]],
   },
   {
     key: "anthropic", name: "Sage / Anthropic", uses: ["team"],

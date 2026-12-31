@@ -21,7 +21,6 @@ import FishbowlCard, {
   type Feed,
   type SyncMessage,
 } from "./FishbowlCard";
-import SlackCard from "./SlackCard";
 
 type UploadType = "inventory" | "sales";
 
@@ -184,10 +183,7 @@ export default function IntegrationsPage() {
       ) : (
         <ListSkeleton card rows={3} avatar={false} />
       )}
-
       </div>
-      {/* Slack assistant */}
-      <div id="slack" className="scroll-mt-24"><SlackCard /></div>
 
       <InventoryUploadModal open={showInventoryModal} onClose={() => setShowInventoryModal(false)} />
       <SalesUploadModal open={showSalesModal} onClose={() => setShowSalesModal(false)} />

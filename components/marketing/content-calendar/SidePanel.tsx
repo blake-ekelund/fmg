@@ -7,7 +7,6 @@ const PLATFORM_COLORS: Record<string, string> = {
   Instagram: "bg-pink-100 text-pink-700 border-pink-200",
   Facebook: "bg-blue-100 text-blue-700 border-blue-200",
   TikTok: "bg-slate-100 text-slate-700 border-slate-200",
-  Shopify: "bg-emerald-100 text-emerald-700 border-emerald-200",
   "Subscriber-List": "bg-amber-100 text-amber-700 border-amber-200",
 };
 

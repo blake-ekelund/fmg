@@ -5,7 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import {
   ArrowLeft, ArrowUpRight, BookOpen, Boxes, Camera, ChevronRight, CircleCheck, CircleHelp,
-  CircleAlert, CreditCard, Image, Landmark, Mail, MessagesSquare, PackageCheck, RefreshCw,
+  CircleAlert, CreditCard, Image, Landmark, Mail, PackageCheck, RefreshCw,
   Search, Send, Share2, ShoppingBag, Sparkles, Store, Truck, Warehouse, X,
 } from "lucide-react";
 import { useUser } from "@/components/UserContext";
@@ -18,10 +18,10 @@ import {
 
 const groups = Object.keys(businessUses) as BusinessUse[];
 const icons = {
-  markettime: Store, faire: ShoppingBag, amazon: PackageCheck, shopify: Store,
+  markettime: Store, faire: ShoppingBag, amazon: PackageCheck,
   fishbowl: Boxes, "point-b": Warehouse, tracking: Truck, stripe: CreditCard,
   "quickbooks-online": Landmark, "quickbooks-desktop": BookOpen, meta: Share2,
-  higgsfield: Camera, unsplash: Image, resend: Send, outlook: Mail, slack: MessagesSquare, anthropic: Sparkles,
+  higgsfield: Camera, unsplash: Image, resend: Send, outlook: Mail, anthropic: Sparkles,
 };
 const tones = {
   sales: "bg-brand-100 text-brand-800", shipping: "bg-teal-100 text-teal-900",
@@ -192,7 +192,7 @@ export default function IntegrationHub({pages, selected, choose, busy, editing, 
       if (!items.length) return null;
       return <section key={key} aria-label={businessUses[key]} className="space-y-3">
         <h3 className="text-xl font-semibold text-brand-900">{businessUses[key]}</h3>
-        <div className={clsx("grid gap-3 md:grid-cols-2",items.length !== 4 && "xl:grid-cols-3")}>
+        <div className={clsx("grid gap-3 md:grid-cols-2",items.length > 2 && items.length !== 4 && "xl:grid-cols-3")}>
           {items.map(s => {
             const Icon = icons[s.key];
             const page = pages.find(p => p.integration === s.key)!;

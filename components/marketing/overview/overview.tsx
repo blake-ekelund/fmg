@@ -3,13 +3,6 @@
 export default function MarketingOverviewPage() {
   return (
     <div className="space-y-10">
-      {/* Shopify Overview */}
-      <section>
-        <h2 className="text-lg font-medium mb-4">
-          Shopify Performance
-        </h2>
-      </section>
-
       {/* Upcoming Content */}
       <section className="rounded-2xl border border-gray-200 p-6">
         <h2 className="text-lg font-medium mb-4">

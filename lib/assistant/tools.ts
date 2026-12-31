@@ -8,12 +8,12 @@ import {
 } from "@/lib/pointb";
 
 /**
- * Read-only "tools" the Slack assistant (Claude) can call to answer questions
+ * Read-only tools Sage can use to answer staff questions
  * about FMG's data. Each tool is a pair: a JSON-schema definition Claude sees,
  * and a server-side executor that runs a scoped Supabase query and returns a
  * compact result. Everything here is READ-ONLY — the assistant can look things
  * up but never write, email, or mutate. All queries run under the service-role
- * client; the caller (the Slack events route) has already confirmed the asker
+ * client. The caller must confirm that the person asking
  * is an internal FMG employee before any of this runs.
  */
 

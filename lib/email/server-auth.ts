@@ -162,30 +162,6 @@ export async function requireCatalogEditor(
 }
 
 /**
- * Is this email address a fully-provisioned INTERNAL FMG team member?
- *
- * Used by the Slack assistant, which has no Supabase session to guard — it
- * resolves the Slack user's verified email and must decide whether to answer.
- * The rule mirrors `requireInternalUser`: a profile must exist with a non-null
- * access role that is NOT 'rep'. Anyone without a matching internal profile
- * (external reps, unknown addresses) is rejected. Email match is
- * case-insensitive; a blank/absent email is never internal.
- */
-export async function isInternalEmail(email: string | null | undefined): Promise<boolean> {
-  const clean = (email ?? "").trim().toLowerCase();
-  if (!clean) return false;
-
-  const { data, error } = await supabaseServer
-    .from("profiles")
-    .select("access, first_name")
-    .ilike("email", clean)
-    .maybeSingle();
-
-  if (error || !data) return false;
-  return isStaffProfile(data as { access: string | null; first_name: string | null });
-}
-
-/**
  * Guard for the rep PORTAL API routes. Returns the rep's id + agency code, or
  * null unless the caller is a fully-provisioned rep (access='rep' with an
  * agency assigned). The agency code comes from the profile — NEVER from the

@@ -18,8 +18,8 @@ source of record. The portal mostly **reads from Fishbowl on a schedule and
 caches into Supabase**, then layers analytics, storefront admin, email
 marketing, and rep tools on top.
 
-Around that core sit a handful of **external integrations** (Shopify, Faire,
-MarketTime, the Point B/Synapse 3PL, Resend + Outlook for email, Slack, carrier
+Around that core sit a handful of **external integrations** (Faire,
+MarketTime, the Point B/Synapse 3PL, Resend + Outlook for email, carrier
 tracking). Almost every integration follows the same shape:
 
 ```

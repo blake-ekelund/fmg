@@ -24,13 +24,9 @@ export interface Promotion {
   code: string | null;
   auto_apply: boolean;
 
-  shopify_discount_id: string | null;
-  shopify_synced: boolean;
-
   applies_to: AppliesTo;
   product_ids: string[] | null;
   collection_tags: string[] | null;
-  /** Shopify collection IDs for entitled_collection_ids */
   collection_ids: string[] | null;
 
   buy_quantity: number | null;
@@ -49,13 +45,6 @@ export interface Promotion {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-}
-
-export interface ShopifyCollection {
-  id: string;
-  title: string;
-  handle: string;
-  type: "custom" | "smart";
 }
 
 export interface PromotionRedemption {
@@ -93,6 +82,6 @@ export const STATUS_CONFIG: Record<PromotionStatus, { label: string; color: stri
 
 export const CHANNEL_LABELS: Record<PromotionChannel, string> = {
   wholesale: "Wholesale",
-  d2c: "D2C (Shopify)",
+  d2c: "D2C",
   both: "Both Channels",
 };

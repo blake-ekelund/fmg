@@ -104,19 +104,6 @@ const STEPS: { n: number; title: string; status: Status; target: string; body: R
       </>
     ),
   },
-  {
-    n: 3,
-    title: "Evaluate the Shopify integration",
-    status: "investigate",
-    target: "Not started",
-    body: (
-      <>
-        Figure out exactly what the Shopify API integration does today, what it reads/writes, and
-        <strong> who actually owns it</strong>. It runs as a separate Fishbowl plugin (its own{" "}
-        <Mono>SHOPIFY</Mono> user), distinct from Point B — needs its own audit before we depend on it.
-      </>
-    ),
-  },
 ];
 
 /* ── Built since August ────────────────────────────────────────── */

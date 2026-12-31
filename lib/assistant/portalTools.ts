@@ -6,8 +6,7 @@ import { resolveCarrier, carrierLabel, trackingUrl } from "@/lib/tracking";
 /**
  * Read-only tools for the REP PORTAL assistant, hard-scoped to one agency.
  *
- * This is deliberately separate from lib/assistant/tools.ts (the internal Slack
- * assistant, which can see every agency). Here the agency is baked in at
+ * Unlike the internal staff tools, the agency is fixed at
  * construction by `buildPortalTools(agency)` and is NEVER a model-supplied
  * argument — so a rep, or a prompt-injection attempt in a customer name, can't
  * widen the scope to another agency's data. Every query is constrained to the

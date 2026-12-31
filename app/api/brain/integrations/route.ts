@@ -5,7 +5,7 @@ import type { UserRole } from "@/components/UserContext";
 import { services, type ServiceKey, type ServiceStatus, type StatusReport } from "@/lib/assistant/integrationCatalog";
 import { markettimeConfigured } from "@/lib/markettime";
 import { faireConfigured } from "@/lib/faire";
-import { amazonConfigured } from "@/lib/amazonSpApi";
+import { amazonSetup } from "@/lib/amazonSetup";
 import { fishbowlConfigured } from "@/lib/fishbowl";
 import { synapseConfigured, feesConfigured } from "@/lib/pointb";
 import { configuredCarriers } from "@/lib/carrierTracking";
@@ -15,7 +15,6 @@ import { vaultReady } from "@/lib/images/higgsfieldProvider";
 import { unsplashConfigured } from "@/lib/unsplash";
 import { resendConfigured } from "@/lib/email/sender";
 import { resendApiConfigured } from "@/lib/email/resend";
-import { slackConfigured } from "@/lib/slack";
 
 const headers = { "Cache-Control": "private, no-store" };
 const unavailable: ServiceStatus = { state: "Unavailable", detail: "FMG couldn’t read this status. Try refreshing." };
@@ -38,14 +37,11 @@ async function check(key: ServiceKey, userId: string, access: UserRole, signal: 
   switch (key) {
     case "markettime": return setup(markettimeConfigured(), "Order and inventory settings are present.");
     case "faire": return setup(faireConfigured(), "The marketplace account is set up for FMG.");
-    case "amazon": return access === "owner" ? setup(amazonConfigured(), "Listing access is set up. Settlement reports are imported separately.")
-      : { state: "Owner only", detail: "Only the owner can check Amazon listing access." };
-    case "shopify": {
-      if (process.env.SHOPIFY_STORE_DOMAIN?.trim() && process.env.SHOPIFY_ADMIN_API_TOKEN?.trim())
-        return setup(true, "Store and account settings are present.");
-      const {data, error} = await db.from("app_settings").select("key").eq("key", "shopify_access_token")
-        .not("value", "is", null).neq("value", "").abortSignal(signal).maybeSingle();
-      return error ? unavailable : setup(!!data, "FMG has a saved Shopify authorization.");
+    case "amazon": {
+      if (access !== "owner") return { state: "Owner only", detail: "Only the owner can check Amazon listing access." };
+      const listing = amazonSetup();
+      return {state: listing.configured ? "Configured" : "Setup needed",
+        detail: listing.detail + " Settlement reports are imported separately."};
     }
     case "fishbowl": {
       if (!fishbowlConfigured()) return setup(false, "");
@@ -99,12 +95,6 @@ async function check(key: ServiceKey, userId: string, access: UserRole, signal: 
       if (!data || data.status === "disconnected") return {state: "Disconnected", detail: "Open Email connection to connect your own mailbox."};
       return data.status === "connected" ? {state: "Connected", detail: "Your mailbox is marked connected in FMG."}
         : {state: "Needs review", detail: "Check your mailbox under Email connection."};
-    }
-    case "slack": {
-      if (!slackConfigured()) return setup(false, "");
-      const {data, error} = await db.from("slack_events").select("created_at").eq("authorized", true)
-        .not("answer", "is", null).order("created_at", {ascending: false}).limit(1).abortSignal(signal).maybeSingle();
-      return setup(true, "Last answered question · " + (error ? "unavailable" : stamp(data?.created_at)) + ".");
     }
     case "anthropic": return setup(!!process.env.ANTHROPIC_API_KEY?.trim(), "Sage has a model provider configured.");
   }

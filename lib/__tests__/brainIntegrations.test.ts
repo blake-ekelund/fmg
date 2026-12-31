@@ -9,20 +9,21 @@ const { auth, from, amazon, fishbowl, select, eq, slots } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/email/server-auth", () => ({requireInternalUser: auth}));
 vi.mock("@/lib/supabaseServer", () => ({supabaseServer: {from}}));
-vi.mock("@/lib/amazonSpApi", () => ({amazonConfigured: amazon}));
+vi.mock("@/lib/amazonSpApi", () => ({amazonMissingEnv: amazon}));
 vi.mock("@/lib/fishbowl", () => ({fishbowlConfigured: fishbowl}));
 vi.mock("@/lib/images/higgsfieldProvider", () => ({vaultReady: () => true}));
 vi.mock("@/lib/pointb", () => ({synapseConfigured: () => true, feesConfigured: () => false}));
 vi.mock("@/lib/email/sender", () => ({resendConfigured: () => false}));
 vi.mock("@/lib/email/resend", () => ({resendApiConfigured: () => true}));
 vi.mock("@/lib/carrierTracking", () => ({configuredCarriers: () => ["ups","fedex"]}));
-vi.mock("@/lib/slack", () => ({slackConfigured: () => false}));
 vi.mock("@/lib/stripe", () => ({stripeConfigured: () => true}));
 vi.mock("@/lib/markettime", () => ({markettimeConfigured: () => true}));
 vi.mock("@/lib/faire", () => ({faireConfigured: () => true}));
 
 it("provides one versioned guide per service across five business uses and existing FMG pages", () => {
-  expect(new Set(services.map(s => s.key)).size).toBe(17);
+  expect(new Set(services.map(s => s.key)).size).toBe(15);
+  expect(topics.filter(t=>t.integration)).toHaveLength(15);
+  expect(integrationTopicsFor([{role:"user",content:"Shopify and Slack"}],"/chat")).toEqual([]);
   expect(new Set(services.flatMap(s => [...s.uses]))).toEqual(new Set(Object.keys(businessUses)));
   for (const service of services) {
     const guides = topics.filter(t => t.integration === service.key);
@@ -53,7 +54,7 @@ describe("Brain integration status", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.mockResolvedValue({access:"owner",id:"private-id"});
-    amazon.mockReturnValue(true);
+    amazon.mockReturnValue([]);
     fishbowl.mockReturnValue(true);
     from.mockImplementation((table: string) => {
       const result = table === "higgsfield_connections" ? {data:[{slot:"private-id"}]} :
@@ -94,7 +95,23 @@ describe("Brain integration status", () => {
     expect(report.services["quickbooks-online"].state).toBe("Transition plan");
     expect(report.services["quickbooks-desktop"].state).toBe("Via Fishbowl");
     expect(report.services.resend.state).toBe("Partial setup");
-    expect(report.services.slack.state).toBe("Setup needed");
+    expect(report.services).not.toHaveProperty("slack");
+    expect(report.services).not.toHaveProperty("shopify");
+    expect(from).not.toHaveBeenCalledWith("app_settings");
+    expect(from).not.toHaveBeenCalledWith("slack_events");
+  });
+  it("names only missing Amazon settings for the owner and separates listing access from settlements",async()=>{
+    amazon.mockReturnValueOnce(["AMAZON_SP_CLIENT_ID","AMAZON_SP_CLIENT_SECRET","AMAZON_SP_REFRESH_TOKEN","AMAZON_SELLER_ID"]);
+    const report:StatusReport=await (await request()).json();
+    const status=report.services.amazon;
+    expect(status.state).toBe("Setup needed");
+    expect(status.detail).toContain("client ID, client secret, refresh token, and seller ID");
+    expect(status.detail).toContain("Settlement reports are imported separately");
+    expect(status.detail).not.toContain("AMAZON_");
+    amazon.mockReturnValueOnce(["AMAZON_SP_REFRESH_TOKEN"]);
+    const partial:StatusReport=await (await request()).json();
+    expect(partial.services.amazon.detail).toContain("Missing settings include refresh token.");
+    expect(partial.services.amazon.detail).not.toMatch(/client|seller ID/);
   });
   it("keeps Amazon owner-only and isolates individual failures",async()=>{
     auth.mockResolvedValueOnce({id:"staff",access:"marketing"});

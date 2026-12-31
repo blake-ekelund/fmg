@@ -167,25 +167,6 @@ connector is the active project — see the in-app **Technical Roadmap**
 
 ---
 
-## Shopify — Natural Inspirations storefront
-
-**What it is.** naturalinspirations.com runs on Shopify. The portal reads the
-catalog and order/analytics data.
-
-**Files.** `lib/shopify.ts`. Surfaced on the Shopify Analytics page.
-
-**Auth.** Env: `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_ADMIN_API_TOKEN` (Admin API),
-and `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` (OAuth app). Variant `sku` ==
-the Fishbowl part number — that's the join key between the two systems.
-
-**Note:** there is *also* a separate **Shopify plugin inside Fishbowl** (its own
-`SHOPIFY` Fishbowl user) that syncs products/inventory — distinct from this
-portal client. Ownership of that plugin is unconfirmed (it's on the roadmap to
-audit). Don't assume this `lib/shopify.ts` client is the only thing touching
-Shopify.
-
----
-
 ## Faire — wholesale marketplace
 
 **What it is.** Faire wholesale orders flow into the portal and onward to
@@ -268,17 +249,6 @@ digest, sent from real connected Outlook mailboxes so they land as personal mail
 
 **Deliverability.** The Resend webhook feeds the Deliverability page
 (`/email/deliverability`) with bounces/complaints/suppressions.
-
----
-
-## Slack — internal assistant bot
-
-**What it is.** An @-mention bot in Slack that answers questions about FMG data
-via a Claude tool-use loop, gated to internal staff by email.
-
-**Files.** `lib/slack.ts`, `lib/assistant/*`. Env: `SLACK_SIGNING_SECRET`,
-`SLACK_BOT_TOKEN`. Inbound Slack events are signature-verified with the signing
-secret. Requires the Slack app to be installed in the workspace.
 
 ---
 
@@ -414,12 +384,10 @@ the repo.
 |--------|-----------|
 | **Fishbowl** | `FISHBOWL_API_URL`, `FISHBOWL_USER`, `FISHBOWL_PASS`, `FISHBOWL_APP_NAME`, `FISHBOWL_APP_ID` |
 | **Supabase** | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
-| **Shopify** | `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_ADMIN_API_TOKEN`, `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` |
 | **Faire** | `FAIRE_SHIP_SYNC` (+ API creds in `lib/faire.ts`) |
 | **MarketTime** | `MARKETTIME_API_KEY`, `MARKETTIME_WHO_AM_I` |
 | **Resend** | `RESEND_API_KEY`, `RESEND_FROM_DOMAIN`, `RESEND_FROM_LOCAL`, `RESEND_REPLY_TO` |
 | **Outlook / Graph** | `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `EMAIL_TOKEN_ENC_KEY` |
-| **Slack** | `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` |
 | **Meta (FB/IG)** | `META_ACCESS_TOKEN`, `META_PAGE_ID_SASSY`, `META_PAGE_ID_NI`, optional `META_IG_USER_ID_SASSY` / `META_IG_USER_ID_NI`, `META_GRAPH_VERSION` |
 | **Carriers** | per-carrier keys — see `lib/carrierTracking.ts` |
 | **Cross-cutting** | `CRON_SECRET` (auth for every cron), `STOREFRONT_NOTIFY_SECRET` (portal→storefront shipped/delivered pings), `NEXT_PUBLIC_APP_URL`, `FISHBOWL_ESTIMATE_CUSTOMER` (pilot switch that parks pushed estimates on a test customer) |

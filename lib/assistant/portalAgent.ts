@@ -7,9 +7,8 @@ import { buildPortalTools } from "./portalTools";
  * agency-scoped read-only tools in ./portalTools. Called by
  * /api/portal/assistant once the agency has been resolved from the session.
  *
- * Distinct from lib/assistant/agent.ts (the internal Slack bot): this one is
- * rep-facing, carries a conversation, formats for the web (standard Markdown,
- * not Slack mrkdwn), and can only ever see the one agency it was built for.
+ * This rep-facing assistant uses standard Markdown and can only see the
+ * single agency assigned to the session.
  *
  * Env: ANTHROPIC_API_KEY (server-only).
  */

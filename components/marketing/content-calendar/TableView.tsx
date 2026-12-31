@@ -5,7 +5,6 @@ import { ContentItem, Platform } from "./types";
 import {
   Instagram,
   Facebook,
-  ShoppingBag,
   Mail,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -29,11 +28,6 @@ const PLATFORM_META: Record<
     icon: Facebook,
     className:
       "bg-blue-100 text-blue-700",
-  },
-  Shopify: {
-    icon: ShoppingBag,
-    className:
-      "bg-emerald-100 text-emerald-700",
   },
   "Subscriber-List": {
     icon: Mail,

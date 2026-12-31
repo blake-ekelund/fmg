@@ -4,7 +4,6 @@ import { ContentItem, Platform } from "./types";
 import {
   Instagram,
   Facebook,
-  ShoppingBag,
   Mail,
   Plus,
   X,
@@ -27,7 +26,6 @@ const PLATFORM_ICONS: Record<
 > = {
   Instagram,
   Facebook,
-  Shopify: ShoppingBag,
   "Subscriber-List": Mail,
 };
 

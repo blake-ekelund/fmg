@@ -5,7 +5,6 @@ import { ContentItem, Platform, ContentStatus } from "./types";
 import {
   Instagram,
   Facebook,
-  ShoppingBag,
   Mail,
   ChevronLeft,
   ChevronRight,
@@ -28,11 +27,6 @@ const PLATFORM_META: Record<
     icon: Facebook,
     className:
       "bg-blue-50 text-blue-700 border-blue-200",
-  },
-  Shopify: {
-    icon: ShoppingBag,
-    className:
-      "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   "Subscriber-List": {
     icon: Mail,
