@@ -26,9 +26,9 @@ import { Avatar, Back, Body, errorText, field, primary, secondary } from "./ui";
 type Page = { messages: ChatMessage[]; older: boolean };
 type Preview = { id: string; body: string };
 type Props = { room: Room; inbox: Inbox; back: () => void;
-  thread?:number;openThread:(message?:number)=>void };
+  paused?:boolean;thread?:number;openThread:(message?:number)=>void };
 
-export default function RoomChat({ room, inbox, back,thread,openThread }: Props) {
+export default function RoomChat({ room, inbox, back,paused,thread,openThread }: Props) {
   const { refresh } = useTeamChat();
   const [items, setItems] = useState<ChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -50,7 +50,7 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
   const composer = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const prepend = useRef<number | null>(null);
-  useReadReceipts(feed,room,items);
+  useReadReceipts(feed,room,items,!paused);
   const isBoard = room.kind === "board";
   const {profile}=useUser();
   const {allowed}=useCatalog();
@@ -119,6 +119,12 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
     } else if (follow.current) el.scrollTop = el.scrollHeight;
     else if (latest) setBelow(true);
   }, [items, latest,thread]);
+  // A narrow layout hides the parent while a thread is open. When it
+  // reappears, keep following new posts only if it was already at the bottom.
+  useEffect(()=>{
+    const el=feed.current;
+    if(!paused && el && follow.current)el.scrollTop=el.scrollHeight;
+  },[paused]);
   async function earlier() {
     setPaging(true); setError("");
     try {
@@ -167,21 +173,25 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
     finally { setBusy(false); }
   }
 
+  const byId=new Map(items.map(item=>[item.id,item]));
+  const replyCount=new Map<number,number>();
+  for(const m of items)if(m.reply_to)replyCount.set(m.reply_to,(replyCount.get(m.reply_to)??0)+1);
+
   return <>
     <header className="chat-heading glass-table-head flex items-center gap-2">
-      {thread?<button className={secondary} onClick={()=>openThread()}>← Chat</button>:<Back onClick={back} />}
-      {peer?<Avatar name={peer.name} photo={peer.avatar}/>:isBoard ? <Hash size={19} className="shrink-0 text-brand-600" /> : <LockKeyhole size={16} className="shrink-0 text-ink-muted" />}
+      {thread?<button type="button" className={secondary+" shrink-0"} title="Close thread" aria-label="Close thread" onClick={()=>openThread()}><X size={17}/></button>:<Back onClick={back} />}
+      {!thread && (peer?<Avatar name={peer.name} photo={peer.avatar}/>:isBoard ? <Hash size={19} className="shrink-0 text-brand-600" /> : <LockKeyhole size={16} className="shrink-0 text-ink-muted" />)}
       <div className="min-w-0 flex-1">
         <h2 className="truncate font-semibold text-brand-900">{thread?"Thread · ":""}{title}</h2>
         <p className="line-clamp-2 break-words text-xs text-ink-muted" title={room.description || undefined}>
-          {self?"Private · Only you":isBoard ? "All FMG staff" + (room.description ? " · " + room.description : "")
+          {thread?"Replies stay in this thread":self?"Private · Only you":isBoard ? "All FMG staff" + (room.description ? " · " + room.description : "")
             : room.kind === "group" ? "Private · " + room.members.map(id => nameOf(inbox,id)).join(", ")
             : "Private · " + statusDetail(peer)}
         </p>
       </div>
-      {room.kind==="group" && <GroupSettings room={room} inbox={inbox} back={back}/>}
-      {isBoard && <ProjectLink kind="board" target={room.id} compact />}
-      {canProject && <button className={secondary+" shrink-0"} disabled={busy} title="Product project" aria-label="Product project" onClick={()=>setProject(true)}>
+      {!thread && room.kind==="group" && <GroupSettings room={room} inbox={inbox} back={back}/>}
+      {!thread && isBoard && <ProjectLink kind="board" target={room.id} compact />}
+      {!thread && canProject && <button className={secondary+" shrink-0"} disabled={busy} title="Product project" aria-label="Product project" onClick={()=>setProject(true)}>
         <Sparkles size={15}/><span className="hidden lg:inline">Product brief</span></button>}
     </header>
     {!thread && !!room.unreadIds?.length && <div className="flex items-center justify-between gap-3 bg-brand-50 px-4 py-1 text-xs text-brand-800">
@@ -195,7 +205,7 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
     {canProject && project && <ProductProject inbox={inbox} room={room.id}
       instruction={instruction} context={reply?.body || (thread?items[0]?.body:"") || ""} close={()=>setProject(false)}/>}
     <div className="relative min-h-0 flex-1" {...files.drag}>
-      <div ref={feed} role="log" aria-label="Messages" className="h-full space-y-5 overflow-y-auto p-4 [overflow-anchor:none] md:p-6"
+      <div ref={feed} role="log" aria-label={thread?"Thread messages":"Messages"} className="h-full space-y-5 overflow-y-auto p-4 [overflow-anchor:none] md:p-6"
         onScroll={e => {
           const el = e.currentTarget;
           follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70;
@@ -209,7 +219,7 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
           {!thread && <p className="mt-1 text-sm leading-6 text-ink-muted">{self?"Keep notes, links, and files here. Only you can see them.":isBoard ? "Everyone on the team can read and reply here." : "Only the people in this conversation can read these messages."}</p>}
         </div>}
         {items.map((m,i) => {
-          const parent = m.reply_to && items.find(entry => entry.id === m.reply_to);
+          const parent = m.reply_to ? byId.get(m.reply_to) : undefined;
           if (!thread && m.thread_only && m.reply_to) {
             if(!unread.has(m.id) && items[i+1]?.thread_only && items[i+1].reply_to===m.reply_to)return null;
             return <button key={m.id} className="block w-full truncate rounded-lg bg-brand-50 px-3 py-2 text-left text-sm text-brand-800" onClick={()=>openThread(m.id)}>
@@ -230,14 +240,19 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
                   {m.edited_at && " · edited"}</span>
               </div>
               <div className="col-span-full min-w-0">
-              {m.reply_to && <p className="mb-1 truncate border-l-2 border-brand-200 pl-2 text-xs text-ink-muted">
-                {parent ? author(parent) + " · " + parent.body : "Reply to an earlier message"}</p>}
+              {m.reply_to && <button type="button" className="mb-1 block max-w-full truncate border-l-2 border-brand-300 pl-2 text-left text-xs text-ink-muted hover:text-brand-800 hover:underline"
+                title="Go to original message" disabled={!!thread && !parent} onClick={()=>{
+                  const target=feed.current?.querySelector('[data-message="'+m.reply_to+'"]');
+                  if(target)target.scrollIntoView({block:"center"});
+                  else if(!thread && m.reply_to)openThread(m.reply_to);
+                }}>
+                {parent ? author(parent) + " · " + parent.body : "Reply to an earlier message"}</button>}
               <ProductMessage text={m.body} />
               <Attachments files={m.files} message={m.id} scope={{room:room.id}}/>
               </div>
               <MessageActions scope={{room:room.id}} id={m.id} author={m.author} text={m.body} reactions={m.reactions}
                 saved={m.saved} pinned={m.pinned} thread={thread?undefined:()=>openThread(m.id)}
-                replies={items.filter(child=>child.reply_to===m.id).length}
+                replies={replyCount.get(m.id)??0}
                 sage={m.sage} task={()=>tools.startTask(m.body)} reply={()=>{if(!busy)target(m);}} reload={reload}/>
             </div>
           </div>;
@@ -275,7 +290,7 @@ export default function RoomChat({ room, inbox, back,thread,openThread }: Props)
         {!asking && <ProductMessage text={draft} preview/>}
         {!asking && !self && mentions.menu}
         <textarea ref={composer} rows={2} className={field + " max-h-40 resize-y"} value={draft} disabled={busy}
-          maxLength={5000} aria-label={asking ? "Request for Sage" : "Message"}
+          maxLength={5000} aria-label={asking ? "Request for Sage" : thread ? "Thread reply" : "Message"}
           placeholder={thread?"Reply in this thread":self?"Write a note to yourself":isBoard ? "Post to the team or start with @Sage" : "Write a private message"}
           onPaste={e=>{if (!asking && e.clipboardData.files.length){e.preventDefault();files.add(e.clipboardData.files);}}}
           onBlur={()=>indicate(false)}

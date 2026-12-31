@@ -6,12 +6,12 @@ import { useTeamChat } from "./TeamChatProvider";
 
 // A collapsed thread summary is navigation, not a visible message. Observe only
 // rendered bubbles, including when a thread was opened from search or a link.
-export function useReadReceipts(feed:RefObject<HTMLDivElement|null>,room:Room,items:ChatMessage[]){
+export function useReadReceipts(feed:RefObject<HTMLDivElement|null>,room:Room,items:ChatMessage[],enabled=true){
   const {refresh}=useTeamChat();
   const ids=room.unreadIds?.join(",")??"";
   useEffect(()=>{
     const root=feed.current;
-    if(!root || !ids || !items.length)return;
+    if(!enabled || !root || !ids || !items.length)return;
     const unread=new Set(ids.split(",").map(Number));
     let timer:ReturnType<typeof setTimeout>|undefined;
     let live=true;
@@ -46,5 +46,5 @@ export function useReadReceipts(feed:RefObject<HTMLDivElement|null>,room:Room,it
       window.removeEventListener("focus",check);
       document.removeEventListener("visibilitychange",check);
     };
-  },[feed,room.id,ids,items,refresh]);
+  },[feed,room.id,ids,items,refresh,enabled]);
 }

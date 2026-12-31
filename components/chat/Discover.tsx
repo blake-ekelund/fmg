@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {AtSign,Bookmark,FileText,FolderOpen,MessagesSquare,Pin,Search} from "lucide-react";
 import {roomTitle,ticketName,timeOf,type Inbox,type Ticket} from "@/lib/chat";
 import {views,type Hit,type View,type Destination} from "@/lib/chatDiscovery";
@@ -41,7 +41,7 @@ function Results({inbox,tickets,go,view,scope,author,q}:Props & {view:View;scope
   if(!page)return <p role="status" className="p-4 text-sm text-ink-muted">Looking up conversations…</p>;
   if(!page.hits.length)return <p role="status" className="rounded-xl bg-brand-50 p-5 text-sm text-ink-secondary">{
     q || author || scope ? "No matches. Try another phrase or clear a filter." :
-    ({saved:"Use the bookmark below a message to save it privately.",pins:"Open a message’s three dots and choose Pin to conversation.",
+    ({saved:"Choose the bookmark or select Save for myself in message options.",pins:"Open a message’s three dots and choose Pin to conversation.",
       mentions:"Messages that mention you will appear here.",threads:"Choose Thread on a message to start a discussion.",
       search:"No messages yet.",files:"Files shared in your chats and open tickets will appear here."})[view]}</p>;
   return <div className="max-h-[46dvh] divide-y divide-line overflow-y-auto">
@@ -68,16 +68,23 @@ function Results({inbox,tickets,go,view,scope,author,q}:Props & {view:View;scope
   </div>;
 }
 
-export default function Discover({inbox,tickets,go}:Props){
-  const [view,setView]=useState<View|null>(null);
-  const [scope,setScope]=useState("");
-  const [author,setAuthor]=useState("");
-  const [q,setQuery]=useState("");
+export type SearchState={view:View;scope:string;author:string;q:string};
+type DialogProps=Omit<Props,"go"> & {
+  initial:SearchState;close:()=>void;go:(target:Destination,search:SearchState)=>void;
+};
+
+export default function Discover({inbox,tickets,go,initial,close}:DialogProps){
+  const [view,setView]=useState<View>(initial.view);
+  const [scope,setScope]=useState(initial.scope);
+  const [author,setAuthor]=useState(initial.author);
+  const [q,setQuery]=useState(initial.q);
+  const searchField=useRef<HTMLInputElement>(null);
+  useEffect(()=>{searchField.current?.focus();},[]);
   const count=inbox.rooms.reduce((a,r)=>a+(r.mentions||0),0);
   const tabs=<div className="grid grid-cols-3 gap-1">
     {options.map(v=>{
       const Icon=icons[v];
-      return <button key={v} type="button" onClick={()=>setView(v)}
+      return <button key={v} type="button" aria-pressed={view===v} onClick={()=>setView(v)}
         className={"relative flex min-h-10 items-center justify-center gap-1 rounded-lg text-xs font-medium hover:bg-brand-100 "+
           (v===view?"bg-brand-700 text-white hover:bg-brand-800":"bg-brand-50 text-brand-800")}>
         <Icon size={14}/>{views[v]}
@@ -85,20 +92,16 @@ export default function Discover({inbox,tickets,go}:Props){
       </button>;
     })}
   </div>;
-  return <section aria-label="Find in Chat">
-    <button className="glass-btn w-full"
-      onClick={()=>{setScope("");setAuthor("");setQuery("");setView("search");}}>
-      <Search size={16}/>Chat tools
-      {!!count && <span className="ml-auto font-semibold text-brand-700">@ {count}</span>}
-    </button>
-    {view && <Dialog title={view==="search"?"Search Chat":views[view]} close={()=>setView(null)}>
+  return <Dialog wide title={view==="search"?"Search Chat":views[view]} close={close}>
       <div className="space-y-3">
         {tabs}
-        <input autoFocus type="search" className={field} value={q} maxLength={160} onChange={e=>setQuery(e.target.value)}
+        <input ref={searchField} type="search" className={field} value={q} maxLength={160} onChange={e=>setQuery(e.target.value)}
           aria-label="Search chat history" placeholder="SKU, phrase, name or filename"/>
         <div className="grid grid-cols-2 gap-2">
           <select aria-label="In conversation" className={field+" !text-sm"} value={scope} onChange={e=>setScope(e.target.value)}>
             <option value="">All conversations</option>
+            {scope && !inbox.rooms.some(r=>r.id===scope) && !tickets.some(t=>t.id===scope) &&
+              <option value={scope}>Unavailable conversation</option>}
             {inbox.rooms.map(r=><option key={r.id} value={r.id}>{roomTitle(r,inbox)}</option>)}
             {tickets.map(t=><option key={t.id} value={t.id}>Support · {ticketName(t)}</option>)}
           </select>
@@ -109,8 +112,7 @@ export default function Discover({inbox,tickets,go}:Props){
         </div>
         <p className="text-xs leading-5 text-ink-muted">{view==="saved"?"Only you can see this list. ":view==="pins"?"Visible to people in the original conversation. ":""}
           Select a message to open it in context.</p>
-        <Results key={JSON.stringify([view,scope,author,q])} {...{view,scope,q,author,inbox,tickets}} go={v=>{setView(null);go(v);}}/>
+        <Results key={JSON.stringify([view,scope,author,q])} {...{view,scope,q,author,inbox,tickets}} go={v=>go(v,{view,scope,author,q})}/>
       </div>
-    </Dialog>}
-  </section>;
+    </Dialog>;
 }
