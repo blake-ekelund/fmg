@@ -37,10 +37,15 @@ Below **Direct messages**, click your own name or photo to open **My chat**. Onl
 
 The sidebar badge counts conversations with unread messages and disappears at zero. Only customer service chats trigger other portal alerts.
 
-## Finding messages and files
-Use **Search** for a SKU, a person or a phrase. Narrow the results by conversation or sender. **Files** lists attachments from conversations you can access. Select a result to open the original conversation.
+## Private messages with Sage
+Choose **Sage** under **Direct messages** and type normally. Sage can look up information across the apps you have permission to use. For example, ask Sage to check product availability, prepare a Studio draft or turn a decision into a task. Review the proposed changes and choose the action button to apply them. Cancel to leave the app unchanged. Proposals expire after 20 minutes.
 
-Type **@** and choose a teammate to mention them. **Mentions** stays in Chat. Choose **Thread** under a message to keep follow-ups together. Find discussions again under **Threads**. The bookmark saves a message privately under **Saved**. To pin a message for everyone in that conversation, open its three dots and choose **Pin to conversation**.
+The conversation stays in your own Sage DM history. Open the clock icon to revisit a chat or the pencil to start a new one. Your DM text stays out of team search and Sage Usage. Usage counts and costs still appear there. Anything you confirm in a shared app follows that app’s visibility rules. The separate **Ask Sage** panel elsewhere in the portal has its own history and usage log.
+
+## Finding messages and files
+Choose **Chat tools** below your own profile. Use **Search** for a SKU, a person or a phrase. Narrow the results by conversation or sender. **Files** lists attachments from conversations you can access. Select a result to open the original conversation.
+
+Type **@** and choose a teammate to mention them. **Mentions** stays in Chat. Use the **Thread** icon at the top right of a message to keep follow-ups together. Find discussions again under **Threads**. The bookmark saves a message privately under **Saved**. To pin a message for everyone in that conversation, open its three dots and choose **Pin to conversation**.
 
 ## Reactions, edits and files
 Choose the smile next to any message, including your own. Click a reaction again to remove yours. Use the three dots on your message to edit or delete it. Deleting removes the original, attached files and reactions. Replies stay in the conversation. Only the requester can remove a Sage post. Customer replies keep their original record.
@@ -48,7 +53,7 @@ Choose the smile next to any message, including your own. Click a reaction again
 Use the paperclip, drag and drop or paste a screenshot. Attach up to five files, 50 MB each. Images, video, audio, Office documents, PDF, CSV, text and ZIP are supported. Files upload when you send. In support, staff files go in **Team note**. Reactions on tickets are internal too.
 
 ## Tasks and products
-Choose **Task** for a new task or the list icon under a message to start with that text. Try **/task Review the new display** or **/schedule Check product photos**. Choose a teammate and due date or set a weekly, monthly, quarterly or yearly schedule. Check the first date before saving. Task List is shared, so review any private details. Manage schedules in **Task List → Repeating**.
+Choose **Task** for a new task or the list icon at the top right of a message to start with that text. On smaller screens, use the three dots. Try **/task Review the new display** or **/schedule Check product photos**. Choose a teammate and due date or set a weekly, monthly, quarterly or yearly schedule. Check the first date before saving. Task List is shared, so review any private details. Manage schedules in **Task List → Repeating**.
 
 Choose **Product** or try **/product/102-00-07** or **/product agave pear**. Choose a result to add its link to your draft. You can add more products and a note before sending. Product cards use the current catalog and require Products access. Support keeps product tools in team notes.
 
@@ -56,9 +61,9 @@ Choose **Product** or try **/product/102-00-07** or **/product agave pear**. Cho
 Choose **New board** to create a discussion visible to everyone on the FMG team. Choose the reply arrow to quote a message. **Ask Sage** (or start with @Sage) prepares a private preview using that board’s last 15 messages, the selected message and approved Brain guidance. **Post as Sage** shares that response under Sage’s name with credit to the requester. Previews expire after 15 minutes. Sage does not join private conversations or support tickets through this feature.
 
 ## Sage product projects
-From a board, choose **Sage project** or enter **/project** with instructions. Try “@Sage, prepare five lifestyle images for Agave Pear hand wash, rewrite the description and prepare a review task for Brooke.” Select the SKU, check the photos, crop, count and reviewer, then choose **Draft with Sage**. This requires access to Products and AI Images.
+In your Sage DM, choose **Product project** or enter **/project** with instructions. Try “Prepare five lifestyle images for Agave Pear hand wash, rewrite the description and prepare a review task for Brooke.” On a board, use **Sage project**. Select the SKU, check the photos, crop, count and reviewer, then choose **Draft with Sage**. This requires access to Products and AI Images.
 
-You can edit the private draft or ask Sage to revise it. **Save privately** keeps your changes under **My saved projects** on that board. **Review in Higgsfield** shows the paid request before generation. **Share with Studio** sends the brief, copy and reference photos to a shared draft for review. **Review task** opens a separate confirmation before creating a shared task. The catalog stays unchanged.
+You can edit the private draft or ask Sage to revise it. **Save privately** keeps your changes under **My saved projects** in your Sage DM or the board where you started. **Review in Higgsfield** shows the paid request before generation. **Share with Studio** sends the brief, copy and reference photos to a shared draft for review. **Review task** opens a separate confirmation before creating a shared task. The catalog stays unchanged.
 
 ## Support
 Every open ticket from either store appears under **Support**, even after someone takes it. This is the same conversation as Customer Service. **Team note** stays internal. **Customer reply** has a separate draft. Review it, then choose **Send to customer** to reply as yourself and take the ticket. **Close ticket** removes it from Chat for everyone after confirmation. Find resolved tickets in **Inbox**. Reopening a ticket brings it back here.

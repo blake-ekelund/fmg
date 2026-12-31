@@ -22,13 +22,17 @@ export async function POST(req:Request){
   if(!user || !canGenerate(role) || !canOpenPath(role,"/chat") || !canOpenPath(role,"/products"))
     return fail("Catalog and AI Images access required.",403);
   const input=await req.json().catch(()=>null);
-  if(!input || !uuid(input.room))return fail("Choose a board.");
+  if(!input || (input.room!=="sage" && !uuid(input.room)))return fail("Choose Sage or a board.");
   const {room,part,action,id,revision}=input;
+  const direct=room==="sage";
   try{
-    const board=await db.from("fmg_chat_rooms").select("id").eq("id",room).eq("kind","board").maybeSingle();
-    if(!board.data)return fail("Product projects start from a team board.",403);
+    if(!direct){
+      const board=await db.from("fmg_chat_rooms").select("id").eq("id",room).eq("kind","board").maybeSingle();
+      if(!board.data)return fail("Choose Sage or a team board.",403);
+    }
     if(action==="list"){
-      const {data,error}=await db.from(table).select(columns).eq("room_id",room).eq("actor",user.id)
+      const mine=db.from(table).select(columns).eq("actor",user.id);
+      const {data,error}=await (direct?mine.is("room_id",null):mine.eq("room_id",room))
         .order("updated_at",{ascending:false}).limit(50);
       if(error)throw error;
       return send({projects:data});
@@ -42,7 +46,8 @@ export async function POST(req:Request){
        !validDraft(input.draft,source))return fail("Check your photo selection, format and draft fields.");
     const d=input.draft;
     if(revision){
-      const prior=await db.from(table).select("revision").eq("actor",user.id).eq("room_id",room)
+      const mine=db.from(table).select("revision").eq("actor",user.id);
+      const prior=await (direct?mine.is("room_id",null):mine.eq("room_id",room))
         .eq("part",part).eq("id",id).maybeSingle();
       if(prior.data?.revision!==revision)return stale();
     }
@@ -52,16 +57,20 @@ export async function POST(req:Request){
     if(action==="draft"){
       if(!process.env.ANTHROPIC_API_KEY?.trim())return fail("Sage is unavailable. You can still edit and save a draft.",503);
       // Reuse the existing per-user board request limit. No post is written.
-      const claim=await db.rpc("fmg_chat_reserve",{p_actor:user.id,p_room:room,p_reply:null});
+      const claim=direct?await db.rpc("fmg_sage_reserve_draft",{p_actor:user.id}):
+        await db.rpc("fmg_chat_reserve",{p_actor:user.id,p_room:room,p_reply:null});
       if(claim.error)throw claim.error;
       if(!claim.data)return fail("Please wait a few minutes before requesting another Sage draft.",429);
       try{draft=await buildProject(data,d,note);}
       catch{return fail("Sage couldn’t finish this draft. Check the references and retry. Your previous draft is unchanged.",503);}
     }
     const fields={draft,revision:revision+1,updated_at:new Date().toISOString()};
-    const result=await (revision?db.from(table).update(fields).eq("id",id).eq("actor",user.id)
-      .eq("room_id",room).eq("part",part).eq("revision",revision):
-      db.from(table).insert({...fields,actor:user.id,room_id:room,id,part})).select(columns).maybeSingle();
+    const write=()=>{
+      if(!revision)return db.from(table).insert({...fields,actor:user.id,room_id:direct?null:room,id,part});
+      const edit=db.from(table).update(fields).eq("id",id).eq("actor",user.id).eq("part",part).eq("revision",revision);
+      return direct?edit.is("room_id",null):edit.eq("room_id",room);
+    };
+    const result=await write().select(columns).maybeSingle();
     if(result.error?.code==="23505" || (!result.data && !result.error))return stale();
     if(result.error)throw result.error;
     return send({project:result.data,source});

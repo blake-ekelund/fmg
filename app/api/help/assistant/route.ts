@@ -8,6 +8,7 @@ import {
 } from "@/lib/assistant/helpAgent";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath } from "@/lib/help";
+import { canOpenPath } from "@/components/navConfig";
 import { logSageUsage, newTally, type UsageFile } from "@/lib/assistant/sageUsage";
 
 export const runtime = "nodejs";
@@ -59,13 +60,18 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    direct?: unknown;
+    viewer?: unknown;
     messages?: unknown;
     pathname?: unknown;
     conversationId?: unknown;
     chatId?: unknown;
     attachments?: unknown;
   };
-  const pathname =
+  const direct=body.direct===true;
+  if(direct && (body.viewer!==user.id || !canOpenPath(user.access as UserRole,"/chat")))
+    return NextResponse.json({error:"Switch to your own Chat account."},{status:403});
+  const pathname = direct?"/chat":
     typeof body.pathname === "string" && body.pathname.startsWith("/") ? body.pathname.slice(0, 200) : "/dashboard";
   const raw = Array.isArray(body.messages) ? body.messages : [];
   const messages: HelpChatMessage[] = raw
@@ -86,6 +92,7 @@ export async function POST(request: Request) {
   }
 
   const ctx = {
+    direct,
     role: user.access as UserRole,
     userId: user.id,
     origin: new URL(request.url).origin,
@@ -118,7 +125,7 @@ export async function POST(request: Request) {
         }
       } catch (e) {
         failed = true;
-        console.error("[help/assistant]", e);
+        if (!direct) console.error("[help/assistant]", e);
         controller.enqueue(send({ t: "text", v: "\n\nSorry — I hit a snag. Please try again in a moment." }));
       } finally {
         // Usage log: what was asked, from where, what Sage did and what it said.
@@ -127,17 +134,17 @@ export async function POST(request: Request) {
           role: ctx.role,
           pathname,
           pageTitle: guideForPath(pathname)?.title ?? null,
-          question,
+          question:direct?"Private Sage message":question,
           turn,
-          chatId,
+          chatId:direct?null:chatId,
           tally: ctx.usage,
-          answer,
-          files,
+          answer:direct?"":answer,
+          files:direct?[]:files,
           failed,
           startedAt,
         });
         try {
-          if (usageId) controller.enqueue(send({ t: "meta", usageId }));
+          if (usageId && !direct) controller.enqueue(send({ t: "meta", usageId }));
         } catch {
           // The reader went away; the row is saved either way.
         }

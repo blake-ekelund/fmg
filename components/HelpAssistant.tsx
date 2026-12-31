@@ -9,6 +9,14 @@ import { isAppPath, renderMarkdown } from "@/lib/help/markdown";
 import type { PublishConfirm } from "@/lib/assistant/helpTools";
 import type { ImportCard } from "@/lib/imports/store";
 import { readFromName } from "@/lib/imports/readFrom";
+import type { DirectReview } from "@/lib/assistant/direct";
+import type { Inbox } from "@/lib/chat";
+import { projectCommand, suggestsProject } from "@/lib/chatProject";
+import { canGenerate } from "@/lib/images/higgsfield";
+import { canOpenPath } from "@/components/navConfig";
+import { Back } from "@/components/chat/ui";
+import ProductProject from "@/components/chat/ProductProject";
+import ReviewChange from "@/components/chat/ReviewChange";
 
 /**
  * Sage, the floating assistant bottom-right on every internal page. Staff ask
@@ -24,6 +32,7 @@ import { readFromName } from "@/lib/imports/readFrom";
 
 /** A button under a Sage reply: open a page, or download a CSV report. */
 type ChatAction =
+  | { label: string; review: DirectReview }
   | { label: string; href: string }
   | { label: string; download: { spec: unknown; filename: string } }
   | { label: string; file: { url: string; filename: string } }
@@ -145,6 +154,8 @@ const forApi = (m: ChatMessage) => ({
         .map((a) =>
           "href" in a
             ? `${a.label} → ${a.href}`
+            : "review" in a
+              ? `${a.label} — ${a.review.state ?? "awaiting click"} ${a.review.result ?? ""} ${JSON.stringify(a.review.details).slice(0,1800)}`
             : "import" in a
               ? `${a.label} — import card ${a.import.id}: ${a.import.cancelled ? "user cancelled, nothing changed" : a.import.status === "applied" ? `user clicked Apply (${a.import.result ?? "done"})` : a.import.status === "undone" ? `user undid it (${a.import.result ?? "undone"})` : "waiting for the user to click Apply"}`
             : "confirm" in a
@@ -241,14 +252,29 @@ async function authHeader(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export default function HelpAssistant() {
+type Direct = {inbox:Inbox;back:()=>void;active:boolean};
+const directHistory="/api/chat/sage/history";
+export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   const pathname = usePathname();
   const { profile } = useUser();
   const userId = profile?.id ?? null;
   const firstName = profile?.first_name?.trim() || "";
-  const suggestions = suggestionsFor(profile?.access);
+  const viewer=direct?.inbox.me;
+  const canProject=!!direct && canGenerate(profile?.access) && canOpenPath(profile?.access || null,"/products");
+  const [project,setProject]=useState<string|null>(null);
+  const [restoring,setRestoring]=useState(!!direct);
+  const version=useRef<string|null>(null);
+  const [working,setWorking]=useState<string|null>(null);
+  const historyUrl=direct?directHistory:"/api/help/conversations";
+  const historyHeaders=async()=>({...await authHeader(),...(viewer?{"x-fmg-viewer":viewer}:{})});
+  const suggestions = direct ? [
+    ...(canProject ? ["Prepare five lifestyle images for Agave Pear hand wash, rewrite the description and create a review task for Brooke."] : []),
+    "Summarize my open tasks and help me decide what to do first.",
+    "What can you do across my FMG apps?",
+  ] : suggestionsFor(profile?.access);
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [panelOpen, setOpen] = useState(false);
+  const open=direct?direct.active:panelOpen;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Latest transcript for handlers that run after a click (confirmation cards).
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -328,6 +354,7 @@ export default function HelpAssistant() {
      done" when the panel is closed; title flag while the tab is in the
      background. */
   function announceDone(ok: boolean, tookMs: number) {
+    if(direct)return;
     const watching = openRef.current && !document.hidden;
     if (!watching || tookMs > 4000) playChime();
     if (!openRef.current) setHasUnread(true);
@@ -349,9 +376,32 @@ export default function HelpAssistant() {
      Chats are private: the tab copy is keyed by the signed-in user, so if
      someone else signs in on the same browser they start empty — they never
      see (or re-save) the previous person's chat. */
-  const storageKey = userId ? `${STORAGE_KEY}:${userId}` : null;
+  const storageKey = userId && !direct ? `${STORAGE_KEY}:${userId}` : null;
   const [restoredFor, setRestoredFor] = useState<string | null>(null);
+  // The DM never reads or writes the regular Ask Sage tab, history or events.
+  // The parent workspace remounts this component when the signed-in user changes.
+  useEffect(()=>{
+    if(!viewer)return;
+    let live=true;
+    void (async()=>{
+      try {
+        const res=await fetch(directHistory+"?latest=1",{cache:"no-store",headers:{...await authHeader(),"x-fmg-viewer":viewer}});
+        if(!res.ok)throw new Error();
+        const {conversation:c}=await res.json();
+        if(live && c){
+          version.current=c.updated_at;
+          conversationIdRef.current=c.id;
+          setConversationId(c.id);
+          setMessages(c.messages);
+        }
+      }catch{
+        if(live)setError("Couldn’t open your last Sage chat. Check History before continuing.");
+      }finally{if(live)setRestoring(false);}
+    })();
+    return ()=>{live=false;};
+  },[viewer]);
   useEffect(() => {
+    if(viewer)return;
     setMessages([]);
     clearFiles();
     setConversationId(null);
@@ -378,7 +428,7 @@ export default function HelpAssistant() {
       /* storage unavailable — start fresh */
     }
     setRestoredFor(storageKey);
-  }, [storageKey]);
+  }, [storageKey,viewer]);
   useEffect(() => {
     // Only write once this user's copy has been restored (never under another key).
     if (busy || !storageKey || restoredFor !== storageKey) return;
@@ -411,18 +461,20 @@ export default function HelpAssistant() {
      if history isn't set up (migration not applied) the server returns id null. */
   async function persist(all: ChatMessage[]) {
     try {
-      const res = await fetch("/api/help/conversations", {
+      const res = await fetch(historyUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(await authHeader()) },
-        body: JSON.stringify({ id: conversationIdRef.current, messages: all }),
+        headers: { "Content-Type": "application/json", ...(await historyHeaders()) },
+        body: JSON.stringify({ id: conversationIdRef.current, messages: all, ...(viewer?{version:version.current}:{}) }),
       });
-      const j = (await res.json().catch(() => null)) as { id?: string | null } | null;
+      const j = (await res.json().catch(() => null)) as { id?: string | null; updated_at?:string;error?:string } | null;
       if (res.ok && j?.id) {
         conversationIdRef.current = j.id;
         setConversationId(j.id);
-        historyChanged();
-      }
+        if(viewer)version.current=j.updated_at || null;
+        else historyChanged();
+      }else if(viewer)setError(j?.error || "Couldn’t save this private chat.");
     } catch {
+      if(viewer)setError("Couldn’t save this private chat. Keep this page open.");
       /* history is a nice-to-have: never block the chat on it */
     }
   }
@@ -431,7 +483,7 @@ export default function HelpAssistant() {
     setView("history");
     setHistory(null);
     try {
-      const res = await fetch("/api/help/conversations", { headers: await authHeader(), cache: "no-store" });
+      const res = await fetch(historyUrl, { headers: await historyHeaders(), cache: "no-store" });
       const j = (await res.json()) as { ready?: boolean; items?: HistoryItem[]; error?: string };
       if (!res.ok) throw new Error(j.error ?? "Couldn't load your history.");
       setHistory({ ready: j.ready !== false, items: j.items ?? [] });
@@ -442,9 +494,11 @@ export default function HelpAssistant() {
 
   async function loadConversation(id: string) {
     try {
-      const res = await fetch(`/api/help/conversations?id=${encodeURIComponent(id)}`, { headers: await authHeader() });
-      const j = (await res.json()) as { conversation?: { id: string; messages: ChatMessage[] } | null };
+      if(viewer)setRestoring(true);
+      const res = await fetch(`${historyUrl}?id=${encodeURIComponent(id)}`, { headers: await historyHeaders(),cache:"no-store" });
+      const j = (await res.json()) as { conversation?: { id: string; messages: ChatMessage[];updated_at?:string } | null };
       if (!j.conversation) throw new Error("That conversation couldn't be found.");
+      if(viewer){version.current=j.conversation.updated_at || null;setInput("");}
       conversationIdRef.current = j.conversation.id;
       clearFiles();
       setConversationId(j.conversation.id);
@@ -453,16 +507,19 @@ export default function HelpAssistant() {
       setView("chat");
     } catch (e) {
       setHistory((h) => (h ? { ...h, error: e instanceof Error ? e.message : "Couldn't open that." } : h));
-    }
+    }finally{if(viewer)setRestoring(false);}
   }
 
   async function removeConversation(id: string) {
+    if(viewer && !window.confirm("Delete this private Sage conversation? This cannot be undone."))return;
     setHistory((h) => (h ? { ...h, items: h.items.filter((c) => c.id !== id) } : h));
     if (conversationIdRef.current === id) reset();
     try {
-      await fetch(`/api/help/conversations?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: await authHeader() });
-      historyChanged();
+      const res=await fetch(`${historyUrl}?id=${encodeURIComponent(id)}`, { method: "DELETE", headers: await historyHeaders() });
+      if(!res.ok)throw new Error();
+      if(!viewer)historyChanged();
     } catch {
+      if(viewer)setError("Couldn’t remove that conversation. Check History.");
       /* already gone from the list; a failed delete reappears next time */
     }
   }
@@ -477,6 +534,7 @@ export default function HelpAssistant() {
   const pendingRef = useRef<string | null>(null);
   const [freshTick, setFreshTick] = useState(0);
   useEffect(() => {
+    if(viewer)return;
     const onOpen = (e: Event) => {
       setOpen(true);
       const d = (e as CustomEvent<OpenDetail>).detail;
@@ -495,22 +553,22 @@ export default function HelpAssistant() {
       window.removeEventListener(OPEN_EVENT, onOpen);
       window.removeEventListener(DELETE_EVENT, onDelete);
     };
-  }, []);
+  }, [viewer]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, busy, open, status]);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    if (open && !restoring && !viewer) inputRef.current?.focus();
+  }, [open,restoring,viewer]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || viewer) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open,viewer]);
 
   /* Reply links are real anchors; route in-app ones client-side so the shell
      (and this conversation) stays mounted. The panel stays open so the user
@@ -583,8 +641,13 @@ export default function HelpAssistant() {
     const attaching = pendingFiles;
     const names = attaching.map((f) => f.name);
     const q = text.trim() || (names.length ? `Here's ${names.join(", ")}.` : "");
-    if (!q || busy) return;
-    unlockAudio(); // while we still have the click / Enter gesture
+    if (!q || busy || working || restoring) return;
+    if (canProject && !names.length && (projectCommand(q) ||
+      (suggestsProject(q) && /\b(generate|create|prepare|make|plan|draft|rewrite|build)\b/i.test(q) && !q.endsWith("?")))) {
+      setProject(q.replace(/^\s*(?:@sage[\s,:]*|\/project\s*)/i,""));
+      return;
+    }
+    if (!direct) unlockAudio();
     const startedAt = Date.now();
     setView("chat");
     setError(null);
@@ -604,6 +667,7 @@ export default function HelpAssistant() {
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({
           messages: next.map(forApi),
+          ...(viewer?{direct:true,viewer}:{}),
           pathname,
           conversationId: conversationIdRef.current,
           chatId: chatKeyRef.current,
@@ -649,6 +713,7 @@ export default function HelpAssistant() {
               if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
               if (path.startsWith("/studio/")) window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));
             }
+            else if ("review" in ev && viewer) actions.push({label:ev.label,review:ev.review});
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
             else if ("file" in ev) actions.push({ label: ev.label, file: ev.file });
             else if ("confirm" in ev) actions.push({ label: ev.label, confirm: ev.confirm });
@@ -664,13 +729,14 @@ export default function HelpAssistant() {
         setMessages([...next, built()]);
       }
       if (!reply.trim() && !actions.length) throw new Error("Sage didn't send a reply. Try again.");
-      void persist([...next, built()]);
+      if(viewer)await persist([...next,built()]);
+      else void persist([...next, built()]);
       announceDone(true, Date.now() - startedAt);
     } catch (e) {
       // Keep anything Sage already made — the draft exists even if the reply broke off.
       const kept: ChatMessage[] = reply || actions.length ? [...next, built()] : next;
       setMessages(kept);
-      if (kept.length > next.length) void persist(kept);
+      if (kept.length > next.length) await persist(kept);
       const msg = e instanceof Error ? e.message : "Something went wrong.";
       setError(msg);
       announceDone(false, Date.now() - startedAt);
@@ -862,6 +928,7 @@ export default function HelpAssistant() {
 
   /** Start a new conversation (the current one stays in History). */
   function reset() {
+    if(viewer){version.current=null;setInput("");}
     clearFiles();
     setMessages([]);
     setError(null);
@@ -873,12 +940,42 @@ export default function HelpAssistant() {
   }
 
   const waiting = busy && messages[messages.length - 1]?.content === "";
+  const blocked=busy || restoring || !!working;
+  async function review(i:number,j:number,accept:boolean){
+    const a=messages[i]?.actions?.[j];
+    if(!viewer || blocked || !a || !("review" in a) || a.review.state)return;
+    setWorking(a.review.id);
+    setError(null);
+    let state:DirectReview["state"]="failed",result="Check the destination app before retrying.";
+    let link:{href:string;label:string}|undefined;
+    try{
+      const res=await fetch("/api/chat/sage/review",{method:"POST",headers:{"Content-Type":"application/json",...await authHeader()},
+        body:JSON.stringify({id:a.review.id,viewer,action:accept?"confirm":"cancel"})});
+      const data=await res.json();
+      if(!res.ok)result=data.error || result;
+      else{
+        state=accept?"saved":"cancelled";
+        result=accept?"Saved in the app.":"Cancelled.";
+        if(data.link && isAppPath(data.link.href))link=data.link;
+      }
+    }catch{result="The connection dropped. Check the app before retrying.";}
+    const out=messages.map((m,n)=>{
+      if(n!==i)return m;
+      const actions=[...(m.actions||[])];
+      actions[j]={...a,review:{...a.review,state,result}};
+      if(link)actions.push(link);
+      return {...m,actions};
+    });
+    setMessages(out);
+    await persist(out);
+    setWorking(null);
+  }
 
   return (
     <>
       {/* Launcher — shows Sage's state while the panel is closed: working
           (spinner + pulse) or done with a reply waiting (gold + dot). */}
-      <button
+      {!direct && pathname!=="/chat" && <button
         onClick={() => setOpen(true)}
         aria-label={busy ? "Sage is working — open" : hasUnread ? "Sage is done — open" : "Open Sage"}
         aria-hidden={open}
@@ -902,36 +999,39 @@ export default function HelpAssistant() {
           {busy ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
         </span>
         <span>{busy ? "Sage is working…" : hasUnread ? "Sage is done" : "Ask Sage"}</span>
-      </button>
+      </button>}
 
       {/* Always mounted (hidden + inert when closed) so open and close both animate. */}
       <div
         inert={!open}
         aria-hidden={!open}
-        className={`fixed inset-x-0 bottom-0 z-[60] origin-bottom-right transition-all duration-200 ease-out motion-reduce:transition-none sm:inset-x-auto sm:bottom-5 sm:right-5 ${
+        className={direct?"flex min-h-0 min-w-0 flex-1 flex-col":`fixed inset-x-0 bottom-0 z-[60] origin-bottom-right transition-all duration-200 ease-out motion-reduce:transition-none sm:inset-x-auto sm:bottom-5 sm:right-5 ${
           open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-95 opacity-0"
         }`}
       >
-        <div className="flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl">
-          <div className="flex items-center justify-between border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-4 py-3">
+        <div className={direct?"flex min-h-0 flex-1 flex-col overflow-hidden bg-surface":"flex h-[80vh] w-full flex-col overflow-hidden border border-white/80 bg-surface shadow-overlay ring-1 ring-brand-900/[0.06] sm:h-[640px] sm:max-h-[calc(100dvh-2.5rem)] sm:w-[440px] sm:rounded-3xl"}>
+          <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line bg-gradient-to-r from-brand-50 to-accent-50/60 px-3 py-3">
             <div className="flex items-center gap-2">
+              {direct && <Back onClick={direct.back}/>}
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-accent-300">
                 <Sparkles size={17} />
               </span>
               <div className="leading-tight">
                 <div className="text-[15px] font-semibold text-ink">Sage</div>
-                <button
+                {direct?<p className="text-xs text-ink-muted">Private DM</p>:<button
                   onClick={() => router.push("/help")}
                   className="text-xs text-ink-muted underline-offset-2 hover:text-brand-700 hover:underline"
                 >
                   Browse the full user guide
-                </button>
+                </button>}
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {canProject && <button className="rounded-lg border border-line bg-surface px-2 py-2 text-xs font-medium text-brand-800 hover:bg-brand-50"
+                disabled={blocked} onClick={()=>setProject(input.trim().replace(/^\/project\s*/i,""))}>Product project</button>}
               <button
                 onClick={() => (view === "history" ? setView("chat") : openHistory())}
-                disabled={busy}
+                disabled={blocked}
                 aria-label={view === "history" ? "Back to the chat" : "Past conversations"}
                 title={view === "history" ? "Back to the chat" : "Past conversations"}
                 className={`rounded-lg p-1.5 transition hover:bg-surface-muted hover:text-ink disabled:opacity-40 ${
@@ -943,7 +1043,7 @@ export default function HelpAssistant() {
               {(messages.length > 0 || view === "history") && (
                 <button
                   onClick={reset}
-                  disabled={busy}
+                  disabled={blocked}
                   aria-label="Start a new conversation"
                   title="New conversation"
                   className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-muted hover:text-ink disabled:opacity-40"
@@ -951,13 +1051,13 @@ export default function HelpAssistant() {
                   <SquarePen size={16} />
                 </button>
               )}
-              <button
+              {!direct && <button
                 onClick={() => setOpen(false)}
                 aria-label="Close Sage"
                 className="rounded-lg p-1.5 text-ink-muted transition hover:bg-surface-muted hover:text-ink"
               >
                 <X size={18} />
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -985,12 +1085,12 @@ export default function HelpAssistant() {
                   key={c.id}
                   className={`group flex items-center gap-1 rounded-lg ${c.id === conversationId ? "bg-brand-50" : "hover:bg-surface-muted"}`}
                 >
-                  <button onClick={() => loadConversation(c.id)} className="min-w-0 flex-1 px-2 py-2 text-left">
+                  <button disabled={blocked} onClick={() => loadConversation(c.id)} className="min-w-0 flex-1 px-2 py-2 text-left">
                     <div className="truncate text-sm text-ink">{c.title}</div>
                     <div className="text-[11px] text-ink-muted">{when(c.updated_at)}</div>
                   </button>
                   <button
-                    onClick={() => removeConversation(c.id)}
+                    disabled={blocked} onClick={() => removeConversation(c.id)}
                     aria-label={`Delete “${c.title}”`}
                     title="Delete"
                     className="mr-1 rounded-md p-1.5 text-ink-subtle opacity-0 transition hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
@@ -1007,19 +1107,23 @@ export default function HelpAssistant() {
             onClick={onTranscriptClick}
             className={`flex-1 space-y-3 overflow-y-auto px-4 py-4 ${view === "history" ? "hidden" : ""}`}
           >
-            {messages.length === 0 && (
+            {restoring && <p role="status" className="text-sm text-ink-muted">Opening your private conversation…</p>}
+            {!restoring && messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-[15px] leading-relaxed text-ink-secondary">
+                {direct?<div className="max-w-xl space-y-1">
+                  <h2 className="text-base font-semibold text-brand-900">Hi{firstName?" "+firstName:""}, I’m Sage.</h2>
+                  <p className="text-sm leading-6 text-ink-secondary">Ask me a question or tell me what to make. I can use your FMG apps together and show you changes for review.</p>
+                </div>:<p className="text-[15px] leading-relaxed text-ink-secondary">
                   <span className="font-semibold text-ink">Hi{firstName ? ` ${firstName}` : ""}, I&apos;m Sage.</span> Ask me
                   anything about the site in your own words: where something is, how to do it, or why it isn&apos;t
                   working. I can also do it for you — look up an order, pull a report, make a discount code, fix a
                   product description, or draft an email.
-                </p>
-                <div className="flex flex-col gap-2">
+                </p>}
+                <div className="flex max-w-xl flex-col gap-2">
                   {suggestions.map((s) => (
                     <button
                       key={s}
-                      onClick={() => send(s)}
+                      onClick={() => direct?setInput(s):send(s)}
                       className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left text-sm text-ink-secondary shadow-card transition hover:border-brand-700/30 hover:bg-brand-50 hover:text-brand-700"
                     >
                       {s}
@@ -1050,6 +1154,8 @@ export default function HelpAssistant() {
                     />
                   )}
                   {m.actions?.map((a, j) =>
+                    "review" in a ? (direct && <ReviewChange key={a.review.id} label={a.label} review={a.review}
+                      disabled={blocked} working={working===a.review.id} choose={accept=>void review(i,j,accept)}/>) :
                     "confirm" in a ? (
                       <ConfirmCard
                         key={j}
@@ -1202,31 +1308,35 @@ export default function HelpAssistant() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     send(input);
                   }
                 }}
                 rows={1}
-                placeholder="Ask Sage, or tell it what to make…"
-                className="max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"
+                placeholder={direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
+                aria-label={direct?"Message Sage privately":"Ask Sage"}
+                maxLength={direct?4000:undefined}
+                className="min-w-0 max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"
               />
               <button
                 onClick={() => send(input)}
-                disabled={busy || (!input.trim() && !pendingFiles.length)}
+                disabled={blocked || !!reading || (!input.trim() && !pendingFiles.length)}
                 aria-label="Send"
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Send size={16} />
               </button>
             </div>
-            <p className="mt-2 text-center text-[11px] text-ink-subtle">
+            {direct?<p className="mt-2 text-center text-xs text-ink-muted">Only you see this conversation. Confirmed changes follow each app’s sharing settings.</p>:<p className="mt-2 text-center text-[11px] text-ink-subtle">
               Sage never sends email · it schedules or posts only when you click Yes
               <br />
               Owners and admins can read what you ask Sage and what it answers
-            </p>
+            </p>}
           </div>
         </div>
+        {direct && project!==null && <ProductProject inbox={direct.inbox} room="sage" instruction={project}
+          context={messages.slice(-4).reverse().map(m=>m.content).join(" ")} close={()=>setProject(null)}/>}
       </div>
     </>
   );

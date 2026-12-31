@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { directTools, directInstructions } from "./direct";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath, guideForRole, sitemapForRole, type GuideEntry } from "@/lib/help";
 import { runHelpTool, toolStatus, toolsForRole, type ToolAction, type ToolContext } from "./helpTools";
@@ -211,10 +212,11 @@ export async function* streamHelpAnswer(
   if (!helpAssistantConfigured()) throw new Error("ANTHROPIC_API_KEY is not configured.");
 
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
-  const [tools, guidance] = await Promise.all([
+  const [available, guidance] = await Promise.all([
     withToolRules(toolsForRole(ctx.role, ctx.userId)),
     canOpenPath(ctx.role, "/brain") ? brainReference() : "",
   ]);
+  const tools=ctx.direct?directTools(available):available;
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -227,7 +229,7 @@ export async function* streamHelpAnswer(
   // the cached prefix stable as they move around the site.
   const here = guideForPath(pathname);
   // Titles of their recent chats, so Sage knows there's history to recall.
-  const past = await listConversations(ctx.userId, 7).catch(() => ({ ready: false, items: [] }));
+  const past = ctx.direct ? {items:[]} : await listConversations(ctx.userId, 7).catch(() => ({ ready: false, items: [] }));
   const recent = past.items
     .filter((c) => c.id !== ctx.conversationId)
     .slice(0, 6)
@@ -251,6 +253,7 @@ export async function* streamHelpAnswer(
     { type: "text", text: systemPrompt(ctx.role, tools.map((t) => t.def.name)), cache_control: { type: "ephemeral", ttl: "1h" } },
   ];
   if (guidance) system.push({ type: "text", text: guidance });
+  if (ctx.direct) system.push({type:"text",text:directInstructions});
   const canSeeHere = here && guideForRole(ctx.role).some((g) => g.path === here.path);
   if (here && canSeeHere) {
     system.push({

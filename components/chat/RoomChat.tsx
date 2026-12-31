@@ -213,17 +213,23 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
           }
           return <div key={m.id} data-message={m.id} className={"flex items-start gap-3 "+(thread===m.id?"rounded-xl bg-brand-50 p-3":"")}>
             <Avatar name={author(m)} photo={inbox.people.find(p=>p.id===m.author)?.avatar} sage={m.sage} />
-            <div className="min-w-0 flex-1">
-              <div className="mb-1 flex flex-wrap items-center gap-x-2">
+            <div className="@container/message grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1">
+              <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">
                 <strong className="text-sm font-semibold text-brand-900">{author(m)}</strong>
-                {m.mentions?.includes(inbox.me) && <span className="rounded bg-accent-100 px-2 text-xs text-brand-900">Mentioned you</span>}
+                {m.mentions?.includes(inbox.me) && <span className="rounded bg-accent-100 px-1.5 text-xs text-brand-900" title="Mentioned you">
+                  <span className="hidden @sm/message:inline">Mentioned you</span><span className="@sm/message:hidden">@</span></span>}
                 {m.sage && <span className="text-xs text-ink-muted">Requested by {nameOf(inbox,m.author)}</span>}
-                <span className="text-xs text-ink-muted">{timeOf(m.created_at)}{m.edited_at && " · edited"}</span>
+                <span title={timeOf(m.created_at)} className="text-xs text-ink-muted">
+                  <span className="hidden @sm/message:inline">{timeOf(m.created_at)}</span>
+                  <span className="@sm/message:hidden">{new Date(m.created_at).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}</span>
+                  {m.edited_at && " · edited"}</span>
               </div>
+              <div className="col-span-full min-w-0">
               {m.reply_to && <p className="mb-1 truncate border-l-2 border-brand-200 pl-2 text-xs text-ink-muted">
                 {parent ? author(parent) + " · " + parent.body : "Reply to an earlier message"}</p>}
               <ProductMessage text={m.body} />
               <Attachments files={m.files} message={m.id} scope={{room:room.id}}/>
+              </div>
               <MessageActions scope={{room:room.id}} id={m.id} author={m.author} text={m.body} reactions={m.reactions}
                 saved={m.saved} pinned={m.pinned} thread={thread?undefined:()=>openThread(m.id)}
                 replies={items.filter(child=>child.reply_to===m.id).length}

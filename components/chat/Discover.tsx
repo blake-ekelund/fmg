@@ -74,21 +74,26 @@ export default function Discover({inbox,tickets,go}:Props){
   const [author,setAuthor]=useState("");
   const [q,setQuery]=useState("");
   const count=inbox.rooms.reduce((a,r)=>a+(r.mentions||0),0);
-  const tabs=(inside:boolean)=><div className="grid grid-cols-3 gap-1">
+  const tabs=<div className="grid grid-cols-3 gap-1">
     {options.map(v=>{
       const Icon=icons[v];
-      return <button key={v} type="button" onClick={()=>{if(!inside){setScope("");setAuthor("");setQuery("");}setView(v);}}
+      return <button key={v} type="button" onClick={()=>setView(v)}
         className={"relative flex min-h-10 items-center justify-center gap-1 rounded-lg text-xs font-medium hover:bg-brand-100 "+
-          (inside && v===view?"bg-brand-700 text-white hover:bg-brand-800":"bg-brand-50 text-brand-800")}>
+          (v===view?"bg-brand-700 text-white hover:bg-brand-800":"bg-brand-50 text-brand-800")}>
         <Icon size={14}/>{views[v]}
         {v==="mentions" && count>0 && <span title={count+" unread mentions"} className="absolute -right-0.5 -top-1 rounded-full bg-accent-300 px-1.5 text-[10px] text-brand-900">{count}</span>}
       </button>;
     })}
   </div>;
-  return <section aria-label="Find in Chat">{tabs(false)}
+  return <section aria-label="Find in Chat">
+    <button className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-sm text-ink-muted hover:bg-brand-50"
+      onClick={()=>{setScope("");setAuthor("");setQuery("");setView("search");}}>
+      <Search size={16}/>Chat tools
+      {!!count && <span className="ml-auto font-semibold text-brand-700">@ {count}</span>}
+    </button>
     {view && <Dialog title={view==="search"?"Search Chat":views[view]} close={()=>setView(null)}>
       <div className="space-y-3">
-        {tabs(true)}
+        {tabs}
         <input autoFocus type="search" className={field} value={q} maxLength={160} onChange={e=>setQuery(e.target.value)}
           aria-label="Search chat history" placeholder="SKU, phrase, name or filename"/>
         <div className="grid grid-cols-2 gap-2">

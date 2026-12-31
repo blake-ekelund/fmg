@@ -148,7 +148,8 @@ export default function SupportChat({ ticket, back, reload,focus }: {
       {!loaded && !failed && <p>Loading ticket…</p>}
       {focus && loaded && !entries.some(m=>m.id===focus) && <p>That message is no longer available.</p>}
       {entries.map(m => <div key={m.id} data-message={m.id} className={(m.role === "note" ? "rounded-xl bg-accent-50 p-3" : "px-3 py-1")+(m.id===focus?" rounded-xl ring-2 ring-brand-400":"")}>
-        <div className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-brand-800">
+        <div className="@container/message grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-sm font-semibold text-brand-800 [overflow-wrap:anywhere]">
           {(m.role==="note" || m.role==="agent") && m.author_id && <Avatar name={m.author_name||"Team"} photo={inbox?.people.find(p=>p.id===m.author_id)?.avatar}/>}
           {m.role === "note" && <><LockKeyhole size={14}/> Team only · </>}
           {inbox && m.team_mentions?.includes(inbox.me) && <span className="text-xs">Mentioned you</span>}
@@ -156,12 +157,15 @@ export default function SupportChat({ ticket, back, reload,focus }: {
             m.role === "system" ? "Ticket update" : m.author_name || "Team member"}
           <span className="text-xs font-normal text-ink-muted">{timeOf(m.created_at)}{m.team_edited_at && " · edited"}</span>
         </div>
+        <div className="col-span-full min-w-0">
         {m.role==="note" ? <><ProductMessage text={m.content || ""}/>
           <Attachments files={m.team_files} message={m.id} scope={{ticket:ticket.id}}/></> : <Body text={m.content || ""} />}
         {m.attachments?.map((a,i) => a.url?.startsWith("https://") && <a key={i} href={a.url} target="_blank" rel="noreferrer"
           className="block break-words text-sm text-brand-600 underline">{a.name || "View photo"}</a>)}
+        </div>
         <MessageActions id={m.id} scope={{ticket:ticket.id}} text={m.content || ""} author={m.role==="note"?m.author_id:undefined}
           saved={m.saved} pinned={m.pinned} reactions={m.reactions} task={()=>tools.startTask("Follow up on support ticket")} reload={()=>void load()}/>
+        </div>
       </div>)}
     </div>
     {tools.dialog}

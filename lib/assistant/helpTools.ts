@@ -66,6 +66,7 @@ import { CHART_KINDS, FORMATS, FREQUENCIES, WIDGET_TYPES, type Widget } from "@/
  */
 
 export type ToolContext = {
+  direct?: boolean;
   role: UserRole;
   userId: string;
   /** Origin of the incoming request, for server-to-server calls to our own routes. */
@@ -84,6 +85,7 @@ export type ToolContext = {
 
 /** Something Sage made — shown in the chat as a button to open it. */
 export type ToolAction =
+  | { label: string; review: import("./direct").DirectReview }
   | { label: string; href: string }
   /** A report: the widget posts `spec` to /api/help/export and saves the file. */
   | { label: string; download: { spec: ExportSpec; filename: string } }
@@ -3613,7 +3615,7 @@ export async function runHelpTool(
   try {
     return await tool.run(input, ctx);
   } catch (e) {
-    console.error(`[sage:${name}]`, e);
+    if (!ctx.direct) console.error(`[sage:${name}]`, e);
     return { result: { error: e instanceof Error ? e.message : String(e) } };
   }
 }

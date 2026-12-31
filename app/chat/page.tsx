@@ -10,6 +10,7 @@ import { chatFetch, useTeamChat } from "@/components/chat/TeamChatProvider";
 import RoomChat from "@/components/chat/RoomChat";
 import { ChatCatalog } from "@/components/chat/ChatProducts";
 import MyStatus from "@/components/chat/MyStatus";
+import HelpAssistant from "@/components/HelpAssistant";
 import { statusDetail,statusOf,personalRoom } from "@/lib/chat";
 import Discover from "@/components/chat/Discover";
 import {destination,type Destination} from "@/lib/chatDiscovery";
@@ -17,7 +18,7 @@ import SupportChat, { supportStatus, useTickets } from "@/components/chat/Suppor
 import { Avatar, Back, errorText, field, primary, secondary } from "@/components/chat/ui";
 import { directPeer, nameOf, roomTitle, ticketName, type Inbox, type Room } from "@/lib/chat";
 
-type Selection = Destination | { type: "new"; kind: "board" | "group" } | null;
+type Selection = Destination | {type:"sage"} | { type: "new"; kind: "board" | "group" } | null;
 const subheading = "flex w-full items-center gap-2 text-sm font-semibold text-brand-800";
 const row = "flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-ink-secondary hover:bg-brand-50";
 const highlight = "bg-brand-100 font-medium text-brand-900";
@@ -72,7 +73,14 @@ function NewRoom({ kind, inbox, open, back }: {
 function Workspace({ inbox }: {inbox: Inbox}) {
   const { refresh, offline } = useTeamChat();
   const { tickets, failed, reload } = useTickets();
-  const [selected, select] = useState<Selection>(()=>typeof window==="undefined"?null:destination(new URLSearchParams(window.location.search)));
+  const [selected, select] = useState<Selection>(()=>{
+    if(typeof window==="undefined")return null;
+    const params=new URLSearchParams(window.location.search);
+    return destination(params) || (params.get("dm")==="sage"?{type:"sage"}:null);
+  });
+  const sage=selected?.type==="sage";
+  const [sageOpened,setSageOpened]=useState(sage);
+  const openSage=()=>{setSageOpened(true);select({type:"sage"});setSearch("");};
   const focus=selected?.type==="room"?selected.focus:undefined;
   const ticketFocus=selected?.type==="ticket"?selected.focus:undefined;
   const [search, setSearch] = useState("");
@@ -115,7 +123,6 @@ function Workspace({ inbox }: {inbox: Inbox}) {
     </button>}
     <div className="flex min-h-0 flex-1 gap-3">
       <aside aria-label="Conversations" className={clsx("w-full shrink-0 space-y-5 overflow-y-auto rounded-2xl border border-line bg-surface p-3 shadow-card md:block md:w-[20rem]", selected && "hidden")}>
-        <Discover inbox={inbox} tickets={tickets || []} go={value=>{select(value);setSearch("");}}/>
         <div className="relative">
           <Search size={16} className="absolute left-3 top-3.5 text-ink-muted" />
           <input type="search" placeholder="Find people, boards or tickets" aria-label="Filter conversations" value={search}
@@ -152,6 +159,10 @@ function Workspace({ inbox }: {inbox: Inbox}) {
         </section>
         <section>
           <h2 className={subheading + " px-2 pb-2"}>Direct messages <span className="ml-auto text-xs font-normal text-ink-muted">{online} online</span></h2>
+          {matches("Sage") && <button aria-label="Message Sage" onClick={openSage} className={clsx(row,sage && highlight)}>
+            <Avatar name="Sage" sage/><span className="flex-1 font-medium">Sage</span>
+            <span className="inline-flex items-center gap-1 text-xs text-ink-muted"><LockKeyhole size={12}/>Private</span>
+          </button>}
           {error && <p role="alert" className="text-sm text-critical">{error}</p>}
           {people.filter(p => matches(p.name)).sort((a,b) => +b.online - +a.online).map(p => {
             const dm = inbox.rooms.find(r => r.kind === "direct" && directPeer(r, inbox.me) === p.id);
@@ -163,15 +174,19 @@ function Workspace({ inbox }: {inbox: Inbox}) {
               {dm?.unread ? <span className={counter}>{dm.unread}</span> : !p.note && !p.returnOn && <span className="text-xs text-ink-muted">{statusOf(p)}</span>}
             </button>;
           })}
-          {search && !people.some(p => matches(p.name)) && <p className="px-2 text-xs text-ink-muted">No matching teammates</p>}
+          {search && !matches("Sage") && !people.some(p => matches(p.name)) && <p className="px-2 text-xs text-ink-muted">No matching teammates</p>}
         </section>
         <section className="space-y-2 border-t border-line pt-3">
           <h2 className={subheading+" px-2"}>How you appear to the team</h2>
           <MyStatus me={inbox.people.find(p=>p.id===inbox.me)} openChat={()=>direct(inbox.me)} active={!!room && personalRoom(room,inbox.me)} busy={starting}/>
         </section>
+        <Discover inbox={inbox} tickets={tickets || []} go={value=>{select(value);setSearch("");}}/>
       </aside>
       <section className={clsx("min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:flex",selected ? "flex" : "hidden")}>
-        {selected?.type === "new" ? <NewRoom key={selected.kind} kind={selected.kind} inbox={inbox} open={open} back={back} />
+        {sageOpened && <div className={sage?"flex min-h-0 flex-1 flex-col":"hidden"}>
+          <HelpAssistant direct={{inbox,back,active:sage}}/>
+        </div>}
+        {sage ? null : selected?.type === "new" ? <NewRoom key={selected.kind} kind={selected.kind} inbox={inbox} open={open} back={back} />
           : ticket ? <SupportChat key={ticket.id+(ticketFocus||"")} ticket={ticket} focus={ticketFocus} reload={reload} back={back} />
           : room ? <RoomChat key={room.id+(focus||"")} room={room} inbox={inbox} back={back} thread={focus}
             openThread={n=>select({type:"room",id:room.id,focus:n})}
@@ -185,6 +200,7 @@ function Workspace({ inbox }: {inbox: Inbox}) {
             <h2 className="text-xl font-semibold text-brand-900">FMG team chat</h2>
             <p className="my-3 text-sm leading-6 text-ink-muted">Select a teammate to message them privately, or choose a board to talk with everyone. Open support tickets appear here until closed.</p>
             <div className="flex flex-wrap justify-center gap-2">
+              <button className={secondary} onClick={openSage}>Chat with Sage</button>
               <button className={primary} onClick={() => select({type:"new",kind:"group"})}><Users size={16}/> New group</button>
               <button className={secondary} onClick={() => select({type:"new",kind:"board"})}><Hash size={16}/> New board</button>
             </div>

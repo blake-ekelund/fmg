@@ -15,6 +15,7 @@ type Props = Marked & {
   sage?:boolean; reply?:()=>void; task?:()=>void; reload:()=>void;
 };
 const icon="inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-1.5 text-xs text-ink-muted hover:bg-brand-50 hover:text-brand-800";
+const wideIcon=icon.replace("inline-flex","hidden @sm/message:inline-flex");
 
 export default function MessageActions({scope,id,reactions=[],author,text,sage,reply,task,reload,pinned,saved,thread,replies}:Props) {
   const {inbox}=useTeamChat();
@@ -43,7 +44,7 @@ export default function MessageActions({scope,id,reactions=[],author,text,sage,r
   }
   const alert=error && <p role="alert" className="text-sm text-critical">{error}</p>;
   return <>
-    <div className="mt-1 flex flex-wrap items-center gap-1">
+    {(byEmoji.size>0 || pinned) && <div className="col-span-full mt-1 flex flex-wrap items-center gap-1">
       {[...byEmoji].map(([emoji,actors])=>{
         const pressed=actors.includes(inbox.me);
         return <button key={emoji} aria-pressed={pressed} disabled={busy} title={names(actors)}
@@ -52,14 +53,16 @@ export default function MessageActions({scope,id,reactions=[],author,text,sage,r
             ? "border-brand-400 bg-brand-100 text-brand-900":"border-line bg-surface text-ink-muted")}>
           {emoji}<span className="text-xs">{actors.length}</span></button>;
       })}
-      <button disabled={busy} className={icon} aria-label="Add reaction" title="Add reaction" onClick={()=>setPanel("react")}><SmilePlus size={16}/></button>
-      {reply && <button className={icon} onClick={reply}><Reply size={15}/> Reply</button>}
-      {thread && <button className={icon} onClick={thread}><MessagesSquare size={15}/> {replies?replies+" "+(replies===1?"reply":"replies"):"Thread"}</button>}
-      {task && <button className={icon} aria-label="Create task from message" title="Create task from message" onClick={task}><ListPlus size={17}/></button>}
-      <button aria-label={saved?"Remove from saved":"Save for myself"} title={saved?"Remove from saved":"Save for myself"}
-        aria-pressed={!!saved} disabled={busy} className={icon+" aria-pressed:text-brand-700"} onClick={()=>save("save")}><Bookmark size={15} fill={saved?"currentColor":"none"}/></button>
-      <button className={icon} aria-label="Message options" title="Message options" onClick={()=>{setCopied(false);setPanel("menu");}}><Ellipsis size={17}/></button>
       {pinned && <span className="inline-flex items-center gap-1 text-xs font-medium text-brand-700"><Pin size={13}/>Pinned</span>}
+    </div>}
+    <div role="group" aria-label="Message actions" className="col-start-2 row-start-1 flex items-center justify-end">
+      <button disabled={busy} className={icon} aria-label="Add reaction" title="Add reaction" onClick={()=>setPanel("react")}><SmilePlus size={16}/></button>
+      {reply && <button className={icon} aria-label="Reply" title="Reply" onClick={reply}><Reply size={16}/></button>}
+      {thread && <button className={icon} aria-label={replies?replies+" "+(replies===1?"reply":"replies"):"Thread"} title="Thread" onClick={thread}><MessagesSquare size={16}/>{replies||null}</button>}
+      {task && <button className={wideIcon} aria-label="Create task from message" title="Create task from message" onClick={task}><ListPlus size={17}/></button>}
+      <button aria-label={saved?"Remove from saved":"Save for myself"} title={saved?"Remove from saved":"Save for myself"}
+        aria-pressed={!!saved} disabled={busy} className={wideIcon+" aria-pressed:text-brand-700"} onClick={()=>save("save")}><Bookmark size={15} fill={saved?"currentColor":"none"}/></button>
+      <button className={icon} aria-label="Message options" title="Message options" onClick={()=>{setCopied(false);setPanel("menu");}}><Ellipsis size={17}/></button>
     </div>
     {!panel && alert}
     {panel && <Dialog busy={busy} title={panel==="react" ? "React to message" : panel==="delete" ? "Delete this message?" :
@@ -73,6 +76,7 @@ export default function MessageActions({scope,id,reactions=[],author,text,sage,r
           </div>
           {[...byEmoji].map(([emoji,actors])=><p key={emoji} className="text-sm">{emoji} {names(actors)}</p>)}
         </> : panel==="menu" ? <>
+          {task && <button className={secondary+" w-full"} onClick={()=>{setPanel(null);task();}}><ListPlus size={16}/>Create task from message</button>}
           <button className={secondary+" w-full"} disabled={busy} onClick={()=>save("pin")}><Pin size={16}/>{pinned?"Unpin from conversation":"Pin to conversation"}</button>
           <button className={secondary+" w-full"} disabled={busy} onClick={()=>save("save")}><Bookmark size={16}/>{saved?"Remove from saved":"Save for myself"}</button>
           <button className={secondary+" w-full"} onClick={async()=>{
