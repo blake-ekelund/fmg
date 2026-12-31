@@ -42,8 +42,10 @@ export class EmailStream {
         const input = object(JSON.parse(this.input + (part ? "]}}" : "")));
         if (input.action !== "create" && input.action !== "revise") continue;
         const d = object(input.design);
-        if (d.kind !== "email" || !Array.isArray(d.blocks) || d.blocks.length <= this.count) continue;
-        const design = parseDesign({...d, name:d.name || "Email draft",brief:""});
+        if ((d.kind !== "email" && d.kind !== "blog") || !Array.isArray(d.blocks) || d.blocks.length <= this.count) continue;
+        const cover=d.kind==="blog" && d.article ? object(d.article) : undefined;
+        const design = parseDesign({...d, name:d.name || (d.kind==="blog"?"Blog draft":"Email draft"),brief:"",
+          ...(d.kind==="blog" && {article:{image:cover?.image,alt:cover?.alt},alternates:undefined})});
         this.count = design.blocks.length;
         frames.push(design);
       } catch { /* Still streaming, or invalid. Only the final tool call reports errors. */ }

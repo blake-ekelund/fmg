@@ -8,6 +8,8 @@ import { campaigns, isNi } from "@/lib/studio/ni";
 import { sassyCampaigns, isSassy } from "@/lib/studio/sassy";
 import { message, studio } from "./api";
 import s from "./studio.module.css";
+import { newArticle, articleSlug, type Article } from "@/lib/studio/blog";
+import { BLOG_PURPOSES, starterTags } from "@/lib/blog/meta";
 
 export function Text({ label, value, change, rows, max, placeholder }: {
   label: string; value: string; change: (value: string) => void; rows?: number; max: number; placeholder?: string;
@@ -62,6 +64,46 @@ function Website({ d, edit }: { d: Design; edit: Editing["edit"] }) {
   </>;
 }
 
+function ArticleFields({design:d,edit,library}:Pick<Editing,"design"|"edit"|"library">) {
+  const a=d.article;
+  if(!a)return <button type="button" className={s.secondary} onClick={()=>edit({article:newArticle()})}>Add blog details</button>;
+  const set=(values:Partial<Article>)=>edit({article:{...a,...values}});
+  return <>
+    <details><summary>Cover and search details</summary>
+      <div className={s.niChecks}>
+        <button type="button" className={s.secondary} onClick={()=>library(-2)}><ImagePlus size={16}/>{a.image?"Change cover photo":"Choose cover photo"}</button>
+        {a.image && <Text label="Cover alt text" max={200} value={a.alt} change={alt=>set({alt})}/>}
+        <label className={s.field}>Purpose<select aria-label="Purpose" value={a.purpose} onChange={e=>set({purpose:e.target.value as Article["purpose"]})}>
+          {BLOG_PURPOSES.map(p=><option value={p.value} key={p.value}>{p.label}</option>)}
+        </select></label>
+        <Text label="URL slug" placeholder={articleSlug(d)} value={a.slug} change={slug=>set({slug})} max={100}/>
+        <Text label={"Search description · "+a.description.length+" / 155"} rows={3} max={300} value={a.description} change={description=>set({description})}/>
+        <Text label="Article excerpt" rows={2} max={400} value={a.excerpt} change={excerpt=>set({excerpt})}/>
+        {d.brand==="NI" && <small>Journal category · {starterTags(d.brand,a.purpose)[0]}</small>}
+        <Text label="Tags, separated by commas" value={a.tags.join(",")} max={182} change={v=>set({tags:v.split(",").slice(0,3)})}/>
+      </div>
+    </details>
+    <details><summary>Sources and review notes · {a.sources.length}</summary>
+      <div className={s.niChecks}>
+        <small>These notes stay in Studio. Add links readers should see to individual paragraphs.</small>
+        {a.sources.map((source,i)=>{
+          const update=(patch:Partial<typeof source>)=>set({sources:a.sources.map((item,n)=>i===n?{...item,...patch}:item)});
+          return <div className={s.niChecks} key={i}>
+            <Text label={"Source "+(i+1)} placeholder="https://…" max={500} value={source.url} change={url=>update({url})}/>
+            <Text label="What it supports" max={600} rows={2} value={source.support} change={support=>update({support})}/>
+            <div className={s.row}>
+              {/^https:\/\//i.test(source.url) && <a className={s.textLink} href={source.url} rel="noopener noreferrer" target="_blank">Read source</a>}
+              <button type="button" className={s.textLink} onClick={()=>set({sources:a.sources.filter((_,n)=>n!==i)})}>Remove source</button>
+            </div>
+          </div>;
+        })}
+        {a.sources.length<8 && <button type="button" className={s.secondary} onClick={()=>set({sources:[...a.sources,{url:"",support:""}]})}>Add source</button>}
+        <Text label="To confirm before publishing" rows={3} max={1500} value={a.checks} change={checks=>set({checks})}/>
+      </div>
+    </details>
+  </>;
+}
+
 export default function Inspector({ design: d, selected, edit, library, locked }: Editing) {
   const b = d.blocks[selected];
   const email = d.kind === "email", blog = d.kind === "blog", web = d.kind === "website", social = d.kind === "social";
@@ -86,18 +128,19 @@ export default function Inspector({ design: d, selected, edit, library, locked }
         <option value="">Classic</option>
         {sassyCampaigns.map(c=><option value={c} key={c}>Sassy+Co · {c[0].toUpperCase()+c.slice(1)}</option>)}
       </select></label>}
-    {email && <label className={s.field}>Audience<select value={d.audience} onChange={e => edit({ audience: e.target.value as Design["audience"] })}>
+    {(email || d.article) && <label className={s.field}>Audience<select value={d.audience} onChange={e => edit({ audience: e.target.value as Design["audience"] })}>
       <option value="d2c">Consumers</option><option value="wholesale">Wholesale</option><option value="both">Both</option>
     </select></label>}
     {(email || blog) && <Text label={email ? "Subject" : "Article title"} value={d.headline} change={headline => edit({headline})} max={240}/>}
-    {(ni||sassy) && <details><summary>Alternate subjects</summary>{[0,1].map(i=>{
+    {(ni||sassy||d.article) && <details><summary>{blog?"Alternate titles":"Alternate subjects"}</summary>{[0,1].map(i=>{
       const options=[d.alternates?.[0]??"",d.alternates?.[1]??""];
       return <div key={i}><Text label={"Option "+(i+1)} value={options[i]} max={120}
         change={v=>edit({alternates:options.map((item,n)=>n===i?v:item)})}/>
-        {options[i] && <button type="button" className={s.textLink} onClick={()=>edit({headline:options[i],alternates:options.map((v,n)=>n===i?d.headline.slice(0,120):v)})}>Use this subject</button>}</div>;
+        {options[i] && <button type="button" className={s.textLink} onClick={()=>edit({headline:options[i],alternates:options.map((v,n)=>n===i?d.headline.slice(0,120):v)})}>{blog?"Use this title":"Use this subject"}</button>}</div>;
     })}</details>}
     {!web && <Text label={email ? "Preview text" : blog ? "Introduction" : social ? "Caption" : "Higgsfield scene"}
       value={d.copy} change={copy => edit({copy})} rows={email ? 2 : d.kind === "image" ? 6 : 3} max={social ? 1800 : 2000}/>}
+    {blog && <ArticleFields design={d} edit={edit} library={library}/>}
     {d.kind === "image" && <>
       <Options label="Crop" value={d.ratio} options={ratios} change={ratio => edit({ ratio })}/>
       <Options label="Images requested" value={String(d.imageCount ?? 1)}
@@ -128,6 +171,10 @@ export default function Inspector({ design: d, selected, edit, library, locked }
       {(panel || (web && b.type !== "statement") || (social && ["quote", "product", "cta"].includes(b.layout))) && <Text
         label={panel || web ? "Button label" : b.layout === "quote" ? "Attribution" : b.layout === "product" ? "Price" : "Call to action"}
         value={b.label} change={label => update({label})} max={web ? 40 : 80}/>}
+      {d.article && b.type==="text" && <details><summary>Link a phrase</summary>
+        <Text label="Exact words in this paragraph" value={b.label} change={label=>update({label})} max={80}/>
+        <Text label="Link destination" value={b.href} max={500} change={href=>update({href})}/>
+      </details>}
       {(panel || b.type === "button" || (web && b.type !== "statement") || (email && b.type === "image")) &&
         <Text label="Link" placeholder="https://… or /shop" value={b.href} change={href => update({href})} max={500}/>}
       {hasPhoto && <>

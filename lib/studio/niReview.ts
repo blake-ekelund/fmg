@@ -141,7 +141,7 @@ export async function niPreflight(d:Design){
   await checkResources(checks);
 }
 
-async function checkResources(checks:Set<string>){
+export async function checkResources(checks:Set<string>){
   // Only fixed shop URLs and previously allowlisted FMG photo URLs, no redirects off site.
   const urls=[...checks];
   for(let i=0;i<urls.length;i+=5)await Promise.all(urls.slice(i,i+5).map(async url=>{

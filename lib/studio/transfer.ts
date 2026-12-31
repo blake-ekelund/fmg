@@ -1,5 +1,7 @@
 import { supabaseServer as db } from "@/lib/supabaseServer";
-import { normalizeBlogBlocks } from "@/lib/blog/normalize";
+import { blogBlocks } from "./blogOutput";
+import { articleSlug, articleTags } from "./blog";
+export { blogBlocks };
 import { renderBlogBlocks } from "@/lib/blog/render";
 import { slugify } from "@/lib/blogPosts";
 import { emailBlocks } from "./email";
@@ -8,19 +10,6 @@ import { designFields } from "@/lib/social/server";
 import { slideFor, StudioError, type Design } from "./design";
 import { readVersion } from "./store";
 import { transferWebsite } from "./website";
-
-function html(s: string) {
-  return "<p>" + s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>") + "</p>";
-}
-
-export function blogBlocks(d: Design) {
-  return normalizeBlogBlocks([{ type: "intro", html: html(d.copy), id: "intro" }, ...d.blocks.map((b, i) => {
-    const id = "b" + i;
-    if (b.type === "text") return { type: "paragraph", id, html: html(b.text) };
-    if (b.type === "image") return { type: "image", id, src: b.image, alt: b.alt };
-    return { type: b.type, text: b.text, url: b.href, id };
-  })], d.brand);
-}
 
 export function destination(d: Design, id: string, user: string) {
   const base = { id, status: "draft", updated_at: new Date().toISOString() };
@@ -37,7 +26,9 @@ export function destination(d: Design, id: string, user: string) {
   if (d.kind === "blog") {
     const blocks = blogBlocks(d);
     return { table: "blog_posts", href: "/marketing/blog/" + id,
-      row: { ...base, brand: d.brand, title: d.headline, slug: slugify(d.headline) || null, blocks, body: renderBlogBlocks(blocks, d.brand), tags: [], hero_image_url: "" } };
+      row: { ...base, brand: d.brand, title: d.headline, slug: (d.article ? articleSlug(d) : slugify(d.headline)) || null,
+        blocks, body: renderBlogBlocks(blocks, d.brand), tags: articleTags(d), hero_image_url: d.article?.image ?? "",
+        ...(d.article && {seo_meta:d.article.description,description:d.article.excerpt,audience:d.audience,purpose:d.article.purpose}) } };
   }
   throw new StudioError("Use the Higgsfield review screen for image requests.");
 }

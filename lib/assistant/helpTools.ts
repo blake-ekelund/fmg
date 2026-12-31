@@ -1008,7 +1008,7 @@ const createBlogPost: HelpTool = {
   def: {
     name: "create_blog_post",
     description:
-      "Create a blog post DRAFT written by AI in the brand's format — same as the Blog Posts wizard's AI option. Nothing is published. Takes up to a minute or two.",
+      "Legacy Blog Posts wizard. Use for a new draft only when the user explicitly chooses the Blog Posts editor or Studio is unavailable. Nothing is published.",
     input_schema: {
       type: "object",
       properties: {
@@ -2572,7 +2572,7 @@ const updatePlanItems: HelpTool = {
   def: {
     name: "update_plan_items",
     description:
-      "Change single items of a saved marketing plan without resaving the whole thing: mark one drafted after you build its draft (status 'drafted' + link to the draft), tick it done, skip it, move its date, reword it, or remove it. Use right after create_email_template / create_email_sequence / create_blog_post / create_social_post when the draft was for a plan item. Does not affect the plan's approval.",
+      "Change single items of a saved marketing plan without resaving the whole thing: mark one drafted after you build its draft (status 'drafted' + link to the draft), tick it done, skip it, move its date, reword it, or remove it. Use right after studio / create_email_template / create_email_sequence / create_blog_post / create_social_post when the draft was for a plan item. Does not affect the plan's approval.",
     input_schema: {
       type: "object",
       properties: {

@@ -6,6 +6,34 @@ import { renderRawHtmlEmail } from "@/lib/email/rawHtml";
 import type { EmailProgress } from "@/lib/studio/emailStream";
 import { blockNames, type Design } from "@/lib/studio/design";
 import s from "./studio.module.css";
+import { articleStats } from "@/lib/studio/blog";
+import { blogHtml } from "@/lib/studio/blogOutput";
+import { escapeHtml } from "@/lib/blog/render";
+
+export function BlogPreview({design:d,live=false}:{design:Design;live?:boolean}) {
+  const [phone,toggle]=useState(false);
+  const ni=d.brand==="NI";
+  const cover=d.article?.image ? '<img style="width:100%;max-height:360px;object-fit:contain" alt="'+
+    escapeHtml(d.article.alt)+'" src="'+escapeHtml(d.article.image)+'">' : "";
+  const html='<!doctype html><html><head><meta charset="utf-8"><style>body{background:white;overflow-wrap:anywhere;margin:0 auto;padding:7%;max-width:700px;color:'+
+    (ni?"#385348":"#532238")+';font:16px/1.6 Arial,sans-serif}small{letter-spacing:.16em;text-transform:uppercase}h1{font:'+
+    (ni?"normal 2.25em/1.15 Georgia,serif":"800 2.1em/1.05 Arial,sans-serif")+'}a{color:inherit}</style></head><body><small>'+
+    (ni?"Natural Inspirations · Journal":"Sassy+Co")+'</small><h1>'+escapeHtml(d.headline||"Article title")+'</h1>'+cover+
+    blogHtml(d).replace(/ href="[^"]*"/g,"")+'</body></html>';
+  return <div className={s.emailPreview}>
+    <div className={s.row}>
+      <div className={s.inbox}><strong>{ni?"NI journal":"Sassy+Co blog"}</strong><small>{articleStats(d).words} words</small></div>
+      <button className={s.icon} aria-label="Desktop preview" aria-pressed={!phone} onClick={()=>toggle(false)}><Monitor size={17}/></button>
+      <button className={s.icon} aria-label="Phone preview" aria-pressed={phone} onClick={()=>toggle(true)}><Smartphone size={17}/></button>
+    </div>
+    <iframe title="Article preview" srcDoc={html} sandbox="allow-same-origin" referrerPolicy="no-referrer"
+      style={{width:phone ? 375 : "100%"}} onLoad={e=>{
+        const doc=e.currentTarget.contentDocument;
+        if(!live || !doc?.scrollingElement || d.blocks.length<2)return;
+        doc.scrollingElement.scrollTop=doc.scrollingElement.scrollHeight;
+      }}/>
+  </div>;
+}
 
 export function EmailPreview({design, live = false}:{design:Design; live?:boolean}) {
   const [phone, toggle] = useState(false);
@@ -85,17 +113,18 @@ export default function LiveEmail({channel="fmg:studio-email"}:{channel?:string}
   if (!build) return null;
   const {design,href,ended,minimized} = build;
   const count = design?.blocks.length ?? 0;
+  const blog=design?.kind==="blog";
   const status = href ? "Saved in Studio" : build.proposal ? "Review in Chat to save in Studio" : ended ? "Preview only · check Sage’s reply" :
-    build.starting ? "Reading your brief…" : !design ? "Looking up products and photos…" : count ? "Added " + blockNames[design.blocks[count-1].type].toLowerCase() + " · " + count + (count===1?" block":" blocks") : "Setting the subject and preview";
-  return <aside className={s.studio+" "+s.live} aria-label="Sage email builder">
+    build.starting ? "Reading your brief…" : !design ? "Looking up products and photos…" : count ? "Added " + blockNames[design.blocks[count-1].type].toLowerCase() + " · " + count + (count===1?" block":" blocks") : blog ? "Writing the introduction" : "Setting the subject and preview";
+  return <aside className={s.studio+" "+s.live} aria-label={blog?"Sage blog builder":"Sage email builder"}>
     <div className={s.row}>
       <Sparkles size={18}/>
-      <div className={s.inbox}><strong>{ended ? "Sage · Email" : "Sage is building"}</strong><small role="status">{status}</small></div>
+      <div className={s.inbox}><strong>{ended ? (blog?"Sage · Blog":"Sage · Email") : "Sage is building"}</strong><small role="status">{status}</small></div>
       {href && <a className={s.primary} href={href}>Open draft</a>}
       {design && <button className={s.icon} aria-label={minimized?"Show preview":"Minimize preview"}
         onClick={()=>show({...build,minimized:!minimized})}>{minimized?<ChevronUp size={17}/>:<ChevronDown size={17}/>}</button>}
       {(ended || !design) && <button className={s.icon} aria-label="Close preview" onClick={()=>show(undefined)}><X size={17}/></button>}
     </div>
-    {design && !minimized && <EmailPreview design={design} live={!ended}/>}
+    {design && !minimized && (blog?<BlogPreview design={design} live={!ended}/>:<EmailPreview design={design} live={!ended}/>)}
   </aside>;
 }

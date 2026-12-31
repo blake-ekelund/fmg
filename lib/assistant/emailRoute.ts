@@ -8,8 +8,17 @@ export function emailRoute(available:HelpTool[],pathname:string,history:HelpChat
   const onStudio=/^\/studio(?:\/|$)/.test(pathname);
   let legacy=false;
   let email=false;
+  let blog=false, legacyBlog=false;
   const recent=history.filter(m=>m.role==="user").slice(-10);
   for(const {content} of recent) {
+    if (/\b(?:blogs?|articles?|journal(?: entries| entry)?|character stor(?:y|ies))\b/i.test(content)) blog=true;
+    if (/\b(?:new|another|make|build|write|draft|create|start)\b.{0,45}\b(?:blogs?|articles?|journal|character stor(?:y|ies))\b/i.test(content)) legacyBlog=false;
+    // Only a user-directed destination can enable the parallel editor. A page,
+    // a past action link, or "draft blog posts" isn't a destination.
+    if (/\b(?:use|using|in|into|to|through)\s+(?:the\s+)?(?:(?:old|legacy|original|existing)\s+)?(?:blog (?:posts|editor|wizard|page)|\/marketing\/blog)\b/i.test(content)
+      && !/\b(?:why|did|went|was|used|don't|don’t|avoid|without|never|not|instead of|rather than)\b.{0,70}blog/i.test(content)) legacyBlog=true;
+    if ((/\bstudio\b/i.test(content) && !/\b(?:instead of|rather than|not)\s+(?:the\s+)?studio\b/i.test(content))
+      || /\b(?:don['’]?t|do not|avoid|never|not)\b.{0,40}blog/i.test(content)) legacyBlog=false;
     const newBrief=/\b(?:new|another|make|build|write|draft|create|design|start)\b.{0,38}\b(?:e-?mail|newsletter|campaign)\b/i.test(content);
     if(newBrief) legacy=false;
     if(/\b(?:e-?mails?|newsletter|studio|subject line|preheader|campaign)\b/i.test(content)) email=true;
@@ -18,9 +27,11 @@ export function emailRoute(available:HelpTool[],pathname:string,history:HelpChat
     if(/\bstudio\b/i.test(content) || /\b(?:don['’]?t|do not|never|avoid|not)\b.{0,32}\btemplates\b/i.test(content)) legacy=false;
   }
   const useStudio=hasStudio && !legacy;
+  const useStudioBlog=hasStudio && !legacyBlog;
   return {
-    hasStudio, useStudio,
-    creative:hasStudio && (onStudio || (email && !legacy)),
-    tools:useStudio ? available.filter(t=>t.def.name!=="create_email_template") : available,
+    hasStudio, useStudio, useStudioBlog,
+    creative:hasStudio && (onStudio || (email && !legacy) || (blog && !legacyBlog)),
+    tools:available.filter(t=>!(useStudio && t.def.name==="create_email_template") &&
+      !(useStudioBlog && t.def.name==="create_blog_post")),
   };
 }

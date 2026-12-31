@@ -12,7 +12,7 @@ import { message } from "./api";
 import GeneratedPhotos from "./GeneratedPhotos";
 import { masthead, palette } from "@/lib/studio/email";
 import { knownLogoSize } from "@/lib/email/brandLogo";
-import { EmailPreview } from "./EmailPreview";
+import { EmailPreview, BlogPreview } from "./EmailPreview";
 import { EmailCopy } from "./EmailCopy";
 import { isNi, niFont, pairStart } from "@/lib/studio/ni";
 import { NiSection, NiMasthead, NiFooter } from "@/lib/studio/niEmail";
@@ -153,13 +153,13 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
         edit({blocks:d.blocks.map((b,i)=>i===selected?updated:b)});setFormat(undefined);
       }}/>
     </Suspense>}
-    {d.kind==="email" && <div className={s.tabs}>
+    {(d.kind==="email" || d.kind==="blog") && <div className={s.tabs}>
       <button aria-pressed={!preview} onClick={()=>toggle(false)}>Canvas</button>
-      <button aria-pressed={preview} onClick={()=>toggle(true)}>Email preview</button>
-      {!locked && !preview && active && ["hero","spotlight","heading","text"].includes(active.type) &&
+      <button aria-pressed={preview} onClick={()=>toggle(true)}>{d.kind==="blog"?"Article preview":"Email preview"}</button>
+      {d.kind==="email" && !locked && !preview && active && ["hero","spotlight","heading","text"].includes(active.type) &&
         <button onClick={()=>setFormat(active)}>Format copy</button>}
     </div>}
-    {d.kind==="email" && preview ? <EmailPreview design={d}/> : <>
+    {d.kind==="blog" && preview ? <BlogPreview design={d}/> : d.kind==="email" && preview ? <EmailPreview design={d}/> : <>
     {!locked && d.kind !== "website" && <div className={s.toolbar}>
       {options.map(type => <button key={type} disabled={full} onClick={() => {
         if (type === "reference" || type === "image") library(-1);
@@ -181,7 +181,9 @@ export default function Canvas({ design: d, selected, select, edit, locked, libr
         {ni?<NiMasthead canvas/>:d.kind === "email" && <div className={s.wordmark} style={{background:logo.bg,color:logo.ink}}>
           <img src={logo.url} width={knownLogoSize(logo.url)?.w} style={{maxWidth:"100%",margin:"auto"}} alt={logo.name}/>
         </div>}
-        {d.kind === "blog" && <header><small>{theme.wordmark}</small><h3>{d.headline || "Article title"}</h3><p>{d.copy || "Introduction"}</p></header>}
+        {d.kind === "blog" && <header><small>{theme.wordmark}</small><h3>{d.headline || "Article title"}</h3>
+          {d.article?.image && <img src={d.article.image} alt={d.article.alt} style={{width:"100%",maxHeight:360,objectFit:"contain"}}/>}
+          <p>{d.copy || "Introduction"}</p></header>}
         {d.kind === "website" && <div className={s.wordmark}>{theme.site} / {d.page}</div>}
         {d.blocks.map((b, i) => single && i !== selected ? null : !locked && typing === i && selected === i ?
           <textarea key={i} className={s.inline} aria-label="Edit on canvas" autoFocus

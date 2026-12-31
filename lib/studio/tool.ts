@@ -1,4 +1,7 @@
 import type { HelpTool } from "@/lib/assistant/helpTools";
+import { BLOG_PURPOSES } from "@/lib/blog/meta";
+import { reading, readSources } from "./blogSources";
+import { articleProblem, articleStats } from "./blog";
 import { campaigns,treatments } from "./ni";
 import { sassyCampaigns, sassyTreatments, sassyProblem } from "./sassy";
 import { checkNiDraft,niInspiration } from "./niReview";
@@ -19,8 +22,13 @@ const schema = {
     kind: { type: "string", enum: kinds }, brand, name: string, brief: string, headline: string, copy: string, ratio: string,
     niCampaign:{type:"string",enum:campaigns,description:"NI email playbook and editorial theme. Include on new NI emails and rebuilds."},
     sassyCampaign:{type:"string",enum:sassyCampaigns,description:"Sassy+Co playbook. Include on new Sassy emails and rebuilds."},
-    alternates:{type:"array",items:string,maxItems:2,description:"Two alternate subject lines"},
-    audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email audience" },
+    alternates:{type:"array",items:string,maxItems:2,description:"Two alternate subjects or article titles"},
+    audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email or blog audience" },
+    article:{type:"object",description:"Studio blog details. checks and source notes stay private.",properties:{
+      purpose:{type:"string",enum:BLOG_PURPOSES.map(p=>p.value)},slug:string,description:string,excerpt:string,
+      tags:{type:"array",items:string,maxItems:3},image:string,alt:string,checks:string,
+      sources:{type:"array",maxItems:8,items:{type:"object",properties:{url:string,support:string}}},
+    }},
     page: string, base: string, target: string,
     blocks: { type: "array", items: { type: "object", required: ["type"], properties: {
       type: { type: "string", enum: [...new Set(Object.values(blocksFor).flat())] },
@@ -37,15 +45,16 @@ export const studioTool: HelpTool = {
   def: {
     name: "studio",
     description: [
-      "Default for every new standalone email and newsletter, including Dashboard, Chat and follow-up confirmations like Build it. Create an editable React Email draft in Studio. Also use for other Studio creative work. Never approve, submit, send, generate paid images or publish.",
+      "Default for every new blog, article, standalone email and newsletter, including Dashboard, Chat and follow-up confirmations like Build it. Create an editable React Email draft in Studio. Also use for other Studio creative work. Never approve, submit, send, generate paid images or publish.",
       "list for recent designs (optional query and stage). read by id for full design, revision and feedback. create one design per format with name, kind, brand, brief, content and blocks. revise requires id, latest revision and only changed design fields. If changing blocks pass the full ordered list. Keep the rest intact. Locked designs need a person to reopen. On conflict read again and ask before overwriting.",
-      "Email headline=subject copy=preheader. Call products with brand, audience, products (1-5 product names or part numbers) for existing front photos in url, optional same-SKU additional photos and shop.href verified by SKU when available. For product emails pair a short hero with a spotlight containing the matching front photo. Both accept kicker, text (headline), detail, label (button), href, image, alt, tone and align. Hero photo optional. Spotlight image required, align sets photo side. Brand logo and unsubscribe footer are automatic. Blog headline=title copy=intro. Both also use heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from products or find_images.",
+      "Email headline=subject copy=preheader. Call products with brand, audience, products (1-5 product names or part numbers) for existing front photos in url, optional same-SKU additional photos and shop.href verified by SKU when available. For product emails pair a short hero with a spotlight containing the matching front photo. Both accept kicker, text (headline), detail, label (button), href, image, alt, tone and align. Hero photo optional. Spotlight image required, align sets photo side. Brand logo and unsubscribe footer are automatic. Blog kind=blog headline=title copy=intro. Include article, two alternates, then blocks. For an inline link use an exact phrase from text as label and add href. Use sources with topics to read relevant dermatology pages before making skin claims. Both also use heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from products or find_images.",
       "Social copy=caption. 1–10 slide blocks with layout, tone, kicker, text=headline (140 chars), detail=body, label=price/CTA/attribution. Use cover, product or photo for an image. Image copy=Higgsfield scene prompt, ratio e.g. 4:5, 1–10 reference blocks with image URLs.",
       "Website: call pages with brand then page with brand and page slug for current sections. Set design.page, base from result and target section id (empty for new). One block: NI statement (kicker, text, detail), Sassy banner (kicker, text, label, href, tone), or either brand feature (banner fields plus detail, image, alt and align left/right). Never change page version on an old design without review.",
     ].join(" "),
     input_schema: {
       type: "object", required: ["action"],
-      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page", "products", "inspiration"] },
+      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page", "products", "inspiration", "sources"] },
+        topics:{type:"array",items:{type:"string",enum:Object.keys(reading)},minItems:1,maxItems:3},
         products: {type:"array", items:string, minItems:1, maxItems:5},
         audience: {type:"string",enum:["d2c","wholesale","both"]},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
@@ -54,6 +63,7 @@ export const studioTool: HelpTool = {
   },
   async run(input, ctx) {
     checkAccess(ctx.role);
+    if(input.action==="sources")return {result:await readSources(input.topics)};
     if(input.action==="inspiration"){
       return {result:await niInspiration(ctx,choice(input.audience??"d2c",["d2c","wholesale"] as const),choice(input.brand,brandNames))};
     }
@@ -103,7 +113,8 @@ export const studioTool: HelpTool = {
       revision: input.revision, design, note: input.note,
     }, { userId: ctx.userId, role: ctx.role, sage: true });
     const href = "/studio/" + version.id;
-    return { result: { id: version.id, revision: version.revision, name: version.design.name, stage: version.stage, href },
+    return { result: { id: version.id, revision: version.revision, name: version.design.name, stage: version.stage, href,
+      ...(version.design.article && {editorial:{...articleStats(version.design),beforeReview:articleProblem(version.design)}}) },
       action: { label: "Open “" + version.design.name + "” in Studio", href } };
   },
 };

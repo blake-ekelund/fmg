@@ -16,6 +16,8 @@ import { actions, block, brands, formats, kinds, stages, stored, starter, review
   type Action, type Brand, type Design, type Kind, type RecordView, type Version } from "@/lib/studio/design";
 import { message, studio } from "./api";
 import Canvas, { Library } from "./Canvas";
+import { articleSlug, articleStats, newArticle } from "@/lib/studio/blog";
+import { blogHtml, blogMarkdown } from "@/lib/studio/blogOutput";
 import Inspector, { Text } from "./Inspector";
 import s from "./studio.module.css";
 
@@ -26,6 +28,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const [view, setView] = useState<RecordView>();
   const [draft, setDraft] = useState<Design>(() => {
     const fresh=starter(kind,brand);
+    if(kind==="blog")fresh.article=newArticle();
     if(kind==="email"){
       if(brand==="NI")fresh.niCampaign="seasonal";
       else fresh.sassyCampaign="character";
@@ -59,7 +62,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const design = preview?.design ?? draft;
   const router=useRouter();
   const confirmation=useStudioConfirm({name:design.name,kind:design.kind,revision:preview?.revision??current?.revision,
-    cover:design.blocks.find(b=>b.image)?.image,note});
+    cover:design.article?.image || design.blocks.find(b=>b.image)?.image,note});
   const selected = Math.max(0, Math.min(index, design.blocks.length - 1));
   const problem = reviewProblem(draft);
 
@@ -124,7 +127,8 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         "Use Studio to read and revise this editable design, preserving unrelated blocks. Save the revision in Studio.";
       openHelpAssistant(instruction + " Design " + version.id + ", version " + version.revision + ", " +
         formats[design.kind] + ", selected block " + (selected + 1) + "." +
-        (isNi(design)||isSassy(design)?" Use the "+design.brand+" email skill and the selected "+(design.niCampaign??design.sassyCampaign)+" playbook.":"") + "\n" + request.trim(), { fresh: true });
+        ((adapt||design.kind)==="blog"?" Use the "+design.brand+" Studio blog skill. For an article build include kind, brand, name, headline, copy and article before blocks.":
+          !adapt && (isNi(design)||isSassy(design))?" Use the "+design.brand+" email skill and the selected "+(design.niCampaign??design.sassyCampaign)+" playbook.":"") + "\n" + request.trim(), { fresh: true });
       ask(""); setAdapt("");
     });
   }
@@ -134,6 +138,10 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
     if (dIsImage && design.blocks.some((b, i) => i !== picking && b.image === p.url)) return fail("That reference is already selected.");
     const blocks = [...draft.blocks];
     if (picking === null) return;
+    if (picking===-2 && design.kind==="blog") {
+      edit({article:{...(design.article??newArticle()),...photo}});
+      return;
+    }
     if (picking < 0) {
       const at = dIsImage ? blocks.length : Math.min(selected + 1, blocks.length);
       blocks.splice(at, 0, block(dIsImage ? "reference" : "image", photo)); select(at);
@@ -223,6 +231,18 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
           </select> : <small>{brands[design.brand]}</small>}
         </div>
         <Inspector {...editing}/>
+        {design.kind==="blog" && <div className={s.row}>
+          {(["Markdown","HTML"] as const).map(format=><button type="button" key={format} className={s.textLink}
+            onClick={()=>{
+              const md=format==="Markdown";
+              const url=URL.createObjectURL(new Blob([md?blogMarkdown(design):blogHtml(design)],{type:md?"text/markdown":"text/html"}));
+              const a=document.createElement("a");
+              a.download=(articleSlug(design)||"article")+(md?".md":".html");
+              a.href=url;
+              a.click();
+              setTimeout(()=>URL.revokeObjectURL(url),30000);
+            }}>Download {format}</button>)}
+        </div>}
         {dIsImage && !preview && !stored(stage) && <>
           <button className={s.secondary} disabled={busy || !design.blocks.length || !design.copy.trim()}
             onClick={() => void run(async () => {
@@ -236,6 +256,13 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
         </>}
         {!preview && !stored(stage) && <section className={s.review} ref={review} tabIndex={-1}>
           <h3>Review</h3>
+          {design.article && <div className={s.niChecks}>
+            <strong>{design.brand==="NI"?"Natural Inspirations journal":"Sassy+Co blog"} · {articleStats(design).words} words</strong>
+            {articleStats(design).warnings.map(w=><p key={w}>{w}</p>)}
+            {design.article.checks && <p>{design.article.checks}</p>}
+            <small>Confirm facts, photo descriptions and links before approval. The next step creates a separate draft in Blog Posts.</small>
+            {!frozen && <button type="button" className={s.textLink} onClick={()=>comment(note || "For Brooke · Please review the article, sources, cover and links on desktop and phone.")}>Add a review note for Brooke</button>}
+          </div>}
           {(isNi(design)||isSassy(design)) && <div className={s.niChecks}>
             <strong>{design.brand} · {design.niCampaign??design.sassyCampaign}</strong>
             {[...niWarnings(design),...sassyWarnings(design)].map(w=><p key={w}>{w}</p>)}

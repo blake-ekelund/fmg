@@ -27,6 +27,13 @@ Sage looks up product photos and verified shop links. The preview appears as Sag
 
 New drafts use React Email. Choose a heading, body, hero or product spotlight and click **Format copy** to edit emphasis. Choose **Email preview** to see the desktop and phone layouts. An approved React Email design opens in Templates as an HTML copy. Keep the Studio original for visual edits. For editable Templates blocks choose **Templates blocks** under **Email layout** before review. Older designs retain this option.
 
+## Write a blog with Sage
+Ask for an NI journal article or a Sassy+Co blog post from any page. With Studio access, Sage starts a fresh Studio draft by default. In a private Chat, confirm the proposal to save it. To use the original writer, explicitly ask Sage to use the Blog Posts editor.
+
+Choose **Article preview** to read the draft on desktop or phone. Open **Alternate titles** to swap a headline. Choose a paragraph and **Link a phrase** to add a link readers will see. **Cover and search details** holds the cover, alt text, purpose, slug, description, excerpt and tags. For NI, the purpose sets the journal category.
+
+**Sources and review notes** stays with the team. Check the linked evidence, photography and product details before approval. Download the Markdown draft or HTML body from Studio. Approval allows a separate draft copy in Blog Posts. Scheduling and publishing still happen there.
+
 ## Team designs
 Right-click a card, press Shift+F10 or use its three-dot button to duplicate, copy a link, request review, archive or delete. Archived designs and Trash are separate from All. Restore either as a draft. These actions affect the shared Studio design and leave published copies alone. For approved work, **Publish…** opens the appropriate editor for confirmation. Use **Open in Templates…** for emails.
 

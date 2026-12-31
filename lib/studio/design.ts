@@ -1,4 +1,6 @@
 import { MAX_VARIATIONS, ratios } from "@/lib/images/higgsfield";
+import { articleProblem, newArticle, type Article } from "./blog";
+import { isBlogPurpose } from "@/lib/blog/meta";
 import type { Slide } from "@/lib/social/design";
 import { campaigns, treatments, niProblem } from "./ni";
 import { sassyCampaigns, sassyTreatments, sassyProblem } from "./sassy";
@@ -48,6 +50,7 @@ export type Block = {
   align: typeof aligns[number];
 };
 export type Design = {
+  article?: Article;
   niCampaign?: typeof campaigns[number];
   sassyCampaign?: typeof sassyCampaigns[number];
   alternates?: string[];
@@ -137,6 +140,20 @@ function readRuns(value:unknown, source:unknown) {
   });
   if (runs.some(r=>r.bold || r.italic || r.underline) && runs.map(r=>r.value).join("")===source) return runs;
 }
+function parseArticle(raw:unknown):Article {
+  const a={...newArticle(),...object(raw)};
+  if(!isBlogPurpose(a.purpose))throw new StudioError("Choose a blog purpose.");
+  if(!Array.isArray(a.tags)||a.tags.length>3)throw new StudioError("Choose up to three blog tags.");
+  if(!Array.isArray(a.sources)||a.sources.length>8)throw new StudioError("Keep up to eight editorial sources.");
+  return {purpose:a.purpose,slug:field(a.slug,100,"Slug").trim(),description:field(a.description,300,"Search description"),
+    excerpt:field(a.excerpt,400,"Excerpt"),tags:a.tags.map(t=>field(t,60,"Tag").trim()).filter(Boolean),
+    image:link(a.image,true),alt:field(a.alt,200,"Cover alt text"),checks:field(a.checks,1500,"Review notes"),
+    sources:a.sources.map(v=>{
+      const s=object(v);
+      return {url:link(s.url,false),support:field(s.support,600,"Source note")};
+    })};
+}
+
 export function parseDesign(input: unknown): Design {
   const d = object(input);
   const kind = choice(d.kind, kinds);
@@ -146,8 +163,8 @@ export function parseDesign(input: unknown): Design {
     ? choice(d.niCampaign,campaigns) : undefined;
   const sassy=kind==="email" && brand==="Sassy" && d.emailEngine!=="blocks" && d.sassyCampaign
     ? choice(d.sassyCampaign,sassyCampaigns):undefined;
-  const alternates = (ni||sassy) && Array.isArray(d.alternates)
-    ? d.alternates.slice(0,2).map(v=>field(v,120,"Alternate subject")) : undefined;
+  const alternates = (ni||sassy||kind==="blog") && Array.isArray(d.alternates)
+    ? d.alternates.slice(0,2).map(v=>field(v,120,"Alternate title or subject")) : undefined;
   const count = d.imageCount;
   if (kind === "image" && count !== undefined &&
       (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > MAX_VARIATIONS))
@@ -181,6 +198,7 @@ export function parseDesign(input: unknown): Design {
   if (!name) throw new StudioError("Name this design first.");
   return {
     kind, brand, name, brief: field(d.brief, 4000, "Brief"), blocks,
+    ...(kind==="blog" && d.article!==undefined && {article:parseArticle(d.article),alternates}),
     ...(ni && {niCampaign:ni,alternates}),
     ...(sassy && {sassyCampaign:sassy,alternates}),
     ...(kind==="email" && {emailEngine:choice(d.emailEngine ?? "react",["react","blocks"] as const)}),
@@ -199,7 +217,7 @@ export function slideFor(b: Block, i: number): Slide {
 }
 
 export function reviewProblem(d: Design) {
-  const niIssue=niProblem(d)||sassyProblem(d);
+  const niIssue=niProblem(d)||sassyProblem(d)||articleProblem(d);
   if(niIssue)return niIssue;
   if (!d.blocks.length) return d.kind === "image" ? "Choose a reference photo." : "Add content first.";
   if (d.kind === "email" && !d.headline.trim()) return "Enter a subject line.";

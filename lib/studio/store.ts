@@ -7,6 +7,7 @@ import { loadSite, mergeSection } from "./website";
 import { isNi } from "./ni";
 import { niPreflight, sassyPreflight } from "./niReview";
 import { isSassy } from "./sassy";
+import { blogPreflight } from "./blogReview";
 
 export type Actor = { userId: string; role: UserRole; sage: boolean };
 
@@ -58,8 +59,11 @@ export async function writeDesign(input: Record<string, unknown>, actor: Actor):
   if (old && input.revision !== old.revision) throw stale();
   const stage = nextStage(old?.stage ?? "draft", action, actor.role, actor.sage, note);
   // Review decisions always carry the stored design, never client-supplied content.
+  const updates=action==="save"?object(input.design):{};
   const design: Design = old && action !== "save" ? old.design : parseDesign({
-    ...old?.design, ...(old?.design.kind === "email" && {emailEngine:old.design.emailEngine ?? "blocks"}), ...object(input.design),
+    ...old?.design, ...(old?.design.kind === "email" && {emailEngine:old.design.emailEngine ?? "blocks"}), ...updates,
+    ...((old?.design.kind??updates.kind)==="blog" && (!old || old.design.article || updates.article!==undefined) &&
+      {article:{...old?.design.article,...(updates.article===undefined ? {} : object(updates.article))}}),
   });
   if (old && (design.kind !== old.design.kind || design.brand !== old.design.brand))
     throw new StudioError("Create a separate design for a different brand or format.");
@@ -69,6 +73,7 @@ export async function writeDesign(input: Record<string, unknown>, actor: Actor):
     if (problem) throw new StudioError(problem);
     if (isNi(design)) await niPreflight(parseDesign(design));
     if (isSassy(design)) await sassyPreflight(parseDesign(design));
+    if (design.article) await blogPreflight(parseDesign(design));
     if (design.kind === "website") mergeSection(design, await loadSite(design.brand, design.page), id);
   }
   const { data: person } = await db.from("profiles").select("first_name").eq("id", actor.userId).maybeSingle();

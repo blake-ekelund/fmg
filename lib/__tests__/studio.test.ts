@@ -81,6 +81,25 @@ describe("Versioned Studio review", () => {
     for(const a of ["archive","trash","restore"] as const)
       expect(()=>nextStage("draft",a,"owner",true,"")).toThrow();
   });
+  it.each(["Sassy","NI"])("keeps %s blog metadata across Sage revisions and review",async brand=>{
+    const fetch=vi.fn(async()=>new Response(null,{headers:{"Content-Type":"image/png"}}));
+    vi.stubGlobal("fetch",fetch);
+    const article={purpose:"ritual_howto",image:photo,alt:"A towel",excerpt:"A new idea.",
+      description:"A small change on the shelf by the kitchen sink makes it easier to remember the last step in your evening routine.",
+      tags:["Home","Routines"],checks:"Private to Studio"};
+    const result=await studioTool.run({action:"create",design:{kind:"blog",brand,name:"Kitchen sink",article,
+      headline:"A change by the sink",copy:"The kettle whistles.",blocks:[{type:"text",text:"Try a second towel."}]}},ctx);
+    const id=latest!.id;
+    expect(result.action).toMatchObject({href:"/studio/"+id});
+    expect(latest).toMatchObject({stage:"draft",sage:true});
+    await studioTool.run({action:"revise",id,revision:1,design:{article:{slug:"new-title"}}},ctx);
+    expect(latest!.design.article).toMatchObject({...article,slug:"new-title"});
+    await writeDesign({id,revision:2,action:"submit"},person);
+    await expect(writeDesign({id,revision:3,action:"approve"},{...admin,sage:true})).rejects.toThrow();
+    const approved=await writeDesign({id,revision:3,action:"approve"},admin);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(destination(approved.design,id,userId).row).toMatchObject({status:"draft",slug:"new-title",hero_image_url:photo});
+  });
   it("keeps the same draft between Sage and the person, rejects stale revisions, and records the real user", async()=>{
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{headers:{"Content-Type":"image/png"}})));
     const result = await studioTool.run({action:"create",design:{...email,copy:"Welcome to NI."}},ctx);

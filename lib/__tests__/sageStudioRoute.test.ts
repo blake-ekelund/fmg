@@ -38,6 +38,44 @@ function round(input?:Record<string,unknown>){
 }
 
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks()});
+describe("Studio blog destination",()=>{
+  const tools=[...available,{...available[0],def:{...available[0].def,name:"create_blog_post"}}];
+  const route=(...prompts:string[])=>emailRoute(tools,"/marketing/blog",prompts.map(user));
+  it.each(["Write three blog posts","Draft an NI article","New journal entry","Create a Sassy character story"])("picks Studio even on the Blog page for %s",prompt=>{
+    const r=route(prompt,"Build it");
+    expect(r.creative).toBe(true);
+    expect(r.tools.map(t=>t.def.name)).not.toContain("create_blog_post");
+  });
+  it("keeps deliberate Blog Posts creation separate from email opt-ins",()=>{
+    const legacy="Use the old Blog editor";
+    expect(route(legacy,"Build it")).toMatchObject({useStudioBlog:false,useStudio:true});
+    expect(route("Save this to Blog Posts").useStudioBlog).toBe(false);
+    expect(route("Use the original Blog editor instead of Studio").useStudioBlog).toBe(false);
+    expect(route(legacy,"Create another blog for Sassy").useStudioBlog).toBe(true);
+    expect(route("Don't use Blog Posts").useStudioBlog).toBe(true);
+    expect(route("Why did it go to Blog Posts?").useStudioBlog).toBe(true);
+    expect(route("Use email Templates").useStudioBlog).toBe(true);
+    expect(emailRoute(tools.slice(1),"/chat",[user("New blog")]).tools).toEqual(tools.slice(1));
+  });
+  it.each([false,true])("passes both brand skills and streams public paragraphs only (DM %s)",async direct=>{
+    vi.stubEnv("ANTHROPIC_API_KEY","fixture");
+    const design={kind:"blog",brand:direct?"Sassy":"NI",name:"December",headline:"Sink",copy:"The tap drips.",
+      brief:"private",article:{checks:"private",sources:[{url:"https://example.org",support:"private"}]},
+      blocks:[{type:"heading",text:"Before dinner"},{type:"text",text:"Try the towel."}]};
+    stream.mockReturnValueOnce(round({action:"create",design})).mockReturnValueOnce(round());
+    run.mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/test"}});
+    const events:HelpEvent[]=[];
+    for await(const ev of streamHelpAnswer({role:"owner",userId:"fixture",origin:"https://test.invalid",authorization:"",direct},
+        direct?"/chat":"/dashboard",[user("Draft a blog post"),user("Build it")]))events.push(ev);
+    const request=stream.mock.calls[0][0];
+    expect(request.system[0].text).toContain("Natural Inspirations journal");
+    expect(request.system[0].text).toContain("SASSY • Sassy+Co");
+    expect(request.system[0].text).not.toContain("create_blog_post");
+    const previews=events.flatMap(e=>e.t==="studio-email" && e.v.step==="preview"?[e.v.design]:[]);
+    expect(previews.map(d=>d.blocks.length)).toEqual([0,1,2]);
+    expect(JSON.stringify(previews)).not.toContain("private");
+  });
+});
 describe("Sage standalone email destination",()=>{
   it.each(["/dashboard","/chat","/studio","/templates","/tasks"])("keeps the short replies on %s in Studio",path=>{
     const route=emailRoute(available,path,conversation);
