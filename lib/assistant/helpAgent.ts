@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import {boardRecapTool,requestsBoardLookup} from "./boardRecap";
 import { directTools, directInstructions, directIdentity } from "./direct";
 import type { UserRole } from "@/components/UserContext";
 import { guideForPath, guideForRole, sitemapForRole, type GuideEntry } from "@/lib/help";
@@ -234,6 +235,9 @@ export async function* streamHelpAnswer(
   // The owner's own wording for an action, where one is saved (the Sage Rules page).
   const available=await withToolRules(toolsForRole(ctx.role, ctx.userId));
   const {tools,hasStudio,useStudio,useStudioBlog,useStudioSocial,creative}=emailRoute(ctx.direct?directTools(available):available,pathname,history);
+  const current=history.at(-1);
+  if(ctx.direct && current?.role==="user" && canOpenPath(ctx.role,"/chat") && requestsBoardLookup(current.content))
+    tools.push(boardRecapTool(current.content));
   const target=hasStudio?editTarget(pathname,history):undefined;
   const edits=new StudioEdits(target);
   let opened:ReturnType<StudioEdits["read"]>;
@@ -479,7 +483,7 @@ export async function* streamChatAnswer(ctx:ToolContext & {signal?:AbortSignal},
 
 /** The model Sage answers with (the usage log prices its estimates at this model's rates). */
 export const SAGE_MODEL = MODEL;
-const socialTools=new Set(["studio","find_images","get_inventory","get_product_copy","read_guide","get_projects","get_marketing_plan","get_key_dates"]);
+const socialTools=new Set(["get_board_recap","studio","find_images","get_inventory","get_product_copy","read_guide","get_projects","get_marketing_plan","get_key_dates"]);
 
 const promptTokenCache = new Map<string, number>();
 /**

@@ -17,6 +17,7 @@ import { canGenerate } from "@/lib/images/higgsfield";
 import { canOpenPath } from "@/components/navConfig";
 import { Back } from "@/components/chat/ui";
 import { draftStore, useDraft } from "@/components/chat/useDraft";
+import SageRecap from "@/components/chat/SageRecap";
 import ProductProject from "@/components/chat/ProductProject";
 import ReviewChange from "@/components/chat/ReviewChange";
 import { TurnReply, recoverMessages, runningTurn, interrupted, TURN_STALE, type TurnEvent, type TurnMessage as ChatMessage } from "@/lib/assistant/turn";
@@ -1097,6 +1098,8 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {direct && conversationId && view==="chat" && <SageRecap key={conversationId} viewer={direct.inbox.me}
+                source={{kind:"sage",id:conversationId}} label="Private Sage chat" disabled={blocked || !messages.length}/>}
               {canProject && <button className="glass-btn"
                 disabled={blocked} onClick={()=>setProject(input.trim().replace(/^\/project\s*/i,""))}>Product project</button>}
               <button

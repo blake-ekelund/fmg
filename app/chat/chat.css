@@ -213,3 +213,21 @@
   .fmg-chat [role="log"] { overscroll-behavior: contain; }
   .fmg-chat [aria-label="Message actions"] button { min-height: 2.5rem; min-width: 2.375rem; }
 }
+
+.fmg-chat .recap-body { overflow-wrap: anywhere; }
+.fmg-chat .recap-body label { display: block; min-width: 0; font-size: .8rem; font-weight: 500; }
+.fmg-chat .recap-body :is(select, input, textarea) { max-width: 100%; font-weight: 400; }
+.fmg-chat .recap-link {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  background: var(--chat-tint); color: var(--color-brand-900); padding: .75rem;
+  border-radius: .85rem; font-weight: 500; overflow-wrap: anywhere;
+}
+.fmg-chat .recap-link:hover { background: var(--color-brand-100); }
+.fmg-chat .chat-heading { container: chatheading / inline-size; }
+@container chatheading (max-width: 34rem) {
+  .fmg-chat .chat-recap-button span { display: none; }
+  .fmg-chat .chat-heading .chat-recap-button { padding-inline: .625rem; }
+}
+@media (max-width: 767px) {
+  .fmg-chat .recap-body :is(input,select,textarea).chat-field { font-size: 1rem !important; }
+}

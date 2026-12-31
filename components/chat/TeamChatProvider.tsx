@@ -7,12 +7,12 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 import { unreadChats, type Inbox } from "@/lib/chat";
 import type { TypingEvent } from "@/lib/chatTyping";
 
-export async function chatFetch<T>(path: string, body?: object): Promise<T> {
+export async function chatFetch<T>(path: string, body?: object, viewer?:string): Promise<T> {
   const { data } = await supabaseBrowser().auth.getSession();
   if (!data.session) throw new Error("Please sign in to use Chat.");
   const response = await fetch(path, {
     method: body ? "POST" : "GET", cache: "no-store",
-    headers: { Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json", ...(viewer && {"x-fmg-viewer":viewer}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const result = await response.json().catch(() => null);

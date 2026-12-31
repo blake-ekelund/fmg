@@ -2,6 +2,7 @@
 
 import { useDraft } from "./useDraft";
 import { useReadReceipts } from "./useReadReceipts";
+import SageRecap from "./SageRecap";
 import GroupSettings from "./GroupSettings";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, Hash, LockKeyhole, Send, Sparkles, X } from "lucide-react";
@@ -189,6 +190,8 @@ export default function RoomChat({ room, inbox, back,paused,thread,openThread }:
             : "Private · " + statusDetail(peer)}
         </p>
       </div>
+      <SageRecap viewer={inbox.me} source={{kind:"room",id:room.id,thread}} disabled={!loaded || !items.length}
+        label={thread?"Thread · "+title:title}/>
       {!thread && room.kind==="group" && <GroupSettings room={room} inbox={inbox} back={back}/>}
       {!thread && isBoard && <ProjectLink kind="board" target={room.id} compact />}
       {!thread && canProject && <button className={secondary+" shrink-0"} disabled={busy} title="Product project" aria-label="Product project" onClick={()=>setProject(true)}>

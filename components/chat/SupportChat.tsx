@@ -12,6 +12,7 @@ import { Avatar } from "./ui";
 import { useChatTools } from "./useChatTools";
 import { Attachments,useAttachments } from "./Attachments";
 import { ProductMessage } from "./ChatProducts";
+import SageRecap from "./SageRecap";
 import MessageActions from "./MessageActions";
 import type { ChatFile,Reaction } from "@/lib/chatFiles";
 import { Back, Body, errorText, field, primary, secondary } from "./ui";
@@ -150,6 +151,8 @@ export default function SupportChat({ ticket, back, reload,focus }: {
         <p className="text-xs text-ink-muted">{ticket.store === "ni" ? "Natural Inspirations" : "Sassy + Co"} · {supportStatus(ticket)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+      {inbox && <SageRecap viewer={inbox.me} source={{kind:"ticket",id:ticket.id}} label="Support ticket"
+        disabled={!loaded || closed || busy || failed}/>}
       <Link href={"/customer-service?open=" + ticket.id} className={secondary} title="Open the full customer service ticket">
         Full ticket <ExternalLink size={14} />
       </Link>
