@@ -5,7 +5,7 @@ const hints: Record<string, string> = {
   "/projects": "tasks launches campaigns work board timeline approvals deliverables dependencies",
   "/studio": "creative design Sage email social post AI images Higgsfield blog website approvals review",
   "/chat": "team messages boards online direct groups customer service support tickets",
-  "/brain": "Sage company brands voice strategy skills examples",
+  "/brain": "Sage company brands voice strategy skills examples integrations connections service status",
   "/marketing/ai-images": "Higgsfield generate photography studio pictures",
   "/marketing/assets": "pictures photos media assets",
   "/products": "SKU listings MarketTime Faire copy details",

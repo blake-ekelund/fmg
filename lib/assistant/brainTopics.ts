@@ -7,11 +7,13 @@ import { socialGuide } from "@/lib/studio/socialSkill";
 import { artworkGuide } from "./artworkSkills";
 import { niBrandGuide } from "./niBrandGuide";
 import { sassyBrandGuide } from "./sassyBrandGuide";
+import { services, type ServiceKey } from "./integrationCatalog";
 
 // A built-in guide is the fallback until the owner approves an edited version.
 export type Topic = {
   id: string;
-  section: "Company" | "Brands" | "Strategy" | "Skills" | "Knowledge & Examples";
+  section: "Company" | "Brands" | "Strategy" | "Skills" | "Knowledge & Examples" | "Integrations";
+  integration?: ServiceKey;
   title: string;
   question: string;
   starter: string;
@@ -139,6 +141,12 @@ The everyday moment and precise scent detail make it easy to imagine using the w
 
 A specific person makes the gift easy to imagine. Lead with the product name and use Agave Pear as a fragrance detail where appropriate.`,
   },
+  ...services.map((service): Topic => ({
+    id: "integration-" + service.key, section: "Integrations", integration: service.key,
+    title: service.name, starter: "",
+    question: "What should Sage check when helping with " + service.name + "?",
+    builtIn: "## How FMG uses it\n" + service.summary + "\n\n## What Sage should check\n" + service.check,
+  })),
 ];
 
 export type BrainRow = {

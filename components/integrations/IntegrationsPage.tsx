@@ -12,6 +12,7 @@ import clsx from "clsx";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { useIsMobile } from "@/lib/useIsMobile";
 import PageMeta from "@/components/PageMeta";
+import Link from "next/link";
 
 import InventoryUploadModal from "@/components/inventory/current/InventoryUploadModal";
 import SalesUploadModal from "@/components/inventory/current/SalesUploadModal";
@@ -120,6 +121,7 @@ export default function IntegrationsPage() {
         description="The systems that feed data into the portal, and when they last did."
       />
 
+      <Link className="inline-flex min-h-11 items-center text-base font-semibold text-brand-700 hover:underline" href="/brain?section=integrations">See all integrations in Brain →</Link>
       {/* Page actions */}
       <div className={clsx("flex flex-wrap items-start justify-end gap-3", isMobile && "hidden")}>
 
@@ -167,6 +169,7 @@ export default function IntegrationsPage() {
       </div>
 
       {/* Fishbowl integration */}
+      <div id="fishbowl" className="scroll-mt-24">
       {status ? (
         <FishbowlCard
           status={status}
@@ -182,8 +185,9 @@ export default function IntegrationsPage() {
         <ListSkeleton card rows={3} avatar={false} />
       )}
 
+      </div>
       {/* Slack assistant */}
-      <SlackCard />
+      <div id="slack" className="scroll-mt-24"><SlackCard /></div>
 
       <InventoryUploadModal open={showInventoryModal} onClose={() => setShowInventoryModal(false)} />
       <SalesUploadModal open={showSalesModal} onClose={() => setShowSalesModal(false)} />

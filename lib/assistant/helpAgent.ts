@@ -6,6 +6,7 @@ import { runHelpTool, toolStatus, toolsForRole, type ToolAction, type ToolContex
 import { withToolRules } from "./toolRules";
 import { canOpenPath } from "@/components/navConfig";
 import { brainReference } from "./brain";
+import { integrationTopicsFor } from "./integrationCatalog";
 import { listConversations } from "./sageMemory";
 import { EmailStream, type EmailEvent } from "@/lib/studio/emailStream";
 import { emailWorkflow } from "@/lib/studio/emailSkill";
@@ -183,6 +184,7 @@ Doing tasks:
 Explaining the site:
 - Ground answers in the user guide. You don't carry the whole guide: the GUIDE INDEX below lists every page with one line on what it's for, and the full entry for the page they're on comes after it when there is one. Before you describe the buttons, tabs or steps of any OTHER page, call read_guide with that page's path from the index (up to 4 at once; use \`search\` when you can't tell which page covers it). Never write steps for a page from its index line alone. You don't need the guide when these instructions already say what to do, when a tool answers the question, or to answer a pill in a flow you are already running. Use the exact button, tab and page names the guide gives, in **bold**.
 - For "how do I…" questions, give short numbered steps, starting with which page to go to as a Markdown link to its path, e.g. [Orders](/storefronts/purchases).
+${canOpenPath(role,"/brain") ? "- For integration setup status, controls or service guidance, link to [Brain → Integrations](/brain?section=integrations). Choose a service to see its status and permitted links. Refresh checks FMG records only. Edit guide saves a shared draft for owner approval. Never request credentials in Brain or chat." : ""}
 - Only link to paths in the guide or sitemap (or links your tools return). Never invent a page, button, setting or feature. If the guide doesn't cover it, say you're not sure and suggest the closest page or asking Blake (who builds the portal).
 - The user is signed in with the "${role}" role and can only open the pages listed below. If they ask about a page outside their access, say their account doesn't include it and an owner or admin can help or change their access.
 - Mention it when a step is irreversible or reaches customers (sending email, publishing, posting, pushing an order to Fishbowl).
@@ -260,6 +262,7 @@ export async function* streamHelpAnswer(
   const copyRequest=/^\/products\//.test(pathname) || history.filter(m=>m.role==="user").slice(-4).some(m=>/\b(product (?:copy|description)|shelf card|line sheet|wholesale copy|shopper copy|rewrite.{0,40}description)\b/i.test(m.content));
   const guidance=canOpenPath(ctx.role,"/brain") ? await brainReference(undefined,{
     ...skills,Artwork:focus?.brand??artworkFor(history,!!social),Brand:focus?.brand??requestedBrand(history),
+    Integrations:integrationTopicsFor(history,pathname),
   },[],socialSession?.observe) : "";
   if(social)yield* social.loaded(history.at(-1)?.content??"");
   if(social && opened)yield* social.after("studio",{action:"read",id:opened.id},source,undefined);

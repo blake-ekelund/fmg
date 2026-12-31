@@ -49,7 +49,7 @@ export async function PUT(request: Request) {
   const limit=skill?skillLimit:1800;
   if (!Number.isSafeInteger(revision) || revision < 0 || typeof content !== "string" ||
       !content.trim() || content.length > limit || content.includes("\0")) return fail("Use 1 to "+limit.toLocaleString("en-US")+" characters.", 400);
-  if(skill && action==="draft" && (!content.startsWith("## ") || skillParts(content).some(p=>!p.body)))
+  if((skill || topic.integration) && action==="draft" && (!content.startsWith("## ") || skillParts(content).some(p=>!p.body)))
     return fail("Check each section has instructions. If you opened an older editor, reload Brain first.",400);
   if(topic.master && action!=="pause"){
     const problem=guideProblem(skillParts(content),topic.builtIn!);

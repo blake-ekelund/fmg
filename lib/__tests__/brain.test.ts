@@ -209,6 +209,7 @@ describe("parallel navigation", () => {
     expect(appDirectory(getNavForRole("operations"), "", "Higgsfield")).toEqual([]);
     expect(appDirectory(getNavForRole("marketing"), "Marketing", "higgsfield AI")[0].items[0].href).toBe("/marketing/ai-images");
     expect(appDirectory(getNavForRole("owner"), "", "reports")).toEqual([]);
+    expect(appDirectory(getNavForRole("marketing"), "", "integrations")[0].items[0].href).toBe("/brain");
   });
 });
 
@@ -296,6 +297,34 @@ describe("shared draft lifecycle", () => {
     expect((await save("draft","## Title\n"+"x".repeat(skillLimit),4)).status).toBe(400);
     expect((await save("draft","## Title",4)).status).toBe(400);
     expect((await save("draft","a stale brand notes editor",4)).status).toBe(400);
+  });
+  it("uses only the relevant integration guide and keeps approvals independent from connection settings",async()=>{
+    const topic="integration-faire";
+    const formats={Email:false,Blog:false,Social:false,Integrations:[topic]};
+    const text="## What Sage should check\nMatch deposits to the retailer invoice.";
+    const save=(action:string,revision:number,content=text)=>PUT(new Request(url,{method:"PUT",body:JSON.stringify({topic,action,revision,content})}));
+    const read=()=>referenceText(row?[row]:[],undefined,formats);
+    const original=read();
+    expect(original).toContain("Match the Faire order");
+    expect(original).not.toContain("Match the seller SKU");
+    expect((await save("draft",0,"plain text")).status).toBe(400);
+    expect((await save("draft",0,text.repeat(40))).status).toBe(400);
+    auth.mockResolvedValueOnce({access:"marketing",id:"staff"});
+    expect((await save("draft",0)).status).toBe(200);
+    expect(read()).toBe(original);
+    auth.mockResolvedValueOnce({access:"admin",id:"admin"});
+    expect((await save("approve",1)).status).toBe(403);
+    expect((await save("approve",1)).status).toBe(200);
+    expect(read()).toContain("Match deposits");
+    expect(read()).not.toContain("Match the Faire order");
+    expect(referenceText([row!])).not.toContain("Match deposits");
+    expect(referenceText([row!],undefined,{...formats,Integrations:[]})).not.toContain("Match deposits");
+    expect(referenceText([row!],{},formats)).not.toContain("Match deposits");
+    expect(referenceText([row!],undefined,formats,["ni-copy-shopper"])).not.toContain("Match deposits");
+    expect((await save("draft",2,text+" Verify dates.")).status).toBe(200);
+    expect(read()).not.toContain("Verify dates");
+    expect((await save("pause",3,text+" Verify dates.")).status).toBe(200);
+    expect(read()).toBe(original);
   });
   it("starts with reviewable, inactive topics and never trusts client approval fields", async () => {
     const result = await (await GET(new Request(url))).json();

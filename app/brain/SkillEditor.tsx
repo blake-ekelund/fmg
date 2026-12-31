@@ -55,7 +55,8 @@ type Props={
 
 export default function SkillEditor({page,pages,choose,canApprove,editing,setEditing,busy,versions,history,save,error,message,interview,link}:Props){
   const row=page.current;
-  const noun=page.master?"guide":"skill";
+  const noun=page.master || page.integration?"guide":"skill";
+  const limit=page.integration?1800:skillLimit;
   const children=pages.filter(p=>p.inherits===page.id);
   const parent=pages.find(p=>p.id===page.inherits);
   const examples=pages.find(p=>p.id===page.id+"-example");
@@ -64,8 +65,8 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
   const current=documentFor(row?.content);
   const live=(row?.approved || page.builtIn) ? documentFor(row?.approved) : "";
   useEffect(()=>{
-    if(window.matchMedia("(max-width: 1023px)").matches)heading.current?.scrollIntoView({block:"start"});
-  },[page.id]);
+    if(!page.integration && window.matchMedia("(max-width: 1023px)").matches)heading.current?.scrollIntoView({block:"start"});
+  },[page.id,page.integration]);
   const [parts,setParts]=useState<SkillPart[]>(()=>skillParts(current));
   const [confirm,setConfirm]=useState<"approve"|"pause"|null>(null);
   const [expanded,expand]=useState<number[]>([0]);
@@ -74,7 +75,7 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
   const fields=useRef<(HTMLTextAreaElement|null)[]>([]);
   const draft=skillText(parts);
   const problem=page.master?guideProblem(parts,defaults):"";
-  const ready=!problem && draft!==skillText(skillParts(current)) && draft.length<=skillLimit && parts.every(p=>p.body.trim());
+  const ready=!problem && draft!==skillText(skillParts(current)) && draft.length<=limit && parts.every(p=>p.body.trim());
   const active=!!row?.approved && row.approved===row.content;
   const pending=!!row && !active && row.action!=="pause";
   const status=active?"Sage uses this version":pending?"Draft awaiting approval":page.builtIn?"Sage uses the original "+noun:"Awaiting approval";
@@ -110,14 +111,14 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
   const controls=<div className="flex flex-wrap items-center gap-3">
     <button className={primary} disabled={busy || !ready} onClick={()=>submit("draft")}><Check size={20}/>{busy?"Saving…":"Save draft"}</button>
     <button className={secondary} disabled={busy} onClick={()=>{setParts(skillParts(current));setEditing(false);finish();}}>Cancel</button>
-    <span className="text-[length:max(16px,1rem)] text-ink-secondary">{draft.length.toLocaleString("en-US")} / 12,000 characters</span>
+    <span className="text-[length:max(16px,1rem)] text-ink-secondary">{draft.length.toLocaleString("en-US")} / {limit.toLocaleString("en-US")} characters</span>
   </div>;
 
   return <article aria-label={page.title} className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6">
     <div ref={heading} id="skill-editor" className="scroll-mt-24">
-      {!editing && <button className={secondary+" mb-3 lg:hidden"} onClick={()=>document.getElementById("brain-topics")?.scrollIntoView({block:"start"})}>{page.master?"All brands":"All skills"}</button>}
+      {!editing && !page.integration && <button className={secondary+" mb-3 lg:hidden"} onClick={()=>document.getElementById("brain-topics")?.scrollIntoView({block:"start"})}>{page.master?"All brands":"All skills"}</button>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[length:max(24px,1.5rem)] font-semibold leading-tight text-brand-900">{page.title}{page.master?" · Master brand guide":""}</h2>
+        <h2 className="text-[length:max(24px,1.5rem)] font-semibold leading-tight text-brand-900">{page.integration?"Sage’s guidance":page.title}{page.master?" · Master brand guide":""}</h2>
         {!editing && <button className={primary} disabled={busy} onClick={()=>start()}><Pencil size={19}/> Edit {noun}</button>}
       </div>
       <p className="mt-3 text-[length:max(16px,1rem)] font-semibold text-brand-800">{editing?"Editing a draft":status}{row?" · Version "+row.revision:""}</p>
@@ -155,11 +156,12 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
           onChange={e=>setParts(old=>old.map((p,n)=>n===i?{...p,body:e.target.value}:p))} disabled={busy}
           className="mt-2 block min-h-32 w-full resize-y rounded-xl border border-brand-300 bg-surface p-4 text-[length:max(18px,1.125rem)] font-normal leading-[1.65] text-ink [field-sizing:content] focus:outline-2 focus:outline-brand-600"/>
       </label>)}
-      {!parts.some(p=>p.title==="Brand notes") && <button className={secondary} disabled={busy}
+      {!page.integration && !parts.some(p=>p.title==="Brand notes") && <button className={secondary} disabled={busy}
         onClick={()=>{setParts([...parts,{title:"Brand notes",body:""}]);setFocus(parts.length);}}><Plus size={18}/> Add brand notes</button>}
       {parts.some(p=>!p.body.trim()) && <p className="text-[length:max(16px,1rem)] text-critical">Give each section instructions or remove the empty notes.</p>}
       {parts.some(p=>p.title==="Brand notes") && <button className={secondary} disabled={busy} onClick={()=>{setParts(parts.filter(p=>p.title!=="Brand notes"));setFocus(null);}}>Remove brand notes</button>}
-      {draft.length>skillLimit && <p role="alert" className="text-[length:max(16px,1rem)] text-critical">Shorten the draft by {draft.length-skillLimit} characters.</p>}
+      {page.integration && <p className="text-base text-ink-secondary">Shared with the team. Leave out passwords, keys and private account details.</p>}
+      {draft.length>limit && <p role="alert" className="text-[length:max(16px,1rem)] text-critical">Shorten the draft by {draft.length-limit} characters.</p>}
       {parts.length>1 && controls}
     </div> : <>
       <div className="mt-4 flex flex-wrap gap-2">
@@ -170,7 +172,7 @@ export default function SkillEditor({page,pages,choose,canApprove,editing,setEdi
           {expanded.length===skillParts(current).length?"Close all sections":"Read all sections"}</button>}
       </div>
       {confirm && <div role="group" aria-label="Confirm change" className="mt-4 space-y-3 rounded-xl border border-brand-200 bg-brand-50 p-4">
-        <p className="text-[length:max(18px,1.125rem)] text-ink">{confirm==="approve"?(page.master?"Use this guide for all six skills and the one-page brief?":"Use these instructions for future work in Sage?"):fallback} Existing designs will stay as they are.</p>
+        <p className="text-[length:max(18px,1.125rem)] text-ink">{confirm==="approve"?(page.master?"Use this guide for all six skills and the one-page brief?":"Use these instructions for future work in Sage?"):fallback} {page.integration?"Connection settings will stay the same.":"Existing designs will stay as they are."}</p>
         <div className="flex flex-wrap gap-2">
           <button className={primary} disabled={busy} onClick={()=>submit(confirm)}>{confirm==="approve"?"Confirm approval":"Confirm change"}</button>
           <button className={secondary} disabled={busy} onClick={()=>setConfirm(null)}>Cancel</button>
