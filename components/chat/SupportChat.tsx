@@ -1,0 +1,160 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCheck, ExternalLink, LockKeyhole, Send, StickyNote } from "lucide-react";
+import { onSupportPing } from "@/lib/supportRealtime";
+import { ticketName, timeOf, type Ticket } from "@/lib/chat";
+import { chatFetch } from "./TeamChatProvider";
+import { Back, Body, errorText, field, primary, secondary } from "./ui";
+
+type Entry = {
+  id: string; created_at: string; author_name?: string; content: string;
+  role: "note" | "agent" | "assistant" | "system" | "user";
+  attachments?: { url: string | null; name?: string }[];
+};
+type Thread = { conversation: {status: string}; messages: Entry[] };
+
+export function useTickets() {
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const version = useRef(0);
+  const reload = useCallback(async () => {
+    if (document.hidden) return;
+    const n = ++version.current;
+    try {
+      const next = await chatFetch<{ tickets: Ticket[] }>("/api/chat?tickets=1");
+      if (n === version.current) { setTickets(next.tickets); setFailed(false); }
+    } catch { if (n === version.current) setFailed(true); }
+  }, []);
+
+  useEffect(() => {
+    const tick = () => { void reload(); };
+    tick();
+    const off = onSupportPing(tick);
+    const timer = setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [reload]);
+  return { tickets, failed, reload };
+}
+
+export function supportStatus(ticket: Ticket) {
+  return ticket.status === "needs_human" ? "Waiting" : ticket.status === "human" ? "In progress" : "With AI";
+}
+
+// Existing ticket and notes are the shared chat. Never copy customer content
+// into boards or team rooms. Internal and customer text live in separate fields.
+export default function SupportChat({ ticket, back, reload }: {
+  ticket: Ticket; back: () => void; reload: () => Promise<void>;
+}) {
+  const url = "/api/support/conversations/" + ticket.id;
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const [mode, setMode] = useState<"note" | "reply">("note");
+  const [drafts, setDrafts] = useState({ note: "", reply: "" });
+  const [confirm, setConfirm] = useState<"reply" | "close" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const feed = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const version = useRef(0);
+  const draft = drafts[mode];
+  const note = mode === "note";
+
+  const load = useCallback(async () => {
+    if (document.hidden) return;
+    const n = ++version.current;
+    try {
+      const data = await chatFetch<Thread>(url + "?teamView=1");
+      if (n !== version.current) return;
+      if (data.conversation.status === "closed") { setClosed(true); void reload(); return; }
+      setEntries(data.messages); setLoaded(true); setFailed(false);
+    } catch { if (n === version.current) setFailed(true); }
+  }, [url, reload]);
+  useEffect(() => {
+    const tick = () => { void load(); };
+    tick();
+    const off = onSupportPing(ping => { if (!ping.conversationId || ping.conversationId === ticket.id) tick(); });
+    const timer = setInterval(tick, 10000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { off(); clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [load, ticket.id]);
+  useEffect(() => {
+    if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [entries]);
+
+  async function submit(action: "note" | "reply" | "close") {
+    if (busy || closed || (action !== "note" && action !== confirm)) return;
+    setBusy(true); setError("");
+    try {
+      await chatFetch(url, action === "close" ? { teamView: true, action: "status", status: "closed" }
+        : { teamView: true, action, text: drafts[action].trim() });
+      setConfirm(null);
+      if (action === "close") { setClosed(true); await reload(); back(); return; }
+      setDrafts(d => ({ ...d, [action]: "" })); setMode("note"); follow.current = true;
+      await Promise.all([load(), reload()]);
+    } catch (e) { setError(errorText(e)); void reload(); }
+    finally { setBusy(false); }
+  }
+
+  return <>
+    <header className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+      <Back onClick={back} />
+      <div className="min-w-0 flex-[1_1_13rem]">
+        <h2 className="truncate font-semibold">{ticketName(ticket)}</h2>
+        <p className="text-xs text-ink-muted">{ticket.store === "ni" ? "Natural Inspirations" : "Sassy + Co"} · {supportStatus(ticket)}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+      <Link href={"/customer-service?open=" + ticket.id} className={secondary} title="Open the full customer service ticket">
+        Full ticket <ExternalLink size={14} />
+      </Link>
+      <button disabled={busy || !loaded || closed} className={secondary} onClick={() => setConfirm("close")}>
+        <CheckCheck size={16} /> Close ticket
+      </button>
+      </div>
+    </header>
+    <div ref={feed} onScroll={e => { const el=e.currentTarget; follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<70; }}
+      className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" role="log" aria-label="Ticket messages">
+      {!loaded && !failed && <p>Loading ticket…</p>}
+      {entries.map(m => <div key={m.id} className={m.role === "note" ? "rounded-xl bg-accent-50 p-3" : "px-3 py-1"}>
+        <div className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-brand-800">
+          {m.role === "note" && <><LockKeyhole size={14}/> Team only · </>}
+          {m.role === "user" ? ticket.name || "Customer" : m.role === "assistant" ? "Store assistant" :
+            m.role === "system" ? "Ticket update" : m.author_name || "Team member"}
+          <span className="text-xs font-normal text-ink-muted">{timeOf(m.created_at)}</span>
+        </div>
+        <Body text={m.content || ""} />
+        {m.attachments?.map((a,i) => a.url?.startsWith("https://") && <a key={i} href={a.url} target="_blank" rel="noreferrer"
+          className="block break-words text-sm text-brand-600 underline">{a.name || "View photo"}</a>)}
+      </div>)}
+    </div>
+    <div className="shrink-0 space-y-2 border-t border-line p-3">
+      {failed && <button className={secondary} onClick={() => void load()}>Ticket unavailable · Retry</button>}
+      {error && <p className="text-sm text-critical" role="alert">{error}</p>}
+      {closed ? <p>Ticket closed.</p> : confirm ? <div className="space-y-2">
+        <p className="text-sm font-semibold">{confirm === "close" ? "Close this ticket for the whole team?" : "Send this reply to the customer and take the conversation?"}</p>
+        {confirm === "reply" && <div className="max-h-28 overflow-y-auto"><Body text={drafts.reply} /></div>}
+        <div className="flex flex-wrap gap-2">
+          <button className={primary} disabled={busy} onClick={() => submit(confirm)}>{confirm === "close" ? "Confirm close" : "Send to customer"}</button>
+          <button className={secondary} disabled={busy} onClick={() => setConfirm(null)}>Cancel</button>
+        </div>
+      </div> : <>
+        <div className="flex flex-wrap gap-1">
+          <button disabled={busy} aria-pressed={note} className={note ? primary : secondary} onClick={() => setMode("note")}><StickyNote size={15} /> Team note</button>
+          <button disabled={busy} aria-pressed={!note} className={!note ? primary : secondary} onClick={() => setMode("reply")}>Customer reply</button>
+        </div>
+        <textarea className={field + (note ? " bg-accent-50" : "")} rows={2} maxLength={4000} value={draft} disabled={busy || !loaded}
+          aria-label={note ? "Private team note" : "Reply to customer"} placeholder={note ? "Only FMG staff will see this note" : "Write a customer-facing reply"}
+          onChange={e => setDrafts({ ...drafts, [mode]: e.target.value })} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-ink-muted">{note ? "Internal · Only the team sees notes" : "Customer-facing · Review before sending"}</span>
+          <button className={primary} disabled={busy || !draft.trim() || !loaded || failed}
+            onClick={() => note ? submit("note") : setConfirm("reply")}><Send size={14} />{note ? "Add team note" : "Review reply"}</button>
+        </div>
+      </>}
+    </div>
+  </>;
+}

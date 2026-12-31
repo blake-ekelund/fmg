@@ -12,6 +12,7 @@ import clsx from "clsx";
 import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { getNavForRole, isNavItemActive, type NavSection } from "./navConfig";
 import Logo from "./ui/Logo";
+import { ChatBadge } from "./chat/TeamChatProvider";
 import { useUser } from "./UserContext";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { PEOPLE, canSwitchDashboards, homePerson, type DashboardPerson } from "@/lib/dashboardPeople";
@@ -275,10 +276,11 @@ export default function Sidebar({
                       aria-label={collapsed ? item.label : undefined}
                       title={collapsed ? item.label : undefined}
                       aria-current={active ? "page" : undefined}
-                      className={clsx(ROW, collapsed && "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}
+                      className={clsx(ROW, "relative", collapsed && "justify-center px-0", active ? ROW_ACTIVE : ROW_IDLE)}
                     >
                       <Icon size={18} className="shrink-0" strokeWidth={active ? 2.1 : 1.75} />
                       {!collapsed && <span className="truncate">{item.label}</span>}
+                      {item.href === "/chat" && <ChatBadge compact={collapsed} />}
                     </Link>
                   );
                 })}

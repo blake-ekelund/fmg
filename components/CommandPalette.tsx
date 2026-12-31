@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Brain,
   LayoutGrid,
+  MessagesSquare,
   Boxes,
   TrendingUp,
   KanbanSquare,
@@ -63,6 +64,7 @@ const PAGE_RESULTS: SearchResult[] = [
   { id: "p-tasks", category: "pages", title: "Task List", subtitle: "Manage workspace tasks", href: "/task-list", icon: KanbanSquare },
   { id: "p-brain", category: "pages", title: "Brain", subtitle: "Sage, brands, strategy and skills", href: "/brain", icon: Brain },
   { id: "p-apps", category: "pages", title: "Apps", subtitle: "Find an FMG tool", href: "/apps", icon: LayoutGrid },
+  { id: "p-chat", category: "pages", title: "Chat", subtitle: "Messages, groups, boards and support tickets", href: "/chat", icon: MessagesSquare },
 ];
 
 /* ─── Component ─── */

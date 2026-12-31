@@ -6,6 +6,22 @@ import type { GuideEntry } from "../types";
  */
 export const coreGuide: GuideEntry[] = [
   {
+    path: "/chat",
+    title: "Chat",
+    section: "",
+    summary: "See who is online, message teammates privately, create groups or boards, and collaborate on open support tickets.",
+    body: `
+## Direct messages and groups
+Choose a teammate under **Direct messages** to message them, even when offline. Online means a visible staff portal tab checked in during the last 85 seconds. **New group** creates a private conversation with you and at least two selected teammates. Membership is fixed. The Chat badge counts unread internal messages. Press Shift + Enter for a new line on desktop.
+
+## Message boards and Sage
+Choose **New board** to create a discussion visible to everyone on the FMG team. Choose the reply arrow to quote a message. **Ask Sage** (or start with @Sage) prepares a private preview using that board’s last 15 messages, the selected message and approved Brain guidance. **Post as Sage** shares that response under Sage’s name with credit to the requester. Previews expire after 15 minutes. Sage does not join private conversations or support tickets through this feature.
+
+## Support
+Every open ticket from either store appears under **Support**, even after someone takes it. This is the same conversation as Customer Service. **Team note** stays internal. **Customer reply** has a separate draft. Review it, then choose **Send to customer** to reply as yourself and take the ticket. **Close ticket** removes it from Chat for everyone after confirmation. Find resolved tickets in **Inbox**. Reopening a ticket brings it back here.
+`,
+  },
+  {
     path: "/brain",
     title: "Brain",
     section: "",

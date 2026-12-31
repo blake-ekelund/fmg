@@ -11,6 +11,7 @@ import HelpAssistant from "@/components/HelpAssistant";
 import FragranceTheme from "@/components/FragranceTheme";
 import PageMain from "@/components/PageMain";
 import { WorkspaceNav } from "@/components/WorkspaceNav";
+import { TeamChatProvider } from "@/components/chat/TeamChatProvider";
 import { PageMetaProvider } from "@/components/PageMeta";
 import { useUser } from "@/components/UserContext";
 import { securityCall, securityStep, type PasswordStanding } from "@/components/auth/SecurityForms";
@@ -130,6 +131,7 @@ export default function LayoutShell({
 
   return (
     <PageMetaProvider>
+    <TeamChatProvider actor={!viewingAs && canOpenPath(profile.access, "/chat") ? profile.id : null}>
     <div className="min-h-screen">
       {/* Soft tinted backdrop the glass chrome and cards sit on */}
       <div className="app-backdrop" aria-hidden="true" />
@@ -181,6 +183,7 @@ export default function LayoutShell({
       <HelpAssistant />
       <Toaster />
     </div>
+    </TeamChatProvider>
     </PageMetaProvider>
   );
 }

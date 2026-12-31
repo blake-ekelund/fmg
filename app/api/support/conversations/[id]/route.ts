@@ -25,6 +25,7 @@ export const runtime = "nodejs";
 const MAX_REPLY = 4000;
 
 type PostBody = {
+  teamView?: boolean;
   action?: "reply" | "note" | "status" | "claim" | "check_resolved" | "typing";
   text?: string;
   /** For action "typing": true while the rep is typing a reply, false to clear. */
@@ -131,7 +132,8 @@ export async function GET(
 
   // Opening the thread is what "read" means here — there's no separate
   // acknowledge step, and an agent who opened it has seen it.
-  if (conversation.agent_unread) {
+  // Opening the team discussion must not acknowledge a customer for the assigned agent.
+  if (conversation.agent_unread && new URL(request.url).searchParams.get("teamView") !== "1") {
     await supabaseServer
       .from("support_conversations")
       .update({ agent_unread: false })
@@ -210,6 +212,10 @@ export async function POST(
     .maybeSingle();
   if (!conversation) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  if (body.teamView && conversation.status === "closed") {
+    return NextResponse.json({ error: "This ticket was already closed." }, { status: 409 });
   }
 
   if (action === "typing") {

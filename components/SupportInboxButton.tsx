@@ -151,7 +151,7 @@ export default function SupportInboxButton() {
   // What "closing" the notice remembers: the newest waiting ticket, so a new
   // customer brings it back; with nobody waiting, just that it was closed.
   const noticeKey = needsHuman > 0 ? (latest?.id ?? "waiting") : "helping";
-  const showNotice = outstanding > 0 && !active && dismissed !== noticeKey;
+  const showNotice = outstanding > 0 && !active && pathname !== "/chat" && dismissed !== noticeKey;
 
   function dismiss() {
     setDismissed(noticeKey);

@@ -22,6 +22,7 @@ import {
   type NavItem,
 } from "./navConfig";
 import Logo from "./ui/Logo";
+import { ChatBadge } from "./chat/TeamChatProvider";
 import { useUser } from "./UserContext";
 import { useBrand } from "./BrandContext";
 import type { BrandFilter } from "@/types/brand";
@@ -141,6 +142,7 @@ export default function MobileNav({ payments }: { payments: boolean }) {
         )}
         <Icon size={18} strokeWidth={active ? 2.2 : 1.6} className="shrink-0" />
         <span className="truncate">{item.label}</span>
+        {item.href === "/chat" && <ChatBadge />}
         {sectionLabel && (
           <span className="ml-auto shrink-0 pl-2 text-[11px] font-normal text-white/35">
             {sectionLabel}

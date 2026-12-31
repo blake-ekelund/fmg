@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Brain,
   LayoutGrid,
+  MessagesSquare,
   TrendingUp,
   Boxes,
   ShoppingCart,
@@ -103,6 +104,12 @@ export const navSections: readonly NavSection[] = [
         label: "Apps",
         href: "/apps",
         icon: LayoutGrid,
+        roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Chat",
+        href: "/chat",
+        icon: MessagesSquare,
         roles: WORKSPACE_ROLES,
       },
       // Key Dates (/key-dates) is NOT in the sidebar: Blake took it out on
