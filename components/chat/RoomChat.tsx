@@ -8,6 +8,7 @@ import { useUser } from "@/components/UserContext";
 import { canGenerate } from "@/lib/images/higgsfield";
 import { projectCommand,suggestsProject } from "@/lib/chatProject";
 import ProductProject from "./ProductProject";
+import ProjectLink from "@/components/projects/ProjectLink";
 import { useCatalog } from "./ChatProducts";
 import { command } from "@/lib/chatActions";
 import { ProductMessage } from "./ChatProducts";
@@ -185,8 +186,9 @@ export default function RoomChat({ room, inbox, back, draft, changeDraft,thread,
             : "Private · " + statusDetail(peer)}
         </p>
       </div>
-      {canProject && <button className={secondary+" shrink-0"} disabled={busy} onClick={()=>setProject(true)}>
-        <Sparkles size={15}/> Sage project</button>}
+      {isBoard && <ProjectLink kind="board" target={room.id} compact />}
+      {canProject && <button className={secondary+" shrink-0"} disabled={busy} title="Product project" aria-label="Product project" onClick={()=>setProject(true)}>
+        <Sparkles size={15}/><span className="hidden lg:inline">Product brief</span></button>}
     </header>
     {canProject && project && <ProductProject inbox={inbox} room={room.id}
       instruction={instruction} context={reply?.body || (thread?items[0]?.body:"") || ""} close={()=>setProject(false)}/>}

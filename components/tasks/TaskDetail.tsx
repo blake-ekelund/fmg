@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import ProjectLink from "@/components/projects/ProjectLink";
 import {
   Send,
   AlertCircle,
@@ -147,6 +148,7 @@ export function TaskDetail({
         <div className="glass-card min-w-0 overflow-hidden">
           <div className="border-b border-brand-900/8 px-5 py-5 md:px-8 md:py-6">
             <EditableTaskTitle key={task.id} value={task.name} done={done} onSave={(name) => onPatch({ name })} />
+            <div className="mt-3"><ProjectLink kind="task" target={task.id} /></div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {done ? (
                 <button

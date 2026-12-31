@@ -720,6 +720,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               if (dup >= 0) actions.splice(dup, 1);
               actions.push({ label: ev.label, href: ev.href });
               if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
+              if (path.startsWith("/projects/") || path.startsWith("/task-list")) window.dispatchEvent(new Event("fmg:projects"));
               if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
               if (path.startsWith("/studio/")) {
                 window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));

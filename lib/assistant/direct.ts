@@ -25,12 +25,14 @@ export type DirectReview={
   state?:"saved"|"cancelled"|"failed"; result?:string;
 };
 const reads=new Set([
+  "get_projects",
   "find_images","get_product_copy","get_inventory","sales_summary","customer_lookup","list_sales_reps",
   "query_data","export_report","find_reports","read_guide","get_sales_order","site_inventory",
   "get_key_dates","get_marketing_plan","marketing_plan_context","inventory_journal","purchasing_plan",
   "recipe_lookup","discount_product_options","new_product_template","product_details_sheet","preview_import_file",
 ]);
 const changes=new Map([
+  ["manage_project","Save shared project change"],
   ["create_task","Create shared task"],["update_task","Update shared task"],
   ["studio","Save shared Studio draft"],["create_social_post","Create social draft"],
   ["create_blog_post","Create blog draft"],["create_email_sequence","Create email drafts"],

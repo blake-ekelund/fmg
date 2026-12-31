@@ -7,6 +7,7 @@ import { useStudioConfirm } from "./StudioConfirm";
 import { ArrowLeft, ArrowRight, Check, History, Redo2, Sparkles, Undo2 } from "lucide-react";
 import { openHelpAssistant } from "@/components/HelpAssistant";
 import { isNi, niWarnings } from "@/lib/studio/ni";
+import ProjectLink from "@/components/projects/ProjectLink";
 import { isSassy, sassyWarnings } from "@/lib/studio/sassy";
 import PageMeta from "@/components/PageMeta";
 import HiggsfieldStudio from "@/components/image-library/HiggsfieldStudio";
@@ -174,6 +175,7 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
       }}><ArrowLeft size={18}/></Link>
       <input aria-label="Design name" placeholder="Name your design" value={design.name} maxLength={120} disabled={locked} onChange={e => edit({name:e.target.value})}/>
       <span className={s.status} data-stage={stage}>{stages[stage]}</span>
+      {current && <ProjectLink kind="design" target={current.id} />}
       <small aria-live="polite">{busy ? "Working…" : dirty ? "Unsaved" : current ? "Saved · v" + current.revision : "New"}</small>
       {!frozen && <>
         <button className={s.icon} aria-label="Undo" disabled={locked || !past.length} onClick={() => {

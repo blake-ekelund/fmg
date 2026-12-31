@@ -10,6 +10,7 @@ export type Destination={type:"room";id:string;focus?:number}|{type:"ticket";id:
 
 export function destination(s:URLSearchParams):Destination|null {
   const room=s.get("room"),ticket=s.get("ticket"),id=s.get("message");
+  if(uuid(room) && !ticket && id===null)return {type:"room",id:room};
   if(uuid(room) && !ticket && messageId(Number(id)))return {type:"room",id:room,focus:Number(id)};
   if(uuid(ticket) && !room && uuid(id))return {type:"ticket",id:ticket,focus:id};
   return null;

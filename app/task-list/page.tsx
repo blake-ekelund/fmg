@@ -124,7 +124,15 @@ export default function TaskListPage() {
   }, []);
 
   useEffect(() => {
-    loadTasks();
+    const refresh = () => { void loadTasks(); };
+    const first = window.setTimeout(refresh, 0);
+    window.addEventListener("fmg:projects", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(first);
+      window.removeEventListener("fmg:projects", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, [loadTasks]);
 
   /* ─── Filtering ─── */
@@ -308,6 +316,7 @@ export default function TaskListPage() {
       <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
         {/* Filter bar + actions (single row): every control is the same glass and height */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <Link className="glass-btn" href="/projects">Projects</Link>
           {/* Search */}
           <div className="relative flex-1 min-w-[180px] max-w-[300px]">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />

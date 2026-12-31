@@ -329,6 +329,28 @@ Click **Done** once the work has started. **Undo** appears on the row afterwards
 
   /* ───────────────────────────── Task List ───────────────────────────── */
   {
+    path: "/projects",
+    title: "Projects",
+    section: "",
+    summary: "Coordinate shared projects, Task List work, Chat boards and Studio reviews.",
+    body: `
+## Start a project
+Choose **New project**. Add a brief, owner, due date, brand and optional team Chat board. Staff with Task List access can see and edit shared projects. Keep private details in a direct message.
+
+Use a blank project for existing work. The product launch, campaign and trade show templates show the tasks they will create before you save. Each new task appears in Task List. Assignments follow the usual notification settings.
+
+## Organize existing work
+Choose **Link existing task** on a project, or open a task and choose **Projects**. A task belongs to one project at a time. Unlinking leaves the task intact. Link recurring work one occurrence at a time. Use the branch icon to flag a task as waiting on another. This flag is advisory. Completion updates the project meter and clears the waiting indicator.
+
+**My work** includes all your open tasks. **Calendar** and **Timeline** include open task deadlines and open projects. Inside a project, use **Board** to change task status and **Activity** to leave a team update. Use **Edit project** to complete, archive or reopen the project. Archiving keeps the linked tasks and designs.
+
+## Work with Sage
+In a private Sage chat, ask to plan a team project with owners, dates and tasks. Review the proposal before confirming shared changes. The /project command in Chat still opens a private product brief. Use the Projects button on a team board to link it. Private conversations stay separate.
+
+Use **Sage briefing** on a project to review progress and blockers. With Studio access, use the project’s **Studio** tab to link a design or start a draft with Sage. A saved design also has a **Projects** button in Studio. **Approvals** opens the latest linked designs in review. The existing Studio permissions and approval steps apply. Linking never publishes a design.
+`,
+  },
+  {
     path: "/task-list",
     title: "Task List",
     section: "",

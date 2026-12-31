@@ -68,7 +68,7 @@ export default function TopBar() {
   return (
     <>
       <header className="sticky top-0 z-30 hidden md:flex items-center justify-between h-18 px-8 glass border-b border-brand-900/10">
-        {pathname !== "/dashboard" && pathname !== "/chat" && pathname !== "/studio" && <FragranceTrim />}
+        {pathname !== "/dashboard" && pathname !== "/chat" && pathname !== "/studio" && !pathname.startsWith("/projects") && <FragranceTrim />}
         {/* Left: page title + one-sentence description (from <PageMeta>) */}
         <div className="min-w-0 flex-1 pr-6">
           <h1 className="truncate text-[17px] font-semibold leading-tight text-ink tracking-tight">

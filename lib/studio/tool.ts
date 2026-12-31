@@ -1,4 +1,5 @@
 import type { HelpTool } from "@/lib/assistant/helpTools";
+import { change as projectChange, projectOptions } from "@/lib/projects/server";
 import { BLOG_PURPOSES } from "@/lib/blog/meta";
 import { reading, readSources } from "./blogSources";
 import { articleProblem, articleStats } from "./blog";
@@ -60,6 +61,7 @@ export const studioTool: HelpTool = {
         topics:{type:"array",items:{type:"string",enum:Object.keys(reading)},minItems:1,maxItems:3},
         products: {type:"array", items:string, minItems:1, maxItems:5},
         audience: {type:"string",enum:["d2c","wholesale","both"]},
+        project_id: {type:"string",description:"For create only, link the new draft to this verified shared FMG project."},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
         design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
     },
@@ -111,11 +113,19 @@ export const studioTool: HelpTool = {
       const problem=sassyProblem(d);
       if(problem)throw new StudioError(problem);
     }
+    const projectId = input.action==="create" && input.project_id ? validId(input.project_id) : null;
+    if(projectId && !(await projectOptions(ctx,"project",projectId)).some(p=>p.id===projectId))
+      throw new StudioError("Choose an available project before saving.");
     const version = await writeDesign({
       action: "save", id: input.action === "create" ? undefined : validId(id),
       revision: input.revision, design, note: input.note,
     }, { userId: ctx.userId, role: ctx.role, sage: true });
     const href = "/studio/" + version.id;
+    if(projectId){
+      try { await projectChange(ctx,{action:"link_design",project_id:projectId,design_id:version.id},true); }
+      catch { return {result:{id:version.id,href,saved:true,warning:"Draft saved, project link failed. Link this existing design only."},
+        action:{label:"Draft saved · link to project in Studio",href}}; }
+    }
     return { result: { id: version.id, revision: version.revision, name: version.design.name, stage: version.stage, href,
       ...(version.design.article && {editorial:{...articleStats(version.design),beforeReview:articleProblem(version.design)}}) },
       action: { label: "Open “" + version.design.name + "” in Studio", href } };

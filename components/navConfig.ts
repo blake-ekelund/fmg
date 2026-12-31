@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  FolderKanban,
   Brain,
   LayoutGrid,
   MessagesSquare,
@@ -88,6 +89,12 @@ export const navSections: readonly NavSection[] = [
         href: "/dashboard",
         icon: LayoutDashboard,
         roles: [...FULL_ACCESS, "marketing", "operations"],
+      },
+      {
+        label: "Projects",
+        href: "/projects",
+        icon: FolderKanban,
+        roles: WORKSPACE_ROLES,
       },
       {
         label: "Task List",
