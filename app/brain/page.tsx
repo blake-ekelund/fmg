@@ -1,5 +1,6 @@
 "use client";
 import { canOpenPath } from "@/components/navConfig";
+import {useSageApp} from "@/components/sage/liveApp";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -41,6 +42,8 @@ function errorMessage(e: unknown) {
 }
 
 export default function Brain() {
+  const scene=useSageApp()?.view;
+  const reading=scene?.app==="Brain"?scene:undefined;
   const { profile, viewingAs } = useUser();
   const [attempt, setAttempt] = useState(0);
   const [book, setBook] = useState<Book | null>(null);
@@ -69,7 +72,7 @@ export default function Brain() {
     }}>Retry</button>}
   </div>;
 
-  const page = book.pages.find(p => p.id === topic) ?? book.pages[0];
+  const page = book.pages.find(p => p.id === (reading?.id??topic)) ?? book.pages[0];
   const sections = [...new Set(book.pages.map(p => p.section))];
   const inSection = book.pages.filter(p => p.section === page.section);
   const groups = [...new Set(inSection.map(p => p.skillGroup))];
@@ -97,7 +100,7 @@ export default function Brain() {
         <div className="flex flex-wrap gap-3"><button className={primary} onClick={()=>leave("")}>Keep editing</button>
           <button className={secondary} onClick={()=>choose(leaving,true)}>Discard changes</button></div>
       </dialog>}
-      <PageMeta title="Brain" description="The company, brand and creative guidance Sage uses across FMG." />
+      {!reading && <PageMeta title="Brain" description="The company, brand and creative guidance Sage uses across FMG." />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-brand-900">Shared guidance</h1>
@@ -123,7 +126,7 @@ export default function Brain() {
               {group && <h3 className="px-3 pt-2 pb-1 text-[length:max(18px,1.125rem)] font-semibold text-brand-900">{group}</h3>}
               <div className={clsx("grid gap-1", group && group!=="Shared skills" && "grid-cols-6 lg:grid-cols-1")}>
                 {inSection.filter(t=>t.skillGroup===group).map(t => (
-                  <button key={t.id} disabled={busy} aria-label={t.format || t.copyAudience || t.artwork ? t.title : undefined}
+                  <button key={t.id} data-sage-topic={reading?.id===t.id?true:undefined} disabled={busy} aria-label={t.format || t.copyAudience || t.artwork ? t.title : undefined}
                     aria-pressed={t.id === page.id} onClick={() => choose(t.id)}
                     className={clsx("flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition",
                       (t.copyAudience || t.format || t.artwork) && "col-span-3 lg:col-span-1",

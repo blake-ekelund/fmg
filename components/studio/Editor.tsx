@@ -10,6 +10,7 @@ import { isNi, niWarnings } from "@/lib/studio/ni";
 import ProjectLink from "@/components/projects/ProjectLink";
 import { isSassy, sassyWarnings } from "@/lib/studio/sassy";
 import PageMeta from "@/components/PageMeta";
+import {useSageApp} from "@/components/sage/liveApp";
 import HiggsfieldStudio from "@/components/image-library/HiggsfieldStudio";
 import { listImages } from "@/components/image-library/api";
 import type { LibraryImage } from "@/components/image-library/types";
@@ -68,7 +69,9 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
   const dirty = current ? JSON.stringify(current.design) !== JSON.stringify(draft) : past.length > 0;
   const frozen = stored(stage) || stage === "approved" || stage === "review";
   const locked = !!preview || busy || refreshing || frozen;
-  const design = preview?.design ?? draft;
+  const scene=useSageApp()?.view;
+  const live=scene?.app==="Studio"?scene:undefined;
+  const design = live?.design ?? preview?.design ?? draft;
   const router=useRouter();
   const confirmation=useStudioConfirm({name:design.name,kind:design.kind,revision:preview?.revision??current?.revision,
     cover:design.article?.image || design.blocks.find(b=>b.image)?.image,note});
@@ -160,7 +163,14 @@ export default function Editor({ id, kind, brand, reviewer }: Props) {
     edit({blocks});
   }
   const dIsImage = design.kind === "image";
-  const editing = { design, selected, select, edit, locked, library };
+  const editing = { design, selected:live?.index??selected, select, edit, locked:!!live||locked, library };
+  if(live)return <div data-sage-ready="true" className={s.editor+" "+s.liveEditor}>
+    <div className={s.top}><strong>{design.name}</strong><small>{brands[design.brand]} · Unsaved social draft</small></div>
+    <div className={s.workspace}>
+      <div className={s.canvas+" glass-card"}><Canvas {...editing}/></div>
+      <aside className={s.panel+" glass-card"}><Inspector {...editing}/></aside>
+    </div>
+  </div>;
   const changeNote = view?.history.find(h => h.action === "changes");
   if (id !== "new" && !view) return <p className={s.empty}>{error || "Opening design…"} {error && <button onClick={() => reload(n => n+1)}>Retry</button>}</p>;
 

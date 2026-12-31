@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
 import { updateWork, watchSocial, type WorkState } from "@/lib/assistant/work";
 import { SocialWork } from "@/lib/studio/socialWork";
+import {controlled,type LivePoint} from "@/lib/assistant/live";
 import { recordWork, type Recording } from "@/lib/assistant/workPlayback";
 import { referenceText } from "@/lib/assistant/brain";
 import { artworkFor } from "@/lib/assistant/artworkSkills";
@@ -53,6 +54,34 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks()});
 describe("Watch Sage Work",()=>{
+  it.each(["save","search","none"] as const)("does not run tools past a live %s stop",async stop=>{
+    stream.mockReturnValueOnce(round(call({action:"products",brand:"NI",products:["Pear"]})))
+      .mockReturnValueOnce(round(write,write));
+    run.mockResolvedValueOnce({result:{found:[{name:"Pear",url:photo}]}})
+      .mockResolvedValueOnce({result:{},action:{label:"Open",href:"/studio/test"}});
+    const signal=new AbortController().signal;
+    const events=streamHelpAnswer({role:"owner",userId:"fixture",live:true,signal,origin:"https://test.invalid",authorization:""},
+      "/studio",[{role:"user",content:brief}]);
+    const points:LivePoint[]=[];
+    let state:WorkState|undefined;
+    const close=vi.fn(async()=>{});
+    const flow=controlled(events,{open:async()=>String(points.length),close,wait:async()=>points.at(-1)!==stop},signal);
+    for await(const e of flow){
+      if(e.t==="gate"){
+        points.push(e.point);
+        if(e.point==="search")expect(run).not.toHaveBeenCalled();
+        if(e.point==="save"){
+          expect(state?.app?.app).toBe("Studio");
+          expect(run).toHaveBeenCalledTimes(1);
+        }
+      }
+      if(e.t==="work")state=updateWork(state,e.v);
+    }
+    expect(points.slice(0,4)).toEqual(["skill","skill","skill","search"]);
+    expect(close).toHaveBeenCalledTimes(points.length);
+    expect(run).toHaveBeenCalledTimes(stop==="search"?0:stop==="save"?1:2);
+    expect(state?.result).toBe(stop==="none"?"saved":"cancelled");
+  });
   it.each([true,false])("streams verified lookups, captions then slides, checks and the real outcome (direct %s)",async direct=>{
     stream.mockReturnValueOnce(round(call({action:"products",brand:"NI"}),call({query:"pear"},"find_images")))
       .mockReturnValueOnce(round(write)).mockReturnValueOnce(round());

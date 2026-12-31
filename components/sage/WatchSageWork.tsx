@@ -44,7 +44,7 @@ export function WatchSageWork({run,active,status,href}:{run:Recording;active:boo
   const open=expanded??active;
   const [position,move]=useState({i:0,ms:0});
   const [paused,pause]=useState(false);
-  const [live,follow]=useState(false);
+  const [live,follow]=useState(true);
   const [speed,pace]=useState(1);
   const [reduced]=useState(()=>typeof window!=="undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const frames=run.frames;

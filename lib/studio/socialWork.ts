@@ -53,6 +53,11 @@ export class SocialWork {
   observe=(g:LoadedGuide)=>{if(/^(ni|sassy)(-(social|artwork))?$/.test(g.id))this.guides.set(g.id,g)};
 
   start(){return work({kind:"start",title:"Social post"})}
+  isSocialSave(input:Data){
+    const kind=row(input.design).kind;
+    return input.action==="create"?kind==="social":
+      input.action==="revise" && this.versions.has(String(input.id)) && (kind===undefined || kind==="social");
+  }
   private *skill(brand:Brand):Generator<WorkEvent>{
     if(this.brand===brand)return;
     this.brand=brand;
@@ -86,7 +91,11 @@ export class SocialWork {
     if(name==="studio" && isBrand(input.brand))yield* this.skill(input.brand);
     const label=name==="find_images"?"Searching the Image Library":name!=="studio"?"":action==="products"?
       "Checking the catalog":action==="read"?"Opening the design":action==="list"?"Finding Studio drafts":"";
-    if(label)yield step("lookup"+this.serial,label,"","running");
+    if(label){
+      const search=name==="find_images"?{app:"Image Library" as const,query:short(input.query,120)}:
+        action==="products"?{app:"Products" as const,query:Array.isArray(input.products)?short(input.products[0],120):""}:undefined;
+      yield work({kind:"step",step:{key:"lookup"+this.serial,label,status:"running",search}});
+    }
   }
   *check(name:string,input:Data):Generator<WorkEvent,string>{
     if(name!=="studio" || !["create","revise"].includes(String(input.action)))return "";
@@ -149,7 +158,7 @@ export class SocialWork {
     yield step("check"+id,"Caption and slide checks",metrics);
     if(tips.length)yield step("tips"+id,"Review notes",tips.join(" "),"attention");
     if(extra)return tips[0];
-    yield step("write"+id,"Preparing the Studio draft","","running");
+    yield work({kind:"step",step:{key:"write"+id,label:"Preparing the Studio draft",status:"running",beforeSave:true}});
     return "";
   }
   private track(v:Data,label:string){

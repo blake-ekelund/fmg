@@ -3,6 +3,7 @@ import ProductIdentity from "./ProductIdentity";
 
 import { TableSkeleton } from "@/components/Skeletons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {useSageSearch} from "@/components/sage/liveApp";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -152,7 +153,7 @@ function parseList<T extends string>(raw: string | null, allowed: readonly T[]):
 
 export default function ProductListPage() {
   const router = useRouter();
-  const { brand } = useBrand();
+  const { brand:chosenBrand } = useBrand();
   const canEdit = useCanEditCatalog(); // customer care looks products up, never changes them
   const { profile } = useUser();
   const canDelete = profile?.access === "owner" || profile?.access === "admin";
@@ -197,6 +198,8 @@ export default function ProductListPage() {
   const [bulkNote, setBulkNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
   const [query, setQuery] = useState("");
+  const search=useSageSearch("Products",query,setQuery);
+  const brand=search.active?"all":chosenBrand;
   const [statusSel, setStatusSel] = useState<StatusKey[]>(["current"]);
   // One status ticked narrows the list; none or both shows everything.
   const status = statusSel.length === 1 ? statusSel[0] : "all";
@@ -222,6 +225,7 @@ export default function ProductListPage() {
   useEffect(() => {
     // A bare /products (detail page's Back link, sidebar) falls back to the
     // last filters used this tab.
+    if(search.active)return;
     let qs = window.location.search;
     if (!qs) {
       try {
@@ -246,10 +250,10 @@ export default function ProductListPage() {
     if (pg > 1) setPage(pg - 1);
     skipPageReset.current = true; // restoring the filters must not reset it
     setUrlReady(true);
-  }, []);
+  }, [search.active]);
 
   useEffect(() => {
-    if (!urlReady) return;
+    if (!urlReady || search.active) return;
     const sp = new URLSearchParams();
     if (query) sp.set("q", query);
     if (status !== "current") sp.set("status", status);
@@ -267,7 +271,7 @@ export default function ProductListPage() {
     if (next !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, "", next);
     }
-  }, [urlReady, query, status, trendSel, mediaSel, syncSel, sortKey, sortDir, page]);
+  }, [urlReady, query, status, trendSel, mediaSel, syncSel, sortKey, sortDir, page, search.active]);
 
   /* Any change to what's listed, or its order, starts again at page 1. */
   useEffect(() => {
@@ -484,6 +488,7 @@ export default function ProductListPage() {
       p: Product,
       except: "status" | "trend" | "needsMedia" | null,
     ): boolean => {
+      if(search.matches?.some(m=>m.part))return search.matches.some(m=>m.part===p.part);
       // Like search, the sync choice applies to every count.
       if (syncSel.length) {
         const off = (site: SiteKey) => (listingOf(p.part, site)?.differences ?? 0) > 0;
@@ -511,7 +516,7 @@ export default function ProductListPage() {
       return true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, status, trendSel, mediaSel, syncSel, sync, salesLookup, mediaLookup]);
+  }, [query, status, trendSel, mediaSel, syncSel, sync, salesLookup, mediaLookup,search.matches]);
 
   /* ─── Pill counts (cross-filtered) ───────────────────────────────────
      Each pill's count = how many rows would show if you clicked it,
@@ -778,7 +783,7 @@ export default function ProductListPage() {
 
   return (
     <div className="px-4 md:px-8 py-4 md:py-5 space-y-3">
-      <PageMeta title="Products" description="Every SKU with status, sales trend, and media coverage." />
+      {!search.active && <PageMeta title="Products" description="Every SKU with status, sales trend, and media coverage." />}
       <ProductsViewTabs active="all" />
       {/* Single-row toolbar — filters + new product on one line */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -789,6 +794,7 @@ export default function ProductListPage() {
             className="absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle pointer-events-none transition-[transform,color] duration-300 group-focus-within:scale-110 group-focus-within:-rotate-12 group-focus-within:text-brand-600 motion-reduce:transition-none"
           />
           <input
+            data-sage-search={search.active||undefined} data-sage-ready={search.active && search.ready && !loading}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search SKU, name, fragrance…"

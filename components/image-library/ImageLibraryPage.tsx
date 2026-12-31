@@ -32,6 +32,7 @@ import MoveToFolderDrawer, { type MoveTarget } from "./MoveToFolderDrawer";
 import { useUser } from "@/components/UserContext";
 import ViewOnlyBadge, { useCanEditCatalog } from "@/components/ViewOnlyBadge";
 import PageMeta from "@/components/PageMeta";
+import {useSageSearch} from "@/components/sage/liveApp";
 import { displayName, fileName } from "./format";
 import type { LibraryFolder, LibraryImage, ShareScope } from "./types";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
@@ -170,6 +171,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const [notice, setNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [query, setQuery] = useState("");
+  const sage=useSageSearch("Image Library",query,setQuery);
   /** null = library home (top-level folders + every library image). */
   const [folder, setFolder] = useState<string | null>(null);
   // Each filter holds every choice ticked; none ticked means all.
@@ -606,6 +608,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return images.filter((i) => {
+      if(sage.matches?.some(m=>m.url))return sage.matches.some(m=>m.url===i.url);
       if (q) {
         // Search reaches everything inside the open folder (or the whole library).
         if (folder && !inFolder(i, folder)) return false;
@@ -623,7 +626,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
       if (missing.length && !missing.some((m) => isMissing(i, m))) return false;
       return true;
     });
-  }, [images, query, folder, scope, missing, pathName]);
+  }, [images, query, folder, scope, missing, pathName,sage.matches]);
 
   // Start each folder / search / filter back at the first batch.
   useEffect(() => setVisible(BATCH), [folder, query, scope, missing]);
@@ -747,7 +750,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
         </div>
       )}
 
-      {!pick && (
+      {!pick && !sage.active && (
         <PageMeta
           title="Image Library"
           description="Brand photos, logos, and graphics used across emails and the blog, in folders."
@@ -942,6 +945,7 @@ export default function ImageLibraryPage({ pick }: { pick?: PickOptions } = {}) 
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-subtle" />
             <input
               type="search"
+              data-sage-search={sage.active||undefined} data-sage-ready={sage.active && sage.ready && !loading && !error}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search images"

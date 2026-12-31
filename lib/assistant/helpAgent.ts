@@ -224,7 +224,7 @@ function attachedFiles(files: ToolContext["attachments"]): string {
  * so the route can turn it into a friendly error.
  */
 export async function* streamHelpAnswer(
-  ctx: ToolContext,
+  ctx: ToolContext & {live?:boolean; signal?:AbortSignal},
   pathname: string,
   history: HelpChatMessage[],
 ): AsyncGenerator<HelpEvent> {
@@ -295,20 +295,21 @@ export async function* streamHelpAnswer(
   if (ctx.direct) system.push({ type: "text", text: directIdentity(ctx.firstName) });
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    ctx.signal?.throwIfAborted();
     const stream = client.messages.stream({
       model: MODEL,
       max_tokens: creative || copyRequest ? 8192 : 4096,
       output_config: { effort: creative || copyRequest ? "medium" : "low" },
       system,
-      tools: [...tools.map((t) => t.def),...(social?[askTool]:[]),...(social && canGenerate(ctx.role)?[photoPlanTool]:[])],
+      tools: [...tools.filter(t=>!social || !ctx.live || liveReads.has(t.def.name)).map((t) => t.def),...(social?[askTool]:[]),...(social && canGenerate(ctx.role)?[photoPlanTool]:[])],
       messages,
-    });
+    },ctx.signal?{signal:ctx.signal}:undefined);
 
     let wroteText = false, answer="";
     const previews = new Map<number, EmailStream>();
     for await (const event of stream) {
       if (hasStudio && event.type === "content_block_start" && event.content_block.type === "tool_use" && event.content_block.name === "studio") {
-        previews.set(event.index,new EmailStream(!!social));
+        previews.set(event.index,new EmailStream(!!social,!!social && !!ctx.live));
       }
       if (event.type === "content_block_delta" && event.delta.type === "input_json_delta") {
         const reader = previews.get(event.index);
@@ -371,6 +372,12 @@ export async function* streamHelpAnswer(
         social=socialSession;
         yield social.start();
       }
+      const save=block.name==="studio" && (input.action==="create" || input.action==="revise");
+      if(social && ctx.live && (!liveReads.has(block.name) || block.name==="studio" && (save?
+         !social.isSocialSave(input):!["list","read","products"].includes(String(input.action))))){
+        results.push({type:"tool_result",tool_use_id:block.id,is_error:true,content:"Live social work can only look up data and prepare one social draft. Read an existing social design before revising it."});
+        continue;
+      }
       if(social){
         yield* social.before(block.name,input);
         const issue=yield* social.check(block.name,input);
@@ -382,6 +389,7 @@ export async function* streamHelpAnswer(
       if (!social && hasStudio && block.name === "studio" && (block.input as {action?:string})?.action === "products")
         yield {t:"studio-email",v:{step:"lookup"}};
       yield { t: "status", v: toolStatus(tools, block.name) };
+      ctx.signal?.throwIfAborted();
       const out = await runHelpTool(tools, block.name, input, ctx);
       if(!social && socialSession && block.name==="studio" && input.action==="read" &&
          (out.result as {design?:{kind?:string}}|null)?.design?.kind==="social"){
@@ -403,6 +411,13 @@ export async function* streamHelpAnswer(
         if (out.action) ctx.usage.actions++;
       }
       if (out.action) yield { t: "action", ...out.action };
+      if(ctx.live && social && save){
+        // Never continue a batch past a write, even after a network error.
+        yield {t:"text",v:out.action?(ctx.direct?"Your private draft is ready. Review it here before saving to Studio.":"Saved the editable social draft in Studio. Nothing was published."):
+          "I couldn’t confirm the save. Check Studio before retrying."};
+        yield social.finish(!out.action);
+        return;
+      }
       results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(out.result) });
     }
     messages.push({ role: "user", content: results });
@@ -414,6 +429,7 @@ export async function* streamHelpAnswer(
 
 /** The model Sage answers with (the usage log prices its estimates at this model's rates). */
 export const SAGE_MODEL = MODEL;
+const liveReads=new Set(["studio","find_images","get_inventory","get_product_copy","read_guide","get_projects","get_marketing_plan","get_key_dates"]);
 
 const promptTokenCache = new Map<string, number>();
 /**

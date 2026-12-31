@@ -156,6 +156,11 @@
 .feedback{font-size:14px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 .feedback strong{display:block}
 .editor{padding:16px;max-width:1700px;margin:auto}
+.liveEditor .canvas{position:static}
+.liveEditor .stage{max-height:none;min-height:0;padding:12px}
+.liveEditor .paper[data-format=social]{max-width:min(420px,40dvh)}
+.liveEditor .panel{overflow:visible;max-height:none}
+.liveEditor .top{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 .top{margin-bottom:14px}
 .top input{padding:7px 9px;flex:1 1 190px;font-weight:600;font-size:17px;border:1px solid transparent;border-radius:9px}
 .top input:enabled:hover{background:white;border-color:var(--edge)}

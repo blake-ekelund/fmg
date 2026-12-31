@@ -121,7 +121,7 @@ function Home() {
           <button type="submit" className="glass-btn glass-btn-primary" disabled={!brief.trim()}>Create with Sage <ArrowRight size={16} aria-hidden /></button>
         </div>
         {kind==="social" && <p className="mt-2 px-1 text-xs text-ink-muted">
-          <strong>Watch Sage Work</strong> opens automatically with live captions, slides and skill checks.
+          <strong>Work live with Sage</strong> in the apps. Pause or give direction before the draft saves.
         </p>}
       </form>
     </FragranceHero>

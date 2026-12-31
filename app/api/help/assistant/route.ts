@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import {controlled,type Gate} from "@/lib/assistant/live";
+import {checkpoints} from "@/lib/assistant/liveServer";
 import { requireInternalUser } from "@/lib/email/server-auth";
 import {
   helpAssistantConfigured,
@@ -60,6 +62,7 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => ({}))) as {
+    live?:unknown;
     direct?: unknown;
     viewer?: unknown;
     messages?: unknown;
@@ -93,6 +96,8 @@ export async function POST(request: Request) {
 
   const ctx = {
     direct,
+    live:body.live===true,
+    signal:request.signal,
     role: user.access as UserRole,
     userId: user.id,
     firstName: direct ? user.firstName : undefined,
@@ -109,7 +114,7 @@ export async function POST(request: Request) {
   // Made by the widget, one per chat: groups this chat's questions in the usage log.
   const chatId = typeof body.chatId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.chatId) ? body.chatId : null;
   const encoder = new TextEncoder();
-  const send = (e: HelpEvent) => encoder.encode(JSON.stringify(e) + "\n");
+  const send = (e: HelpEvent|Gate) => encoder.encode(JSON.stringify(e) + "\n");
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let answer = "";
@@ -117,7 +122,10 @@ export async function POST(request: Request) {
       // Workbooks Sage offered in this answer, kept for the Sage Usage page.
       const files: UsageFile[] = [];
       try {
-        for await (const event of streamHelpAnswer(ctx, pathname, messages)) {
+        const answerStream=streamHelpAnswer(ctx,pathname,messages);
+        const events=ctx.live?controlled(answerStream,checkpoints(user.id,request.signal,startedAt),request.signal):answerStream;
+        for await (const event of events) {
+          if(request.signal.aborted)break;
           if (event.t === "text") answer += event.v;
           else if (event.t === "action" && "download" in event) {
             files.push({ label: event.label, filename: event.download.filename, spec: event.download.spec });
@@ -125,6 +133,7 @@ export async function POST(request: Request) {
           controller.enqueue(send(event));
         }
       } catch (e) {
+        if(request.signal.aborted)return;
         failed = true;
         if (!direct) console.error("[help/assistant]", e);
         controller.enqueue(send({ t: "text", v: "\n\nSorry — I hit a snag. Please try again in a moment." }));
@@ -149,7 +158,7 @@ export async function POST(request: Request) {
         } catch {
           // The reader went away; the row is saved either way.
         }
-        controller.close();
+        try{controller.close()}catch{/* Client stopped the run. */}
       }
     },
   });

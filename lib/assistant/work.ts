@@ -11,6 +11,8 @@ export type AppView=
   | {app:"Products"|"Image Library";query:string;items:AssetMatch[]}
   | {app:"Studio";design:Design;index:number;layer:"empty"|"photo"|"slide"|"instagram"|"facebook"|"complete"};
 export type WorkStep = {
+  search?:{app:"Products"|"Image Library";query:string};
+  beforeSave?:boolean;
   view?:AppView;
   key:string;
   label:string;
@@ -27,6 +29,7 @@ export type WorkUpdate =
   | {kind:"end"; result:WorkResult; reviewId?:string};
 export type WorkEvent = { t:"work"; v:WorkUpdate };
 export type WorkState = {
+  app?:AppView;
   plan?:PhotoPlan;
   title:string;
   steps:WorkStep[];
@@ -39,11 +42,15 @@ export const work=(v:WorkUpdate):WorkEvent=>({t:"work",v});
 export function updateWork(previous:WorkState|undefined, change:WorkUpdate):WorkState|undefined{
   if(change.kind==="start")return {title:change.title,steps:[]};
   if(!previous || previous.result)return previous;
-  if(change.kind==="photo")return {...previous,preview:undefined,plan:change.plan};
-  if(change.kind==="preview")return {...previous,preview:change.preview};
+  if(change.kind==="photo")return {...previous,app:undefined,preview:undefined,plan:change.plan};
+  if(change.kind==="preview")return {...previous,preview:change.preview,app:{app:"Studio",design:change.preview.design,
+    layer:"complete",index:Math.max(0,change.preview.design.blocks.length-1)}};
   if(change.kind==="step"){
+    const {search,view,beforeSave}=change.step;
+    const app:AppView|undefined=search?{...search,items:[]}:beforeSave && previous.preview?
+      {app:"Studio",design:previous.preview.design,index:0,layer:"complete"}:view??previous.app;
     const steps=previous.steps.filter(step=>step.key!==change.step.key);
-    return {...previous,steps:[...steps.slice(-23),change.step]};
+    return {...previous,app,steps:[...steps.slice(-23),change.step]};
   }
   return {...previous,result:change.result,reviewId:change.reviewId,
     steps:previous.steps.map(step=>step.status==="running"?

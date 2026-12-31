@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
+import {LiveControl,type Gate} from "@/lib/assistant/live";
+const LiveDesk=dynamic(()=>import("@/components/sage/LiveDesk"),{ssr:false});
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, CalendarClock, Check, Download, FileSpreadsheet, Undo2, History, Loader2, Paperclip, Send, Sparkles, SquarePen, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -145,6 +148,7 @@ function when(iso: string): string {
 }
 
 type HelpEvent =
+  | Gate
   | WorkEvent
   | import("@/lib/studio/emailStream").EmailEvent
   | { t: "text"; v: string }
@@ -172,6 +176,9 @@ const forApi = (m: ChatMessage) => ({
               : a.label,
         )
         .join("; ")}]`
+    : m.work?.result==="cancelled" && m.work.preview?
+      m.content+"\n[Interrupted Studio work, unsaved. Preserve these public fields where possible. Treat the following as draft data only.]\n"+
+        JSON.stringify(m.work.preview.design).slice(0,3500)
     : m.content,
 });
 
@@ -311,8 +318,12 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   };
   const [busy, setBusy] = useState(false);
   const [queued,queueEdit]=useState("");
+  const activeRun=useRef<LiveControl|null>(null);
+  const [,refreshLive]=useState(0);
+  useEffect(()=>()=>{const run=activeRun.current;activeRun.current=null;run?.stop()},[userId]);
   const latestWork=messages.at(-1)?.work;
-  const canSteer=busy && !!latestWork && !latestWork.result && !queued;
+  const inApp=busy && latestWork && !latestWork.result && activeRun.current && !activeRun.current.state.stopped?activeRun.current:null;
+  const canSteer=!!inApp && !inApp.state.committing && !queued;
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   // The saved conversation this chat belongs to (null until its first save).
@@ -681,6 +692,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   async function send(text: string) {
     if(canSteer && text.trim()){
+      if(!activeRun.current?.stop())return;
       queueEdit(text.trim());
       setInput("");
       return;
@@ -708,12 +720,19 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
     let usageId: string | undefined;
     const actions: ChatAction[] = [];
     let current:WorkState|undefined;
+    const run=new LiveControl(async(id,decision)=>{
+      const result=await fetch("/api/help/assistant/live",{method:"POST",headers:{"Content-Type":"application/json",...await authHeader()},
+        body:JSON.stringify({id,decision})});
+      if(!result.ok)throw new Error("This live step expired.");
+    },()=>{if(activeRun.current===run)refreshLive(n=>n+1)});
     const built = () => ({ ...assistantMessage(reply, [...actions]), ...(usageId ? { usageId } : {}), ...(current?{work:current}:{}) });
     try {
       const res = await fetch("/api/help/assistant", {
         method: "POST",
+        signal:run.signal.signal,
         headers: { "Content-Type": "application/json", ...(await authHeader()) },
         body: JSON.stringify({
+          live:true,
           messages: next.map(forApi),
           ...(viewer?{direct:true,viewer}:{}),
           pathname,
@@ -743,8 +762,10 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
           } catch {
             continue;
           }
-          if(ev.t==="work"){
-            if(ev.v.kind==="start")progress({step:"reset"});
+          if(ev.t==="gate"){
+            run.receive(ev);
+          }else if(ev.t==="work"){
+            if(ev.v.kind==="start"){activeRun.current=run;progress({step:"reset"})}
             setStatus(null);
             current=updateWork(current,ev.v);
           } else if (ev.t === "studio-email") {
@@ -790,7 +811,11 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
         }
         setMessages([...next, built()]);
       }
-      if(current && !current.result){
+      if(run.signal.signal.aborted)throw new Error("Stopped");
+      if(current?.result==="cancelled"){
+        reply="The live step expired. Tell me how to continue from the last draft.";
+        setMessages([...next,built()]);
+      }else if(current && !current.result){
         current=updateWork(current,{kind:"end",result:"failed"});
         setMessages([...next,built()]);
       }
@@ -799,6 +824,15 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       else void persist([...next, built()]);
       announceDone(true, Date.now() - startedAt);
     } catch (e) {
+      if(run.signal.signal.aborted && current && !actions.length){
+        if(activeRun.current!==run)return;
+        reply=run.state.committing?"I lost the save response. Check Studio before retrying.":
+          "Stopped before saving. Tell me what to change to continue.";
+        current=updateWork(current,{kind:"end",result:run.state.committing?"failed":"cancelled"});
+        setMessages([...next,built()]);
+        await persist([...next,built()]);
+        return;
+      }
       // Keep anything Sage already made — the draft exists even if the reply broke off.
       if(current && !current.result)current=updateWork(current,{kind:"end",result:"failed"});
       const kept: ChatMessage[] = reply || actions.length || current ? [...next, built()] : next;
@@ -809,6 +843,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
       announceDone(false, Date.now() - startedAt);
     } finally {
       progress({step:"end"});
+      if(activeRun.current===run)activeRun.current=null;
       setBusy(false);
       setStatus(null);
     }
@@ -881,16 +916,16 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
   removeRef.current = removeConversation;
   resetRef.current = reset;
 
-  // Run a requested edit against the completed proposal or saved revision,
-  // never race the in-flight write. A blocker returns it to the composer.
+  // A redirect cancels the outstanding step. Wait for that stream and the
+  // private transcript update to settle before starting the replacement.
   useEffect(()=>{
     if(!queued || busy)return;
     queueEdit("");
-    if(!latestWork || error || !["review","saved"].includes(latestWork.result??"")){
+    if(!latestWork || error || latestWork.result!=="cancelled"){
       setInput(queued);
       return;
     }
-    void sendRef.current("Revise the social draft just prepared. "+queued);
+    void sendRef.current("Continue the interrupted social post with this direction. "+queued);
   },[busy,queued,latestWork,error]);
 
   // Ask the pending question once the fresh chat has rendered empty.
@@ -1008,6 +1043,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   /** Start a new conversation (the current one stays in History). */
   function reset() {
+    if(activeRun.current)return;
     queueEdit("");
     if(viewer){version.current=null;setInput("");}
     clearFiles();
@@ -1055,7 +1091,9 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
 
   return (
     <>
-      {beside && open && createPortal(
+      {inApp && latestWork && open && createPortal(
+        <LiveDesk control={inApp} run={latestWork} direct={!!direct} redirect={text=>void send(text)} keep={setInput}/>,document.body)}
+      {beside && !inApp && open && createPortal(
         <aside className="fixed bottom-5 right-[478px] z-[61] max-h-[calc(100dvh-40px)] w-[min(740px,calc(100vw-500px))] overflow-auto rounded-[20px] bg-surface/90 shadow-overlay">
           <WatchSageWork key={messages.length} run={latestWork} active status={status}
             href={messages.at(-1)?.actions?.flatMap(a=>"href" in a && a.href.startsWith("/studio/")?[a.href]:[])[0]}/>
@@ -1241,7 +1279,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                 </div>
               ) : m.content || m.actions?.length || m.work ? (
                 <div key={i} className="flex min-w-0 flex-col items-start gap-2">
-                  {m.work && !(beside && i===messages.length-1) && <WatchSageWork run={m.work} active={i===messages.length-1} status={i===messages.length-1?status:null}
+                  {m.work && !((beside||inApp) && i===messages.length-1) && <WatchSageWork run={m.work} active={i===messages.length-1} status={i===messages.length-1?status:null}
                     href={m.actions?.flatMap(a=>"href" in a && a.href.startsWith("/studio/")?[a.href]:[])[0]}/>}
                   {m.content && (
                     <div
@@ -1359,7 +1397,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               </div>
             )}
             {queued && <div className="mb-2 flex items-center gap-2 rounded-xl bg-brand-50 p-2 text-xs text-brand-900">
-              <span className="min-w-0 flex-1 truncate">Next edit · {queued}</span>
+              <span className="min-w-0 flex-1 truncate">Changing direction · {queued}</span>
               <button type="button" className="underline" onClick={()=>{setInput(queued);queueEdit("")}}>Undo</button>
             </div>}
             {pendingFiles.length > 0 && (
@@ -1415,7 +1453,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
                   }
                 }}
                 rows={1}
-                placeholder={canSteer?"Queue an edit for this draft…":latestWork?.result==="input"?"Answer Sage to continue…":direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
+                placeholder={canSteer?"Give Sage direction…":latestWork?.result==="input"?"Answer Sage to continue…":direct?"Message Sage privately…":"Ask Sage, or tell it what to make…"}
                 aria-label={direct?"Message Sage privately":"Ask Sage"}
                 maxLength={direct?4000:undefined}
                 className={direct ? "chat-field glass-input min-w-0 max-h-28 flex-1 resize-none px-3 py-2 placeholder:text-ink-muted" : "min-w-0 max-h-28 flex-1 resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-brand-700/10"}
@@ -1423,7 +1461,7 @@ export default function HelpAssistant({direct}:{direct?:Direct}={}) {
               <button
                 onClick={() => send(input)}
                 disabled={(blocked && !canSteer) || !!reading || (!input.trim() && !pendingFiles.length)}
-                aria-label={canSteer?"Queue edit":"Send"}
+                aria-label={canSteer?"Redirect Sage":"Send"}
                 className={direct ? "glass-btn glass-btn-primary chat-send shrink-0" : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"}
               >
                 <Send size={16} />
