@@ -3,6 +3,7 @@ import {
   Brain,
   LayoutGrid,
   MessagesSquare,
+  PenTool,
   TrendingUp,
   Boxes,
   ShoppingCart,
@@ -111,6 +112,12 @@ export const navSections: readonly NavSection[] = [
         href: "/chat",
         icon: MessagesSquare,
         roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Studio",
+        href: "/studio",
+        icon: PenTool,
+        roles: ["owner", "admin", "marketing"],
       },
       // Key Dates (/key-dates) is NOT in the sidebar: Blake took it out on
       // 2026-12-05. It is a repository of the yearly deadlines that feeds the

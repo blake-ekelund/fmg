@@ -14,6 +14,7 @@ import {
   Brain,
   LayoutGrid,
   MessagesSquare,
+  PenTool,
   Boxes,
   TrendingUp,
   KanbanSquare,
@@ -65,6 +66,7 @@ const PAGE_RESULTS: SearchResult[] = [
   { id: "p-brain", category: "pages", title: "Brain", subtitle: "Sage, brands, strategy and skills", href: "/brain", icon: Brain },
   { id: "p-apps", category: "pages", title: "Apps", subtitle: "Find an FMG tool", href: "/apps", icon: LayoutGrid },
   { id: "p-chat", category: "pages", title: "Chat", subtitle: "Messages, groups, boards and support tickets", href: "/chat", icon: MessagesSquare },
+  { id: "p-studio", category: "pages", title: "Studio", subtitle: "Create and review emails, social posts, images, blogs and web pages", href: "/studio", icon: PenTool },
 ];
 
 /* ─── Component ─── */

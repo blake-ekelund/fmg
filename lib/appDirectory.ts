@@ -2,6 +2,7 @@ import type { NavSection } from "@/components/navConfig";
 
 // Hints are only matched against destinations already visible in the menu.
 const hints: Record<string, string> = {
+  "/studio": "creative design Sage email social post AI images Higgsfield blog website approvals review",
   "/chat": "team messages boards online direct groups customer service support tickets",
   "/brain": "Sage company brands voice strategy skills examples",
   "/marketing/ai-images": "Higgsfield generate photography studio pictures",

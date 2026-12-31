@@ -6,6 +6,25 @@ import type { GuideEntry } from "../types";
  */
 export const coreGuide: GuideEntry[] = [
   {
+    path: "/studio",
+    title: "Studio",
+    section: "",
+    summary: "Create emails, social posts, Higgsfield briefs, blog posts and website sections with Sage. Review a saved version together.",
+    body: `
+## Start a design
+Choose Natural Inspirations or Sassy+Co, select a format, describe the job and choose **Create with Sage**. Include the audience, real offer, product and desired result. Ask Sage to adapt a design to another format to get a separate draft. To start by hand, pick a tile under **Start from scratch**.
+
+## Edit together
+Select a block on the canvas and edit its fields. Reorder blocks by dragging or with the arrows. Use **Save draft** before leaving. **Ask Sage** saves the design first and sends the selected block and design ID. Sage reads the current version and leaves a new editable draft. **Version history** shows edits and feedback. Use an older version as your draft to restore it, then save. If someone saved first, save your changes as a copy or load the latest version.
+
+## Photos and websites
+For an AI image, choose reference photos, a crop and a scene. **Review in Higgsfield** opens the generation controls. Check the cost before generating. Studio reviews the brief. Choose **AI Images** in the Studio photo picker to check a result and move it to the shared Image Library before using it. Anyone with the file link can see a moved photo. A website design adds or edits one Sassy banner, NI statement or image and text section on a supported page. The preview shows that section. Check the complete layout in Website.
+
+## Review
+**Request review** freezes the saved version in the team’s **In review** queue. An owner or admin opens it to approve or request changes with a note. **Reopen for editing** removes approval for future use. Sage can read feedback and revise editable drafts but cannot approve. An approved design can be copied to a separate email, social or blog draft, or applied to a Website draft. The original editors handle final checks, scheduling and publication. Studio approval never sends anything or replaces the existing publishing approvals.
+`,
+  },
+  {
     path: "/chat",
     title: "Chat",
     section: "",

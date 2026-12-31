@@ -22,7 +22,10 @@ describe("parallel navigation", () => {
     for (const payments of [true, false]) {
       const sections = getNavForRole(role, payments);
       const roots = sections[0].items.map(i => i.href);
-      expect(roots.slice(-4)).toEqual(["/task-list", "/brain", "/apps", "/chat"]);
+      const studio = ["owner", "admin", "marketing"].includes(role);
+      const tail = ["/task-list", "/brain", "/apps", "/chat", ...(studio ? ["/studio"] : [])];
+      expect(roots.slice(-tail.length)).toEqual(tail);
+      expect(canOpenPath(role, "/studio")).toBe(studio);
       expect(canOpenPath(role, "/apps")).toBe(true);
       const paths = appDirectory(sections).flatMap(g => g.items.map(i => i.href));
       expect(paths).toEqual(sections.flatMap(s => s.items.map(i => i.href)).filter(p => p !== "/apps"));

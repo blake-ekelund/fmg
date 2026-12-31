@@ -1,0 +1,68 @@
+import type { HelpTool } from "@/lib/assistant/helpTools";
+import { blocksFor, brands, choice, field, kinds, layouts, object, stages, tones, aligns, StudioError, type Brand } from "./design";
+import { checkAccess, listDesigns, recordView, validId, writeDesign } from "./store";
+import { pages, websiteSource } from "./website";
+
+const string = { type: "string" };
+const brandNames = Object.keys(brands) as Brand[];
+const brand = { type: "string", enum: brandNames };
+const schema = {
+  type: "object",
+  properties: {
+    kind: { type: "string", enum: kinds }, brand, name: string, brief: string, headline: string, copy: string, ratio: string,
+    audience: { type: "string", enum: ["d2c", "wholesale", "both"], description: "Email audience" },
+    page: string, base: string, target: string,
+    blocks: { type: "array", items: { type: "object", required: ["type"], properties: {
+      type: { type: "string", enum: [...new Set(Object.values(blocksFor).flat())] },
+      text: string, detail: string, label: string, kicker: string, image: string, alt: string, href: string,
+      align: { type: "string", enum: aligns }, tone: { type: "string", enum: tones }, layout: { type: "string", enum: layouts },
+    } } },
+  },
+};
+
+export const studioTool: HelpTool = {
+  page: "/studio",
+  status: "Working in Studio…",
+  def: {
+    name: "studio",
+    description: [
+      "Shared visual designs for Brooke and the team. Use when in Studio or when asked for Studio work. Draft only. Never approve, submit, send, generate paid images or publish.",
+      "list for recent designs (optional query and stage). read by id for full design, revision and feedback. create one design per format with name, kind, brand, brief, content and blocks. revise requires id, latest revision and only changed design fields. If changing blocks pass the full ordered list. Keep the rest intact. Locked designs need a person to reopen. On conflict read again and ask before overwriting.",
+      "Email headline=subject copy=preheader. Blog headline=title copy=intro. Both use ordered heading/text/button/image/divider blocks, plain text in text, href for buttons. Use only public FMG photos from find_images in image, alt for description. Email supports tone and align.",
+      "Social copy=caption. 1–10 slide blocks with layout, tone, kicker, text=headline (140 chars), detail=body, label=price/CTA/attribution. Use cover, product or photo for an image. Image copy=Higgsfield scene prompt, ratio e.g. 4:5, 1–10 reference blocks with image URLs.",
+      "Website: call pages with brand then page with brand and page slug for current sections. Set design.page, base from result and target section id (empty for new). One block: NI statement (kicker, text, detail), Sassy banner (kicker, text, label, href, tone), or either brand feature (banner fields plus detail, image, alt and align left/right). Never change page version on an old design without review.",
+    ].join(" "),
+    input_schema: {
+      type: "object", required: ["action"],
+      properties: { action: { type: "string", enum: ["list", "read", "create", "revise", "pages", "page"] },
+        id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
+        design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
+    },
+  },
+  async run(input, ctx) {
+    checkAccess(ctx.role);
+    if (input.action === "list") {
+      const query = field(input.query, 120, "Search").toLowerCase();
+      return { result: (await listDesigns()).filter(d => (!input.stage || input.stage === d.stage) &&
+        [d.name, d.kind, d.brand, d.excerpt].join(" ").toLowerCase().includes(query)).slice(0, 30)
+        .map(({ id, name, kind, brand, stage, revision }) => ({ id, name, kind, brand, stage, revision })) };
+    }
+    if (input.action === "page" || input.action === "pages") {
+      const b = choice(input.brand, brandNames);
+      return { result: input.action === "pages" ? pages(b) : await websiteSource(b, field(input.page, 80, "Page")) };
+    }
+    const id = input.id || ctx.pathname?.match(/^\/studio\/([a-f0-9-]{36})$/i)?.[1];
+    if (input.action === "read") {
+      const { current, history } = await recordView(validId(id));
+      return { result: { ...current, notes: history.filter(h => h.note).slice(0, 5).map(h => ({ revision: h.revision, actor: h.actor, note: h.note })) } };
+    }
+    if (input.action !== "create" && input.action !== "revise") throw new StudioError("Choose a Studio action.");
+    const version = await writeDesign({
+      action: "save", id: input.action === "create" ? undefined : validId(id),
+      revision: input.revision, design: object(input.design), note: input.note,
+    }, { userId: ctx.userId, role: ctx.role, sage: true });
+    const href = "/studio/" + version.id;
+    return { result: { id: version.id, revision: version.revision, name: version.design.name, stage: version.stage, href },
+      action: { label: "Open “" + version.design.name + "” in Studio", href } };
+  },
+};

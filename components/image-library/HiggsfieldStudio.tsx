@@ -135,24 +135,24 @@ function References({ images, selected, set }: { images: LibraryImage[]; selecte
   );
 }
 
-type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void };
+type Props = { images: LibraryImage[]; picked: Set<string>; close: () => void; onArchived?: () => void; initial?: Brief & { ratio: string } };
 type Brief = { title: string; prompt: string };
 const blank = { title: "", prompt: "" };
 
 // Track manual changes independently. A slow reply for an earlier selection
 // must never overwrite the current draft, even if the request cannot be aborted.
-function useSageBrief(photos: string[], ratio: string, enabled: boolean) {
-  const [draft, setDraft] = useState<Brief>(blank);
+function useSageBrief(photos: string[], ratio: string, enabled: boolean, initial?: Brief) {
+  const [draft, setDraft] = useState<Brief>(initial ?? blank);
   const [suggestion, setSuggestion] = useState<Brief>();
-  const [waiting, setWaiting] = useState(photos.length > 0);
+  const [waiting, setWaiting] = useState(!initial && photos.length > 0);
   const [failure, setFailure] = useState("");
   const [revision, setRevision] = useState(0);
-  const manual = useRef({ title: false, prompt: false });
+  const manual = useRef({ title: !!initial?.title, prompt: !!initial?.prompt });
   const cache = useRef(new Map<string, Brief>());
   const key = JSON.stringify([photos, ratio]);
   const active = enabled && photos.length > 0;
   useEffect(() => {
-    if (!active) return;
+    if (!active || (initial && !revision)) return;
     const abort = new AbortController();
     const apply = (next: Brief) => {
       if (abort.signal.aborted) return;
@@ -176,14 +176,14 @@ function useSageBrief(photos: string[], ratio: string, enabled: boolean) {
       }
     }, cached ? 0 : 1100);
     return () => { abort.abort(); clearTimeout(timer); };
-  }, [active, key, photos, ratio, revision]);
+  }, [active, key, photos, ratio, revision, initial]);
   function edit(field: keyof Brief, value: string) {
     manual.current[field] = true;
     setDraft(old => ({ ...old, [field]: value }));
   }
   function reset(next: string[]) {
     const keep = { ...manual.current };
-    setSuggestion(undefined); setFailure(""); setWaiting(next.length > 0);
+    setSuggestion(undefined); setFailure(""); setWaiting(next.length > 0 && (!initial || !!revision));
     setDraft(old => ({ title: keep.title ? old.title : "", prompt: keep.prompt ? old.prompt : "" }));
   }
   const different = suggestion && (suggestion.prompt !== draft.prompt || suggestion.title !== draft.title);
@@ -191,7 +191,7 @@ function useSageBrief(photos: string[], ratio: string, enabled: boolean) {
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {waiting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
       <span className="font-semibold" role="status">{!active ? "Sage" : waiting ? "Sage is reviewing your references…"
-        : failure ? "Sage draft unavailable" : different ? "Your edits are preserved" : "Drafted by Sage"}</span>
+        : failure ? "Sage draft unavailable" : different ? "Your edits are preserved" : initial && !revision ? "Studio brief" : "Drafted by Sage"}</span>
       {active && !waiting && <button type="button" className="ml-auto font-semibold underline underline-offset-2"
         onClick={() => { cache.current.delete(key); setWaiting(true); setFailure(""); setRevision(n => n + 1); }}>{failure ? "Retry" : "New idea"}</button>}
     </div>
@@ -208,14 +208,14 @@ function useSageBrief(photos: string[], ratio: string, enabled: boolean) {
   return { ...draft, controls, edit, reset, waiting };
 }
 
-export default function HiggsfieldStudio({ images, picked, close, onArchived }: Props) {
+export default function HiggsfieldStudio({ images, picked, close, onArchived, initial }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<StudioState>();
   const [busy, setBusy] = useState("Loading connections…");
   const [error, setError] = useState("");
   const [account, setAccount] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [ratio, setRatio] = useState("1:1");
+  const [ratio, setRatio] = useState(initial?.ratio ?? "1:1");
   const [count, setCount] = useState(1);
   const [confirmBatch, setConfirmBatch] = useState(false);
   const [finished, setFinished] = useState<{ batch: BatchProgress; images: AIPhoto[] }>();
@@ -230,7 +230,7 @@ export default function HiggsfieldStudio({ images, picked, close, onArchived }: 
   const remaining = active ? Math.max(0, active.limit - active.used) : 0;
   const job = state?.job;
   const settings = account || (!!state && !active && !job);
-  const sage = useSageBrief(photos, ratio, !!active && !settings && !job && !preview && !finished && !confirmBatch);
+  const sage = useSageBrief(photos, ratio, !!active && !settings && !job && !preview && !finished && !confirmBatch, initial);
   const { title, prompt } = sage;
 
   useEffect(() => {

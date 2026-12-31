@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { studioTool } from "@/lib/studio/tool";
 import type { UserRole } from "@/components/UserContext";
 import { canUseAmazonPayments } from "@/lib/amazonPaymentAccess";
 import { canOpenPath } from "@/components/navConfig";
@@ -3547,6 +3548,7 @@ const getSalesOrder: HelpTool = {
 };
 
 const STATIC_TOOLS: HelpTool[] = [
+  studioTool,
   getSalesOrder,
   siteInventory,
   getProductCopy,

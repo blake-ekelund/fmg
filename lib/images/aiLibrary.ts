@@ -169,7 +169,7 @@ export async function moveToLibrary(actor: string, id: string, part?: string, li
   check(!row.ai_deleted_at, "Restore the image from Trash first.", 409);
   if (row.moved_at) {
     check((row.ai_product_part ?? null) === (part ?? null), "Already moved to a different destination.", 409);
-    return { alreadyMoved: true, deduped: true };
+    return { alreadyMoved: true, deduped: true, libraryPath: part ? undefined : row.library_path };
   }
   let product: ProductInfo | null = null;
   if (part !== undefined) {
@@ -225,7 +225,7 @@ async function transfer(actor: string, row: Row, token: string, product: Product
     check(moved.data, changed, 409);
   }
   await removeMovedCopy(id).catch(() => undefined);
-  return { alreadyMoved: false, deduped: stored.deduped };
+  return { alreadyMoved: false, deduped: stored.deduped, libraryPath: product ? undefined : stored.path };
 }
 
 export async function collectPending() {

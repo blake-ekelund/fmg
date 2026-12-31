@@ -647,6 +647,7 @@ export default function HelpAssistant() {
               actions.push({ label: ev.label, href: ev.href });
               if (path.startsWith("/reports/")) window.dispatchEvent(new Event(SAGE_REPORT_EVENT));
               if (path === "/storefronts/discounts") window.dispatchEvent(new Event(SAGE_DISCOUNT_EVENT));
+              if (path.startsWith("/studio/")) window.dispatchEvent(new CustomEvent("fmg:studio", { detail: path }));
             }
             else if ("download" in ev) actions.push({ label: ev.label, download: ev.download });
             else if ("file" in ev) actions.push({ label: ev.label, file: ev.file });

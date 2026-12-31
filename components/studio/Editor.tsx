@@ -1,0 +1,247 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, Check, History, Redo2, Sparkles, Undo2 } from "lucide-react";
+import { openHelpAssistant } from "@/components/HelpAssistant";
+import PageMeta from "@/components/PageMeta";
+import HiggsfieldStudio from "@/components/image-library/HiggsfieldStudio";
+import { listImages } from "@/components/image-library/api";
+import type { LibraryImage } from "@/components/image-library/types";
+import { actions, block, brands, formats, kinds, stages, starter, reviewProblem, StudioError,
+  type Action, type Brand, type Design, type Kind, type RecordView, type Version } from "@/lib/studio/design";
+import { message, studio } from "./api";
+import Canvas, { Library } from "./Canvas";
+import Inspector, { Text } from "./Inspector";
+import s from "./studio.module.css";
+
+type Props = { id: string; kind: Kind; brand: Brand; reviewer: boolean };
+const time = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+export default function Editor({ id, kind, brand, reviewer }: Props) {
+  const [view, setView] = useState<RecordView>();
+  const [draft, setDraft] = useState(() => starter(kind, brand));
+  const [past, undo] = useState<Design[]>([]);
+  const [future, redo] = useState<Design[]>([]);
+  const [index, select] = useState(0);
+  const [picking, library] = useState<number | null>(null);
+  const [busy, work] = useState(false);
+  const [error, fail] = useState("");
+  const [conflict, warn] = useState(false);
+  const [load, reload] = useState(0);
+  const [note, comment] = useState("");
+  const [request, ask] = useState("");
+  const [adapt, setAdapt] = useState<Kind | "">("");
+  const [history, show] = useState(false);
+  const review = useRef<HTMLElement>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [preview, compare] = useState<Version>();
+  const [href, link] = useState("");
+  const [generation, generate] = useState<{ images: LibraryImage[]; picked: Set<string> }>();
+  const current = view?.current;
+  const activeId = current?.id ?? id;
+  const stage = current?.stage ?? "draft";
+  const dirty = current ? JSON.stringify(current.design) !== JSON.stringify(draft) : past.length > 0;
+  const frozen = stage === "approved" || stage === "review";
+  const locked = !!preview || busy || refreshing || frozen;
+  const design = preview?.design ?? draft;
+  const selected = Math.max(0, Math.min(index, design.blocks.length - 1));
+  const problem = reviewProblem(draft);
+
+  useEffect(() => {
+    if (id === "new" && !load) return;
+    let live = true;
+    studio<RecordView>("?id=" + encodeURIComponent(activeId)).then(data => {
+      if (!live) return;
+      setView(data); setDraft(data.current.design); undo([]); redo([]); compare(undefined);
+      warn(false); fail(""); comment(""); link("");
+    }).catch(e => { if (live) fail(message(e)); }).finally(() => { if (live) setRefreshing(false); });
+    return () => { live = false; };
+  }, [id, activeId, load]);
+
+  useEffect(() => {
+    const notify = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== "/studio/" + activeId) return;
+      if (dirty || busy || note || picking !== null) warn(true);
+      else { setRefreshing(true); reload(n => n + 1); }
+    };
+    const leave = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = true; } };
+    window.addEventListener("fmg:studio", notify);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      window.removeEventListener("fmg:studio", notify);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [activeId, busy, dirty, note, picking]);
+
+  function edit(patch: Partial<Design>) {
+    if (locked) return;
+    undo(old => [...old.slice(-49), draft]); redo([]); setDraft({ ...draft, ...patch }); fail("");
+  }
+  async function run(fn: () => Promise<void>) {
+    if (busy || refreshing) return;
+    work(true); fail("");
+    try { await fn(); }
+    catch (e) {
+      if (e instanceof StudioError && e.status === 409) warn(true);
+      fail(message(e));
+    } finally { work(false); }
+  }
+
+  async function save(action: Action, duplicate = false) {
+    const target = duplicate ? undefined : current;
+    const version = await studio<Version>("", {
+      action, id: target?.id, revision: target?.revision, note: action === "save" ? "" : note,
+      design: action === "save" ? { ...draft, name: (duplicate ? "Copy of " : "") + (draft.name.trim() || brands[draft.brand] + " " + formats[draft.kind]) } : undefined,
+    });
+    if (!target) window.history.replaceState(null, "", "/studio/" + version.id);
+    setView({ current: version, history: [version, ...(target ? view?.history ?? [] : [])] });
+    setDraft(version.design); link(""); warn(false); compare(undefined); comment(""); undo([]); redo([]);
+    return version;
+  }
+  function askSage() {
+    if (!request.trim() && !adapt) return;
+    void run(async () => {
+      const version = dirty || !current ? await save("save") : current;
+      const instruction = adapt ? "Use Studio to read this source and create a separate " + formats[adapt] +
+        " draft in Studio, keeping its brand, verified facts and relevant imagery. Leave the source unchanged." :
+        frozen ? "Review this Studio design and give suggestions only." :
+        "Use Studio to read and revise this editable design, preserving unrelated blocks. Save the revision in Studio.";
+      openHelpAssistant(instruction + " Design " + version.id + ", version " + version.revision + ", " +
+        formats[design.kind] + ", selected block " + (selected + 1) + ".\n" + request.trim(), { fresh: true });
+      ask(""); setAdapt("");
+    });
+  }
+  function choose(p: Pick<LibraryImage,"title"|"url"|"altText">) {
+    const photo = { image: p.url, alt: (p.altText || p.title || "").slice(0, 200) };
+    library(null);
+    if (dIsImage && design.blocks.some((b, i) => i !== picking && b.image === p.url)) return fail("That reference is already selected.");
+    const blocks = [...draft.blocks];
+    if (picking === null) return;
+    if (picking < 0) {
+      const at = dIsImage ? blocks.length : Math.min(selected + 1, blocks.length);
+      blocks.splice(at, 0, block(dIsImage ? "reference" : "image", photo)); select(at);
+    } else blocks[picking] = { ...blocks[picking], ...photo };
+    edit({blocks});
+  }
+  const dIsImage = design.kind === "image";
+  const editing = { design, selected, select, edit, locked, library };
+  const changeNote = view?.history.find(h => h.action === "changes");
+  if (id !== "new" && !view) return <p className={s.empty}>{error || "Opening design…"} {error && <button onClick={() => reload(n => n+1)}>Retry</button>}</p>;
+
+  return <div className={s.editor}>
+    <PageMeta title="Studio" description={brands[design.brand] + " · " + formats[design.kind]} />
+    <div className={s.top}>
+      <Link className={s.icon} aria-label="All designs" href="/studio" onClick={e => {
+        if (dirty && !window.confirm("Leave and discard your unsaved edits?")) e.preventDefault();
+      }}><ArrowLeft size={18}/></Link>
+      <input aria-label="Design name" placeholder="Name your design" value={design.name} maxLength={120} disabled={locked} onChange={e => edit({name:e.target.value})}/>
+      <span className={s.status} data-stage={stage}>{stages[stage]}</span>
+      <small aria-live="polite">{busy ? "Working…" : dirty ? "Unsaved" : current ? "Saved · v" + current.revision : "New"}</small>
+      {!frozen && <>
+        <button className={s.icon} aria-label="Undo" disabled={locked || !past.length} onClick={() => {
+          redo([draft, ...future]); setDraft(past[past.length-1]); undo(past.slice(0,-1));
+        }}><Undo2 size={17}/></button>
+        <button className={s.icon} aria-label="Redo" disabled={locked || !future.length} onClick={() => {
+          undo([...past, draft]); setDraft(future[0]); redo(future.slice(1));
+        }}><Redo2 size={17}/></button>
+      </>}
+      <button className={s.icon} aria-label="Version history" title="Version history" disabled={!view} aria-pressed={history} onClick={() => { show(!history); compare(undefined); }}><History size={17}/></button>
+      {!frozen && <button className={s.primary} disabled={locked || (!dirty && !!current)} onClick={() => void run(async () => { await save("save"); })}>Save draft</button>}
+      {!preview && <button className={frozen ? s.primary : s.secondary}
+        onClick={() => { review.current?.scrollIntoView({block:"center"}); review.current?.focus({preventScroll:true}); }}>
+        {stage === "approved" ? "Next steps" : "Review"} <ArrowRight size={15}/>
+      </button>}
+    </div>
+    {error && <p className={s.error} role="alert">{error}</p>}
+    {conflict && <div className={s.row}>A newer version may be available.
+      {dirty && <button className={s.secondary} onClick={() => void run(async () => { await save("save", true); })}>Save my edits as a copy</button>}
+      <button className={s.secondary} disabled={busy} onClick={() => {
+        if (!dirty || window.confirm("Discard your unsaved changes and load the latest version?")) { setRefreshing(true); reload(n => n + 1); }
+      }}>Load latest</button></div>}
+    {history && <section className={s.timeline}>
+      <div className={s.row}><h3>Version history</h3>{preview && <button className={s.secondary} onClick={() => compare(undefined)}>Return to current</button>}</div>
+      <div>{view?.history.map(h => <button key={h.revision} aria-pressed={(preview ?? current)?.revision === h.revision} disabled={busy}
+        onClick={() => void run(async () => {
+          compare(h.revision === current?.revision ? undefined : await studio<Version>("?id=" + h.id + "&revision=" + h.revision));
+          select(0);
+        })}>v{h.revision} · {actions[h.action]}<small>{h.sage ? "Sage for " : ""}{h.actor} · {time(h.at)}</small>{h.note && <p>{h.note}</p>}</button>)}</div>
+    </section>}
+    {preview && <div className={s.row}>Viewing version {preview.revision}
+      {!frozen && <button className={s.secondary} onClick={() => {
+        undo([...past, draft]); setDraft(preview.design); redo([]); compare(undefined);
+      }}>Use this version as my draft</button>}</div>}
+    <div className={s.workspace}>
+      <div className={s.canvas}>
+        <Canvas {...editing}/>
+      </div>
+      <aside className={s.panel}>
+        {!preview && <>
+          {stage === "changes" && changeNote && <p className={s.feedback}><strong>{changeNote.actor} requested changes</strong>{changeNote.note}</p>}
+          {stage === "review" && current?.note && <p className={s.feedback}><strong>{current.actor} wrote</strong>{current.note}</p>}
+          <form className={s.ask} onSubmit={e => {e.preventDefault(); askSage();}}>
+            {current && <select className={s.adapt} aria-label="What should Sage do?" value={adapt} onChange={e => setAdapt(e.target.value as Kind | "")}>
+              <option value="">{frozen ? "Check this design" : "Edit this design"}</option>
+              {kinds.filter(k => k !== design.kind).map(k => <option key={k} value={k}>Adapt to {formats[k].toLowerCase()}</option>)}
+            </select>}
+            <textarea rows={2} aria-label="Ask Sage" value={request} maxLength={2000} placeholder={adapt ? "Optional direction for the new draft…" : frozen ? "Ask Sage to check this design…" : "Tell Sage what to create or change…"} onChange={e => ask(e.target.value)}/>
+            <button className={s.secondary} disabled={busy || (!request.trim() && !adapt)}><Sparkles size={15}/>{dirty ? "Save & ask Sage" : adapt ? "Create with Sage" : "Ask Sage"}</button>
+          </form>
+        </>}
+        <div className={s.row}><h2>{formats[design.kind]}</h2>
+          {!current ? <select aria-label="Brand" disabled={locked} value={draft.brand} onChange={e => {
+            const brand = e.target.value as Brand;
+            if (draft.kind === "website" && dirty && !window.confirm("Switch brands and reset this website section?")) return;
+            edit(draft.kind === "website" ? starter("website", brand) : {brand});
+          }}>
+            <option value="NI">Natural Inspirations</option><option value="Sassy">Sassy+Co</option>
+          </select> : <small>{brands[design.brand]}</small>}
+        </div>
+        <Inspector {...editing}/>
+        {dIsImage && !preview && <>
+          <button className={s.secondary} disabled={busy || !design.blocks.length || !design.copy.trim()}
+            onClick={() => void run(async () => {
+              const { images } = await listImages();
+              const picked = new Set(design.blocks.map(b => images.find(i => i.url === b.image)?.path ?? ""));
+              if (picked.has("")) throw new Error("Choose a current reference from the Image Library.");
+              generate({ images, picked });
+            })}>Review in Higgsfield <ArrowRight size={16}/></button>
+          <Link href="/marketing/ai-images" target="_blank" className={s.textLink}>Review generated photos</Link>
+          <p className={s.muted}>Approval covers the brief. Choose AI Images in any Studio photo picker to review and use a result.</p>
+        </>}
+        {!preview && <section className={s.review} ref={review} tabIndex={-1}>
+          <h3>Review</h3>
+          {stage !== "approved" && (!frozen || reviewer) && <Text label="Note for the team" rows={2} max={1500} value={note} change={comment}/>}
+          {!frozen && <>
+            {problem && <small>{problem}</small>}
+            <button disabled={busy || !!problem} className={s.primary} onClick={() => void run(async () => {
+              const v = dirty || !current ? await save("save") : current;
+              const submitted = await studio<Version>("", { id: v.id, revision: v.revision, action: "submit", note });
+              setView(old => ({ current: submitted, history: [submitted, ...(old?.history ?? [])] })); comment("");
+            })}>Request review <ArrowRight size={16}/></button>
+          </>}
+          {stage === "review" && (reviewer ? <>
+            <button className={s.primary} disabled={busy} onClick={() => void run(async () => { await save("approve"); })}><Check size={16}/> Approve this version</button>
+            <button className={s.secondary} disabled={busy || !note.trim()} onClick={() => void run(async () => { await save("changes"); })}>Request changes with note</button>
+          </> : <small>Waiting for an owner or admin to review this version.</small>)}
+          {stage === "approved" && current && <>
+            <p className={s.muted}>Approved by {current.actor} · {time(current.at)}{current.note && " · " + current.note}</p>
+            {!dIsImage && <>
+              <small>{design.kind === "website" ? "Copy this section to the current Website draft." : "Create an editable copy in " +
+                ({ email:"Email Templates", blog:"Blog Posts", social:"Social Media" } as Record<string,string>)[design.kind] + "."} Nothing goes live here.</small>
+              {href ? <Link href={href} className={s.primary}>Open draft <ArrowRight size={16}/></Link> :
+                <button className={s.primary} disabled={busy} onClick={() => void run(async () => {
+                  const result = await studio<{href: string}>("", {action:"transfer", id: current.id, revision:current.revision}); link(result.href);
+                })}>{design.kind === "website" ? "Copy to Website draft" : "Create draft copy"}</button>}
+            </>}
+          </>}
+          {frozen && <button className={s.secondary} disabled={busy} onClick={() => {
+            if (window.confirm("Reopen for editing? This version will need a new review.")) void run(async () => { await save("reopen"); });
+          }}>Reopen for editing</button>}
+        </section>}
+      </aside>
+    </div>
+    {picking !== null && <Library reference={dIsImage} choose={choose} close={() => library(null)}/>}
+    {generation && <HiggsfieldStudio {...generation} initial={{ title: draft.name, prompt: draft.copy, ratio: draft.ratio }} close={() => generate(undefined)} />}
+  </div>;
+}
