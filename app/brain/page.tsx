@@ -123,18 +123,18 @@ export default function Brain() {
               {group && <h3 className="px-3 pt-2 pb-1 text-[length:max(18px,1.125rem)] font-semibold text-brand-900">{group}</h3>}
               <div className={clsx("grid gap-1", group && group!=="Shared skills" && "grid-cols-6 lg:grid-cols-1")}>
                 {inSection.filter(t=>t.skillGroup===group).map(t => (
-                  <button key={t.id} disabled={busy} aria-label={t.format || t.copyAudience ? t.title : undefined}
+                  <button key={t.id} disabled={busy} aria-label={t.format || t.copyAudience || t.artwork ? t.title : undefined}
                     aria-pressed={t.id === page.id} onClick={() => choose(t.id)}
                     className={clsx("flex w-full min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition",
-                      t.copyAudience ? "col-span-3 lg:col-span-1" : t.format && "col-span-2 lg:col-span-1",
+                      (t.copyAudience || t.format || t.artwork) && "col-span-3 lg:col-span-1",
                       t.id === page.id ? "bg-brand-100 text-brand-900" : "text-ink hover:bg-surface-muted")}>
                     <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="block text-[length:max(16px,1rem)] font-semibold">{t.copyAudience ? <>Product copy<span className="block text-brand-700">{t.copyAudience==="shopper"?"Shoppers":"Wholesale"}</span></> : t.format ?? t.title}</span>
+                      <span className="block text-[length:max(16px,1rem)] font-semibold">{t.copyAudience ? <>Product copy<span className="block text-brand-700">{t.copyAudience==="shopper"?"Shoppers":"Wholesale"}</span></> : t.artwork ? "Artwork" : t.format ?? t.title}</span>
                       <span className={clsx("mt-1 block text-[length:max(14px,0.875rem)]", isCurrent(t) ? "text-positive" : "text-ink-secondary")}>
                         {isCurrent(t)?"Approved":t.current?.action==="draft"?"Draft":t.builtIn?"Original":t.current?"Paused":"For review"}
                       </span>
                     </span>
-                    <ChevronRight size={16} className={clsx("shrink-0 text-ink-muted",(t.format || t.copyAudience) && "hidden lg:block")} aria-hidden />
+                    <ChevronRight size={16} className={clsx("shrink-0 text-ink-muted",(t.format || t.copyAudience || t.artwork) && "hidden lg:block")} aria-hidden />
                   </button>
                 ))}
               </div>

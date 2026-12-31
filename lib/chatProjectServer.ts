@@ -24,7 +24,7 @@ export async function sourceFor(part:string){
   const skill=copySkillId(brand,"shopper");
   const buyerSkill=copySkillId(brand,"wholesale");
   const guidance=await db.from("sage_brain_current").select("topic,approved")
-    .in("topic",["company","photo",skill,buyerSkill,"standards",topic,topic+"-strategy"]).not("approved","is",null);
+    .in("topic",["company","photo",skill,buyerSkill,"standards",topic,topic+"-strategy",topic+"-artwork"]).not("approved","is",null);
   if(guidance.error)throw new Error("Guidance unavailable");
   const seen=new Set<string>();
   const refs=photos.data.flatMap(row=>{
@@ -35,10 +35,11 @@ export async function sourceFor(part:string){
   }).sort((a,b)=>Number(b.label==="front")-Number(a.label==="front"));
   const source:Source={part,brand,name:productName(p.display_name || p.product_name,p.fragrance,p.part),size:p.size || "",refs,
     current:[clean(details.data?.short_description),clean(details.data?.long_description)].filter(Boolean).join("\n\n"),
-    guidance:[...new Set([skill,...guidance.data.filter(row=>row.topic!==buyerSkill).map(row=>row.topic)])]};
+    guidance:[...new Set([skill,topic+"-artwork",...guidance.data.filter(row=>row.topic!==buyerSkill).map(row=>row.topic)])]};
   return {source,context:{name:source.name,sku:part,brand:BRAND_NAMES[brand],size:source.size,fragrance:p.fragrance,form:p.product_form,tagline:p.infused_with,msrp:p.msrp,casePack:p.case_pack,minimum:p.moq,
     description:source.current,ingredients:clean(details.data?.ingredients_text),benefits:clean(details.data?.benefits),directions:clean(details.data?.how_to_use)},
-    brain:referenceText(guidance.data,undefined,undefined,[skill]),buyerBrain:referenceText(guidance.data,undefined,undefined,[buyerSkill])};
+    brain:referenceText(guidance.data,undefined,{Email:false,Blog:false,Social:false,Artwork:brand},[skill]),
+    buyerBrain:referenceText(guidance.data,undefined,{Email:false,Blog:false,Social:false,Artwork:brand},[buyerSkill])};
 }
 
 const keys=["headline","copy","title","prompt","review"] as const;

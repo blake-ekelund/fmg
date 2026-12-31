@@ -14,6 +14,7 @@ import { socialSkill } from "@/lib/studio/socialSkill";
 import { blogSkill } from "@/lib/studio/blogSkill";
 import { askTool, watchSocial, work, workQuestion, type WorkEvent } from "./work";
 import { SocialWork, socialWorkflow } from "@/lib/studio/socialWork";
+import { artworkFor } from "./artworkSkills";
 
 /**
  * Sage — the in-app assistant. Explains how to use the FMG portal (grounded in
@@ -236,7 +237,7 @@ export async function* streamHelpAnswer(
   if(social)yield social.start();
   const copyRequest=/^\/products\//.test(pathname) || history.filter(m=>m.role==="user").slice(-4).some(m=>/\b(product (?:copy|description)|shelf card|line sheet|wholesale copy|shopper copy|rewrite.{0,40}description)\b/i.test(m.content));
   const guidance=canOpenPath(ctx.role,"/brain") ? await brainReference(undefined,{
-    Email:useStudio,Blog:useStudioBlog,Social:useStudioSocial,
+    Email:useStudio,Blog:useStudioBlog,Social:useStudioSocial,Artwork:artworkFor(history,!!social),
   },[],socialSession?.observe) : "";
   if(social)yield* social.loaded(history.at(-1)?.content??"");
   const today = new Date().toLocaleDateString("en-US", {

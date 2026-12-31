@@ -9,6 +9,7 @@ export const socialWorkflow=`WATCH SAGE WORK — social drafting
 On a request to create or revise, work now. Never ask to get started, to approve a plan, or for optional preferences. Don't treat questions, reviews or requests for ideas as permission to save.
 Use the user's brand (NI = Natural Inspirations, Sassy = Sassy+Co), D2C unless specified, a feed post for Instagram and Facebook unless specified. Reuse the brief across replies. If the user left the topic open choose a fitting verified product or a useful brand story. State important defaults briefly.
 Use Studio products and find_images for matching real FMG photos. Select the strongest verified match yourself for this reversible draft even when several match. Never guess a SKU, provenance or required offer. If a photo is optional and unavailable, use a designed text slide. If a required fact, brand, photo or decision is missing after lookup, use ask_for_input alone, with one specific question. On their answer resume the unfinished work. A paid image needs separate human confirmation in the image workflow. Do not offer to run it here.
+Use only the matching Artwork skill for styling and image choice. Include artworkRule and artworkEdit for a verifiable example tied to a visible element. If a required Sassy item may have a legacy logo and current packaging cannot be verified, stop and ask which packaging ships. Never claim to have inspected lettering from metadata. The Social skill controls captions and channel limits. Use the overlap of both skills for reel timing.
 Use the matching Brain Social skill. Include socialRule and socialEdit on the studio call for a visible example of how the draft reflects it. These fields are public. Do not include hidden reasoning, private notes or raw tool data. Write kind, brand, name, socialMode, audience, copy, facebook before blocks. For an existing draft, read first and revise the latest version in place, preserving untouched content. Correct fixable validation issues yourself. On conflict stop and ask. A pending private proposal is not saved. For changes to it prepare one replacement proposal, preserving everything else. Never re-create a successful draft or automatically approve, generate paid media, schedule or publish.`;
 
 type Data=Record<string,unknown>;
@@ -38,17 +39,19 @@ export class SocialWork {
   private failed=false;
   private shown="";
   private seenRule="";
-  observe=(g:LoadedGuide)=>{if(g.id.endsWith("-social"))this.guides.set(g.id,g)};
+  observe=(g:LoadedGuide)=>{if(/-(social|artwork)$/.test(g.id))this.guides.set(g.id,g)};
 
   start(){return work({kind:"start",title:"Social post"})}
   private *skill(brand:Brand):Generator<WorkEvent>{
     if(this.brand===brand)return;
     this.brand=brand;
-    const guide=this.guides.get(brand.toLowerCase()+"-social");
-    if(!guide)return;
-    const fallback=guide.source==="fallback";
-    yield step("skill",guide.title,fallback?"Brain unavailable. Using the built-in guide.":
-      guide.source==="approved"?"Loaded from Brain with approved guidance.":"Loaded the built-in Brain skill.",fallback?"attention":"done");
+    for(const kind of ["social","artwork"]){
+      const guide=this.guides.get(brand.toLowerCase()+"-"+kind);
+      if(!guide)continue;
+      const fallback=guide.source==="fallback";
+      yield step(kind==="social"?"skill":"artwork",guide.title,fallback?"Brain unavailable. Using the built-in guide.":
+        guide.source==="approved"?"Loaded from Brain with approved guidance.":"Loaded the built-in Brain skill.",fallback?"attention":"done");
+    }
   }
   *loaded(prompt:string):Generator<WorkEvent>{
     const ni=/\b(ni|natural inspirations)\b/i.test(prompt),sassy=/\bsassy\b/i.test(prompt);
@@ -99,6 +102,17 @@ export class SocialWork {
       yield step("rule"+id,"Sage’s edit · "+guide.title,edit,"done",quote);
     }
     const photos=socialPhotos(draft);
+    const art=this.guides.get(draft.brand.toLowerCase()+"-artwork");
+    if(art){
+      const rule=short(input.artworkRule,220),effect=short(input.artworkEdit,230);
+      const source=compact(art.text);
+      if(rule.length>=10 && effect && source.includes(rule)){
+        yield step("visual"+id,"Visual direction · "+art.title,effect,"done",rule);
+      }else if(photos.length){
+        const proof=draft.brand==="NI"?"Compare every label with the real pack at full size.":"Read the character name, SASSY+CO, tagline, scent, ounces and cap against the real package.";
+        if(source.includes(proof))yield step("proof"+id,"Packaging review","Full-size visual check still required.","attention",proof);
+      }
+    }
     const matched=photos.map(b=>this.sources.get(b.image)).filter(Boolean);
     if(photos.length)yield step("photo"+id,disclosure(draft),[...new Set(matched)].slice(0,3).join(" · ")||
       "Check the label and framing against the original.");

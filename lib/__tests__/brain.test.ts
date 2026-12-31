@@ -24,14 +24,15 @@ it("shows all six Studio skills from Sage with a separate approval scope per bra
   expect(prompt).toContain("Sassy+Co · Blog");
   expect(prompt).toContain("A private brand note");
   expect(prompt).not.toContain("STUDIO BLOGS");
-  expect(referenceText(rows,{brand:"Sassy + Co"})).toBe("");
+  expect(referenceText(rows,{brand:"Sassy + Co"})).toContain("Sassy+Co · Artwork");
+  expect(referenceText(rows,{brand:"Sassy + Co"})).not.toContain("A private brand note");
 });
 const starter = topics[0].starter;
 const retired=["email-design","email-writing","social","copy"];
-it("groups the twelve skills and only reads active topics",()=>{
+it("groups the fourteen skills and only reads active topics",()=>{
   const skills=topics.filter(t=>t.section==="Skills");
   expect(skills.map(t=>t.skillGroup)).toEqual([
-    ...Array(5).fill("Natural Inspirations"),...Array(5).fill("Sassy+Co"),...Array(2).fill("Shared skills"),
+    ...Array(6).fill("Natural Inspirations"),...Array(6).fill("Sassy+Co"),...Array(2).fill("Shared skills"),
   ]);
   expect(skills.filter(t=>!t.builtIn).map(t=>t.id)).toEqual(["photo","catalog"]);
   expect(referenceText(retired.map(topic=>({topic,approved:"Old approved guidance"})))).toBe("");

@@ -4,6 +4,7 @@ import { niSkill } from "@/lib/studio/niSkill";
 import { cast, sassySkill } from "@/lib/studio/sassySkill";
 import { blogGuide } from "@/lib/studio/blogSkill";
 import { socialGuide } from "@/lib/studio/socialSkill";
+import { artworkGuide } from "./artworkSkills";
 
 // A built-in guide is the fallback until the owner approves an edited version.
 export type Topic = {
@@ -15,6 +16,7 @@ export type Topic = {
   builtIn?: string;
   skillGroup?: "Natural Inspirations" | "Sassy+Co" | "Shared skills";
   copyAudience?: CopyAudience;
+  artwork?: "NI"|"Sassy";
   format?: "Email" | "Blog" | "Social";
   link?: string;
 };
@@ -37,7 +39,12 @@ const studioSkills:Topic[]=(["NI","Sassy"] as const).flatMap(brand=>{
     builtIn:productCopyGuide(brand,copyAudience), starter:"", link:"/products",
     question:"How should Sage describe "+label+" products for "+(copyAudience==="shopper"?"shoppers":"retail buyers")+"? Give a specific example.",
   }));
-  return [...creative,...copy];
+  const artwork:Topic={
+    id:(ni?"ni":"sassy")+"-artwork",section:"Skills",skillGroup:label,artwork:brand,
+    title:label+" · Artwork",builtIn:artworkGuide(brand),starter:"",link:"/studio",
+    question:"What should change about the scenes, packaging checks or visual direction for "+label+"?",
+  };
+  return [...creative,artwork,...copy];
 });
 
 export const topics: Topic[] = [

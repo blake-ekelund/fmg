@@ -3,6 +3,7 @@ import { streamHelpAnswer, type HelpEvent } from "@/lib/assistant/helpAgent";
 import { updateWork, watchSocial, type WorkState } from "@/lib/assistant/work";
 import { SocialWork } from "@/lib/studio/socialWork";
 import { referenceText } from "@/lib/assistant/brain";
+import { artworkFor } from "@/lib/assistant/artworkSkills";
 import type { HelpTool } from "@/lib/assistant/helpTools";
 
 const {stream,run,select}=vi.hoisted(()=>({stream:vi.fn(),run:vi.fn(),select:vi.fn()}));
@@ -140,6 +141,33 @@ describe("Watch Sage Work",()=>{
     const {state}=await collect(false,"Rework it please");
     expect(state?.preview?.app).toBe("social");
     expect(state?.result).toBe("saved");
+  });
+  it.each(["NI","Sassy"] as const)("keeps %s artwork separate in Brain, Higgsfield and social drafts",brand=>{
+    const ni=brand==="NI";
+    const subject=ni?"Natural Inspirations":"Sassy+Co";
+    const other=ni?"Sassy+Co":"Natural Inspirations";
+    const quote=ni?"Use soft window light from one side.":"Use hard light, loud color and one crisp shadow.";
+    const session=new SocialWork();
+    const format={Social:true,Email:false,Blog:false,Artwork:artworkFor([{role:"user",content:"Create a social post for "+brand}],true)};
+    const guide=referenceText([],undefined,format,[],session.observe);
+    expect(guide).toContain(subject+" · Artwork");
+    expect(guide).not.toContain(other+" · Artwork");
+    expect(guide).not.toContain(other+" · Social");
+    expect(guide).toContain(quote);
+    expect(referenceText([],{brand:subject})).toContain(quote);
+    expect(referenceText([],{brand:subject})).not.toContain(other+" · Artwork");
+    expect(referenceText([],{brand:"unknown"})).not.toContain("Artwork");
+    const checked=[...session.check("studio",{action:"create",design:{...post,brand},artworkRule:quote,artworkEdit:"Light from the left."})];
+    expect(JSON.stringify(checked)).toContain(quote);
+    expect(JSON.stringify(checked)).not.toContain(other+" · Artwork");
+  });
+  it("uses only approved replacements and keeps artwork out of unrelated copy and general chats",()=>{
+    const rows=[{topic:"ni-artwork",approved:"## Scene\nOnly the approved direction."}];
+    expect(referenceText(rows,{brand:"NI"})).toContain("Only the approved direction");
+    expect(referenceText(rows,{brand:"NI"})).not.toContain("one pear");
+    expect(referenceText(rows,{brand:"Sassy"})).not.toContain("Only the approved direction");
+    expect(referenceText(rows,undefined,{Social:false,Email:false,Blog:false},["ni-copy-shopper"])).not.toContain("Artwork");
+    expect(referenceText(rows)).not.toContain("Artwork");
   });
   it("leaves an incomplete confirmation in Chat and never treats a pending review as saved",()=>{
     let state=updateWork(undefined,{kind:"start",title:"Social post"});

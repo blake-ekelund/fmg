@@ -31,7 +31,7 @@ export function WatchSageWork({run,active,children,status}:{run:WorkState;active
   const label=run.result?endings[run.result]:last?.status==="running"?last.label:
     status|| (run.preview?"Working on the draft…":"Preparing the draft…");
   const Icon=running?Loader2:run.result==="input"?CircleHelp:run.result==="failed"?CircleAlert:Sparkles;
-  const steps=run.steps.filter((v,i)=>all || i>=run.steps.length-2 || !!v.rule || v.key==="skill" || v.status!=="done");
+  const steps=run.steps.filter((v,i)=>all || i>=run.steps.length-2 || !!v.rule || v.key==="skill" || v.key==="artwork" || v.status!=="done");
   return <section className={s.watch} aria-label="Watch Sage Work">
     <button type="button" className={s.heading} onClick={()=>setExpanded(!open)} aria-expanded={open}>
       <span className={s.mark}><Icon size={18} className={running?s.spin:undefined}/></span>

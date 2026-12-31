@@ -63,6 +63,8 @@ export const studioTool: HelpTool = {
         audience: {type:"string",enum:["d2c","wholesale","both"]},
         socialRule:{type:"string",description:"For social, quote a short exact excerpt from the applicable brand’s Social skill. No other source."},
         socialEdit:{type:"string",description:"One short, public description of a visible creative choice in the draft illustrating that rule. No internal notes."},
+        artworkRule:{type:"string",description:"Exact short quote from the matching brand’s Artwork skill, if loaded."},
+        artworkEdit:{type:"string",description:"One public line about the visual choice. No unverified inspection claims."},
         project_id: {type:"string",description:"For create only, link the new draft to this verified shared FMG project."},
         id: string, revision: { type: "integer" }, query: string, stage: { type: "string", enum: Object.keys(stages) },
         design: schema, brand, page: string, note: { type: "string", description: "Short summary of your edit for version history." } },
