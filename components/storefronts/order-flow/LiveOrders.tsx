@@ -6,13 +6,16 @@ import { ArrowUpRight, ChevronRight, RefreshCw } from "lucide-react";
 import { useWorkspaceNav } from "@/components/WorkspaceNav";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { channels, flowSteps, intake, type Channel, type Path, type StepId } from "@/lib/orderFlow";
-import { stepRows, totals, type FlowItem, type FlowSnapshot, type State } from "@/lib/liveOrderFlow";
+import { FLOW_START, flowCutoff, stepRows, totals, type FlowItem, type FlowSnapshot, type State } from "@/lib/liveOrderFlow";
 import styles from "./OrderFlow.module.css";
 
 export type Queue = { step?: StepId; channel?: Channel; state?: State };
 const labels = { attention: "Needs attention", waiting: "Waiting", verify: "Check externally" };
 const states = Object.keys(labels) as State[];
 const received: StepId[] = [...Object.values(intake), "report"];
+const startLabel = new Date(FLOW_START).toLocaleDateString("en-US", {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
 const Context = createContext<{
   rows: FlowItem[];
   snapshot: FlowSnapshot | null;
@@ -113,7 +116,7 @@ export function LiveOrders({ route, open, children }: {
     ...snapshot, amazon: amazonAllowed ? snapshot.amazon : "restricted",
     faire: faireAllowed ? snapshot.faire : "restricted",
   };
-  const cutoff = days && view ? new Date(Date.parse(view.asOf) - (days - 1) * 86400000).toISOString().slice(0, 10) : "";
+  const cutoff = view ? flowCutoff(view.asOf, days) : FLOW_START;
   const rows = (view?.items ?? []).filter((item) =>
     (!route || (item.channel === route.source && item.path === route.path)) &&
     (item.channel !== "amazon" || amazonAllowed) && item.date.slice(0, 10) >= cutoff
@@ -134,7 +137,7 @@ export function LiveOrders({ route, open, children }: {
           </span>
           <div>
             <select aria-label="Order date or Amazon period end" className="glass-input" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              <option value="0">All dates</option>
+              <option value="0">Since {startLabel}</option>
               {[7, 30, 90].map((n) => <option value={n} key={n}>Last {n} days</option>)}
             </select>
             <button type="button" className="glass-btn" disabled={busy} onClick={() => void refresh()}>
@@ -156,7 +159,8 @@ export function LiveOrders({ route, open, children }: {
           })}
         </div>
         <div className={styles.notes}>
-          <span>Refreshes every minute. Orders use their placed date. Each Amazon settlement is one record dated at period end.</span>
+          <span>Refreshes every minute. Order history starts {startLabel} (Central time).</span>
+          {showAmazon && <span> Amazon periods use their end date. Only sales posted since {startLabel} count.</span>}
           {showAmazon && view?.amazon === "ready" && <span> Amazon counts cover reported sales only. {rows.some((r) => r.orderIds === null) && "Periods without order IDs are shown separately."}</span>}
           {showAmazon && view && view.amazon !== "ready" && <strong> Amazon Payments {view.amazon}. Amazon excluded.</strong>}
           {showFaire && view && view.faire !== "ready" && <strong> Faire payouts {view.faire}. Check in Faire.</strong>}
@@ -220,6 +224,7 @@ function RecordLink({ item, step, query }: { item: FlowItem; step?: StepId; quer
       </Link>
       {item.payout && <Link href={item.payout} prefetch={false} target="_blank" rel="noopener noreferrer">Faire payment <ArrowUpRight size={14} /></Link>}
       <p><strong>{flowSteps[secondary ? step : item.step].title}</strong> · {reason}</p>
+      {item.partialPeriod && <p>Only sales posted since {startLabel} count here. The link opens the full settlement.</p>}
       {amazon && (ids?.length ? (
         <details>
           <summary>{number(ids.length)} Amazon {ids.length === 1 ? "order" : "orders"} · View in Seller Central</summary>
@@ -230,7 +235,7 @@ function RecordLink({ item, step, query }: { item: FlowItem; step?: StepId; quer
             ) : <span key={id}>{id} </span>
           )}</div>
         </details>
-      ) : <small>{ids ? "No sales in this file" : "Order count unavailable for this period"}</small>)}
+      ) : <small>{ids ? "No sales in this date range" : "Order count unavailable for this period"}</small>)}
     </li>
   );
 }

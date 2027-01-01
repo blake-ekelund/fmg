@@ -1,6 +1,19 @@
 import { intake, type Channel, type Path, type StepId } from "@/lib/orderFlow";
 import { stageOf } from "@/lib/orderStage";
+import { addYmdDays, bucketDate, fmtYmd, zonedInstant, zonedYmd } from "@/lib/reports/dates";
 import { fishbowlCustomerPo, orderRef, orderSource, type StorefrontOrder } from "@/lib/storefrontOrder";
+
+// The reporting boundary belongs to Order Flow only. Orders and Accounting
+// retain the full history, including the complete first Amazon settlement.
+const firstDay = { y: 2026, m: 12, d: 1 };
+export const FLOW_START = fmtYmd(firstDay);
+export const FLOW_START_AT = zonedInstant(firstDay, 0, 0).toISOString();
+
+export function flowCutoff(asOf: string, days: number) {
+  if (!days) return FLOW_START;
+  const from = fmtYmd(addYmdDays(zonedYmd(new Date(asOf)), 1 - days));
+  return from < FLOW_START ? FLOW_START : from;
+}
 
 export type State = "attention" | "waiting" | "verify";
 export type Decision = { step: StepId; state: State; reason: string };
@@ -17,6 +30,7 @@ export type FlowItem = Decision & {
   // Amazon is worked one period at a time. Null means the report is missing
   // or has no usable order IDs. A period must never count as one sale.
   orderIds?: string[] | null;
+  partialPeriod?: boolean;
   // A parallel check has no completion signal in FMG. Keep it out of the
   // primary stage totals and label it separately in the relevant queue.
   check?: StepId;
@@ -43,6 +57,7 @@ export type FaireReceipt = { display_id: string; paid_at: string | null; qbo_ent
 export type Timing = { now: number; today: string; fishbowlAt: string | null };
 
 export function routeFor(o: PortalOrder) {
+  if (!(Date.parse(o.created_at) >= Date.parse(FLOW_START_AT))) return null;
   const channel = orderSource(o);
   if (!channel || channel === "prebook" || o.archived_at || o.cancelled_at ||
     /^(cancelled|canceled|voided|refunded)$/i.test(o.status ?? "")) return null;
@@ -155,23 +170,30 @@ export function classifyOrder(o: PortalOrder, match: ReturnType<typeof salesInde
   const receipt = route.path === "faire" ? receipts.get(o.external_ref || "") : undefined;
   return {
     ...route, ...progress(o, route.path, so, receipt, time),
-    id: o.id, ref: orderRef(o), date: o.created_at, po: o.external_po || undefined,
+    id: o.id, ref: orderRef(o), date: bucketDate(o.created_at, "day")!, po: o.external_po || undefined,
     so: so && so !== "ambiguous" ? so.num : salesNumber(o),
     href: "/storefronts/purchases/" + encodeURIComponent(o.id),
     payout: receipt ? "/accounting/faire-payouts/" + encodeURIComponent(receipt.display_id) : undefined,
   };
 }
 
-export function amazonOrderIds(text: string): string[] | null {
+export function amazonOrderIds(text: string, postedSince?: string): string[] | null {
   const lines = text.replace(/^\uFEFF/, "").trimStart().split(/\r?\n/);
   const fields = lines[0].toLowerCase().split("\t").map((v) => v.trim());
   const type = fields.indexOf("transaction-type");
   const order = fields.indexOf("order-id");
+  const posted = fields.indexOf("posted-date");
+  const timestamp = fields.indexOf("posted-date-time");
   if (type < 0 || order < 0) return null;
   const ids = new Set<string>();
   for (const line of lines.slice(1)) {
     const data = line.split("\t");
     if (data[type]?.trim().toLowerCase() !== "order") continue;
+    if (postedSince) {
+      const date = (data[posted]?.trim() || data[timestamp]?.trim() || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+      if (date < postedSince) continue;
+    }
     const id = data[order]?.trim();
     if (!id || !/^[A-Za-z0-9-]{4,40}$/.test(id)) return null;
     ids.add(id);

@@ -21,14 +21,14 @@ export const storefrontsGuide: GuideEntry[] = [
 ## Read the counts
 The page refreshes every minute while visible. **Refresh** reads the latest portal data. The Fishbowl timestamp shows when the portal last received a completed sales upload. Refreshing does not run a sync, change an order or collect payment.
 
-- **Orders in view** includes active and shipped records across all dates by default. The date filter uses order date or Amazon period end. Unpaid D2C checkout starts, cancelled and archived portal records, and prebooks are excluded.
+- **Orders in view** starts December 1, 2026, including that day and every day since. Shorter ranges use the order date in Central time or the Amazon period end. No filter brings earlier orders back. Unpaid D2C checkout starts, cancelled and archived portal records, and prebooks are excluded.
 - **Needs attention** shows staff checks, including unmatched Fishbowl entries, unissued estimates, stock holds, missing tracking and outstanding accounting checks. An unmarked QuickBooks entry needs verification before posting.
 - **Waiting** covers routine processing and invoices still within terms. Point B progress is inferred from synced Fishbowl statuses and carton data. Check Point B before resending anything.
 - **Check externally** covers steps whose completion FMG cannot confirm, including MarketTime shipment updates, card collection and bank receipt. These checks may already be complete.
 
 Each record has one main step. Received counts, report totals and parallel checks such as MarketTime collection can show the same order again. Use the top totals for unique orders. The bank step shows records marked entered in QuickBooks where available. FMG cannot see the bank statement.
 
-Amazon Payments access is required for settlement counts. Each period links to one settlement. Expand its order list and select an order ID to open Seller Central. Fees, refunds and repeated lines do not add orders. Periods without usable IDs appear separately. Amazon orders outside uploaded reports are unavailable. Faire payment details follow Faire Payouts permissions.
+Amazon Payments access is required for settlement counts. The first settlement spans November and December. Only sales posted from December 1, 2026 count in Order Flow. Accounting retains the full settlement. Expand its order list and select an order ID to open Seller Central. Fees, refunds and repeated lines do not add orders. Periods without usable IDs appear separately. Amazon orders outside uploaded reports are unavailable. Faire payment details follow Faire Payouts permissions.
 
 ## Find manual work
 **Automatic** describes the normal software action. **If enabled** depends on configuration. **Partner** marks work done by Point B or Amazon. **Manual** marks a staff action.

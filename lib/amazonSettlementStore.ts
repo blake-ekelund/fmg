@@ -229,11 +229,11 @@ export async function getSettlementFile(settlementId: string): Promise<{ text: s
 }
 
 /** Every entry, newest first. With `live`, entries the synced copy has no Fishbowl order for are looked up live (one session for all). */
-export async function listSettlements(opts?: { live?: boolean }): Promise<{ ready: boolean; items: SavedSettlement[] }> {
+export async function listSettlements(opts?: { live?: boolean; endingFrom?: string }): Promise<{ ready: boolean; items: SavedSettlement[] }> {
+  let query = supabaseServer.from("amazon_settlements").select("*");
+  if (opts?.endingFrom) query = query.gte("end_date", opts.endingFrom);
   const [{ data, error }, files] = await Promise.all([
-    supabaseServer
-      .from("amazon_settlements")
-      .select("*")
+    query
       .order("start_date", { ascending: false })
       .order("settlement_id", { ascending: false }),
     storedFileIds(),

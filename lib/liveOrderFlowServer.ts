@@ -2,9 +2,10 @@ import { supabaseServer as db } from "@/lib/supabaseServer";
 import { getSettlementFile, listSettlements } from "@/lib/amazonSettlementStore";
 import { compareWithFishbowl, findMissingPeriods } from "@/lib/amazonSettlement";
 import { stageOf } from "@/lib/orderStage";
+import { fmtYmd, zonedYmd } from "@/lib/reports/dates";
 import { orderRef } from "@/lib/storefrontOrder";
 import {
-  amazonOrderIds, classifyOrder, poKeys, routeFor, salesIndex, salesNumber,
+  FLOW_START, FLOW_START_AT, amazonOrderIds, classifyOrder, poKeys, routeFor, salesIndex, salesNumber,
   type FaireReceipt, type FlowItem, type FlowSnapshot, type PortalOrder, type SalesOrder,
 } from "@/lib/liveOrderFlow";
 
@@ -22,6 +23,7 @@ async function portalOrders() {
   let after: string | undefined;
   for (;;) {
     let q = db.from("orders").select(columns).is("archived_at", null).is("cancelled_at", null)
+      .gte("created_at", FLOW_START_AT)
       .order("id").limit(500);
     if (after) q = q.gt("id", after);
     const { data, error } = await q;
@@ -92,36 +94,48 @@ async function faireReceipts(orders: PortalOrder[]) {
 // Cache only the deduplicated sale IDs from private reports, never the file,
 // amounts or session. Every read is gated by Amazon Payments permission.
 const reportCache = new Map<string, { until: number; ids: string[] }>();
-async function reportIds(id: string) {
-  const cached = reportCache.get(id);
+async function reportIds(id: string, postedSince?: string) {
+  const key = id + "/" + (postedSince ?? "");
+  const cached = reportCache.get(key);
   if (cached && cached.until > Date.now()) return cached.ids;
   const file = await getSettlementFile(id);
-  const ids = file && amazonOrderIds(file.text);
+  const ids = file && amazonOrderIds(file.text, postedSince);
   if (ids) {
     if (reportCache.size >= 64) reportCache.delete(reportCache.keys().next().value!);
-    reportCache.set(id, { until: Date.now() + 300_000, ids });
+    reportCache.set(key, { until: Date.now() + 300_000, ids });
   }
   return ids;
 }
 
 async function amazonItems(today: string): Promise<FlowItem[]> {
-  const { ready, items } = await listSettlements();
+  const { ready, items } = await listSettlements({ endingFrom: FLOW_START });
   if (!ready) throw new Error("Settlements unavailable");
+  // If the first report is missing, the previous boundary can establish the
+  // next expected period without loading its sales or adding it to the chart.
+  const periods = items.map(({ startDate, endDate }) => ({ startDate, endDate }));
+  if (!periods.some((p) => p.startDate <= FLOW_START)) {
+    const prior = await db.from("amazon_settlements").select("start_date,end_date")
+      .lt("end_date", FLOW_START).order("end_date", { ascending: false }).limit(1).maybeSingle();
+    if (prior.error) throw new Error("Settlement dates unavailable");
+    if (prior.data) periods.push({ startDate: prior.data.start_date, endDate: prior.data.end_date });
+  }
   const home = "/accounting/amazon-payments";
   const common = { channel: "amazon", path: "amazon" } as const;
-  const result: FlowItem[] = findMissingPeriods(items, today).map((gap) => ({
+  const result: FlowItem[] = findMissingPeriods(periods, today).filter((gap) => gap.end >= FLOW_START).map((gap) => ({
     ...common, id: "due-" + gap.start, ref: gap.label, date: gap.end, href: home, orderIds: null,
     step: "upload", state: "attention", reason: "No report on file. Verify the period in Seller Central and upload the settlement.",
   }));
   for (let i = 0; i < items.length; i += 3) {
     const reports = await Promise.all(items.slice(i, i + 3).map(async (entry): Promise<FlowItem> => {
+      const partialPeriod = entry.startDate < FLOW_START;
       const compare = compareWithFishbowl(entry);
       const booking = compare.state !== "ok" || stageOf(entry.fishbowl?.status) !== "completed";
       const posted = entry.reconciles && !!entry.qboEnteredAt;
       return {
         ...common, id: entry.settlementId, ref: entry.label, date: entry.endDate, so: entry.fishbowl?.num,
         href: home + "/" + encodeURIComponent(entry.settlementId),
-        orderIds: entry.hasFile ? await reportIds(entry.settlementId).catch(() => null) : null,
+        partialPeriod,
+        orderIds: entry.hasFile ? await reportIds(entry.settlementId, partialPeriod ? FLOW_START : undefined).catch(() => null) : null,
         step: booking ? "book" : posted ? "bank" : "amazonCash",
         state: booking || !posted ? "attention" : "verify",
         reason: compare.state === "missing" ? "No synced Fishbowl order for this period. Check before creating one."
@@ -139,7 +153,7 @@ async function amazonItems(today: string): Promise<FlowItem[]> {
 
 export async function loadOrderFlow(access: { amazon: boolean; faire: boolean }): Promise<FlowSnapshot> {
   const start = new Date();
-  const today = start.toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+  const today = fmtYmd(zonedYmd(start));
   const [orders, sync, amazon] = await Promise.all([
     portalOrders(),
     db.from("sales_uploads").select("created_at").eq("status", "complete").order("created_at", { ascending: false }).limit(1).maybeSingle(),

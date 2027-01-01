@@ -67,6 +67,9 @@ maps each record to one primary step. Receipt counts and external checks may
 overlap. The endpoint must not write, run jobs or use live Fishbowl seats.
 The Amazon Payments guard applies before any settlement read. Only order IDs
 from sale lines are counted, with up to five minutes of server caching.
+The chart and queues start on December 1, 2026, inclusive. Use FMG's Central
+reporting day for orders and the posted date for sales in the first partial
+Amazon period. Keep Orders and Accounting history independent of this cutoff.
 
 | Doc | Covers | Status |
 |-----|--------|--------|

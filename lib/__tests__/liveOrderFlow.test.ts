@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  amazonOrderIds, classifyOrder, routeFor, salesIndex, stepRows, totals,
+  FLOW_START, FLOW_START_AT, amazonOrderIds, classifyOrder, flowCutoff, routeFor, salesIndex, stepRows, totals,
   type FaireReceipt, type FlowItem, type PortalOrder, type SalesOrder,
 } from "@/lib/liveOrderFlow";
 import { GET } from "@/app/api/storefront-orders/flow/route";
@@ -21,6 +21,26 @@ const classify = (o: Partial<PortalOrder>, sales: SalesOrder[] = [], receipt?: F
   classifyOrder({ ...base, ...o }, salesIndex(sales), time, receipt ? new Map([[receipt.display_id, receipt]]) : new Map())!;
 
 describe("live order flow", () => {
+  it("starts at midnight Central on December 1 for both stores and both marketplaces", () => {
+    expect(FLOW_START_AT).toBe("2026-12-01T06:00:00.000Z");
+    for (const spec of [{ store: "ni" }, { store: "sassy" }, { source: "faire" }, { source: "markettime" }]) {
+      expect(classify({ ...spec, created_at: "2026-12-01T05:59:59.999Z" })).toBeNull();
+      expect(classify({ ...spec, created_at: FLOW_START_AT }).date).toBe("2026-12-01");
+      expect(classify({ ...spec, created_at: "2026-12-02T04:15:00Z" }).date).toBe("2026-12-01");
+    }
+  });
+  it("keeps the fixed start across years and clamps every rolling window to that start", () => {
+    expect(flowCutoff("2028-03-05T17:00Z", 0)).toBe("2026-12-01");
+    expect(flowCutoff("2027-01-01T17:00Z", 90)).toBe("2026-12-01");
+    expect(flowCutoff("2027-01-01T17:00Z", 30)).toBe("2026-12-03");
+    expect(flowCutoff("2027-01-01T03:00Z", 7)).toBe("2026-12-25");
+  });
+  it("counts only December onward in the first Amazon report while preserving the full file", () => {
+    const report = "transaction-type\torder-id\tposted-date\nOrder\tA-11\t2026-11-30\nOrder\tA-12\t2026-12-01\nOrder\tA-12\t2026-12-02\nOrder\tA-13\t2026-12-03";
+    expect(amazonOrderIds(report, FLOW_START)).toEqual(["A-12", "A-13"]);
+    expect(amazonOrderIds(report)).toEqual(["A-11", "A-12", "A-13"]);
+    expect(amazonOrderIds("transaction-type\torder-id\nOrder\tA-11", FLOW_START)).toBeNull();
+  });
   it("excludes carts, prebooks, archival and cancellations, retaining unpaid wholesale and imported business", () => {
     for (const spec of [{ payment_status: "unpaid" }, { source: "prebook" }, { status: "cancelled" },
       { cancelled_at: base.created_at }, { archived_at: base.created_at }, { source: "unrelated" }]) {
