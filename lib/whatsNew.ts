@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-live-order-flow",
+    date: "2027-01-01",
+    title: "Open orders that need attention from the flowchart",
+    body: "Order Flow now refreshes every minute. Select a channel, a step or Needs attention to see individual orders and Amazon settlement periods, with a reason and a link to the record.",
+    href: "/storefronts/order-flow",
+    linkLabel: "Open live Order Flow",
+  },
+  {
     id: "2027-01-01-order-flow",
     date: "2027-01-01",
     title: "Follow orders from checkout to deposit",

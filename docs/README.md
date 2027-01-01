@@ -60,7 +60,13 @@ The staff Order Flow page (`/storefronts/order-flow`) diagrams both websites,
 Faire, MarketTime and Amazon FBA. Its shared process definitions are in
 `lib/orderFlow.ts`. Update them and the guide in `lib/help/sections/storefronts.ts`
 when changing order intake, Fishbowl entry, fulfillment or settlement.
-This is a reference diagram. It does not poll services or run jobs.
+The chart refreshes `GET /api/storefront-orders/flow` every minute while visible.
+`lib/liveOrderFlowServer.ts` reads orders, synced sales and cartons, authorized
+Faire payments and private Amazon settlement reports. `lib/liveOrderFlow.ts`
+maps each record to one primary step. Receipt counts and external checks may
+overlap. The endpoint must not write, run jobs or use live Fishbowl seats.
+The Amazon Payments guard applies before any settlement read. Only order IDs
+from sale lines are counted, with up to five minutes of server caching.
 
 | Doc | Covers | Status |
 |-----|--------|--------|

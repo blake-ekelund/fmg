@@ -15,7 +15,7 @@ const hints: Record<string, string> = {
   "/sales-hub": "brand training talking points",
   "/storefronts/website": "site pages content editor",
   "/storefronts/purchases": "abandoned carts prebooks",
-  "/storefronts/order-flow": "flowchart order to cash automation manual shipping payment Fishbowl Point B wholesale D2C Faire MarketTime Amazon FBA Stripe Sassy Natural Inspirations redek.io",
+  "/storefronts/order-flow": "flowchart live orders needs attention work queue order to cash automation manual shipping payment Fishbowl Point B wholesale D2C Faire MarketTime Amazon FBA Stripe Sassy Natural Inspirations redek.io",
 };
 
 export function appDirectory(sections: NavSection[], filter = "", query = "") {

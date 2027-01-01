@@ -10,18 +10,30 @@ export const storefrontsGuide: GuideEntry[] = [
     path: "/storefronts/order-flow",
     title: "Order Flow",
     section: "Storefronts",
-    summary: "Trace an order from either website, Faire, MarketTime or Amazon FBA to shipment and payment. See which steps Operations and Accounting handle.",
+    summary: "See live order counts and open the records that need attention across both stores, Faire, MarketTime and Amazon FBA.",
     body: `
 ## Follow a channel
 1. Open **Order Flow** under Storefronts or use **Order flow** on [Orders](/storefronts/purchases).
 2. **All five channels** shows how Natural Inspirations (redek.io), Sassy + Co, Faire and MarketTime share the Fishbowl and Point B path. Amazon FBA ships independently. Staff record its sales by settlement period. All paths end with matching the books to the bank.
 3. Use **Trace** to follow one route. Each website has a D2C and a wholesale choice. D2C takes payment at checkout. Wholesale billing uses the final Fishbowl order after shipment, by card or approved Net 30.
-4. Select any step for the handoff, exceptions and a shortcut if your role can open the related page.
+4. Select a channel or step to open its orders. Search by order reference, retailer PO, Fishbowl SO, Amazon order ID or step. Select the underlined reference to open the order or settlement in a new tab. Expand **How this step works** for the handoff and exceptions.
+
+## Read the counts
+The page refreshes every minute while visible. **Refresh** reads the latest portal data. The Fishbowl timestamp shows when the portal last received a completed sales upload. Refreshing does not run a sync, change an order or collect payment.
+
+- **Orders in view** includes active and shipped records across all dates by default. The date filter uses order date or Amazon period end. Unpaid D2C checkout starts, cancelled and archived portal records, and prebooks are excluded.
+- **Needs attention** shows staff checks, including unmatched Fishbowl entries, unissued estimates, stock holds, missing tracking and outstanding accounting checks. An unmarked QuickBooks entry needs verification before posting.
+- **Waiting** covers routine processing and invoices still within terms. Point B progress is inferred from synced Fishbowl statuses and carton data. Check Point B before resending anything.
+- **Check externally** covers steps whose completion FMG cannot confirm, including MarketTime shipment updates, card collection and bank receipt. These checks may already be complete.
+
+Each record has one main step. Received counts, report totals and parallel checks such as MarketTime collection can show the same order again. Use the top totals for unique orders. The bank step shows records marked entered in QuickBooks where available. FMG cannot see the bank statement.
+
+Amazon Payments access is required for settlement counts. Each period links to one settlement. Expand its order list and select an order ID to open Seller Central. Fees, refunds and repeated lines do not add orders. Periods without usable IDs appear separately. Amazon orders outside uploaded reports are unavailable. Faire payment details follow Faire Payouts permissions.
 
 ## Find manual work
 **Automatic** describes the normal software action. **If enabled** depends on configuration. **Partner** marks work done by Point B or Amazon. **Manual** marks a staff action.
 
-Switch to **Manual work** to see Operations and Accounting tasks for the selected route, including cases that need attention when automation fails. This is a process guide. It does not read individual orders, verify live settings, change a shipment or collect money.
+Switch to **Manual work** to see the checks Operations and Accounting handle for the selected route. Counts beside each task cover that step. Use **Needs attention** to narrow the list to flagged records.
 
 Faire and MarketTime imports can show Paid before cash is received. Check the Faire payout or the MarketTime processor transaction or remittance, then match the deposit to the bank.
 `,

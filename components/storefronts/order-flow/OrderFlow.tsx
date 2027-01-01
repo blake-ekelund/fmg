@@ -14,6 +14,7 @@ import {
   type Channel, type Mode, type Path, type StepId,
 } from "@/lib/orderFlow";
 import styles from "./OrderFlow.module.css";
+import { ChannelButton, ChannelCount, LiveOrders, OrderQueue, StepCount, queueTitle, type Queue } from "./LiveOrders";
 
 const sources = { ni: Leaf, sassy: Flower2, faire: Store, markettime: BriefcaseBusiness, amazon: Boxes };
 const modes = {
@@ -38,10 +39,10 @@ function Badge({ mode }: { mode: Mode }) {
 function Source({ id }: { id: Channel }) {
   const Icon = sources[id];
   return (
-    <div className={styles.source} data-channel={id}>
+    <ChannelButton channel={id}>
       <span><Icon size={21} aria-hidden /></span>
-      <div><strong>{channels[id].name}</strong><small>{channels[id].caption}</small></div>
-    </div>
+      <span><strong>{channels[id].name}</strong><small>{channels[id].caption}</small><ChannelCount channel={id} /></span>
+    </ChannelButton>
   );
 }
 
@@ -55,6 +56,7 @@ function Node({ id, open, wide = false }: { id: StepId; open: Open; wide?: boole
         <strong>{step.title}</strong>
         <span>{step.cue}</span>
       </span>
+      <StepCount id={id} />
       <ChevronRight className={styles.chevron} size={16} aria-hidden />
     </button>
   );
@@ -148,15 +150,19 @@ function ManualWork({ path, open }: { path: Path | "all"; open: Open }) {
   const tasks = manualSteps(path);
   return (
     <div className={styles.work}>
+      <section>
+        <h2 className="app-section-title">Needs attention</h2>
+        <OrderQueue queue={{ state: "attention" }} preview />
+      </section>
       {(["Operations", "Accounting"] as const).map((owner) => (
         <section key={owner}>
-          <h2 className="app-section-title">{owner}</h2>
+          <h2 className="app-section-title">{owner} checklist</h2>
           {tasks.map((id) => {
             const task = flowSteps[id].task;
             if (!task || task.owner !== owner) return null;
             return (
               <button type="button" className={styles.task} key={id} onClick={() => open(id)} aria-haspopup="dialog">
-                <span><small>{scope(id)}</small><strong>{task.when}</strong></span>
+                <span><small>{scope(id)}</small><strong>{task.when}</strong><StepCount id={id} /></span>
                 <span>{task.action}</span>
                 <ChevronRight size={16} aria-hidden />
               </button>
@@ -168,11 +174,12 @@ function ManualWork({ path, open }: { path: Path | "all"; open: Open }) {
   );
 }
 
-function StepDialog({ id, source, close }: { id: StepId; source?: Channel; close: () => void }) {
+function StepDialog({ queue, source, close }: { queue: Queue; source?: Channel; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const step = flowSteps[id];
-  const destination = useWorkspaceNav().flatMap((s) => s.items).find((item) => item.href === step.href?.split("?")[0]);
-  const href = step.href === "/storefronts/purchases" && source ? step.href + "?source=" + source : step.href;
+  const id = queue.step;
+  const step = id && flowSteps[id];
+  const destination = useWorkspaceNav().flatMap((s) => s.items).find((item) => item.href === step?.href?.split("?")[0]);
+  const href = step?.href === "/storefronts/purchases" && source ? step.href + "?source=" + source : step?.href;
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -183,21 +190,25 @@ function StepDialog({ id, source, close }: { id: StepId; source?: Channel; close
       onCancel={close} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div>
         <div className="flex items-center gap-3">
-          <Badge mode={step.mode} />
-          <span className="text-xs text-ink-muted">{scope(id)}</span>
+          {step && <Badge mode={step.mode} />}
+          <span className="text-xs text-ink-muted">{id ? scope(id) : "Order Flow"}</span>
           <button className="glass-btn ml-auto" type="button" aria-label="Close details" onClick={close}><X size={16} /></button>
         </div>
-        <h2 className="app-section-title mt-4" id="flow-step-title">{step.title}</h2>
-        <p className="mt-2 leading-relaxed text-ink-secondary">{step.detail}</p>
-        {step.task && (
-          <div className={styles.handoff}>
-            <strong>{step.task.owner} · {step.task.when}</strong>
-            <p>{step.task.action}</p>
-          </div>
-        )}
+        <h2 className="app-section-title mt-4" id="flow-step-title">{queueTitle(queue)}</h2>
+        {step && <details className={styles.guide}>
+          <summary>How this step works</summary>
+          <p className="mt-2 leading-relaxed text-ink-secondary">{step.detail}</p>
+          {step.task && (
+            <div className={styles.handoff}>
+              <strong>{step.task.owner} · {step.task.when}</strong>
+              <p>{step.task.action}</p>
+            </div>
+          )}
+        </details>}
         {destination && href && (
-          <Link href={href} className="glass-btn mt-5" onClick={close}>Open {destination.label}<ArrowUpRight size={15} /></Link>
+          <Link href={href} className="glass-btn mt-3" onClick={close}>Open {destination.label}<ArrowUpRight size={15} /></Link>
         )}
+        <OrderQueue queue={queue} />
       </div>
     </dialog>
   );
@@ -206,7 +217,8 @@ function StepDialog({ id, source, close }: { id: StepId; source?: Channel; close
 export default function OrderFlow() {
   const [selected, setSelected] = useState("all");
   const [manual, setManual] = useState(false);
-  const [step, setStep] = useState<StepId | null>(null);
+  const [queue, setQueue] = useState<Queue | null>(null);
+  const open = (step: StepId) => setQueue({ step });
   const route = choices.find(({ source, path }) => selected === source + "-" + path);
   return (
     <div className={styles.page}>
@@ -228,21 +240,23 @@ export default function OrderFlow() {
           </select>
         </label>
       </div>
-      <div className={"glass-card " + styles.canvas}>
-        <div className={styles.legend}>
-          {!manual && <div>{(Object.keys(modes) as Mode[]).map((mode) => <Badge mode={mode} key={mode} />)}</div>}
-          <p>{manual ? "Manual tasks and exceptions by team. Select a task for details." : "Select a step for details and exceptions. This guide does not track live orders."}</p>
+      <LiveOrders route={route} open={setQueue}>
+        <div className={"glass-card " + styles.canvas}>
+          <div className={styles.legend}>
+            {!manual && <div>{(Object.keys(modes) as Mode[]).map((mode) => <Badge mode={mode} key={mode} />)}</div>}
+            <p>{manual ? "Filter flagged records by team or review the full checklist below." : "Select a channel or step to see orders. Intake and external checks can overlap."}</p>
+          </div>
+          {manual ? <ManualWork path={route?.path ?? "all"} open={open} /> :
+            route ? (
+              <section className={styles.single} aria-label={channels[route.source].name + " " + paths[route.path]}>
+                <Source id={route.source} />
+                <Junction groups={[[[50], [50]]]} />
+                <Stack ids={flowFor(route.path)} open={open} wide />
+              </section>
+            ) : <Overview open={open} />}
         </div>
-        {manual ? <ManualWork path={route?.path ?? "all"} open={setStep} /> :
-          route ? (
-            <section className={styles.single} aria-label={channels[route.source].name + " " + paths[route.path]}>
-              <Source id={route.source} />
-              <Junction groups={[[[50], [50]]]} />
-              <Stack ids={flowFor(route.path)} open={setStep} wide />
-            </section>
-          ) : <Overview open={setStep} />}
-      </div>
-      {step && <StepDialog id={step} source={route?.source} close={() => setStep(null)} />}
+        {queue && <StepDialog queue={queue} source={route?.source} close={() => setQueue(null)} />}
+      </LiveOrders>
     </div>
   );
 }
