@@ -6,6 +6,26 @@ import type { GuideEntry } from "../types";
  * Written from the actual UI code; keep in sync when those pages change.
  */
 export const storefrontsGuide: GuideEntry[] = [
+  {
+    path: "/storefronts/order-flow",
+    title: "Order Flow",
+    section: "Storefronts",
+    summary: "Trace an order from either website, Faire, MarketTime or Amazon FBA to shipment and payment. See which steps Operations and Accounting handle.",
+    body: `
+## Follow a channel
+1. Open **Order Flow** under Storefronts or use **Order flow** on [Orders](/storefronts/purchases).
+2. **All five channels** shows how Natural Inspirations (redek.io), Sassy + Co, Faire and MarketTime share the Fishbowl and Point B path. Amazon FBA ships independently. Staff record its sales by settlement period. All paths end with matching the books to the bank.
+3. Use **Trace** to follow one route. Each website has a D2C and a wholesale choice. D2C takes payment at checkout. Wholesale billing uses the final Fishbowl order after shipment, by card or approved Net 30.
+4. Select any step for the handoff, exceptions and a shortcut if your role can open the related page.
+
+## Find manual work
+**Automatic** describes the normal software action. **If enabled** depends on configuration. **Partner** marks work done by Point B or Amazon. **Manual** marks a staff action.
+
+Switch to **Manual work** to see Operations and Accounting tasks for the selected route, including cases that need attention when automation fails. This is a process guide. It does not read individual orders, verify live settings, change a shipment or collect money.
+
+Faire and MarketTime imports can show Paid before cash is received. Check the Faire payout or the MarketTime processor transaction or remittance, then match the deposit to the bank.
+`,
+  },
   // ───────────────────────────────────────────── Orders (list)
   {
     path: "/storefronts/purchases",
@@ -25,6 +45,7 @@ Laid out like Products: one toolbar row, then a table.
 - A search box ("Search order #, buyer, email").
 - Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Holiday prebook, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
 - A **Sync all** button (right end of the toolbar) pulls in new MarketTime, Faire and prebook orders right now, all at once, instead of waiting for the automatic sync (every 30 minutes).
+- **Order flow** opens the [five-channel flowchart](/storefronts/order-flow) and the list of manual steps.
 - The table: Order, Placed, Ship by, Shipped, Channel, Buyer, Items, Total, Status. Click any column heading to sort; click again to flip the direction.
 - For Faire, MarketTime and prebook orders the Buyer cell also shows which Fishbowl customer the order will book under (green "→ name"), or an amber **No customer match** flag.
 - Under the table: how many are showing and the dollar total of those orders; 25 per page with **Previous** / **Next**.
@@ -407,7 +428,7 @@ When a buyer signs up on Sassy or NI and enters their bill-to and ship-to, we lo
 - **They say "Yes, that's us"**: the Account column shows "Says they're FISHBOWL NAME" and the account waits for you. Anyone who knows a shop's address or name could claim it, and linking shows that shop's whole order history, so you check first (below). Until then they're treated as a new shop.
 - **Returning shop** (once you confirm): linked to their Fishbowl customer — the Account column shows "→ FISHBOWL NAME". Their past orders and Fishbowl ship-tos appear in their store account. Minimum order **$150**.
 - **New shop** (no match, or they say it isn't them): the Account column shows "New shop · not in Fishbowl yet". They can order right away (minimum **$300**), but their orders wait until you approve them.
-- Wholesale is NET 30 and a card is required at checkout. When an order ships, Stripe emails an invoice for the Fishbowl SO amount (pay by card or bank transfer); if it's unpaid on the due date, the saved card is charged.
+- Website wholesale defaults to credit card after shipment. After three orders, a buyer may request Net 30. Where billing is enabled, approved Net 30 accounts get a Stripe invoice payable by card or bank, with the saved card as a fallback on the due date. See [Order Flow](/storefronts/order-flow).
 
 ### Approve a new wholesale shop
 1. Click **Wholesale**, then pick **Pending** in the status filter.

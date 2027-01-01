@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
   ArrowUpDown,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Users,
+  Workflow,
   X,
 } from "lucide-react";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
@@ -520,6 +522,9 @@ export default function PurchasesPage() {
               </button>
             ) : null}
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Link href="/storefronts/order-flow" className="glass-btn shrink-0">
+                <Workflow size={15} /> Order flow
+              </Link>
               <button
                 type="button"
                 onClick={() => void syncAll()}

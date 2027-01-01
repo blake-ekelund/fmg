@@ -56,6 +56,12 @@ it's the same build Vercel runs), `npm run lint`, `npm run test` (vitest).
 
 ## Map of the docs
 
+The staff Order Flow page (`/storefronts/order-flow`) diagrams both websites,
+Faire, MarketTime and Amazon FBA. Its shared process definitions are in
+`lib/orderFlow.ts`. Update them and the guide in `lib/help/sections/storefronts.ts`
+when changing order intake, Fishbowl entry, fulfillment or settlement.
+This is a reference diagram. It does not poll services or run jobs.
+
 | Doc | Covers | Status |
 |-----|--------|--------|
 | [integrations.md](./integrations.md) | External systems + scheduled jobs | ✅ Written |

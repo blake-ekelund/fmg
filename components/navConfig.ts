@@ -46,6 +46,7 @@ import {
   PackagePlus,
   MapPin,
   ScrollText,
+  Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UserRole } from "./UserContext";
@@ -209,7 +210,13 @@ export const navSections: readonly NavSection[] = [
         label: "Orders",
         href: "/storefronts/purchases",
         icon: Receipt,
-        roles: [...FULL_ACCESS, "sales", "operations", "marketing"],
+        roles: WORKSPACE_ROLES,
+      },
+      {
+        label: "Order Flow",
+        href: "/storefronts/order-flow",
+        icon: Workflow,
+        roles: WORKSPACE_ROLES,
       },
       // Customer Service (storefront chats) is NOT in the sidebar: it is its
       // own page at /customer-service, opened from the headphones icon in the

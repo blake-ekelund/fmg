@@ -23,6 +23,14 @@ export type WhatsNewEntry = {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: "2027-01-01-order-flow",
+    date: "2027-01-01",
+    title: "Follow orders from checkout to deposit",
+    body: "Order Flow brings both websites, Faire, MarketTime and Amazon FBA together in one chart. Trace a channel or open Manual work for the checks Operations and Accounting handle.",
+    href: "/storefronts/order-flow",
+    linkLabel: "Open Order Flow",
+  },
+  {
     id: "2026-12-27-pointb-charge-check",
     date: "2026-12-27",
     title: "A fuller Point B charge check",
