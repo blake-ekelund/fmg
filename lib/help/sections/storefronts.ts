@@ -53,7 +53,7 @@ Visible to owner, admin, user, sales, operations and marketing roles. The old Pr
 
 ## What's on the page
 Laid out like Products: one toolbar row, then a table.
-- A view switch first: **Orders** (real, completed business), **Abandoned carts** (D2C checkouts that were started but never paid — not real orders), and **Archived** (orders taken off the page but kept on file).
+- A view switch first: **Orders** (real, completed business), **Abandoned carts** (unpaid retail checkouts at least one hour old), and **Archived** (orders taken off the page but kept on file).
 - A search box ("Search order #, buyer, email").
 - Three filters: status (**All statuses**, **Needs Fishbowl**, **Needs tracking**, **Shipped**, **Cancelled**, each with a count), source (**All sources**, MarketTime, Faire, Holiday prebook, Sassy, Natural Inspirations) and channel (**All channels**, D2C, Wholesale).
 - A **Sync all** button (right end of the toolbar) pulls in new MarketTime, Faire and prebook orders right now, all at once, instead of waiting for the automatic sync (every 30 minutes).
@@ -98,7 +98,10 @@ Only prebooks marked New or Contacted come over. Displays go to Fishbowl as thei
 
 ### Look at abandoned carts
 1. Click **Abandoned carts** in the view switcher.
-2. These are D2C checkouts where payment never completed — useful for win-back, but they are not orders and should not be shipped.
+2. Search by cart ID, name or email, or select a brand. Click a cart ID to see its contents.
+3. Cart value includes all carts in the filtered list. Value with email counts only carts with a contact address. A claimed reminder means the recovery job picked it up for sending.
+
+NI and Sassy assign retail order numbers when Stripe confirms payment. Wholesale orders still receive numbers on submission. Carts awaiting payment processing stay out of the abandoned list.
 
 ### Find an old or finished order
 1. Click **Archived**.
@@ -189,7 +192,7 @@ Click **Print** — only the invoice prints, buttons are hidden.
 - **Saving tracking emails the customer.** For Sassy/NI orders, saving tracking sends the customer their "your order shipped" email (only once, even if you edit it later). For Faire orders it tells Faire the order shipped instead. Normally tracking is filled in automatically from Fishbowl, so you rarely need to type it.
 - Editing the tracking number doesn't change the original ship date.
 - Each Fishbowl search and **Run check** briefly uses one of the limited Fishbowl license seats — that's why the check only runs when you click it.
-- An unpaid D2C order shows "Checkout started but not paid…" in place of addresses — it's an abandoned cart, not a real order.
+- A retail checkout started before this change may still have a historical number. Always check payment status before fulfillment.
 `,
   },
 
@@ -490,7 +493,7 @@ Visible to owner, admin, user, sales, marketing and operations roles.
 ## What's on the page
 - A date-range switch at the left of the toolbar: **7 days** (default) and **30 days**.
 - Traffic tiles: **Unique visitors**, **Pageviews**, **Avg. time on page**, **Button clicks**.
-- **Conversions**: **Completed checkouts**, **Revenue**, **Conversion rate**, **Abandoned carts** (with "$X recoverable" when there's value in them).
+- **Conversions**: **Completed checkouts**, **Revenue**, **Conversion rate**, **Abandoned carts** (with "$X in carts" when there's value in them).
 - **Traffic over time** chart.
 - Ranked lists: **Top pages**, **Top buttons**, **Devices**, **Top referrers** (the site each visit came from, counted once per visit) and **Campaigns** (visits that arrived on a link tagged with utm_source / utm_campaign).
 - The numbers are shoppers only: visits from the team, the Website editor and local development are left out, and checkouts count Sassy and NI storefront orders, not Faire or MarketTime. Days are Central time. To keep your own browser out of the numbers, open each store once with ?notrack=1 on the end of the address (?notrack=0 undoes it); arriving at a store from this portal does it automatically.
@@ -510,8 +513,8 @@ Scroll to **Top pages** and **Top buttons**.
 
 ## Good to know
 - **Conversion rate** = completed checkouts ÷ unique visitors for the chosen window.
-- **Completed checkouts** counts paid D2C orders and all wholesale orders (wholesale is on terms, so it counts even if not yet paid). Cancelled orders are excluded. With both stores selected, marketplace (Faire/MarketTime) orders on the Orders page may be included in these counts.
-- **Abandoned carts** are D2C checkouts started at least an hour ago and never paid.
+- **Completed checkouts** counts paid D2C orders and all wholesale orders (wholesale is on terms, so it counts even if not yet paid). Cancelled orders are excluded. Marketplace sales are excluded.
+- **Abandoned carts** are retail checkouts left unpaid for at least one hour. The count excludes tests, cancellations, payments in progress and carts with a later purchase by the same identified shopper at that brand.
 - If the page says "Not collecting yet", tracking isn't switched on for the storefronts — ask the admin.
 - This page is read-only; nothing here changes the stores.
 `,

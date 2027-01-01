@@ -23,11 +23,6 @@ export async function POST(request: Request) {
   return NextResponse.json({ changed: r.saved.length, skipped: r.skipped });
 }
 
-/**
- * Purchases from the storefronts. The wholesale project will hold the
- * `orders` table once checkout ships — until then this reports
- * notReady so the admin page can show an honest empty state.
- */
 export async function GET(request: Request) {
   const user = await requireInternalUser(request);
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -45,6 +40,16 @@ export async function GET(request: Request) {
 
   const view = new URL(request.url).searchParams.get("view");
 
+  if (view === "abandoned") {
+    const { data, error } = await admin
+      .from("storefront_abandoned_carts")
+      .select("id, store, created_at, contact_name, email, items, total, recovery_emailed_at")
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ carts: data ?? [] });
+  }
+
   // Archived rows are off the page. `archived_at` is a fresh column (migration
   // 20260909000000) — until it's pushed the filter would 400 every request, so
   // fall back to the unfiltered list and let the page show everything rather
@@ -60,6 +65,7 @@ export async function GET(request: Request) {
     }
     // The archive holds every order ever put there, not just the newest 200.
     if (view === "archived") q = q.limit(1000);
+    else q = q.or("channel.neq.d2c,source.neq.storefront,payment_status.in.(paid,refunded)");
     return q;
   };
 
@@ -78,27 +84,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // Unpaid D2C storefront rows are checkout-starts, not orders — the row
-  // exists so the Stripe webhook can find it and so abandoned-cart recovery
-  // has material. The default view shows completed business only: paid D2C,
-  // wholesale (NET-30 terms — legitimately unpaid), and marketplace imports.
-  // ?view=abandoned inverts the filter so staff can inspect the carts.
-  const isCheckoutStart = (o: {
-    channel?: string;
-    source?: string;
-    payment_status?: string;
-  }) =>
-    o.channel === "d2c" &&
-    (o.source ?? "storefront") === "storefront" &&
-    o.payment_status !== "paid";
-
-  // The archived view is a straight record of what was taken off the page, so
-  // it is not split into orders vs checkout-starts the way the live views are.
-  const orders =
-    view === "archived"
-      ? (data ?? [])
-      : (data ?? []).filter((o) =>
-          view === "abandoned" ? isCheckoutStart(o) : !isCheckoutStart(o),
-        );
-  return NextResponse.json({ orders, notReady: false });
+  return NextResponse.json({ orders: data ?? [], notReady: false });
 }

@@ -39,7 +39,7 @@ const DATASETS: Record<string, Dataset> = {
   storefront_orders: {
     title: "Storefront & marketplace orders",
     description:
-      "Orders from sassyandco.com, naturalinspirations.com, Faire and MarketTime (the Orders page). One row per order; line items in `items`. Abandoned carts have payment_status other than 'paid' on D2C. Archived orders have archived_at set.",
+      "Orders from sassyandco.com, naturalinspirations.com, Faire and MarketTime (the Orders page). One row per order; line items in `items`. New D2C orders are numbered on payment. Abandoned carts are tracked separately in storefront_abandoned_carts. Archived orders have archived_at set.",
     source: "orders",
     page: "/storefronts/purchases",
     columns: {

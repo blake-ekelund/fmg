@@ -230,8 +230,7 @@ export default function AnalyticsPage() {
         ))}
       </div>
 
-      {/* Conversions — checkouts/revenue from orders; abandoned carts needs
-          a checkout-start signal the storefront doesn't emit yet. */}
+      {/* Cart value includes guests without an email address. */}
       <div>
         <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-gray-400">
           Conversions
@@ -262,7 +261,7 @@ export default function AnalyticsPage() {
             active={!!abandoned}
             hint={
               abandoned && abandoned.revenue > 0
-                ? `${fmtMoney(abandoned.revenue)} recoverable`
+                ? `${fmtMoney(abandoned.revenue)} in carts`
                 : undefined
             }
           />

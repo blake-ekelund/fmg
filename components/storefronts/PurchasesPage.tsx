@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import MultiSelectFilter from "@/components/customers/MultiSelectFilter";
+import AbandonedCarts from "./AbandonedCarts";
 import PageMeta from "@/components/PageMeta";
 import TickBox from "@/components/ui/TickBox";
 import CancelOrdersDialog from "./CancelOrdersDialog";
@@ -156,14 +157,12 @@ function sortValue(o: StorefrontOrder, key: SortKey): string | number {
   }
 }
 
-/**
- * Purchases from both storefronts. Reads the wholesale project's `orders`
- * table, which doesn't exist until checkout ships — until then this is an
- * honest empty state that activates by itself once orders start landing.
- * Filtering + pagination are client-side (the API returns the latest 200,
- * which is plenty at current volume).
- */
 export default function PurchasesPage() {
+  const view = useSearchParams().get("view");
+  return <PurchaseList key={view} />;
+}
+
+function PurchaseList() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -205,13 +204,6 @@ export default function PurchasesPage() {
     });
     setPage(0);
   }, []);
-  /** "orders" = completed business; "abandoned" = unpaid D2C checkout-starts
-   *  (the abandoned-cart material — win-back targets, not real orders);
-   *  "archived" = taken off the page, kept on file. A marketplace order comes
-   *  back out of the archive on the next Sync if it's still open.
-   *  Holiday prebooks are ordinary rows (source 'prebook', lib/prebookOrders.ts)
-   *  under the Source filter. Kept in ?view= so links and the back button land
-   *  on the right one. */
   const paramView = params.get("view") as ViewKey | null;
   const view: ViewKey = paramView && VIEWS.includes(paramView) ? paramView : "orders";
 
@@ -226,6 +218,7 @@ export default function PurchasesPage() {
   }
 
   const reload = useCallback(async () => {
+    if (view === "abandoned") return;
     try {
       const res = await fetch(
         view === "orders"
@@ -439,6 +432,8 @@ export default function PurchasesPage() {
     </div>
   );
 
+  if (view === "abandoned") return <AbandonedCarts lead={lead} authHeader={authHeader} />;
+
   const filtersOn = stateFilter.length + sourceFilter.length + channelFilter.length;
   function clearFilters() {
     setQuery("");
@@ -454,9 +449,7 @@ export default function PurchasesPage() {
       <PageMeta
         title="Orders"
         description={
-          view === "abandoned"
-            ? "Checkouts started but never paid — abandoned carts, not real orders."
-            : view === "archived"
+          view === "archived"
               ? "Archived orders. Restore any of them; ones you archive stay here even if Faire or MarketTime still has them open."
               : "Orders from Sassy, NI, Faire, MarketTime, and holiday prebooks — D2C and wholesale."
         }
@@ -642,7 +635,7 @@ export default function PurchasesPage() {
                   cols={COLUMNS.length + 1}
                   icon={<Receipt size={18} />}
                   title={
-                    view === "abandoned" ? "No abandoned carts" : view === "archived" ? "Nothing archived" : "No orders yet"
+                    view === "archived" ? "Nothing archived" : "No orders yet"
                   }
                 >
                   {view === "orders" ? "They show up here the moment the first one lands." : null}

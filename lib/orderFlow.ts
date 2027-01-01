@@ -41,7 +41,7 @@ const amazonPayments = "/accounting/amazon-payments";
 const steps = {
   checkout: {
     title: "D2C checkout", mode: "auto", cue: "Both sites · Stripe confirms payment",
-    detail: "Both sites check stock and create an unpaid order. A signed Stripe confirmation records the final tax, total and payment reference, then requests Fishbowl entry. An abandoned checkout stays out of normal fulfillment.",
+    detail: "Both sites check stock and save the cart. Once Stripe confirms payment, the store assigns an order number, records tax and totals, and requests Fishbowl entry.",
     href: orders,
     task: { owner: "Operations", when: "Payment unclear", action: "Check the order in Stripe before releasing it. A checkout redirect alone cannot confirm payment." },
   },
