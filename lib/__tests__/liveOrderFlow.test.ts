@@ -58,6 +58,15 @@ describe("live order flow", () => {
       [{ ...so, customerpo: "54802-MKTTIME" }]).step).toBe("dispatch");
     expect(classify({ source: "markettime", external_ref: "record1" }, [{ ...so, customerpo: "record11" }]).step).toBe("checks");
   });
+  it.each([["ni", "NI-100", "100-NI"], ["sassy", "SASSY-100", "100-SA"]])(
+    "matches both PO formats on %s and shows the actual Fishbowl PO", (store, ref, po) => {
+      for (const customerpo of [ref, po]) {
+        expect(classify({ store }, [{ ...so, customerpo }])).toMatchObject({
+          step: "dispatch", ref, po: customerpo, so: so.num,
+        });
+      }
+    },
+  );
   it("waits for the next sync, highlights old unmatched entries and ignores stale holds after entry", () => {
     expect(classify({ fishbowl_stock_hold: "hold" }).reason).toContain("Stock");
     expect(classify({ fishbowl_stock_hold: "hold" }, [so]).step).toBe("dispatch");

@@ -18,6 +18,9 @@ export const storefrontsGuide: GuideEntry[] = [
 3. Use **Trace** to follow one route. Each website has a D2C and a wholesale choice. D2C takes payment at checkout. Wholesale billing uses the final Fishbowl order after shipment, by card or approved Net 30.
 4. Select a channel or step to open its orders. Search by order reference, retailer PO, Fishbowl SO, Amazon order ID or step. Select the underlined reference to open the order or settlement in a new tab. Expand **How this step works** for the handoff and exceptions.
 
+## Match a website order to Fishbowl
+For both D2C and wholesale, portal order **NI-1042** goes to Fishbowl with Customer PO **1042-NI**. **SASSY-1042** becomes **1042-SA**. The Fishbowl sales order has its own number. Earlier orders keep their original POs. Order Flow shows the recorded PO once the Fishbowl sale is matched.
+
 ## Read the counts
 The page refreshes every minute while visible. **Refresh** reads the latest portal data. The Fishbowl timestamp shows when the portal last received a completed sales upload. Refreshing does not run a sync, change an order or collect payment.
 

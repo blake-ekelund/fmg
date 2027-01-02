@@ -9,7 +9,7 @@ import {
 } from "@/lib/pointb";
 import { checkStock, stockHoldMessage, type StockCheck } from "@/lib/orderStockCheck";
 import { upcsForParts } from "@/lib/productUpc";
-import { isImportedOrder, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { isImportedOrder, storefrontPoRefs, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 /**
  * Push ONE storefront order into Fishbowl as an Estimate and stamp it —
@@ -141,14 +141,15 @@ export async function pushOrderEstimate(
     if (stock.blocking.length > 0 && !opts.ignoreStock) throw new StockHoldError(stock);
   };
 
-  // soNum comes back from Fishbowl (auto-numbered); the storefront ref rides
-  // as Customer PO and is the dedupe key. Marketplace orders also dedupe on
+  // soNum comes back from Fishbowl (auto-numbered). Both formats of website
+  // Customer PO identify the same order. Marketplace orders also dedupe on
   // their bare display id — ops hand-keys Faire orders with that as the PO.
   const { soId, soNum, created, qbClass } = await createEstimate(
     payload.poNum,
     customerName,
     payload.rows,
     {
+      legacyStorefrontRef: storefrontPoRefs(order)?.legacy,
       ...(isMarketplace && order.external_ref
         ? { dedupeContains: order.external_ref }
         : {}),

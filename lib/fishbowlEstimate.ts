@@ -432,7 +432,7 @@ export function nextFreeSoNumber(base: number, existingNums: string[]): number {
 export type EstimatePayload = {
   /** What goes in the Customer PO box, NOT the SO number — Fishbowl
    *  auto-assigns the SO number (next in its 24xxx sequence) because SONum is
-   *  sent blank. A storefront ref (SASSY-####), a Faire id, or for MarketTime
+   *  sent blank. A website PO (####-NI or ####-SA), a Faire id, or for MarketTime
    *  the RETAILER's own PO; see fishbowlCustomerPo(). Also the exact-match
    *  dedupe key on customerPO. */
   poNum: string;
@@ -514,7 +514,7 @@ export function estimateRowsForOrder(
 
   const header: RowValues = {
     // Blank SONum → Fishbowl assigns the next number in its own sequence.
-    // The storefront ref rides in PONum (Customer PO) instead.
+    // PONum carries the brand or marketplace suffix separately.
     SONum: "",
     Status: ESTIMATE_STATUS,
     CustomerName: customerName,

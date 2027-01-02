@@ -8,6 +8,7 @@ import { markFaireOrderShipped } from "@/lib/faire";
 import {
   fishbowlCustomerPo,
   orderRef,
+  storefrontPoRefs,
   type StorefrontOrder,
 } from "@/lib/storefrontOrder";
 
@@ -18,8 +19,7 @@ export const maxDuration = 300;
  * GET /api/cron/fishbowl-tracking-sync
  *
  * Closes the fulfillment loop: watches Fishbowl for tracking numbers landing
- * on the sales orders we pushed (SO number = the storefront ref, e.g.
- * SASSY-1007), and on the no-tracking → tracking transition:
+ * on the sales orders we pushed, and on the no-tracking → tracking transition:
  *
  *  1. writes carrier + tracking_code + shipped_at onto the order — the same
  *     columns the manual shipment editor sets, so the FMG Purchases view AND
@@ -92,14 +92,10 @@ export async function GET(request: Request) {
     .returns<StorefrontOrder[]>();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Fishbowl now auto-assigns SO numbers with the storefront ref riding as
-  // Customer PO — so match on BOTH: fishbowl_estimate_num holds the real SO
-  // number for new pushes, while the ref (SASSY-####) matches customerPO (new)
-  // or so.num (orders pushed before the auto-number switch).
-  /** Marketplace orders (Faire/MarketTime) sit in Fishbowl under a BARE ref as
-   *  customerPO (e.g. `ZJUHGM7VPR`, sometimes `#`-prefixed) — never the
-   *  "-FAIRE"/"-MKTTIME" form — so they match on a substring of customerPO,
-   *  not an exact SO num / PO key.
+  // Prefer the stamped SO. Try both the current and earlier website POs
+  // when a legacy order lacks a stamp or the number has changed.
+  /** Hand-keyed marketplace orders may use a bare reference as customerPO
+   *  (e.g. `ZJUHGM7VPR`, sometimes `#`-prefixed), so also try a substring.
    *
    *  TWO refs for MarketTime, because two identifiers are in play: the
    *  recordID (what we used to write) and the RETAILER's own PO (what ops
@@ -129,6 +125,7 @@ export async function GET(request: Request) {
     order: o,
     soNum: o.fishbowl_estimate_num ?? orderRef(o),
     poRef: fishbowlCustomerPo(o),
+    legacyRef: storefrontPoRefs(o)?.legacy,
     bareRefs: bareMarketplaceRefs(o),
     writtenRefs: writtenMarketplaceRefs(o),
   }));
@@ -150,7 +147,7 @@ export async function GET(request: Request) {
     for (let i = 0; i < waiting.length; i += BATCH) {
       const batch = waiting.slice(i, i + BATCH);
       const keys = Array.from(
-        new Set(batch.flatMap((w) => [sqlQuote(w.soNum), sqlQuote(w.poRef)])),
+        new Set(batch.flatMap((w) => [w.soNum, w.poRef, ...(w.legacyRef ? [w.legacyRef] : [])].map(sqlQuote))),
       ).join(",");
       const likeClause = [
         ...Array.from(new Set(batch.flatMap((w) => w.bareRefs))).map(
@@ -202,10 +199,11 @@ export async function GET(request: Request) {
 
   const shipped: Array<Record<string, unknown>> = [];
   const failed: Array<Record<string, unknown>> = [];
-  for (const { order, soNum, poRef, bareRefs } of waiting) {
+  for (const { order, soNum, poRef, legacyRef, bareRefs } of waiting) {
     const hit =
       bySo.get(soNum) ??
       bySo.get(poRef) ??
+      (legacyRef ? bySo.get(legacyRef) : undefined) ??
       bareRefs.reduce<Hit | undefined>(
         (found, ref) => found ?? byPoAlnum.find((c) => c.poAlnum.includes(ref))?.hit,
         undefined,

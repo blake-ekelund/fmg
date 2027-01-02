@@ -74,7 +74,7 @@ const steps = {
   },
   estimate: {
     title: "Create Fishbowl estimate", mode: "auto", cue: "Keep the source reference in Customer PO",
-    detail: "Fishbowl assigns the sales order number. NI- or SASSY- plus the web order number identifies a site order. Faire uses its display ID with -FAIRE. MarketTime uses the retailer PO with -MKTTIME, falling back to its record ID. An estimate waits for issue.",
+    detail: "Fishbowl assigns a separate sales order number. For D2C and wholesale website orders, Customer PO ends in -NI for Natural Inspirations or -SA for Sassy + Co. Faire uses its display ID with -FAIRE. MarketTime uses the retailer PO with -MKTTIME, falling back to its record ID. An estimate waits for issue.",
     href: orders,
   },
   issue: {

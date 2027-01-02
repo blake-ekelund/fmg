@@ -170,7 +170,9 @@ export function classifyOrder(o: PortalOrder, match: ReturnType<typeof salesInde
   const receipt = route.path === "faire" ? receipts.get(o.external_ref || "") : undefined;
   return {
     ...route, ...progress(o, route.path, so, receipt, time),
-    id: o.id, ref: orderRef(o), date: bucketDate(o.created_at, "day")!, po: o.external_po || undefined,
+    id: o.id, ref: orderRef(o), date: bucketDate(o.created_at, "day")!,
+    po: (so && so !== "ambiguous" && (route.channel === "ni" || route.channel === "sassy")
+      ? so.customerpo : o.external_po) || undefined,
     so: so && so !== "ambiguous" ? so.num : salesNumber(o),
     href: "/storefronts/purchases/" + encodeURIComponent(o.id),
     payout: receipt ? "/accounting/faire-payouts/" + encodeURIComponent(receipt.display_id) : undefined,

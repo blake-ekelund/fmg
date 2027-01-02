@@ -503,8 +503,13 @@ describe("Customer PO on the import rows", () => {
     ).toBe("32850850-MKTTIME");
   });
 
-  it("leaves Faire and storefront orders on their own ref", () => {
+  it("leaves Faire on its own ref", () => {
     expect(poOf(makeOrder({ source: "faire", external_ref: "WV7RMBPNK4" }))).toBe("WV7RMBPNK4-FAIRE");
-    expect(poOf(makeOrder({ store: "sassy", number: 1042 }))).toBe("SASSY-1042");
+  });
+
+  it.each(["wholesale", "d2c"])("sends the website suffix in Customer PO for %s", (channel) => {
+    const order = { channel, source: "storefront", number: 1042 };
+    expect(poOf(makeOrder({ ...order, store: "sassy" }))).toBe("1042-SA");
+    expect(poOf(makeOrder({ ...order, store: "ni" }))).toBe("1042-NI");
   });
 });

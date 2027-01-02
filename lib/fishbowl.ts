@@ -345,7 +345,7 @@ export type EstimateLine = { part: string; quantity: number };
  * of arrays, header row first — build it with lib/fishbowlEstimate.ts.
  *
  * The SO number is auto-assigned by Fishbowl (rows carry a blank SONum); the
- * storefront ref (SASSY-####) travels as Customer PO, so `poNum` is the
+ * website PO (####-SA or ####-NI) travels as Customer PO, so `poNum` is the
  * identity used for dedupe and post-import lookup.
  *
  * Everything runs in ONE session (one license seat):
@@ -366,6 +366,8 @@ export async function createEstimate(
      *  ops hand-keys Faire orders with PO "NJB3Z5USFJ" (no -FAIRE suffix),
      *  and a hand-keyed order must never be pushed again. */
     dedupeContains?: string;
+    /** Before website POs used suffixes, the portal ref was the PO or SO number. */
+    legacyStorefrontRef?: string;
     /**
      * Only count an exact `customerPO` hit when the SO is under THIS customer.
      *
@@ -482,12 +484,16 @@ export async function createEstimate(
     const containsClause = opts?.dedupeContains?.trim()
       ? ` OR customerPO LIKE ${sqlQuote(`%${opts.dedupeContains.trim()}%`)}`
       : "";
+    const legacy = opts?.legacyStorefrontRef;
+    const legacyClause = legacy
+      ? ` OR customerPO = ${sqlQuote(legacy)} OR num = ${sqlQuote(legacy)}`
+      : "";
     const customerId = Number(customers[0].id);
     const findSo = async () => {
       const rows = await dataQueryWith(
         call,
         `SELECT id, num, customerId, customerPO FROM so
-          WHERE customerPO = ${sqlQuote(poNum)} OR num = ${sqlQuote(poNum)}${containsClause}
+          WHERE customerPO = ${sqlQuote(poNum)} OR num = ${sqlQuote(poNum)}${legacyClause}${containsClause}
           ORDER BY id DESC`,
       );
       if (!opts?.dedupeExactScopedToCustomer) return rows;

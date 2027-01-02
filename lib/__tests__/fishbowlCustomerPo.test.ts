@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fishbowlCustomerPo, orderRef } from "../storefrontOrder";
+import { fishbowlCustomerPo, orderRef, storefrontPoRefs } from "../storefrontOrder";
 
 describe("fishbowlCustomerPo", () => {
   const mt = (over: Record<string, unknown> = {}) =>
@@ -38,14 +38,27 @@ describe("fishbowlCustomerPo", () => {
     ).toBe("WV7RMBPNK4-FAIRE");
   });
 
-  it("leaves storefront orders on their own ref", () => {
-    expect(fishbowlCustomerPo({ id: "o3", store: "sassy", number: 1042 } as never)).toBe("SASSY-1042");
+  it.each([
+    ["sassy", "SASSY-1042", "1042-SA"],
+    ["ni", "NI-1042", "1042-NI"],
+  ])("keeps the %s portal ref and recognizes it as the earlier Fishbowl key", (store, legacy, po) => {
+    const order = { id: "o3", store, number: 1042, source: "storefront" };
+    expect(fishbowlCustomerPo(order)).toBe(po);
+    expect(orderRef(order)).toBe(legacy);
+    expect(storefrontPoRefs(order)).toEqual({ po, legacy });
+    expect(fishbowlCustomerPo({ ...order, source: null })).toBe(po);
   });
 
-  it("matches orderRef for everything except MarketTime", () => {
-    const faire = { id: "o4", source: "faire", external_ref: "ABC123XYZ0" } as never;
-    expect(fishbowlCustomerPo(faire)).toBe(orderRef(faire));
-    const store = { id: "o5", store: "ni", number: 7 } as never;
-    expect(fishbowlCustomerPo(store)).toBe(orderRef(store));
+  it("never applies a website suffix to imported orders tagged with a store", () => {
+    const order = { id: "o4", store: "ni", number: 7, external_ref: "ABC123XYZ0" };
+    expect(fishbowlCustomerPo({ ...order, source: "faire" })).toBe("ABC123XYZ0-FAIRE");
+    expect(fishbowlCustomerPo({ ...order, source: "markettime", external_po: "1234" })).toBe("1234-MKTTIME");
+    expect(fishbowlCustomerPo({ ...order, source: "prebook" })).toBe("ABC123XYZ0-PREBOOK");
+    expect(storefrontPoRefs({ ...order, source: "markettime" })).toBeNull();
+  });
+
+  it("preserves the legacy reference for rows without a number or a known store", () => {
+    expect(fishbowlCustomerPo({ id: "ab123456-def", store: "ni", number: null })).toBe("ab123456");
+    expect(fishbowlCustomerPo({ id: "o5", store: null, number: 1042 })).toBe("SO-1042");
   });
 });

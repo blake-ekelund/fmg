@@ -98,7 +98,7 @@ export type StorefrontOrder = {
   fishbowl_entered_at?: string | null;
   fishbowl_entered_by?: string | null;
   /** Set when the order was pushed to Fishbowl as an estimate via the API
-   *  (the SO number, e.g. SASSY-1042). Columns exist only once the wholesale
+   *  (the SO number, separate from Customer PO). Columns exist only once the wholesale
    *  project has them added — treat as optional. */
   fishbowl_estimate_num?: string | null;
   /** Taken off the page; archived_by null = the September clean-up. */
@@ -160,6 +160,14 @@ const safeRetailerPo = (po: string | null | undefined): string | null => {
   return /^[A-Za-z0-9][A-Za-z0-9._/-]{3,24}$/.test(v) ? v : null;
 };
 
+/** D2C and wholesale website orders share the same Fishbowl convention.
+ * Keep the portal reference for lookups of earlier POs and legacy SO numbers. */
+export function storefrontPoRefs(o: Pick<StorefrontOrder, "store" | "number" | "id" | "source">) {
+  if ((o.source && o.source !== "storefront") || o.number == null) return null;
+  const suffix = o.store === "ni" ? "NI" : o.store === "sassy" ? "SA" : null;
+  return suffix ? { po: `${o.number}-${suffix}`, legacy: orderRef(o) } : null;
+}
+
 /**
  * The Customer PO an order carries INTO Fishbowl — which is not always the
  * app's own reference.
@@ -190,7 +198,7 @@ export function fishbowlCustomerPo(
     const po = safeRetailerPo(o.external_po);
     return `${po ?? o.external_ref}-MKTTIME`;
   }
-  return orderRef(o);
+  return storefrontPoRefs(o)?.po ?? orderRef(o);
 }
 
 /** The order's origin, unified across the two columns that carry it: marketplace

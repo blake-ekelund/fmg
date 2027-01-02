@@ -14,7 +14,7 @@ import {
   synapseConfigured,
 } from "@/lib/pointb";
 import { checkStock } from "@/lib/orderStockCheck";
-import { isRealPart, orderRef, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { isRealPart, orderRef, storefrontPoRefs, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -64,12 +64,22 @@ export async function GET(
   }
 
   // The keys an SO could carry: what we push, and what a human keys by hand.
+  const site = storefrontPoRefs(order);
   const keys = [
     alnum(String(order.external_ref ?? "")),
     alnum(String(order.external_po ?? "")),
     alnum(orderRef(order)),
     alnum(String(order.fishbowl_estimate_num ?? "")),
   ].filter((k) => k.length >= 4);
+  // Keep hyphens for website POs. An alphanumeric substring would miss
+  // 1042-SA and could pick up a different order with the same digits.
+  const stamped = order.fishbowl_estimate_num?.trim();
+  const clauses = site
+    ? [site.po, site.legacy].filter((k) => /^[A-Za-z0-9-]+$/.test(k))
+        .map((k) => `so.customerPO = '${k}' OR so.num = '${k}'`)
+    : keys.map((k) => `so.customerPO LIKE '%${k}%' OR so.num LIKE '%${k}%'`);
+  const direct = site && stamped && /^[A-Za-z0-9-]+$/.test(stamped) ? `so.num = '${stamped}'` : null;
+  if (direct) clauses.push(direct);
 
   const orderedParts = [...new Set(
     (order.items ?? []).map((it) => String(it.part ?? "").trim()).filter((p) => isRealPart(p)),
@@ -78,7 +88,7 @@ export async function GET(
   let payload;
   try {
     payload = await withFishbowl(async (q) => {
-      const sos = keys.length
+      const sos = clauses.length
         ? await q(
             `SELECT so.id, so.num, so.customerPO, so.salesman, so.customFields,
                     so.shipToCity, so.shipToZip,
@@ -94,8 +104,8 @@ export async function GET(
                LEFT JOIN taxrate tr ON tr.id = so.taxRateId
                LEFT JOIN locationgroup lg ON lg.id = so.locationGroupId
                LEFT JOIN sostatus st ON st.id = so.statusId
-              WHERE ${keys.map((k) => `so.customerPO LIKE '%${k}%' OR so.num LIKE '%${k}%'`).join(" OR ")}
-              ORDER BY so.id DESC
+              WHERE ${clauses.join(" OR ")}
+              ORDER BY ${direct ? `(${direct}) DESC, ` : ""}so.id DESC
               LIMIT 1`,
           )
         : [];
