@@ -141,7 +141,7 @@ export async function pushOrderEstimate(
     if (stock.blocking.length > 0 && !opts.ignoreStock) throw new StockHoldError(stock);
   };
 
-  // soNum comes back from Fishbowl (auto-numbered). Both formats of website
+  // soNum comes back from Fishbowl (auto-numbered). All formats of website
   // Customer PO identify the same order. Marketplace orders also dedupe on
   // their bare display id — ops hand-keys Faire orders with that as the PO.
   const { soId, soNum, created, qbClass } = await createEstimate(
@@ -149,7 +149,7 @@ export async function pushOrderEstimate(
     customerName,
     payload.rows,
     {
-      legacyStorefrontRef: storefrontPoRefs(order)?.legacy,
+      previousStorefrontRefs: storefrontPoRefs(order)?.previous,
       ...(isMarketplace && order.external_ref
         ? { dedupeContains: order.external_ref }
         : {}),

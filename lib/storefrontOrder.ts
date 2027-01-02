@@ -160,12 +160,18 @@ const safeRetailerPo = (po: string | null | undefined): string | null => {
   return /^[A-Za-z0-9][A-Za-z0-9._/-]{3,24}$/.test(v) ? v : null;
 };
 
-/** D2C and wholesale website orders share the same Fishbowl convention.
- * Keep the portal reference for lookups of earlier POs and legacy SO numbers. */
-export function storefrontPoRefs(o: Pick<StorefrontOrder, "store" | "number" | "id" | "source">) {
+/** Website Customer PO keeps the brand at the end and the shipping channel
+ * at the start. Only use older formats for exact lookups and retries. */
+export function storefrontPoRefs(o: Pick<StorefrontOrder, "store" | "number" | "id" | "source" | "channel">) {
   if ((o.source && o.source !== "storefront") || o.number == null) return null;
   const suffix = o.store === "ni" ? "NI" : o.store === "sassy" ? "SA" : null;
-  return suffix ? { po: `${o.number}-${suffix}`, legacy: orderRef(o) } : null;
+  if (!suffix) return null;
+  const brandPo = `${o.number}-${suffix}`;
+  const channel = o.channel === "d2c" ? "D2C" : o.channel === "wholesale" ? "B2B" : null;
+  return {
+    po: channel ? `${channel}-${brandPo}` : brandPo,
+    previous: channel ? [brandPo, orderRef(o)] : [orderRef(o)],
+  };
 }
 
 /**
@@ -191,7 +197,7 @@ export function storefrontPoRefs(o: Pick<StorefrontOrder, "store" | "number" | "
  * what ops keys too.
  */
 export function fishbowlCustomerPo(
-  o: Pick<StorefrontOrder, "store" | "number" | "id"> &
+  o: Pick<StorefrontOrder, "store" | "number" | "id" | "channel"> &
     Partial<Pick<StorefrontOrder, "source" | "external_ref" | "external_po">>,
 ): string {
   if (o.source === "markettime" && o.external_ref) {

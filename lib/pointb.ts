@@ -427,7 +427,7 @@ async function fetchFeesWithToken(token: string, orderId: number): Promise<Order
   };
 }
 
-/** Per-order freight + pick/pack charges. `totalAmount × 1.25` = the FB freight line. */
+/** Per-order freight + pick/pack charges. Only wholesale passes these on. */
 export async function getOrderFees(synapseOrderId: number): Promise<OrderFees | null> {
   return fetchFeesWithToken(await feesToken(), synapseOrderId);
 }
@@ -451,6 +451,26 @@ export async function getOrderFeesMany(
 }
 
 export const POINTB_MARKUP = 1.25; // <ShipPercent>0.25</ShipPercent> from LilyPad config
+
+/** Read-only reconciliation. A website PO identifies the sale even if the
+ * customer's QuickBooks class is shared. Preserve the WEB rule on older POs. */
+export function pointbTrackingOnly(customerPO: string, customerClass: string) {
+  const channel = /^(D2C|B2B)-\d+-(NI|SA)$/.exec(customerPO.trim().toUpperCase())?.[1];
+  return channel ? channel === "D2C" : customerClass.trim().toUpperCase() === "WEB";
+}
+
+export function pointbFreightCheck(
+  customerPO: string, customerClass: string, fees: number | null, shippingLines: number[],
+) {
+  const trackingOnly = pointbTrackingOnly(customerPO, customerClass);
+  // The first line is checkout shipping (including any gift mailer). Flag
+  // additional charges, allowing a zeroed line on an already corrected SO.
+  const expectedFreightLine = trackingOnly || fees == null ? null : Math.round(fees * POINTB_MARKUP * 100) / 100;
+  const freightMatch = trackingOnly
+    ? !shippingLines.slice(1).some((amount) => amount > 0)
+    : expectedFreightLine != null && shippingLines.some((amount) => Math.abs(amount - expectedFreightLine) < 0.02);
+  return { trackingOnly, expectedFreightLine, freightMatch };
+}
 
 /* ── Synapse inventory ────────────────────────────────────────────────── */
 

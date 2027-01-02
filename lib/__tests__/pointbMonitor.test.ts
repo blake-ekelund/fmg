@@ -7,9 +7,13 @@ vi.mock("@/lib/email/send", () => ({ sendEmail: vi.fn() }));
 vi.mock("@/lib/fishbowl", () => ({ fishbowlConfigured: () => true, withFishbowl: async () => fishbowlRows }));
 
 // Both orders are in Fishbowl with the right freight ($10 × 1.25).
-const fishbowlRows = ["SO1", "SO2"].map((num) => ({ num, channel: "Wholesale", shipLines: "12.50", tracking: "" }));
+const defaultRows = () => ["SO1", "SO2"].map((num) => ({
+  num, channel: "Wholesale", customerPO: "", shipLines: "12.50", tracking: "",
+}));
+let fishbowlRows = defaultRows();
 
 import { GET } from "@/app/api/cron/pointb-monitor/route";
+import { pointbFreightCheck } from "@/lib/pointb";
 
 const json = (body: unknown, status = 200, headers?: HeadersInit) =>
   new Response(JSON.stringify(body), { status, headers });
@@ -40,6 +44,7 @@ const dryRun = async () =>
   (await GET(new Request("http://localhost/api/cron/pointb-monitor?dry=1"))).json();
 
 beforeEach(() => {
+  fishbowlRows = defaultRows();
   for (const k of ["SYNAPSE_USER", "SYNAPSE_PASS", "POINTB_FEES_USER", "POINTB_FEES_PASS"]) vi.stubEnv(k, "x");
   vi.stubEnv("SYNAPSE_API_URL", "https://synapse.test");
 });
@@ -49,6 +54,29 @@ afterEach(() => {
 });
 
 describe("daily Point B email", () => {
+  it.each(["NI", "SA"])("uses the %s website channel ahead of the customer's class", async (brand) => {
+    pointB(twoOrders);
+    Object.assign(fishbowlRows[0], { customerPO: `D2C-1042-${brand}`, shipLines: "6.95" });
+    Object.assign(fishbowlRows[1], { customerPO: `B2B-1043-${brand}`, channel: "WEB" });
+    expect(await dryRun()).toMatchObject({ clean: true, issues: [] });
+    fishbowlRows[0].shipLines = "6.95,12.50";
+    fishbowlRows[1].shipLines = "10.00";
+    expect((await dryRun()).issues).toEqual([
+      expect.stringContaining("SO1 has an extra shipping charge"),
+      expect.stringContaining("SO2 freight mismatch — expected $12.50"),
+    ]);
+  });
+
+  it("never calculates marked-up freight for D2C and allows corrected zero lines", () => {
+    expect(pointbFreightCheck("D2C-1042-SA", "Wholesale", 10, [6.95, 0])).toEqual({
+      trackingOnly: true, expectedFreightLine: null, freightMatch: true,
+    });
+    expect(pointbFreightCheck("NI-1042", "WEB", 10, [6.95]).trackingOnly).toBe(true);
+    expect(pointbFreightCheck("D2C-1042-NI-MKTTIME", "Wholesale", 10, [12.5])).toEqual({
+      trackingOnly: false, expectedFreightLine: 12.5, freightMatch: true,
+    });
+  });
+
   it("reports an order list that can't be read", async () => {
     pointB(down);
     const report = await dryRun();

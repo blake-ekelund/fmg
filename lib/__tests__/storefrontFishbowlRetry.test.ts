@@ -45,11 +45,13 @@ it.each([
   }, "Test", "Test");
 
   expect(await push()).toMatchObject({ created: false, soNum: "12345" });
+  existing = { num: "12345", customerPO: po };
+  expect(await push()).toMatchObject({ created: false, soNum: "12345" });
   existing = { num: legacy, customerPO: "" };
   expect(await push()).toMatchObject({ created: false, soNum: legacy });
   expect(imports).toEqual([]);
   existing = null;
   expect(await push()).toMatchObject({ created: true, soNum: "12346" });
   expect(await push()).toMatchObject({ created: false, soNum: "12346" });
-  expect(imports).toEqual([po]);
+  expect(imports).toEqual(["D2C-" + po]);
 });

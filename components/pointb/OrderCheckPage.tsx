@@ -50,6 +50,7 @@ type Result = {
   fees: { totalAmount: number; detail: Array<{ code: number; description: string; amount: number }> } | null;
   alignment: {
     foundInBoth: boolean;
+    trackingOnly: boolean;
     freightMatch: boolean;
     expectedFreightLine: number | null;
     synapseTracking: (string | null)[];
@@ -437,7 +438,9 @@ export default function OrderCheckPage() {
                 <div className="mt-3 grid gap-1.5 sm:grid-cols-3">
                   <Check ok={a.foundInBoth}>In both systems</Check>
                   <Check ok={a.trackingMatch}>Tracking matches</Check>
-                  <Check ok={a.freightMatch}>Shipping charge matches</Check>
+                  <Check ok={a.freightMatch}>{a.trackingOnly
+                    ? a.freightMatch ? "No extra shipping line charged" : "Review extra shipping charge"
+                    : "Shipping charge matches"}</Check>
                 </div>
               )}
             </div>
@@ -495,7 +498,13 @@ export default function OrderCheckPage() {
             </div>
           </div>
 
-          {res.fees && (
+          {a?.trackingOnly ? (
+            <div className="rounded-2xl border border-gray-200 bg-white p-4">
+              <h2 className="text-sm font-semibold text-gray-900">D2C · Tracking only</h2>
+              <p className="mt-1 text-sm text-gray-600">Keep checkout shipping. No Point B fees or markup should be added.</p>
+              {!a.freightMatch && <p className="mt-2 text-sm text-amber-800">Review the additional shipping charge in Fishbowl.</p>}
+            </div>
+          ) : res.fees && (
             <div className="rounded-2xl border border-gray-200 bg-white p-4">
               <h2 className="text-sm font-semibold text-gray-900 mb-3">How the shipping charge is built</h2>
               <div className="grid gap-3 sm:grid-cols-2">

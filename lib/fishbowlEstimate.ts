@@ -432,7 +432,7 @@ export function nextFreeSoNumber(base: number, existingNums: string[]): number {
 export type EstimatePayload = {
   /** What goes in the Customer PO box, NOT the SO number — Fishbowl
    *  auto-assigns the SO number (next in its 24xxx sequence) because SONum is
-   *  sent blank. A website PO (####-NI or ####-SA), a Faire id, or for MarketTime
+   *  sent blank. A website PO (e.g. D2C-1042-NI), a Faire id, or for MarketTime
    *  the RETAILER's own PO; see fishbowlCustomerPo(). Also the exact-match
    *  dedupe key on customerPO. */
   poNum: string;

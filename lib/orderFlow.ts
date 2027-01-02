@@ -74,7 +74,7 @@ const steps = {
   },
   estimate: {
     title: "Create Fishbowl estimate", mode: "auto", cue: "Keep the source reference in Customer PO",
-    detail: "Fishbowl assigns a separate sales order number. For D2C and wholesale website orders, Customer PO ends in -NI for Natural Inspirations or -SA for Sassy + Co. Faire uses its display ID with -FAIRE. MarketTime uses the retailer PO with -MKTTIME, falling back to its record ID. An estimate waits for issue.",
+    detail: "Fishbowl assigns a separate sales order number. Website Customer PO starts with D2C- for retail or B2B- for wholesale and ends in -NI for Natural Inspirations or -SA for Sassy + Co. Examples include D2C-1042-NI and B2B-1042-SA. Faire uses its display ID with -FAIRE. MarketTime uses the retailer PO with -MKTTIME, falling back to its record ID.",
     href: orders,
   },
   issue: {
@@ -96,7 +96,7 @@ const steps = {
   },
   finalize: {
     title: "Check the shipment", mode: "manual", cue: "Review freight and finalize in Fishbowl when needed",
-    detail: "For applicable wholesale orders, the documented shipping line uses Point B pick, pack and freight charges plus 25%. Prepaid D2C keeps checkout shipping. Finalization relieves inventory and queues the invoice for QuickBooks.",
+    detail: "D2C orders should receive tracking only. Keep checkout shipping and review any additional charge. For wholesale orders, check Point B pick, pack and freight charges plus 25%. Finalization relieves inventory and queues the invoice for QuickBooks.",
     task: { owner: "Operations", when: "After dispatch", action: "Check shipped quantities, cartons and freight. Click Ship on an in-progress order that needs finalization. Check the ship date on orders already fulfilled." },
     href: "/pointb-check",
   },

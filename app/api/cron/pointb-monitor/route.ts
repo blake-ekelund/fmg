@@ -9,6 +9,7 @@ import {
   feesConfigured,
   getRecentShippedOrders,
   getOrderFeesMany,
+  pointbFreightCheck,
 } from "@/lib/pointb";
 import { collectFeeCodes } from "@/lib/pointbFieldMap";
 
@@ -41,7 +42,6 @@ const LOOKBACK_DAYS = 3; // covers weekends / a missed run
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
 const split = (s: unknown) =>
   String(s || "")
     .split(",")
@@ -125,8 +125,8 @@ export async function GET(request: Request) {
     try {
       const rows = await withFishbowl((query) =>
         query(
-          `SELECT so.num, qbclass.name AS channel, sostatus.name AS status,
-            (SELECT GROUP_CONCAT(si.totalPrice)
+          `SELECT so.num, so.customerPO, qbclass.name AS channel, sostatus.name AS status,
+            (SELECT GROUP_CONCAT(si.totalPrice ORDER BY si.soLineItem)
                FROM soitem si JOIN soitemtype st ON si.typeId = st.id
                WHERE si.soId = so.id AND st.name = 'Shipping') AS shipLines,
             (SELECT GROUP_CONCAT(DISTINCT sc.trackingNum)
@@ -156,17 +156,15 @@ export async function GET(request: Request) {
     if (s.tracking.length && !s.tracking.some((t) => fbTracking.includes(t))) {
       issues.push(`Order ${s.po} shipped (${s.tracking[0]}) but that tracking isn't on the Fishbowl order.`);
     }
-    // Freight markup only applies to wholesale (D2C/WEB is tracking-only).
-    if (String(fb.channel || "").toUpperCase() !== "WEB") {
-      const fees = feesMap.get(s.orderid);
-      if (fees) {
-        const expected = Math.round(fees.totalAmount * 1.25 * 100) / 100;
-        const fbLines = split(fb.shipLines).map(num);
-        if (!fbLines.some((v) => near(v, expected)))
-          issues.push(
-            `Order ${s.po} freight mismatch — expected $${expected.toFixed(2)} (Point B $${fees.totalAmount.toFixed(2)} × 1.25), Fishbowl has ${fbLines.map((v) => "$" + v.toFixed(2)).join(" / ") || "none"}.`,
-          );
-      }
+    const fees = feesMap.get(s.orderid);
+    const fbLines = split(fb.shipLines).map(num);
+    const check = pointbFreightCheck(String(fb.customerPO ?? ""), String(fb.channel ?? ""), fees?.totalAmount ?? null, fbLines);
+    if (check.trackingOnly && !check.freightMatch) {
+      issues.push(`Order ${s.po} has an extra shipping charge. D2C should receive tracking only. Review the shipping lines in Fishbowl.`);
+    } else if (fees && check.expectedFreightLine != null && !check.freightMatch) {
+      issues.push(
+        `Order ${s.po} freight mismatch — expected $${check.expectedFreightLine.toFixed(2)} (Point B $${fees.totalAmount.toFixed(2)} × 1.25), Fishbowl has ${fbLines.map((v) => "$" + v.toFixed(2)).join(" / ") || "none"}.`,
+      );
     }
   }
 

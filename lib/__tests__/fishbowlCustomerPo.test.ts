@@ -42,11 +42,12 @@ describe("fishbowlCustomerPo", () => {
     ["sassy", "SASSY-1042", "1042-SA"],
     ["ni", "NI-1042", "1042-NI"],
   ])("keeps the %s portal ref and recognizes it as the earlier Fishbowl key", (store, legacy, po) => {
-    const order = { id: "o3", store, number: 1042, source: "storefront" };
-    expect(fishbowlCustomerPo(order)).toBe(po);
+    const order = { id: "o3", store, number: 1042, source: "storefront", channel: "d2c" };
+    expect(fishbowlCustomerPo(order)).toBe("D2C-" + po);
     expect(orderRef(order)).toBe(legacy);
-    expect(storefrontPoRefs(order)).toEqual({ po, legacy });
-    expect(fishbowlCustomerPo({ ...order, source: null })).toBe(po);
+    expect(storefrontPoRefs(order)).toEqual({ po: "D2C-" + po, previous: [po, legacy] });
+    expect(fishbowlCustomerPo({ ...order, source: null, channel: "wholesale" })).toBe("B2B-" + po);
+    expect(fishbowlCustomerPo({ ...order, channel: undefined })).toBe(po);
   });
 
   it("never applies a website suffix to imported orders tagged with a store", () => {

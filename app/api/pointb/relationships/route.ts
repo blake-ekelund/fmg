@@ -6,6 +6,7 @@ import {
   feesConfigured,
   getSynapseOrderRaw,
   getOrderFees,
+  pointbTrackingOnly,
 } from "@/lib/pointb";
 import { FIELD_LOOKUP } from "@/lib/pointbFieldMap";
 
@@ -36,7 +37,9 @@ export async function GET(request: Request) {
 
     // Fishbowl: the SO's customer PO (needed to look up Synapse).
     const headRows = await withFishbowl((query) =>
-      query(`SELECT so.num, so.customerPO FROM so WHERE so.num = ${qq(so)} LIMIT 1`),
+      query(`SELECT so.num, so.customerPO, qbclass.name AS channel FROM so
+        LEFT JOIN customer ON so.customerId = customer.id
+        LEFT JOIN qbclass ON customer.qbClassId = qbclass.id WHERE so.num = ${qq(so)} LIMIT 1`),
     );
     if (headRows.length === 0) {
       return NextResponse.json({ error: `No Fishbowl order found with SO# ${so}.`, so }, { status: 404 });
@@ -79,6 +82,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       so,
       customerPO,
+      trackingOnly: pointbTrackingOnly(customerPO, String(head.channel ?? "")),
       connected: true,
       found: true,
       orderid: num(order.orderid),

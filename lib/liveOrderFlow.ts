@@ -1,7 +1,7 @@
 import { intake, type Channel, type Path, type StepId } from "@/lib/orderFlow";
 import { stageOf } from "@/lib/orderStage";
 import { addYmdDays, bucketDate, fmtYmd, zonedInstant, zonedYmd } from "@/lib/reports/dates";
-import { fishbowlCustomerPo, orderRef, orderSource, type StorefrontOrder } from "@/lib/storefrontOrder";
+import { fishbowlCustomerPo, orderRef, orderSource, storefrontPoRefs, type StorefrontOrder } from "@/lib/storefrontOrder";
 
 // The reporting boundary belongs to Order Flow only. Orders and Accounting
 // retain the full history, including the complete first Amazon settlement.
@@ -75,7 +75,7 @@ export function salesNumber(o: PortalOrder) {
 }
 
 export function poKeys(o: PortalOrder) {
-  const keys = [fishbowlCustomerPo(o), orderRef(o)];
+  const keys = [fishbowlCustomerPo(o), orderRef(o), ...(storefrontPoRefs(o)?.previous ?? [])];
   if (o.source === "faire" || o.source === "markettime") {
     for (const id of [o.external_po, o.external_ref]) {
       if (id && /^[\w./-]{5,40}$/.test(id)) keys.push(id);

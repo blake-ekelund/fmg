@@ -59,12 +59,14 @@ describe("live order flow", () => {
     expect(classify({ source: "markettime", external_ref: "record1" }, [{ ...so, customerpo: "record11" }]).step).toBe("checks");
   });
   it.each([["ni", "NI-100", "100-NI"], ["sassy", "SASSY-100", "100-SA"]])(
-    "matches both PO formats on %s and shows the actual Fishbowl PO", (store, ref, po) => {
-      for (const customerpo of [ref, po]) {
+    "matches current and earlier POs on %s and shows the actual Fishbowl PO", (store, ref, po) => {
+      for (const customerpo of [ref, po, "D2C-" + po]) {
         expect(classify({ store }, [{ ...so, customerpo }])).toMatchObject({
           step: "dispatch", ref, po: customerpo, so: so.num,
         });
       }
+      expect(classify({ store, channel: "wholesale" }, [{ ...so, customerpo: "B2B-" + po }]).so).toBe(so.num);
+      expect(classify({ store }, [{ ...so, customerpo: "B2B-" + po }]).so).toBeUndefined();
     },
   );
   it("waits for the next sync, highlights old unmatched entries and ignores stale holds after entry", () => {

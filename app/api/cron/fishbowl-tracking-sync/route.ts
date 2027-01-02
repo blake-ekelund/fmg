@@ -124,8 +124,7 @@ export async function GET(request: Request) {
   const waiting = (orders ?? []).map((o) => ({
     order: o,
     soNum: o.fishbowl_estimate_num ?? orderRef(o),
-    poRef: fishbowlCustomerPo(o),
-    legacyRef: storefrontPoRefs(o)?.legacy,
+    poRefs: [fishbowlCustomerPo(o), ...(storefrontPoRefs(o)?.previous ?? [])],
     bareRefs: bareMarketplaceRefs(o),
     writtenRefs: writtenMarketplaceRefs(o),
   }));
@@ -147,7 +146,7 @@ export async function GET(request: Request) {
     for (let i = 0; i < waiting.length; i += BATCH) {
       const batch = waiting.slice(i, i + BATCH);
       const keys = Array.from(
-        new Set(batch.flatMap((w) => [w.soNum, w.poRef, ...(w.legacyRef ? [w.legacyRef] : [])].map(sqlQuote))),
+        new Set(batch.flatMap((w) => [w.soNum, ...w.poRefs].map(sqlQuote))),
       ).join(",");
       const likeClause = [
         ...Array.from(new Set(batch.flatMap((w) => w.bareRefs))).map(
@@ -199,11 +198,10 @@ export async function GET(request: Request) {
 
   const shipped: Array<Record<string, unknown>> = [];
   const failed: Array<Record<string, unknown>> = [];
-  for (const { order, soNum, poRef, legacyRef, bareRefs } of waiting) {
+  for (const { order, soNum, poRefs, bareRefs } of waiting) {
     const hit =
       bySo.get(soNum) ??
-      bySo.get(poRef) ??
-      (legacyRef ? bySo.get(legacyRef) : undefined) ??
+      poRefs.map((ref) => bySo.get(ref)).find(Boolean) ??
       bareRefs.reduce<Hit | undefined>(
         (found, ref) => found ?? byPoAlnum.find((c) => c.poAlnum.includes(ref))?.hit,
         undefined,

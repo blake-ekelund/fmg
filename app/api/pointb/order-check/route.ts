@@ -6,7 +6,7 @@ import {
   feesConfigured,
   getSynapseOrder,
   getOrderFees,
-  POINTB_MARKUP,
+  pointbFreightCheck,
   type SynapseOrder,
   type OrderFees,
 } from "@/lib/pointb";
@@ -26,7 +26,6 @@ export const maxDuration = 60;
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
-const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
 
 export async function GET(request: Request) {
   try {
@@ -107,12 +106,9 @@ export async function GET(request: Request) {
     }
 
     // ── Alignment ──────────────────────────────────────────────────────────
-    const expectedFreightLine = fees ? Math.round(fees.totalAmount * POINTB_MARKUP * 100) / 100 : null;
     const alignment = {
       foundInBoth: !!synapse,
-      freightMatch:
-        expectedFreightLine != null && fbShippingLines.some((v) => near(v, expectedFreightLine)),
-      expectedFreightLine,
+      ...pointbFreightCheck(fishbowl.customerPO, fishbowl.channel, fees?.totalAmount ?? null, fbShippingLines),
       synapseTracking: synapse?.plate_details?.map((p) => p.tracking_number).filter(Boolean) ?? [],
       trackingMatch:
         !!synapse &&

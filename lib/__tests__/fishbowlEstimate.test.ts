@@ -509,7 +509,8 @@ describe("Customer PO on the import rows", () => {
 
   it.each(["wholesale", "d2c"])("sends the website suffix in Customer PO for %s", (channel) => {
     const order = { channel, source: "storefront", number: 1042 };
-    expect(poOf(makeOrder({ ...order, store: "sassy" }))).toBe("1042-SA");
-    expect(poOf(makeOrder({ ...order, store: "ni" }))).toBe("1042-NI");
+    const prefix = channel === "d2c" ? "D2C" : "B2B";
+    expect(poOf(makeOrder({ ...order, store: "sassy" }))).toBe(`${prefix}-1042-SA`);
+    expect(poOf(makeOrder({ ...order, store: "ni" }))).toBe(`${prefix}-1042-NI`);
   });
 });

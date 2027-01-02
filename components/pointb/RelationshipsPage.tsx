@@ -24,6 +24,7 @@ type Field = {
 type Rel = {
   so: string;
   customerPO: string;
+  trackingOnly?: boolean;
   connected: boolean;
   found?: boolean;
   orderid?: number;
@@ -317,7 +318,7 @@ export default function RelationshipsPage() {
           {/* Fees */}
           {data.fees && (
             <div className="rounded-2xl border border-gray-200 bg-white p-4">
-              <h2 className="text-sm font-semibold text-gray-900 mb-2">Charges (order/fees → Shipping line × 1.25)</h2>
+              <h2 className="text-sm font-semibold text-gray-900 mb-2">Point B charges</h2>
               <div className="max-w-sm space-y-1">
                 {data.fees.detail.map((d) => (
                   <div key={d.code} className="flex justify-between text-xs text-gray-600">
@@ -331,10 +332,12 @@ export default function RelationshipsPage() {
                   <span>Total</span>
                   <span>{money(data.fees.totalAmount)}</span>
                 </div>
-                <div className="flex justify-between text-xs text-gray-500">
+                {data.trackingOnly ? (
+                  <p className="text-xs text-gray-600">D2C · Tracking only. Keep checkout shipping without adding these fees or a markup.</p>
+                ) : <div className="flex justify-between text-xs text-gray-500">
                   <span>× 1.25 → Fishbowl shipping line</span>
                   <span>{money(Math.round(data.fees.totalAmount * 1.25 * 100) / 100)}</span>
-                </div>
+                </div>}
               </div>
             </div>
           )}

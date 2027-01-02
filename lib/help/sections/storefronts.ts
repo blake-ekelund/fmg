@@ -19,7 +19,12 @@ export const storefrontsGuide: GuideEntry[] = [
 4. Select a channel or step to open its orders. Search by order reference, retailer PO, Fishbowl SO, Amazon order ID or step. Select the underlined reference to open the order or settlement in a new tab. Expand **How this step works** for the handoff and exceptions.
 
 ## Match a website order to Fishbowl
-For both D2C and wholesale, portal order **NI-1042** goes to Fishbowl with Customer PO **1042-NI**. **SASSY-1042** becomes **1042-SA**. The Fishbowl sales order has its own number. Earlier orders keep their original POs. Order Flow shows the recorded PO once the Fishbowl sale is matched.
+Website Customer POs start with the sales channel and end with the brand. The portal keeps **NI-1042** and **SASSY-1042** as its order references. The Fishbowl sales order has its own number. Order Flow shows the recorded PO once the sale is matched.
+
+- **D2C-1042-NI** and **D2C-1042-SA** identify retail orders. Keep checkout shipping and add tracking only. Review any additional Point B charges in Fishbowl.
+- **B2B-1042-NI** and **B2B-1042-SA** identify wholesale orders. Verify the shipping line against Point B fees plus 25%.
+
+Earlier orders keep their original POs. FMG checks shipment data. LilyPad controls what gets written back to Fishbowl.
 
 ## Read the counts
 The page refreshes every minute while visible. **Refresh** reads the latest portal data. The Fishbowl timestamp shows when the portal last received a completed sales upload. Refreshing does not run a sync, change an order or collect payment.
